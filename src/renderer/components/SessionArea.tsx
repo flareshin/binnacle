@@ -74,7 +74,7 @@ export function SessionArea(props: SessionAreaProps) {
                 <span className="tab-kind" aria-hidden="true">&gt;_</span> New Agent Terminal
               </button>
               <button type="button" role="menuitem" aria-label="New Chat" disabled={!gate.allowed} onClick={() => create('chat')}>
-                <span className="tab-kind" aria-hidden="true">💬</span> New Chat
+                <span className="tab-kind tab-kind-chat" aria-hidden="true">💬</span> New Chat
               </button>
             </div>
           </>
@@ -129,7 +129,7 @@ function SessionTab({ session, active, onSelect, onClose }: SessionTabProps) {
   return (
     <span className={`session-tab ${active ? 'active' : ''} phase-${session.state.phase}`}>
       <button type="button" role="tab" aria-selected={active} aria-label={`${session.label}, ${mark.label}`} onClick={onSelect}>
-        <span className="tab-kind" aria-hidden="true">{session.kind === 'chat' ? '💬' : '>_'}</span>
+        <span className={`tab-kind tab-kind-${session.kind}`} aria-hidden="true">{session.kind === 'chat' ? '💬' : '>_'}</span>
         <span className="tab-mark" title={mark.label} aria-hidden="true">
           {mark.mark || mark.label}
         </span>
