@@ -154,6 +154,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     },
     {
       chatItem: (sessionId, item) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item),
+      chatAuth: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
       permissionsOrHooksChanged: (sessionId, file) => {
         const worktreeId = sessions.worktreeOf(sessionId);
         const label = sessions.views().find((view) => view.id === sessionId)?.label;

@@ -1,8 +1,10 @@
-import type { CanUseTool, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { AccountInfo, CanUseTool, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { NOT_SIGNED_IN_TEXT, type ChatAuth } from '../../shared/auth.ts';
 import { MAX_QUESTIONS, type ChatItem, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
+import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
 import { assistantParts, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import { CHAT_PERMISSION_MODE, type ChatQuery, type ChatQueryStarter } from './chatQuery.ts';
@@ -25,6 +27,7 @@ export interface ChatSessionEvents {
   item(item: ChatItem): void;
   state(state: SessionState): void;
   started(pid: number): void;
+  auth(auth: ChatAuth): void;
 }
 
 export interface ChatSessionDeps {
@@ -57,6 +60,10 @@ export class ChatSession {
   #exitCode: number | null = null;
   #stderrTail = '';
   #nextId = 0;
+  #auth: ChatAuth | null = null;
+  #accountRequested = false;
+  #authFailed = false;
+  #notSignedInShown = false;
 
   constructor(deps: ChatSessionDeps, events: ChatSessionEvents, request: ChatSessionRequest) {
     this.#deps = deps;
@@ -151,10 +158,11 @@ export class ChatSession {
   }
 
   #onMessage(message: SDKMessage): void {
+    if (message.type === 'assistant' && isAuthError(message.error)) this.#onAuthFailed();
     if (message.type === 'assistant' && message.parent_tool_use_id === null) this.#onAssistant(message.message.content);
     else if (message.type === 'user') this.#onToolResults(message.message.content);
     else if (message.type === 'result') this.#onResult(message.subtype, 'errors' in message ? message.errors : []);
-    else if (message.type === 'system' && message.subtype === 'init') this.#onInit(message.permissionMode);
+    else if (message.type === 'system' && message.subtype === 'init') this.#onInit(message.permissionMode, message.apiKeySource ?? null);
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
 
@@ -174,11 +182,50 @@ export class ChatSession {
     }
   }
 
-  #onInit(permissionMode: string): void {
+  #onInit(permissionMode: string, apiKeySource: string | null): void {
     this.#deps.log('chat.init', { sessionId: this.#request.sessionId, permissionMode });
-    if (permissionMode === CHAT_PERMISSION_MODE) return;
-    this.#notice(`Chat closed: claude started in permission mode "${permissionMode}", not "${CHAT_PERMISSION_MODE}".`);
-    this.close();
+    if (permissionMode !== CHAT_PERMISSION_MODE) {
+      this.#notice(`Chat closed: claude started in permission mode "${permissionMode}", not "${CHAT_PERMISSION_MODE}".`);
+      this.close();
+      return;
+    }
+    if (this.#accountRequested) return;
+    this.#accountRequested = true;
+    void this.#readAccount(apiKeySource);
+  }
+
+  async #readAccount(apiKeySource: string | null): Promise<void> {
+    let account: AccountInfo;
+    try {
+      account = await this.#query.accountInfo();
+    } catch (error) {
+      if (this.#closed) return;
+      this.#deps.log('chat.auth_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
+      this.#setAuth(unreadAuth(apiKeySource));
+      return;
+    }
+    if (this.#closed) return;
+    this.#setAuth(chatAuth(account, apiKeySource));
+    if (this.#auth?.kind === 'none') this.#showNotSignedIn();
+  }
+
+  #onAuthFailed(): void {
+    this.#deps.log('chat.auth_failed', { sessionId: this.#request.sessionId });
+    this.#authFailed = true;
+    if (this.#auth !== null && this.#auth.kind !== 'none') this.#setAuth(this.#auth);
+    this.#showNotSignedIn();
+  }
+
+  #setAuth(auth: ChatAuth): void {
+    this.#auth = this.#authFailed ? { ...auth, kind: 'none' } : auth;
+    this.#deps.log('chat.auth', { sessionId: this.#request.sessionId, ...authLogFields(this.#auth) });
+    this.#events.auth(this.#auth);
+  }
+
+  #showNotSignedIn(): void {
+    if (this.#notSignedInShown) return;
+    this.#notSignedInShown = true;
+    this.#notice(NOT_SIGNED_IN_TEXT);
   }
 
   #onAssistant(content: unknown): void {

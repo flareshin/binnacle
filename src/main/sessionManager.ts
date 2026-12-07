@@ -1,3 +1,4 @@
+import type { ChatAuth } from '../shared/auth.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { CreateSessionResult, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
@@ -35,6 +36,7 @@ export interface SessionEvents {
   data(sessionId: string, data: string): void;
   state(sessionId: string, state: SessionState): void;
   chatItem?(sessionId: string, item: ChatItem): void;
+  chatAuth?(sessionId: string): void;
   permissionsOrHooksChanged?(sessionId: string, file: string): void;
 }
 
@@ -122,6 +124,7 @@ export class SessionManager {
         item: (item) => this.#events.chatItem?.(id, item),
         state: (state) => this.#handleChatState(id, state),
         started: (pid) => this.#handleChatStarted(id, pid),
+        auth: (auth) => this.#handleChatAuth(id, auth),
       },
     );
     this.#watchSettings(id, session, request.settingsFiles);
@@ -274,6 +277,13 @@ export class SessionManager {
   #handleChatStarted(sessionId: string, pid: number): void {
     this.#deps.log('session.spawned', { sessionId, pid, kind: 'chat' });
     this.#deps.records?.spawned(pid, sessionId);
+  }
+
+  #handleChatAuth(sessionId: string, auth: ChatAuth): void {
+    const session = this.#sessions.get(sessionId);
+    if (!session) return;
+    session.view.auth = auth;
+    this.#events.chatAuth?.(sessionId);
   }
 
   #handleChatState(sessionId: string, state: SessionState): void {

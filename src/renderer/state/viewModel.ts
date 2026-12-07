@@ -1,5 +1,6 @@
+import type { ChatAuth } from '../../shared/auth.ts';
 import type { ChatItemKind } from '../../shared/chat.ts';
-import type { SessionState, SettingsFinding, StartRefusal } from '../../shared/ipc.ts';
+import type { SessionState, SessionView, SettingsFinding, StartRefusal } from '../../shared/ipc.ts';
 import type {
   DataDirEntry,
   GateBadge,
@@ -27,6 +28,10 @@ export function worktreeActivityMark(states: readonly SessionState[]): ActivityM
   if (states.some(isFailedSession)) return { mark: '▲', label: 'a session failed' };
   if (states.some((state) => state.phase === 'working' || state.phase === 'starting')) return { mark: '◌', label: 'working' };
   return { mark: '', label: 'no session activity' };
+}
+
+export function latestChatAuth(sessions: readonly SessionView[]): ChatAuth | null {
+  return sessions.findLast((session) => session.kind === 'chat' && session.auth !== undefined)?.auth ?? null;
 }
 
 export function sessionTabMark(state: SessionState): { mark: string; label: string } {

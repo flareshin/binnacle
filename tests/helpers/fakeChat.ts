@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess, SpawnOptions as NodeSpawnOptions } from 'node:child_process';
-import type { PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { AccountInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatItem } from '../../src/shared/chat.ts';
 import type { SessionState } from '../../src/shared/ipc.ts';
 import type { ChatQuery, ChatQueryRequest } from '../../src/main/chat/chatQuery.ts';
@@ -34,11 +35,15 @@ export class FakeChild extends EventEmitter {
   }
 }
 
+export const SIGNED_IN_ACCOUNT: AccountInfo = { email: 'owner@example.com', organization: 'Owner Org', subscriptionType: 'max', tokenSource: 'claude.ai', apiProvider: 'firstParty' };
+
 export class FakeQuery implements ChatQuery {
   readonly stream = new InputQueue<SDKMessage>();
   readonly prompts: SDKUserMessage[] = [];
   interrupts = 0;
   closed = 0;
+  accountReads = 0;
+  account: () => Promise<AccountInfo> = () => Promise.resolve(SIGNED_IN_ACCOUNT);
   #failure: Error | null = null;
   readonly request: ChatQueryRequest;
   constructor(prompt: AsyncIterable<SDKUserMessage>, request: ChatQueryRequest) {
@@ -54,6 +59,10 @@ export class FakeQuery implements ChatQuery {
   close(): void {
     this.closed += 1;
     this.stream.end();
+  }
+  accountInfo(): Promise<AccountInfo> {
+    this.accountReads += 1;
+    return this.account();
   }
   emit(message: unknown): void {
     this.stream.push(message as SDKMessage);
@@ -76,6 +85,7 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean }
   let clock = 0;
   const items: ChatItem[] = [];
   const states: SessionState[] = [];
+  const auths: ChatAuth[] = [];
   const logs: Array<[string, Record<string, unknown>]> = [];
   const children: FakeChild[] = [];
   const queries: FakeQuery[] = [];
@@ -97,11 +107,11 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean }
         return child as unknown as ChildProcess;
       },
     },
-    { item: (item) => items.push(item), state: (state) => states.push(state), started: () => undefined },
+    { item: (item) => items.push(item), state: (state) => states.push(state), started: () => undefined, auth: (auth) => auths.push(auth) },
     { sessionId: SESSION_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' } },
   );
   const latest = (id: string) => [...items].reverse().find((item) => item.id === id);
-  return { session, items, states, logs, children, query: queries[0]!, latest, advance: (ms: number) => (clock += ms), denies };
+  return { session, items, states, auths, logs, children, query: queries[0]!, latest, advance: (ms: number) => (clock += ms), denies };
 }
 
 export function flush(): Promise<void> {

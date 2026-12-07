@@ -201,9 +201,17 @@ async function waitUntil(condition: () => boolean): Promise<void> {
   assert.ok(condition(), 'condition not reached in 2 s');
 }
 
+const FINDING_TIMEOUT_MS = 2000;
+
 function waitForFinding(): { promise: Promise<SettingsFinding>; onFinding: (finding: SettingsFinding) => void } {
   let onFinding!: (finding: SettingsFinding) => void;
-  const promise = new Promise<SettingsFinding>((resolve) => (onFinding = resolve));
+  const promise = new Promise<SettingsFinding>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no finding in ${FINDING_TIMEOUT_MS} ms`)), FINDING_TIMEOUT_MS);
+    onFinding = (finding) => {
+      clearTimeout(timer);
+      resolve(finding);
+    };
+  });
   return { promise, onFinding };
 }
 

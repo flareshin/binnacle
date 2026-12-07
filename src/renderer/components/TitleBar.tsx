@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import type { ChatAuth } from '../../shared/auth.ts';
 import type { AppMetrics, DataDirChange, DataDirUse, LoginShellState, MemoryLevel } from '../../shared/ipc.ts';
+import { AuthChip } from './AuthChip.tsx';
 import { formatGb } from '../state/memory.ts';
 import { dataChipText, KEEL_DEFAULT } from '../state/dataDirs.ts';
 
@@ -11,9 +13,10 @@ interface TitleBarProps {
   dataDirs: DataDirUse[];
   dataDirChanges: DataDirChange[];
   metrics: AppMetrics | null;
+  auth: ChatAuth | null;
 }
 
-export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, metrics }: TitleBarProps) {
+export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, metrics, auth }: TitleBarProps) {
   const [dataOpen, setDataOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -25,6 +28,7 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
         {isDevBuild && <span className="dev-pill">DEV BUILD</span>}
       </div>
       <div className="titlebar-right">
+        {auth !== null && <AuthChip auth={auth} />}
         {loginShell?.status === 'reading' && (
           <span className="tb-chip static" role="status">
             {READING_LOGIN_SHELL}

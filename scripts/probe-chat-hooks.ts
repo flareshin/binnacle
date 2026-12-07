@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AppStateStore } from '../src/main/appStateStore.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from '../src/main/binaries.ts';
+import { authLogFields } from '../src/main/chat/chatAuth.ts';
 import type { ChatQueryStarter } from '../src/main/chat/chatQuery.ts';
 import { ChatSession } from '../src/main/chat/chatSession.ts';
 import { startSdkQuery } from '../src/main/chat/sdkQuery.ts';
@@ -48,6 +49,7 @@ const tapped: ChatQueryStarter = (prompt, request) => {
   return {
     interrupt: () => query.interrupt(),
     close: () => query.close(),
+    accountInfo: () => query.accountInfo(),
     async *[Symbol.asyncIterator]() {
       for await (const message of query) {
         appendFileSync(options.out, `${JSON.stringify(message)}\n`);
@@ -68,6 +70,7 @@ const session = new ChatSession(
     },
     state: (state) => report('probe.state', { state }),
     started: (pid) => report('probe.started', { pid }),
+    auth: (auth) => report('probe.auth', authLogFields(auth)),
   },
   { sessionId: options.sessionId, cwd: repo, claudePath: claude, env },
 );

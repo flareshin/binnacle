@@ -17,7 +17,7 @@ import { TitleBar } from './components/TitleBar.tsx';
 import { memoryBannerText } from './state/memory.ts';
 import { GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode } from './state/layout.ts';
 import { withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { isLiveSession } from './state/viewModel.ts';
+import { isLiveSession, latestChatAuth } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
@@ -228,6 +228,7 @@ export function App({ api }: { api: BinnacleApi }) {
       dataDirs={snapshot?.dataDirs ?? []}
       dataDirChanges={snapshot?.firstLaunch.dataDirChanges ?? []}
       metrics={metrics}
+      auth={latestChatAuth(sessions)}
     />
   );
 

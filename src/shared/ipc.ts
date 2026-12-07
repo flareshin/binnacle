@@ -1,3 +1,4 @@
+import type { ChatAuth } from './auth.ts';
 import type { ChatItem, PermissionChoice } from './chat.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
@@ -129,6 +130,7 @@ export interface SessionView {
   kind: SessionKind;
   label: string;
   state: SessionState;
+  auth?: ChatAuth;
 }
 
 export interface DataDirChange {

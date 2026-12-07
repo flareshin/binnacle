@@ -134,6 +134,42 @@ button:disabled {
   cursor: default;
 }
 
+.auth-popover {
+  margin: 0;
+  position-area: bottom span-left;
+  width: min(420px, 90vw);
+  padding: 12px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.35);
+  -webkit-app-region: no-drag;
+}
+
+.auth-warning {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--amber);
+  overflow-wrap: anywhere;
+}
+
+.chat-header {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-header-note {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .popover {
   position: absolute;
   top: calc(var(--titlebar-height) + 2px);

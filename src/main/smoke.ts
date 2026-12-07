@@ -214,7 +214,7 @@ async function chatEntryScenario(repo: string, context: SmokeContext): Promise<v
   await captureWindow(window, 'smoke-s5-menu.png', log);
   await clickByLabelPrefix(window, 'New Chat');
   await sleep(SETTLE_MS);
-  log('smoke.chat_attempt', { inlineError: await pageText(window, '.inline-error'), sessions: sessions.views() });
+  log('smoke.chat_attempt', { inlineError: await pageText(window, '.inline-error'), sessions: sessions.views().map(({ auth: _auth, ...view }) => view) });
   await captureWindow(window, 'smoke-s5-chat-refused.png', log);
   log('smoke.s5_done', {});
 }
