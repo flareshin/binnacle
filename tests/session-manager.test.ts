@@ -247,3 +247,14 @@ test('a spawn failure becomes an error session that holds no slot', () => {
   assert.deepEqual(result.session.state, { phase: 'error', message: 'posix_spawnp failed' });
   assert.equal(manager.runningCount(), 0);
 });
+
+test('once closeAll has started, create and createRefused refuse and spawn nothing', async () => {
+  const { manager, ptys, create } = harness({ holdKills: true });
+  create();
+  const closing = manager.closeAll();
+  assert.deepEqual(create(), { ok: false, error: 'binnacle is quitting' });
+  assert.deepEqual(manager.createRefused('w1', { kind: 'dev_build', gate: 'gated', detail: 'x' }), { ok: false, error: 'binnacle is quitting' });
+  assert.equal(ptys.length, 1);
+  assert.deepEqual(manager.views(), []);
+  void closing;
+});

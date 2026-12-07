@@ -5,6 +5,7 @@ import type { PtyProcess, PtySpawner } from './pty.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const SESSION_CAP = 8;
+const QUITTING_ERROR = 'binnacle is quitting';
 
 export interface SessionManagerDeps {
   spawnPty: PtySpawner;
@@ -54,6 +55,7 @@ export class SessionManager {
   readonly #labelCounters = new Map<string, number>();
   readonly #pendingKills = new Set<Promise<void>>();
   readonly #worktreeOfSession = new Map<string, string>();
+  #closing = false;
 
   constructor(deps: SessionManagerDeps, events: SessionEvents) {
     this.#deps = deps;
@@ -61,6 +63,7 @@ export class SessionManager {
   }
 
   create(request: CreateSessionRequest): CreateSessionResult {
+    if (this.#closing) return { ok: false, error: QUITTING_ERROR };
     const running = this.runningCount();
     if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
 
@@ -93,6 +96,7 @@ export class SessionManager {
   }
 
   createRefused(worktreeId: string, refusal: StartRefusal): CreateSessionResult {
+    if (this.#closing) return { ok: false, error: QUITTING_ERROR };
     const session = this.#addSession(worktreeId, { phase: 'refused', refusal });
     this.#deps.log('session.refused', { sessionId: session.view.id, worktreeId, refusal });
     return { ok: true, session: { ...session.view } };
@@ -137,6 +141,7 @@ export class SessionManager {
   }
 
   async closeAll(): Promise<void> {
+    this.#closing = true;
     const sessions = [...this.#sessions.entries()];
     this.#sessions.clear();
     for (const [id, session] of sessions) void this.#killPty(id, session);
