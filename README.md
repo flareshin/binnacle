@@ -2,7 +2,7 @@
 
 binnacle is a desktop agent development environment (ADE) for macOS. It runs several Claude Code sessions side by side, each in its own git worktree, and shows next to each one what [keel](https://github.com/flareshin/keel) knows about it: whether it can ship, why not, which review chains passed and which wait for the owner's approval.
 
-Status: design. No code yet.
+Status: design (see [docs/DESIGN.md](docs/DESIGN.md)). No code yet.
 
 ## What it does
 
