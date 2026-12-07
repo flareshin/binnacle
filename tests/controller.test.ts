@@ -207,7 +207,7 @@ test('a user apiKeyHelper is pinned only when the native dialog returns the conf
   assert.equal(dialog.shown.length, 0);
   assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), false);
   assert.equal(dialog.shown.length, 1);
-  assert.match(dialog.shown[0]!.detail, /Value: echo sk-ant-\[hidden\]/);
+  assert.match(dialog.shown[0]!.detail, /Value: echo sk-ant-api0…\[hidden 9 chars\]…CRET/);
   assert.doesNotMatch(dialog.shown[0]!.detail, /OWNERSECRET/);
   assert.equal(appState.state().confirmedCredentialHelpers.length, 0);
   assert.notEqual(controller.snapshot().credentialHelpers.pending, null);
