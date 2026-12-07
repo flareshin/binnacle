@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
-import type { ChatControls, ChatImage, ChatItem } from '../../shared/chat.ts';
+import { MAX_CHAT_IMAGES, type ChatControls, type ChatImage, type ChatItem } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
@@ -71,10 +71,10 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
     const accepted = await api.chatSend(sessionId, text, images);
     if (accepted) {
       setDraft('');
-      setImages([]);
+      setImages((current) => current.filter((image) => !images.includes(image)));
       setSendError(null);
       setAtBottom(true);
-    } else setSendError('Not sent: this chat is not running.');
+    } else setSendError('Not sent: the chat is not running or refused the message.');
   };
 
   const attachPasted = async (files: File[]) => {
@@ -88,7 +88,7 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
       }
       attachedCount += 1;
       setSendError(null);
-      setImages((current) => [...current, image]);
+      setImages((current) => (current.length < MAX_CHAT_IMAGES ? [...current, image] : current));
     }
   };
 
@@ -149,9 +149,7 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
             onChange={(event) => setDraft(event.target.value)}
             onPaste={(event) => {
               const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
-              if (files.length === 0) return;
-              event.preventDefault();
-              void attachPasted(files);
+              if (files.length > 0) void attachPasted(files);
             }}
             onKeyDown={(event) => {
               const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode });

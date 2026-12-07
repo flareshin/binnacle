@@ -68,6 +68,7 @@ export class ChatSession {
   #turnAuthFailed = false;
   #notSignedInShown = false;
   #controls: ChatControls = { models: [], model: null, effort: null, runningModel: null };
+  #controlChange: Promise<boolean> = Promise.resolve(true);
 
   constructor(deps: ChatSessionDeps, events: ChatSessionEvents, request: ChatSessionRequest) {
     this.#deps = deps;
@@ -112,7 +113,21 @@ export class ChatSession {
     return true;
   }
 
-  async setModel(value: string | null): Promise<boolean> {
+  setModel(value: string | null): Promise<boolean> {
+    return this.#afterPendingControlChange(() => this.#changeModel(value));
+  }
+
+  setEffort(level: EffortLevel | null): Promise<boolean> {
+    return this.#afterPendingControlChange(() => this.#changeEffort(level));
+  }
+
+  #afterPendingControlChange(change: () => Promise<boolean>): Promise<boolean> {
+    const result = this.#controlChange.then(change);
+    this.#controlChange = result.catch(() => false);
+    return result;
+  }
+
+  async #changeModel(value: string | null): Promise<boolean> {
     if (this.#closed || this.#isOver()) return false;
     const option = value === null ? null : this.#controls.models.find((model) => model.value === value);
     if (option === undefined) return false;
@@ -122,14 +137,14 @@ export class ChatSession {
       this.#notice(`Model not changed: ${errorText(error)}`);
       return false;
     }
-    this.#setControls({ ...this.#controls, model: value });
+    this.#setControls({ ...this.#controls, model: value, runningModel: null });
     this.#notice(`Model for the next response: ${option?.label ?? 'claude default'}`);
     const effort = this.#controls.effort;
-    if (effort !== null && !effortLevelsFor(this.#controls).includes(effort)) await this.setEffort(null);
+    if (effort !== null && !effortLevelsFor(this.#controls).includes(effort)) await this.#changeEffort(null);
     return true;
   }
 
-  async setEffort(level: EffortLevel | null): Promise<boolean> {
+  async #changeEffort(level: EffortLevel | null): Promise<boolean> {
     if (this.#closed || this.#isOver()) return false;
     if (level !== null && !effortLevelsFor(this.#controls).includes(level)) return false;
     try {

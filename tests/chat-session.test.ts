@@ -430,6 +430,28 @@ test('a change claude rejects keeps the shown value and says so in the chat', as
   assert.equal(lastNotice(items), 'Effort not changed: model not available on this plan');
 });
 
+test('choosing a model forgets the running model, so the default is not named after the model chosen before it', async () => {
+  const { session, controls, query } = chatHarness({ models: MODELS });
+  await flush();
+  await session.setModel('haiku');
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-haiku-x' });
+  await flush();
+  assert.equal(controls.at(-1)!.runningModel, 'claude-haiku-x');
+  assert.equal(await session.setModel(null), true);
+  assert.deepEqual([controls.at(-1)!.model, controls.at(-1)!.runningModel], [null, null]);
+  assert.equal(await session.setEffort('low'), true);
+});
+
+test('an effort picked while a model change is pending is judged against the new model', async () => {
+  const { session, controls, query } = chatHarness({ models: MODELS });
+  await flush();
+  const modelChange = session.setModel('haiku');
+  const effortChange = session.setEffort('max');
+  assert.deepEqual([await modelChange, await effortChange], [true, false]);
+  assert.deepEqual(query.flagCalls, []);
+  assert.deepEqual([controls.at(-1)!.model, controls.at(-1)!.effort], ['haiku', null]);
+});
+
 test('a closed chat changes neither model nor effort', async () => {
   const { session, query } = chatHarness({ models: MODELS });
   await flush();
