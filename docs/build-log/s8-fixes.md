@@ -2,7 +2,7 @@
 
 Branch `app/s8-fixes` from `app/s8-layout` (fa79506). Nothing pushed. Fixes for the independent review of stages 7 and 8 (NEEDS_FIXES, score 72).
 
-**State: done.** Code commit 69b9c47, docs 06cdd02, redaction delta-review fixes c482e78, refuse-or-verbatim dialog 1d276cc (replaces all partial redaction), escaping and limits 62aadb5.
+**State: done.** Code commit 69b9c47, docs 06cdd02, redaction delta-review fixes c482e78, refuse-or-verbatim dialog 1d276cc (replaces all partial redaction), escaping and limits 62aadb5, backslash and api_key_ lows 1d1f513.
 
 ## Web guidance
 
@@ -215,6 +215,22 @@ Verification:
 - `npx tsc --noEmit`: exit 0.
 - `npm run package`: rebuilt. Fuses read back the same as below. `codesign --verify --deep --strict`: exit 0.
 - Not relaunched: the change is in the dialog only, and the dialog does not open at startup.
+
+## Fourth review: PASS 91, two lows fixed (1d1f513)
+
+Each got a red test first; 2 tests failed before the fix (`# tests 14, # pass 12, # fail 2`).
+
+1. **A literal backslash was not escaped,** so the text `\u{0435}` looked like an escaped Cyrillic `е`. A backslash now shows as `\u{005C}` and adds the non-ASCII warning. Tested: a real tab against the literal text `\u{0009}`, and a real `е` against the literal text `\u{0435}`. Each pair now renders differently.
+2. **`api_key_` missed `api_key_<26 alnum>_live` and keys with `-` inside.**
+   - The shape is now `api_?key_[A-Za-z0-9_-]{24,}`, case-insensitive, with lookaheads requiring at least one digit and one letter.
+   - Both shapes refuse.
+   - `/Users/owner/api_key_helpers_directory/run` and `/opt/api_key_rotation_scripts_for_the_team/run.sh` (no digit) can still be pinned.
+
+Verification:
+- `keel test -- node --test 'tests/**/*.test.ts'`: 353 tests, 352 pass, 1 skipped, 0 fail.
+  - `KEEL-TEST {"run_id":"tr-20261207T173839Z-794d62","count":352,"exit":0,"evidence_id":"tests-20261207T173844Z-fae95514","submodule_evidence":{}}`
+- `npx tsc --noEmit`: exit 0.
+- `npm run package`: rebuilt. `codesign --verify --deep --strict`: exit 0.
 
 ## Verification
 
