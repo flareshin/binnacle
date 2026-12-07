@@ -10,6 +10,7 @@ export const GATE_BADGES = [
   'push-ready*',
   'not ready',
   'ungated (keel not installed)',
+  'ungated (keel link drift)',
 ] as const;
 
 export type GateBadge = (typeof GATE_BADGES)[number];

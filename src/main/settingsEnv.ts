@@ -52,12 +52,17 @@ export function isAllowedSettingsEnvName(name: string): boolean {
   return (ALLOWED_SETTINGS_ENV_NAMES as readonly string[]).includes(name);
 }
 
+export function claudeUserConfigDir(home: string, env: Readonly<Record<string, string | undefined>>): string {
+  const configured = env.CLAUDE_CONFIG_DIR;
+  return configured !== undefined && path.isAbsolute(configured) ? configured : path.join(home, '.claude');
+}
+
+export function projectSettingsFiles(cwd: string): string[] {
+  return [path.join(cwd, '.claude', 'settings.json'), path.join(cwd, '.claude', 'settings.local.json')];
+}
+
 export function settingsSources(userConfigDirs: readonly string[], cwd: string): string[] {
-  const files = [
-    ...userConfigDirs.map((dir) => path.join(dir, 'settings.json')),
-    path.join(cwd, '.claude', 'settings.json'),
-    path.join(cwd, '.claude', 'settings.local.json'),
-  ];
+  const files = [...userConfigDirs.map((dir) => path.join(dir, 'settings.json')), ...projectSettingsFiles(cwd)];
   return [...new Set(files)];
 }
 
@@ -99,6 +104,16 @@ export function keelPluginEnabled(file: string, read: ReadSettingsText = readSet
   if (parsed.kind !== 'parsed') return false;
   const plugins = parsed.settings.enabledPlugins;
   return isPlainObject(plugins) && Object.hasOwn(plugins, KEEL_PLUGIN_ID) && plugins[KEEL_PLUGIN_ID] === true;
+}
+
+export function keelPluginDisabledIn(files: readonly string[], read: ReadSettingsText = readSettingsText): string | null {
+  for (const file of files) {
+    const parsed = parsedSettings(file, read);
+    if (parsed.kind !== 'parsed') continue;
+    const plugins = parsed.settings.enabledPlugins;
+    if (isPlainObject(plugins) && Object.hasOwn(plugins, KEEL_PLUGIN_ID) && plugins[KEEL_PLUGIN_ID] !== true) return file;
+  }
+  return null;
 }
 
 type ParsedSettings ={ kind: 'absent' } | { kind: 'parsed'; settings: Record<string, unknown> } | { kind: 'unreadable'; detail: string };
@@ -166,6 +181,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 export interface SettingsWatchOptions {
   intervalMs?: number;
+  keelPluginFiles?: readonly string[];
   read?: ReadSettingsText;
   signature?: (file: string) => string;
 }
@@ -206,7 +222,7 @@ export function watchSettings(
     for (const [file, sig] of current) seen.set(file, sig);
 
     const currentPolicy = policy();
-    const finding = scanSettings(files, currentPolicy, read);
+    const finding = scanSettings(files, currentPolicy, read) ?? keelPluginFinding(options.keelPluginFiles ?? [], read);
     if (finding === null) {
       unreadableTicks = 0;
       flagAccessRuleChanges(files.filter((file) => !currentPolicy.userFiles.includes(file)));
@@ -224,6 +240,11 @@ export function watchSettings(
   };
   tick();
   return dispose;
+}
+
+function keelPluginFinding(files: readonly string[], read: ReadSettingsText): SettingsFinding | null {
+  const file = keelPluginDisabledIn(files, read);
+  return file === null ? null : { kind: 'keel_plugin_disabled', file };
 }
 
 function accessRulesOf(file: string, read: ReadSettingsText): string | null {

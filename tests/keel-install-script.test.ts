@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,7 @@ interface Sandbox {
   home: string;
   bin: string;
   calls: string;
-  run(args: string[]): { status: number | null; stdout: string };
+  run(args: string[], env?: Record<string, string>): { status: number | null; stdout: string };
   called(): string[];
 }
 
@@ -39,8 +39,8 @@ function sandbox(t: test.TestContext, stubs: Record<string, string> = {}): Sandb
     home,
     bin,
     calls,
-    run: (args) => {
-      const result = spawnSync('/bin/bash', [SCRIPT, ...args], { env: { HOME: home, PATH: `${bin}:/bin` }, encoding: 'utf8' });
+    run: (args, env = {}) => {
+      const result = spawnSync('/bin/bash', [SCRIPT, ...args], { env: { HOME: home, PATH: `${bin}:/bin`, ...env }, encoding: 'utf8' });
       return { status: result.status, stdout: result.stdout + result.stderr };
     },
     called: () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []),
@@ -88,17 +88,35 @@ test('a dry run on a machine without keel prints every step and executes none of
   assert.deepEqual(readdirSync(box.home), []);
 });
 
-test('a dry run skips steps already done, and runs bin/link only as --check', (t) => {
-  const box = sandbox(t, { jq: 'exit 0' });
+const REAL_GIT = 'exec /usr/bin/git "$@"';
+const REAL_JQ = 'exec /usr/bin/jq "$@"';
+
+function keelCheckout(box: Sandbox, origin: string | null, linkBody = '[ "$1" = --check ]'): string {
   const keel = path.join(box.home, 'git', 'keel');
-  mkdirSync(path.join(keel, '.git'), { recursive: true });
+  mkdirSync(keel, { recursive: true });
+  const git = (...args: string[]) => execFileSync('/usr/bin/git', args, { cwd: keel, env: { HOME: box.home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' }, stdio: 'ignore' });
+  git('init', '-q');
+  if (origin !== null) git('remote', 'add', 'origin', origin);
+  mkdirSync(path.join(keel, '.git', 'info'), { recursive: true });
+  writeFileSync(path.join(keel, '.git', 'info', 'exclude'), 'bin/\n');
   mkdirSync(path.join(keel, 'bin'));
-  const linkCalls = path.join(box.home, 'link-calls.log');
-  writeFileSync(path.join(keel, 'bin', 'link'), `#!/bin/bash\nprintf '%s\\n' "$*" >> "${linkCalls}"\n[ "$1" = --check ]\n`);
+  writeFileSync(path.join(keel, 'bin', 'link'), `#!/bin/bash\nprintf '%s\\n' "$*" >> "${path.join(box.home, 'link-calls.log')}"\n${linkBody}\n`);
   chmodSync(path.join(keel, 'bin', 'link'), 0o755);
-  mkdirSync(path.join(box.home, '.claude', 'plugins'), { recursive: true });
-  writeFileSync(path.join(box.home, '.claude', 'plugins', 'known_marketplaces.json'), '{"keel":{}}');
-  writeFileSync(path.join(box.home, '.claude', 'settings.json'), '{"enabledPlugins":{"keel@keel":true}}');
+  return keel;
+}
+
+function keelInstalledIn(configDir: string): void {
+  mkdirSync(path.join(configDir, 'plugins'), { recursive: true });
+  writeFileSync(path.join(configDir, 'plugins', 'known_marketplaces.json'), '{"keel":{}}');
+  writeFileSync(path.join(configDir, 'settings.json'), '{"enabledPlugins":{"keel@keel":true}}');
+}
+
+const linkCalls = (box: Sandbox) => readFileSync(path.join(box.home, 'link-calls.log'), 'utf8').trim().split('\n');
+
+test('a dry run skips steps already done, and runs bin/link only as --check', (t) => {
+  const box = sandbox(t, { git: REAL_GIT, jq: REAL_JQ });
+  const keel = keelCheckout(box, 'https://github.com/flareshin/keel.git');
+  keelInstalledIn(path.join(box.home, '.claude'));
 
   const { status, stdout } = box.run(['--dry-run']);
   assert.equal(status, 0, stdout);
@@ -106,8 +124,101 @@ test('a dry run skips steps already done, and runs bin/link only as --check', (t
     assert.ok(stdout.includes(`skip: ${step} (already done)\n`), step);
   }
   assert.ok(stdout.includes(`would run: + ${keel}/bin/link --check`));
-  assert.deepEqual(readFileSync(linkCalls, 'utf8').trim().split('\n'), ['--check', '--check']);
-  assert.equal(box.called().some((call) => call.startsWith('git ') || call.startsWith('claude ')), false);
+  assert.deepEqual(linkCalls(box), ['--check', '--check']);
+  assert.equal(box.called().some((call) => call.startsWith('git clone') || call.startsWith('claude ')), false);
+});
+
+test('the marketplace and plugin checks read CLAUDE_CONFIG_DIR, or ~/.claude when it is unset, never KEEL_DATA_DIR', (t) => {
+  const box = sandbox(t, { git: REAL_GIT, jq: REAL_JQ });
+  keelCheckout(box, 'https://github.com/flareshin/keel');
+  const configDir = path.join(box.home, 'config');
+  const dataDir = path.join(box.home, 'data');
+  mkdirSync(configDir);
+  keelInstalledIn(path.join(box.home, '.claude'));
+  keelInstalledIn(dataDir);
+
+  const elsewhere = box.run(['--dry-run'], { CLAUDE_CONFIG_DIR: configDir, KEEL_DATA_DIR: dataDir });
+  assert.equal(elsewhere.status, 0, elsewhere.stdout);
+  assert.ok(elsewhere.stdout.includes(`would run: + claude plugin marketplace add ${box.home}/git/keel\n`), elsewhere.stdout);
+  assert.ok(elsewhere.stdout.includes('would run: + claude plugin install keel@keel\n'));
+
+  keelInstalledIn(configDir);
+  const there = box.run(['--dry-run'], { CLAUDE_CONFIG_DIR: configDir, KEEL_DATA_DIR: path.join(box.home, 'empty') });
+  assert.ok(there.stdout.includes('skip: add the keel marketplace (already done)\n'), there.stdout);
+  assert.ok(there.stdout.includes('skip: install the keel plugin (already done)\n'));
+  assert.doesNotMatch(readFileSync(SCRIPT, 'utf8'), /KEEL_DATA_DIR[^\n]*settings\.json/);
+});
+
+test('an existing ~/git/keel is used only when its origin is flareshin/keel and its tree is clean', (t) => {
+  const accepted = [
+    'https://github.com/flareshin/keel',
+    'https://github.com/flareshin/keel.git',
+    'git@github.com:flareshin/keel.git',
+    'git@github.com:flareshin/keel',
+    'ssh://git@github.com/flareshin/keel.git',
+  ];
+  for (const origin of accepted) {
+    const box = sandbox(t, { git: REAL_GIT, jq: REAL_JQ });
+    keelCheckout(box, origin);
+    const { status, stdout } = box.run(['--dry-run']);
+    assert.equal(status, 0, `${origin}\n${stdout}`);
+    assert.ok(stdout.includes('skip: clone keel (already done)\n'), origin);
+    assert.doesNotMatch(stdout, /a real run would stop here/, origin);
+  }
+
+  const refused: Array<[string, (box: Sandbox) => void, RegExp]> = [
+    ['another origin', (box) => keelCheckout(box, 'https://github.com/someone/keel.git'), /origin is https:\/\/github\.com\/someone\/keel\.git/],
+    ['a lookalike origin', (box) => keelCheckout(box, 'https://github.com/flareshin/keel-fork'), /origin is https:\/\/github\.com\/flareshin\/keel-fork/],
+    ['no origin', (box) => keelCheckout(box, null), /origin is \(none\)/],
+    ['a dirty tree', (box) => writeFileSync(path.join(keelCheckout(box, 'https://github.com/flareshin/keel'), 'stray.txt'), 'x'), /uncommitted changes/],
+    ['not a checkout', (box) => mkdirSync(path.join(box.home, 'git', 'keel'), { recursive: true }), /not a git checkout/],
+  ];
+  for (const [name, arrange, message] of refused) {
+    const box = sandbox(t, { git: REAL_GIT, jq: REAL_JQ });
+    arrange(box);
+    const real = box.run([]);
+    assert.equal(real.status, 1, `${name}\n${real.stdout}`);
+    assert.match(real.stdout, message, name);
+    assert.match(real.stdout, /Nothing was run/, name);
+    assert.equal(box.called().some((call) => call.startsWith('claude ') || call.startsWith('git clone')), false, name);
+    assert.equal(existsSync(path.join(box.home, 'link-calls.log')) && linkCalls(box).some((call) => call !== '--check'), false, name);
+    const dry = box.run(['--dry-run']);
+    assert.equal(dry.status, 0, name);
+    assert.match(dry.stdout, /a real run would stop here/, name);
+  }
+});
+
+test('an existing install recorded in full link mode stops with the README guidance and is never converted', (t) => {
+  const states: Array<[string, string | null, boolean]> = [
+    ['mode full', '{"mode":"full"}', true],
+    ['mode absent', '{}', true],
+    ['mode plugin', '{"mode":"plugin"}', false],
+    ['no link state', null, false],
+  ];
+  for (const [name, state, stops] of states) {
+    for (const dataDir of [null, 'data']) {
+      const box = sandbox(t, { git: REAL_GIT, jq: REAL_JQ });
+      keelCheckout(box, 'https://github.com/flareshin/keel', 'exit 1');
+      const stateDir = path.join(dataDir === null ? path.join(box.home, '.claude') : path.join(box.home, dataDir), 'state', 'keel');
+      if (state !== null) {
+        mkdirSync(stateDir, { recursive: true });
+        writeFileSync(path.join(stateDir, 'link-state.json'), state);
+      }
+      const env: Record<string, string> = dataDir === null ? {} : { KEEL_DATA_DIR: path.join(box.home, dataDir) };
+      const real = box.run([], env);
+      const label = `${name} data=${dataDir}`;
+      if (stops) {
+        assert.equal(real.status, 1, `${label}\n${real.stdout}`);
+        assert.match(real.stdout, /linked in full mode/, label);
+        assert.match(real.stdout, /docs\/install\.md/, label);
+        assert.equal(box.called().some((call) => call.startsWith('claude ')), false, label);
+        assert.equal(existsSync(path.join(box.home, 'link-calls.log')) && linkCalls(box).some((call) => call.includes('--plugin')), false, label);
+      } else {
+        assert.doesNotMatch(real.stdout, /linked in full mode/, label);
+        assert.ok(box.called().some((call) => call.startsWith('claude plugin')), label);
+      }
+    }
+  }
 });
 
 test('a run prints each command before it and stops at the first failure', (t) => {

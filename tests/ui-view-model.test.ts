@@ -23,6 +23,7 @@ test('the badge list is exactly the SCREENS list in its order', () => {
     'push-ready*',
     'not ready',
     'ungated (keel not installed)',
+    'ungated (keel link drift)',
   ]);
   assert.deepEqual(Object.keys(GATE_BADGE_CODES), [...GATE_BADGES]);
 });
@@ -69,6 +70,19 @@ test('refusal text names the file and variable, or the dev build rule', () => {
   const dev = refusalText({ kind: 'dev_build', gate: 'unknown', detail: 'exit 2: usage' });
   assert.equal(dev.title, 'Dev build cannot host sessions on gated repos. Use the packaged build.');
   assert.match(dev.detail, /unknown \(exit 2: usage\)/);
+});
+
+test('a keel refusal names its cause: not installed, link drift, or the settings file that turns keel off', () => {
+  const listed = { kind: 'keel_missing', reason: 'listed', detail: 'acme/app' } as const;
+  assert.match(refusalText({ ...listed, cause: 'not_installed', causeDetail: 'keel CLI' }).title, /^keel is not installed/);
+  const drift = refusalText({ ...listed, cause: 'link_drift', causeDetail: 'exit 1 (drift)' });
+  assert.match(drift.title, /links have drifted \(exit 1 \(drift\)\).*~\/git\/keel\/bin\/link --check/);
+  assert.doesNotMatch(drift.title, /not installed/);
+  const project = refusalText({ ...listed, cause: 'project_disabled', causeDetail: '/wt/.claude/settings.local.json' });
+  assert.match(project.title, /^\/wt\/\.claude\/settings\.local\.json turns keel@keel off/);
+  assert.match(project.detail, /acme\/app/);
+  const stopped = refusalText({ kind: 'settings', finding: { kind: 'keel_plugin_disabled', file: '/wt/.claude/settings.json' } });
+  assert.equal(stopped.detail, 'enabledPlugins["keel@keel"] in /wt/.claude/settings.json turns keel off for this worktree');
 });
 
 test('the tab mark labels the waiting state as estimated and the ended state with its exit code', () => {

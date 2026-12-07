@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { isKeelMissing, KEEL_README_COMMANDS, type KeelCheckView } from '../src/shared/keelSetup.ts';
+import { isKeelMissing, keelChipText, keelLessBadge, KEEL_README_COMMANDS, type KeelCheckView, type KeelSetupView } from '../src/shared/keelSetup.ts';
 import {
   detectKeel,
   JQ_CANDIDATES,
@@ -15,7 +15,7 @@ import {
   type CommandRun,
   type KeelProbeDeps,
 } from '../src/main/keelSetup.ts';
-import { keelPluginEnabled } from '../src/main/settingsEnv.ts';
+import { claudeUserConfigDir, keelPluginDisabledIn, keelPluginEnabled, projectSettingsFiles } from '../src/main/settingsEnv.ts';
 
 const HOME = '/Users/owner';
 const ENV = { HOME, PATH: '/opt/homebrew/bin:/usr/bin', KEEL_DATA_DIR: '/Users/owner/.claude', KEEL_OVERLAY_DIR: '/Users/owner/git/keel-overlay' };
@@ -189,4 +189,104 @@ test('the copied commands are the README install commands', () => {
     KEEL_README_COMMANDS,
     'git clone https://github.com/flareshin/keel ~/git/keel\ncd ~/git/keel\nclaude plugin marketplace add ~/git/keel\nclaude plugin install keel@keel\nbin/link --plugin\nbin/link --write --plugin\nbin/link --check',
   );
+});
+
+test('the plugin check reads settings.json in the config dir sessions get: an absolute CLAUDE_CONFIG_DIR, else ~/.claude; KEEL_DATA_DIR plays no part', async () => {
+  const cases: Array<[Record<string, string>, string]> = [
+    [{ CLAUDE_CONFIG_DIR: '/x' }, '/x/settings.json'],
+    [{ CLAUDE_CONFIG_DIR: '/x', KEEL_DATA_DIR: '/y' }, '/x/settings.json'],
+    [{ KEEL_DATA_DIR: '/y' }, '/Users/owner/.claude/settings.json'],
+    [{ CLAUDE_CONFIG_DIR: 'relative/dir' }, '/Users/owner/.claude/settings.json'],
+    [{ CLAUDE_CONFIG_DIR: '' }, '/Users/owner/.claude/settings.json'],
+  ];
+  for (const [env, expected] of cases) {
+    const { deps, settingsRead } = probe(installedWorld());
+    await detectKeel({ ...deps, env: { HOME, PATH: '/usr/bin', ...env } });
+    assert.deepEqual(settingsRead, [expected], JSON.stringify(env));
+    assert.equal(claudeUserConfigDir(HOME, env), path.dirname(expected));
+  }
+});
+
+test('CLAUDE_CONFIG_DIR=/x with no keel in /x counts as missing while ~/.claude enables keel', async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-config-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const home = path.join(dir, 'home');
+  const configDir = path.join(dir, 'x');
+  mkdirSync(path.join(home, '.claude'), { recursive: true });
+  mkdirSync(configDir);
+  writeFileSync(path.join(home, '.claude', 'settings.json'), '{"enabledPlugins":{"keel@keel":true}}');
+  const world = installedWorld();
+  const { deps } = probe(world);
+  const detection = await detectKeel({ ...deps, home, env: { HOME: home, PATH: '/usr/bin', CLAUDE_CONFIG_DIR: configDir }, pluginEnabled: (file) => keelPluginEnabled(file) });
+  assert.equal(byId(detection.checks).plugin!.ok, false);
+  assert.equal(byId(detection.checks).plugin!.detail, `not enabled in ${configDir}/settings.json`);
+  assert.equal(detection.missing, true);
+});
+
+test('detection names its status: installed, not installed, or link drift only when the CLI and plugin pass and bin/link --check exits 1', async () => {
+  const cases: Array<[string, (world: ProbeWorld) => void, string]> = [
+    ['installed', () => {}, 'installed'],
+    ['drift', (world) => (world.linkCheck = { exitCode: 1, stdout: '' }), 'link_drift'],
+    ['drift with jq and the checkout absent', (world) => ((world.linkCheck = { exitCode: 1, stdout: '' }), world.executables.delete('/usr/bin/jq'), world.existing.clear()), 'link_drift'],
+    ['refused', (world) => (world.linkCheck = { exitCode: 3, stdout: '' }), 'not_installed'],
+    ['timeout', (world) => (world.linkCheck = { exitCode: null, stdout: '', failure: 'timed out' }), 'not_installed'],
+    ['drift without plugin', (world) => ((world.linkCheck = { exitCode: 1, stdout: '' }), (world.pluginEnabled = false)), 'not_installed'],
+    ['drift without CLI', (world) => ((world.linkCheck = { exitCode: 1, stdout: '' }), world.executables.delete('/Users/owner/.claude/bin/keel')), 'not_installed'],
+  ];
+  for (const [name, change, status] of cases) {
+    const world = installedWorld();
+    change(world);
+    const detection = await detectKeel(probe(world).deps);
+    assert.equal(detection.status, status, name);
+    assert.equal(detection.missing, status !== 'installed', name);
+  }
+});
+
+test('a project or local settings file disables keel only with an own enabledPlugins["keel@keel"] that is not true', (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-project-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const [project, local] = projectSettingsFiles(dir) as [string, string];
+  assert.deepEqual([project, local], [path.join(dir, '.claude', 'settings.json'), path.join(dir, '.claude', 'settings.local.json')]);
+  assert.equal(keelPluginDisabledIn([project, local]), null);
+  mkdirSync(path.join(dir, '.claude'));
+  const cases: Array<[string, boolean]> = [
+    ['{"enabledPlugins":{"keel@keel":false}}', true],
+    ['{"enabledPlugins":{"keel@keel":"false"}}', true],
+    ['{"enabledPlugins":{"keel@keel":null}}', true],
+    ['{"enabledPlugins":{"keel@keel":true}}', false],
+    ['{"enabledPlugins":{"other@keel":false}}', false],
+    ['{"enabledPlugins":[]}', false],
+    ['{}', false],
+    ['not json', false],
+  ];
+  for (const [text, disabled] of cases) {
+    writeFileSync(local, text);
+    assert.equal(keelPluginDisabledIn([project, local]), disabled ? local : null, text);
+  }
+  writeFileSync(local, '{}');
+  writeFileSync(project, '{"enabledPlugins":{"keel@keel":false}}');
+  assert.equal(keelPluginDisabledIn([project, local]), project);
+});
+
+const readView = (status: 'installed' | 'not_installed' | 'link_drift', registry: Extract<KeelSetupView, { state: 'read' }>['registry']): KeelSetupView => ({
+  state: 'read',
+  checks: [],
+  missing: status !== 'installed',
+  status,
+  registry,
+  firstRun: false,
+  dismissed: false,
+  installAvailable: true,
+});
+
+test('link drift has its own chip and badge, distinct from not installed', () => {
+  assert.equal(keelChipText(readView('installed', { kind: 'none' })), null);
+  assert.equal(keelChipText(readView('not_installed', { kind: 'none' })), 'keel: not installed');
+  assert.equal(keelChipText(readView('link_drift', { kind: 'none' })), 'keel: link drift (run ~/git/keel/bin/link --check)');
+  assert.equal(keelChipText({ state: 'checking' }), null);
+  assert.equal(keelLessBadge(readView('not_installed', { kind: 'none' })), 'ungated (keel not installed)');
+  assert.equal(keelLessBadge(readView('link_drift', { kind: 'none' })), 'ungated (keel link drift)');
+  assert.equal(keelLessBadge(readView('link_drift', { kind: 'rows', count: 1 })), null);
+  assert.equal(keelLessBadge(readView('installed', { kind: 'none' })), null);
+  assert.equal(keelLessBadge(undefined), null);
 });

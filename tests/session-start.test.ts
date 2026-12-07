@@ -59,16 +59,16 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
       now: () => 0,
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
-      watchSettings: (files, handlers) => watchSettings(files, policy, handlers, { intervalMs: options.watchMs ?? 20 }),
+      watchSettings: (files, handlers, scope) => watchSettings(files, policy, handlers, { intervalMs: options.watchMs ?? 20, keelPluginFiles: scope.keelPluginFiles }),
       startChat: chats.starter,
     },
     { data: () => {}, state: (id, state) => states.push([id, state]), permissionsOrHooksChanged: (id, file) => settingsChanges.push([id, file]) },
   );
   const deps: SessionStartDeps = {
     isPackaged: options.isPackaged,
-    keelMissing: async () => {
+    keelAbsence: async () => {
       events.push('keel');
-      return options.keelLess !== undefined;
+      return options.keelLess === undefined ? null : { cause: 'not_installed', detail: 'keel CLI' };
     },
     readRegistry: () => {
       events.push('registry');
@@ -271,13 +271,13 @@ const BUILDS_AND_KINDS: Array<[boolean, 'terminal' | 'chat']> = [
   [false, 'chat'],
 ];
 
-test('hole: with the keel CLI present but the plugin absent, a packaged terminal in a gated repo is refused, not started without hooks', async (t) => {
+test('a keel absence refuses a packaged terminal in a listed repo even where the keel gate says gated (unit; the end-to-end hole test is in controller.test.ts)', async (t) => {
   const { userDir, worktree } = worktreeDir(t);
   const { deps, ptys, events, sessions } = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir, keelLess: LISTED });
   t.after(() => sessions.closeAll());
   const result = await startSession(deps, request(worktree));
   assert.ok(result.ok);
-  assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'keel_missing', reason: 'listed', detail: 'acme/app' } });
+  assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'keel_missing', cause: 'not_installed', causeDetail: 'keel CLI', reason: 'listed', detail: 'acme/app' } });
   assert.equal(ptys.length, 0);
   assert.deepEqual(events, ['keel', 'registry', 'origin']);
 });
@@ -289,7 +289,7 @@ test('keel missing with a listed repo: no terminal or chat starts, packaged or d
     t.after(() => sessions.closeAll());
     const result = await startSession(deps, request(worktree, kind));
     assert.ok(result.ok);
-    assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'keel_missing', reason: 'listed', detail: 'acme/app' } }, `${kind} packaged=${isPackaged}`);
+    assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'keel_missing', cause: 'not_installed', causeDetail: 'keel CLI', reason: 'listed', detail: 'acme/app' } }, `${kind} packaged=${isPackaged}`);
     assert.equal(ptys.length + chats.started.length, 0);
     assert.deepEqual(events, ['keel', 'registry', 'origin']);
   }
@@ -329,7 +329,7 @@ test('keel missing with a broken registry refuses every repo, listed or not', as
     assert.ok(result.ok);
     assert.deepEqual(result.session.state, {
       phase: 'refused',
-      refusal: { kind: 'keel_missing', reason: 'registry_broken', detail: 'the first line does not start with origin' },
+      refusal: { kind: 'keel_missing', cause: 'not_installed', causeDetail: 'keel CLI', reason: 'registry_broken', detail: 'the first line does not start with origin' },
     });
     assert.equal(run.ptys.length + run.chats.started.length, 0);
     assert.deepEqual(run.events, ['keel', 'registry']);
@@ -344,7 +344,7 @@ test('keel missing with registry rows and an origin that cannot be read refuses 
   assert.ok(result.ok);
   assert.deepEqual(result.session.state, {
     phase: 'refused',
-    refusal: { kind: 'keel_missing', reason: 'origin_unknown', detail: 'the origin remote could not be read' },
+    refusal: { kind: 'keel_missing', cause: 'not_installed', causeDetail: 'keel CLI', reason: 'origin_unknown', detail: 'the origin remote could not be read' },
   });
   assert.equal(run.ptys.length, 0);
 });
@@ -357,4 +357,49 @@ test('keel present: the registry and origin are not read and the keel gate decid
   assert.ok(result.ok);
   assert.equal(result.session.state.phase === 'refused' && result.session.state.refusal.kind, 'dev_build');
   assert.deepEqual(dev.events, ['keel', 'gate']);
+});
+
+test('a session admitted with keel present stops when a project or local file disables keel@keel mid-session', async (t) => {
+  for (const file of ['settings.json', 'settings.local.json']) {
+    const { userDir, worktree } = worktreeDir(t);
+    for (const [kind, gate] of [['terminal', { kind: 'gated' }], ['chat', { kind: 'ungated' }]] as const) {
+      const run = harness({ isPackaged: true, gate, userDir });
+      t.after(() => run.sessions.closeAll());
+      const result = await startSession(run.deps, request(worktree, kind));
+      assert.ok(result.ok);
+      assert.notEqual(result.session.state.phase, 'refused');
+      const target = path.join(worktree, '.claude', file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, JSON.stringify({ enabledPlugins: { 'keel@keel': false } }));
+      await waitUntil(() => run.states.some(([, state]) => state.phase === 'stopped'));
+      const stopped = run.states.find(([, state]) => state.phase === 'stopped')![1];
+      assert.deepEqual(stopped, { phase: 'stopped', finding: { kind: 'keel_plugin_disabled', file: target } }, `${file} ${kind}`);
+      rmSync(target);
+    }
+  }
+});
+
+test('enabling keel@keel or another plugin in a project file does not stop a session', async (t) => {
+  const { userDir, worktree, writeLocal } = worktreeDir(t);
+  const run = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir });
+  t.after(() => run.sessions.closeAll());
+  const result = await startSession(run.deps, request(worktree));
+  assert.ok(result.ok);
+  writeLocal({ enabledPlugins: { 'keel@keel': true, 'other@market': false } });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(run.states.some(([, state]) => state.phase === 'stopped'), false);
+  assert.equal(run.killed.length, 0);
+});
+
+test('a session admitted without keel is not stopped by a keel disable already in its project file', async (t) => {
+  const { userDir, worktree, writeLocal } = worktreeDir(t);
+  writeLocal({ enabledPlugins: { 'keel@keel': false } });
+  const run = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir, keelLess: { registry: { kind: 'none' }, origin: null } });
+  t.after(() => run.sessions.closeAll());
+  const result = await startSession(run.deps, request(worktree));
+  assert.ok(result.ok);
+  assert.notEqual(result.session.state.phase, 'refused');
+  writeLocal({ enabledPlugins: { 'keel@keel': false }, permissions: { allow: ['Read'] } });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(run.states.some(([, state]) => state.phase === 'stopped'), false);
 });

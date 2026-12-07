@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
-import { isKeelMissing, type KeelCheckView, type KeelInstallResult, type KeelRegistryView, type KeelSetupView } from '../shared/keelSetup.ts';
+import type { KeelAbsenceCause } from '../shared/ipc.ts';
+import { isKeelMissing, KEEL_MISSING_CHECK_IDS, type KeelCheckView, type KeelInstallResult, type KeelRegistryView, type KeelSetupView, type KeelStatus } from '../shared/keelSetup.ts';
 import { binaryCandidates } from './binaries.ts';
 import type { GatedRegistry } from './gatedRegistry.ts';
+import { claudeUserConfigDir } from './settingsEnv.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const KEEL_CHECKOUT = 'git/keel';
@@ -20,6 +22,7 @@ export const KEEL_SETUP_COMMANDS = {
 } as const;
 
 export const LINK_CHECK_EXIT_MEANINGS: Readonly<Record<number, string>> = { 0: 'no drift', 1: 'drift', 2: 'usage error', 3: 'refused', 70: 'internal error' };
+const LINK_DRIFT_EXIT = 1;
 
 export function keelCheckoutDir(home: string): string {
   return path.join(home, KEEL_CHECKOUT);
@@ -68,12 +71,18 @@ export interface KeelProbeDeps {
 export interface KeelDetection {
   checks: KeelCheckView[];
   missing: boolean;
+  status: KeelStatus;
   cliPath: string | null;
+}
+
+export interface KeelAbsence {
+  cause: KeelAbsenceCause;
+  detail: string;
 }
 
 export async function detectKeel(deps: KeelProbeDeps): Promise<KeelDetection> {
   const checkout = keelCheckoutDir(deps.home);
-  const settingsFile = path.join(deps.env.KEEL_DATA_DIR ?? path.join(deps.home, '.claude'), 'settings.json');
+  const settingsFile = path.join(claudeUserConfigDir(deps.home, deps.env), 'settings.json');
   const [cliPath, link, node, jqPath] = await Promise.all([
     firstExecutable(binaryCandidates(deps.home).keel, deps.isExecutable),
     linkCheck(deps),
@@ -90,7 +99,13 @@ export async function detectKeel(deps: KeelProbeDeps): Promise<KeelDetection> {
     { id: 'node', label: `node ${MIN_NODE_MAJOR} or newer`, ok: node.ok, detail: node.detail },
     { id: 'jq', label: 'jq', ok: jqPath !== null, detail: jqPath ?? `not found in ${JQ_CANDIDATES.join(', ')}` },
   ];
-  return { checks, missing: isKeelMissing(checks), cliPath };
+  return { checks, missing: isKeelMissing(checks), status: keelStatus(checks, link.exitCode), cliPath };
+}
+
+function keelStatus(checks: readonly KeelCheckView[], linkExit: number | null): KeelStatus {
+  if (!isKeelMissing(checks)) return 'installed';
+  const failed = checks.filter((check) => KEEL_MISSING_CHECK_IDS.includes(check.id) && !check.ok).map((check) => check.id);
+  return failed.length === 1 && failed[0] === 'link' && linkExit === LINK_DRIFT_EXIT ? 'link_drift' : 'not_installed';
 }
 
 async function firstExecutable(candidates: readonly string[], isExecutable: (file: string) => Promise<boolean>): Promise<string | null> {
@@ -98,13 +113,13 @@ async function firstExecutable(candidates: readonly string[], isExecutable: (fil
   return null;
 }
 
-async function linkCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: string }> {
+async function linkCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: string; exitCode: number | null }> {
   const [file, ...args] = linkCheckArgv(deps.home) as [string, ...string[]];
-  if (!(await deps.isExecutable(file))) return { ok: false, detail: `not run: ${file} not found` };
+  if (!(await deps.isExecutable(file))) return { ok: false, detail: `not run: ${file} not found`, exitCode: null };
   const run = await deps.run(file, args, deps.env);
-  if (run.exitCode === null) return { ok: false, detail: `did not finish: ${run.failure ?? 'unknown failure'}` };
+  if (run.exitCode === null) return { ok: false, detail: `did not finish: ${run.failure ?? 'unknown failure'}`, exitCode: null };
   const meaning = LINK_CHECK_EXIT_MEANINGS[run.exitCode] ?? 'unexpected';
-  return { ok: run.exitCode === 0, detail: `exit ${run.exitCode} (${meaning})` };
+  return { ok: run.exitCode === 0, detail: `exit ${run.exitCode} (${meaning})`, exitCode: run.exitCode };
 }
 
 async function nodeCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: string }> {
@@ -120,6 +135,7 @@ async function nodeCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: st
 export interface KeelSetupDeps {
   isPackaged: boolean;
   probe: () => Promise<KeelDetection>;
+  projectDisablesKeel: (cwd: string) => string | null;
   readRegistry: () => GatedRegistry;
   installScript: () => string | null;
   openTerminal: (argv: readonly string[]) => Promise<CommandRun>;
@@ -146,6 +162,7 @@ export class KeelSetup {
     this.#registry = registryView(this.#deps.readRegistry());
     this.#deps.log('keel.setup', {
       missing: detection.missing,
+      status: detection.status,
       checks: Object.fromEntries(detection.checks.map((check) => [check.id, check.ok])),
       node: detection.checks.find((check) => check.id === 'node')?.detail ?? null,
       link: detection.checks.find((check) => check.id === 'link')?.detail ?? null,
@@ -155,8 +172,14 @@ export class KeelSetup {
     return detection;
   }
 
-  async missing(): Promise<boolean> {
-    return (await this.check()).missing;
+  async absence(cwd: string): Promise<KeelAbsence | null> {
+    const detection = await this.check();
+    if (detection.status === 'link_drift') return { cause: 'link_drift', detail: detectionDetail(detection, 'link') };
+    if (detection.status === 'not_installed') return { cause: 'not_installed', detail: missingLabels(detection) };
+    const file = this.#deps.projectDisablesKeel(cwd);
+    if (file === null) return null;
+    this.#deps.log('keel.project_disabled', { cwd, file });
+    return { cause: 'project_disabled', detail: file };
   }
 
   registry(): GatedRegistry {
@@ -169,6 +192,7 @@ export class KeelSetup {
       state: 'read',
       checks: this.#last.checks,
       missing: this.#last.missing,
+      status: this.#last.status,
       registry: this.#registry,
       firstRun: !this.#deps.seen(),
       dismissed: this.#dismissed,
@@ -203,6 +227,17 @@ export class KeelSetup {
     this.#deps.log('keel.install_opened', { script, exitCode: run.exitCode, failure: run.failure ?? null });
     return run.exitCode === 0 ? { ok: true } : { ok: false, error: `Terminal could not be opened (${run.failure ?? `exit ${String(run.exitCode)}`})` };
   }
+}
+
+function detectionDetail(detection: KeelDetection, id: KeelCheckView['id']): string {
+  return detection.checks.find((check) => check.id === id)?.detail ?? '';
+}
+
+function missingLabels(detection: KeelDetection): string {
+  return detection.checks
+    .filter((check) => KEEL_MISSING_CHECK_IDS.includes(check.id) && !check.ok)
+    .map((check) => check.label)
+    .join(', ');
 }
 
 function registryView(registry: GatedRegistry): KeelRegistryView {

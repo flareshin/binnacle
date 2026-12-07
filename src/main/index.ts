@@ -41,7 +41,7 @@ import { ProjectStore } from './projectStore.ts';
 import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
 import { servicesWhileStarting, type StartedApp } from './startup.ts';
-import { keelPluginEnabled, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
+import { keelPluginDisabledIn, keelPluginEnabled, projectSettingsFiles, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
 
@@ -149,7 +149,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
       now: () => performance.now(),
       newSessionId: randomUUID,
       log,
-      watchSettings: (files, handlers): (() => void) => watchSettings(files, (): SettingsPolicy => controller.settingsPolicy(), handlers),
+      watchSettings: (files, handlers, scope): (() => void) => watchSettings(files, (): SettingsPolicy => controller.settingsPolicy(), handlers, { keelPluginFiles: scope.keelPluginFiles }),
       records: {
         spawned: (pid, sessionId) => void recordSpawn(appState, sessions, pid, sessionId, log),
         released: (pid) => appState.removeSpawn(pid),
@@ -200,6 +200,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
         pluginEnabled: (file) => keelPluginEnabled(file),
         run: execSetupCommand,
       }),
+    projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
     readRegistry: () => readGatedRegistry(gatedReposFile(runtime.spawnEnv.KEEL_OVERLAY_DIR ?? path.join(runtime.host.home, KEEL_OVERLAY_DIR_DEFAULT))),
     installScript: bundledInstallScript,
     openTerminal: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),

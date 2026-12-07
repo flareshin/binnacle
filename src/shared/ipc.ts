@@ -109,7 +109,8 @@ export type SettingsFinding =
   | { kind: 'plugin_dirs_unconfirmed'; file: string; value: string }
   | { kind: 'credential_helper_forbidden'; file: string; key: string }
   | { kind: 'credential_helper_unconfirmed'; file: string; key: string }
-  | { kind: 'unreadable'; file: string; detail: string };
+  | { kind: 'unreadable'; file: string; detail: string }
+  | { kind: 'keel_plugin_disabled'; file: string };
 
 export type GateKind = 'gated' | 'ungated' | 'unknown';
 
@@ -117,9 +118,11 @@ export type StartRefusal =
   | { kind: 'settings'; finding: SettingsFinding }
   | { kind: 'dev_build'; gate: Exclude<GateKind, 'ungated'>; detail: string }
   | { kind: 'chat_gated'; gate: Exclude<GateKind, 'ungated'>; detail: string }
-  | { kind: 'keel_missing'; reason: KeelLessReason; detail: string };
+  | { kind: 'keel_missing'; cause: KeelAbsenceCause; causeDetail: string; reason: KeelLessReason; detail: string };
 
 export type KeelLessReason = 'listed' | 'origin_unknown' | 'registry_broken';
+
+export type KeelAbsenceCause = 'not_installed' | 'link_drift' | 'project_disabled';
 
 export type SessionState =
   | { phase: 'starting' }

@@ -11,7 +11,7 @@ import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
 import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
-import { showsKeelLessBadge } from '../shared/keelSetup.ts';
+import { keelLessBadge as keelLessBadgeFor } from '../shared/keelSetup.ts';
 import { CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
@@ -230,7 +230,7 @@ export function App({ api }: { api: BinnacleApi }) {
     snapshot?.firstLaunch.dataDirsConfirmed && !pluginDirsSheetOpen && pendingCredentialHelper && credentialHelperDismissed !== pendingCredentialHelperId,
   );
   const keelSetup = snapshot?.keelSetup ?? null;
-  const keelLess = showsKeelLessBadge(keelSetup ?? undefined);
+  const keelLessBadge = keelLessBadgeFor(keelSetup ?? undefined);
   const keelSheetView =
     snapshot?.firstLaunch.dataDirsConfirmed &&
     !pluginDirsSheetOpen &&
@@ -369,7 +369,7 @@ export function App({ api }: { api: BinnacleApi }) {
             projects={projects}
             sessions={sessions}
             gates={gatesByWorktree}
-            keelLess={keelLess}
+            keelLessBadge={keelLessBadge}
             queue={gate.queue}
             selectedWorktreeId={selectedWorktreeId}
             onSelectWorktree={selectWorktree}
@@ -382,7 +382,7 @@ export function App({ api }: { api: BinnacleApi }) {
             selectedWorktreeId={selectedWorktreeId}
             addProjectError={addProjectError}
             gates={gatesByWorktree}
-            keelLess={keelLess}
+            keelLessBadge={keelLessBadge}
             queue={gate.queue}
             showUnread={gate.showUnread}
             approvalError={approvalError}
@@ -417,7 +417,7 @@ export function App({ api }: { api: BinnacleApi }) {
         {gateInColumn ? (
           gatePanel
         ) : (
-          <GateRail view={selectedGate} keelLess={keelLess} expanded={gateExpanded} onToggle={() => setGateExpanded((expanded) => !expanded)} />
+          <GateRail view={selectedGate} keelLessBadge={keelLessBadge} expanded={gateExpanded} onToggle={() => setGateExpanded((expanded) => !expanded)} />
         )}
         {!gateInColumn && gateExpanded && <div className="gate-overlay">{gatePanel}</div>}
       </div>

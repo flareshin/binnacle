@@ -43,4 +43,5 @@ const BADGE_STYLES: Record<GateBadge, BadgeStyle> = {
   'push-ready*': 'outline',
   'not ready': 'plain',
   'ungated (keel not installed)': 'dim',
+  'ungated (keel link drift)': 'dim',
 };

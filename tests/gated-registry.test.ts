@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { GATED_REPOS_FILE, keelLessDecision, normalizeRepoKey, parseGatedRegistry, readGatedRegistry } from '../src/main/gatedRegistry.ts';
 
 const KEEL_HELPER_OUTCOMES_REPO_KEY: Array<[string, string | null]> = [
@@ -94,3 +95,37 @@ test('the keel-less decision: no registry runs, a listed repo is refused, an unl
   assert.deepEqual(keelLessDecision(rows, null), { run: false, reason: 'origin_unknown', detail: 'the origin remote could not be read' });
   assert.deepEqual(keelLessDecision({ kind: 'broken', detail: 'no origin header' }, 'team/tool'), { run: false, reason: 'registry_broken', detail: 'no origin header' });
 });
+
+const KEEL_REGISTRY_MODULE = path.join(os.homedir(), 'git', 'keel', 'lib', 'evidence', 'registry.ts');
+const EDGE_CHARACTERS = ['', ' ', '\t', '\n', '\r', '\u000b', '\u000c', '\u001c', '\u001f', '\u0085', '\u00a0', '\u1680', '\u2000', '\u2028', '\u3000', '\ufeff', '\u200b'];
+const ORIGIN_PREFIXES = ['', 'https://github.com/', 'git@github.com:', 'ssh://git@host:22/', 'file:///tmp/', '/', 'host:', 'C:\\'];
+const ORIGIN_PATHS = ['Acme/App', 'a/b/c', 'single', '', 'x/', 'org/repo.git', 'org/repo.git/', 'ORG/Repo.GIT', 'o/r.git.git', 'o//r', 'o/r//', '.git', 'o/.git', 'a:b:c'];
+const RANDOM_ALPHABET = ['a', 'B', '/', ':', '.', 'g', 'i', 't', ' ', '\t', '\u0085', '\u00a0', '\ufeff', '\u001f', '-', '_', '\\'];
+
+function generatedOrigins(): Array<string | null | undefined> {
+  const origins: Array<string | null | undefined> = [null, undefined, ''];
+  for (const prefix of ORIGIN_PREFIXES)
+    for (const repoPath of ORIGIN_PATHS)
+      for (const edge of EDGE_CHARACTERS) {
+        origins.push(`${prefix}${repoPath}${edge}`, `${edge}${prefix}${repoPath}`, `${edge}${prefix}${repoPath}${edge}`);
+      }
+  let seed = 20261207;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+  for (let n = 0; n < 5000; n++) {
+    const length = next() % 14;
+    origins.push(Array.from({ length }, () => RANDOM_ALPHABET[next() % RANDOM_ALPHABET.length]).join(''));
+  }
+  return origins;
+}
+
+test(
+  "normalizeRepoKey agrees with keel's own normalizeRepoKey on generated origins (imported in this test only, from the local keel checkout)",
+  { skip: existsSync(KEEL_REGISTRY_MODULE) ? false : `${KEEL_REGISTRY_MODULE} is absent` },
+  async () => {
+    const keel = (await import(pathToFileURL(KEEL_REGISTRY_MODULE).href)) as { normalizeRepoKey: (origin: string | null | undefined) => string | null };
+    const origins = generatedOrigins();
+    assert.ok(origins.length > 5000);
+    const disagreements = origins.filter((origin) => normalizeRepoKey(origin) !== keel.normalizeRepoKey(origin));
+    assert.deepEqual(disagreements.slice(0, 10).map((origin) => JSON.stringify(origin)), []);
+  },
+);

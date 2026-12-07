@@ -9,11 +9,13 @@ import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import { AppController } from '../src/main/controller.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
 import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keelSetup.ts';
+import { installKeelFixture, type KeelInstall } from './helpers/keelFixture.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
 import { AppStateStore } from '../src/main/appStateStore.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { SessionManager } from '../src/main/sessionManager.ts';
+import { keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { FakePty } from './helpers/fakePty.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
@@ -32,9 +34,15 @@ interface KeelWorld {
   logged: string[];
 }
 
-const KEEL_PRESENT: KeelDetection = { checks: [], missing: false, cliPath: '/Users/owner/.claude/bin/keel' };
+const KEEL_PRESENT: KeelDetection = { checks: [], missing: false, status: 'installed', cliPath: '/Users/owner/.claude/bin/keel' };
 
-function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {}, dataDirsConfirmed = true, isPackaged = true) {
+function controllerFor(
+  t: test.TestContext,
+  dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {},
+  dataDirsConfirmed = true,
+  isPackaged = true,
+  options: { realKeel?: boolean } = {},
+) {
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
   const box = gitSandbox();
   t.after(box.cleanup);
@@ -59,9 +67,11 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
   const host = { home: path.join(box.dir, 'home'), user: 'owner', shell: '/bin/zsh', tmpdir: os.tmpdir() };
   const spawnEnv = buildSpawnEnv(host, dataDirs, []);
   const keel: KeelWorld = { missing: false, isPackaged, script: '/Applications/binnacle.app/Contents/Resources/keel-install.command', opened: [], copied: 0, logged: [] };
+  const install: KeelInstall | null = options.realKeel ? installKeelFixture(host.home) : null;
   const keelSetup = new KeelSetup({
     isPackaged,
-    probe: async () => ({ ...KEEL_PRESENT, missing: keel.missing }),
+    probe: install?.probe(spawnEnv) ?? (async () => ({ ...KEEL_PRESENT, missing: keel.missing, status: keel.missing ? 'not_installed' : 'installed' })),
+    projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
     readRegistry: () => readGatedRegistry(gatedReposFile(spawnEnv.KEEL_OVERLAY_DIR!)),
     installScript: () => keel.script,
     openTerminal: async (argv): Promise<CommandRun> => {
@@ -99,7 +109,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
       return dialog.answer(options);
     },
   });
-  return { box, dataDir, controller, sessions, killed, appState, dialog, keel };
+  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -375,18 +385,107 @@ test('keel missing: a repo whose real origin is listed in the overlay registry i
     assert.ok(result.ok);
     return result.session.state;
   };
-  assert.deepEqual(await startIn(listed), { phase: 'refused', refusal: { kind: 'keel_missing', reason: 'listed', detail: 'acme/app' } });
+  assert.deepEqual(await startIn(listed), {
+    phase: 'refused',
+    refusal: { kind: 'keel_missing', cause: 'not_installed', causeDetail: '', reason: 'listed', detail: 'acme/app' },
+  });
   assert.equal((await startIn(noOrigin)).phase, 'refused');
   assert.equal((await startIn(unlisted)).phase, 'starting');
   assert.deepEqual(controller.snapshot().keelSetup, {
     state: 'read',
     checks: [],
     missing: true,
+    status: 'not_installed',
     registry: { kind: 'rows', count: 1 },
     firstRun: true,
     dismissed: false,
     installAvailable: true,
   });
+});
+
+function overlayListing(t: test.TestContext, ...keys: string[]): string {
+  const overlay = mkdtempSync(path.join(os.tmpdir(), 'binnacle-overlay-'));
+  t.after(() => rmSync(overlay, { recursive: true, force: true }));
+  const rows = keys.map((key) => `${key}\tcode\tmain\t-\trequired\n`).join('');
+  writeFileSync(path.join(overlay, 'gated-repos.tsv'), `origin\tgate\tintegration_base\trisk_rules\ttests\n${rows}`);
+  return overlay;
+}
+
+function realKeelController(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: string } = {}) {
+  const run = controllerFor(t, { KEEL_OVERLAY_DIR: overlayListing(t, 'acme/app'), ...dataDirs }, true, true, { realKeel: true });
+  t.after(() => run.sessions.closeAll());
+  const repoWithOrigin = (name: string, origin: string) => {
+    const repo = run.box.initRepo(name);
+    run.box.fixtureGit(repo, 'remote', 'add', 'origin', origin);
+    return repo;
+  };
+  const worktreeIds = new Map<string, string>();
+  const startIn = async (repo: string) => {
+    if (!worktreeIds.has(repo)) {
+      const added = await run.controller.addProjectFrom(repo);
+      assert.ok(added.ok);
+      worktreeIds.set(repo, added.project.worktrees[0]!.id);
+    }
+    const result = await run.controller.createSession(worktreeIds.get(repo)!, 80, 24);
+    assert.ok(result.ok);
+    return result.session.state;
+  };
+  return { ...run, install: run.install!, repoWithOrigin, startIn };
+}
+
+const listedRefusal = (cause: string, causeDetail: string) => ({
+  phase: 'refused',
+  refusal: { kind: 'keel_missing', cause, causeDetail, reason: 'listed', detail: 'acme/app' },
+});
+
+test('hole, end to end: with the keel CLI present and bin/link clean but the plugin absent, the real detection refuses a packaged terminal in a listed repo', async (t) => {
+  const { install, repoWithOrigin, startIn } = realKeelController(t);
+  const listed = repoWithOrigin('app', 'https://github.com/acme/app.git');
+  assert.deepEqual(await startIn(listed), listedRefusal('not_installed', 'plugin keel@keel enabled'));
+  install.setPlugin(true);
+  assert.equal((await startIn(listed)).phase, 'starting');
+});
+
+test('keel detection is not cached: flipping the plugin and the link check between starts flips the result', async (t) => {
+  const { install, repoWithOrigin, startIn } = realKeelController(t);
+  const listed = repoWithOrigin('app', 'git@github.com:acme/app.git');
+  install.setPlugin(true);
+  assert.equal((await startIn(listed)).phase, 'starting');
+  install.setPlugin(false);
+  assert.deepEqual(await startIn(listed), listedRefusal('not_installed', 'plugin keel@keel enabled'));
+  install.setPlugin(true);
+  install.setLinkExit(1);
+  assert.deepEqual(await startIn(listed), listedRefusal('link_drift', 'exit 1 (drift)'));
+  install.setLinkExit(0);
+  assert.equal((await startIn(listed)).phase, 'starting');
+});
+
+test('the plugin check reads the settings of the config dir sessions get: CLAUDE_CONFIG_DIR without keel is missing even when ~/.claude enables it', async (t) => {
+  const configDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-config-'));
+  t.after(() => rmSync(configDir, { recursive: true, force: true }));
+  const { install, repoWithOrigin, startIn } = realKeelController(t, { CLAUDE_CONFIG_DIR: configDir });
+  const listed = repoWithOrigin('app', 'https://github.com/acme/app');
+  install.setPlugin(true);
+  assert.deepEqual(await startIn(listed), listedRefusal('not_installed', 'plugin keel@keel enabled'));
+  install.setPlugin(true, configDir);
+  assert.equal((await startIn(listed)).phase, 'starting');
+});
+
+test('a project or local settings file that disables keel@keel makes keel missing for that worktree only', async (t) => {
+  const { install, repoWithOrigin, startIn } = realKeelController(t);
+  install.setPlugin(true);
+  for (const file of ['settings.json', 'settings.local.json']) {
+    const listed = repoWithOrigin(`app-${file}`, 'https://github.com/acme/app.git');
+    mkdirSync(path.join(listed, '.claude'));
+    writeFileSync(path.join(listed, '.claude', file), JSON.stringify({ enabledPlugins: { 'keel@keel': false } }));
+    assert.deepEqual(await startIn(listed), listedRefusal('project_disabled', path.join(listed, '.claude', file)), file);
+  }
+  const unlisted = repoWithOrigin('tool', 'https://github.com/team/tool.git');
+  mkdirSync(path.join(unlisted, '.claude'));
+  writeFileSync(path.join(unlisted, '.claude', 'settings.local.json'), JSON.stringify({ enabledPlugins: { 'keel@keel': false } }));
+  assert.equal((await startIn(unlisted)).phase, 'starting');
+  const plain = repoWithOrigin('app-plain', 'https://github.com/acme/app.git');
+  assert.equal((await startIn(plain)).phase, 'starting');
 });
 
 test('install opens only the bundled script with a fixed open -a Terminal argv, and never from a dev build', async (t) => {

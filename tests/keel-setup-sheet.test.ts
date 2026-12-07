@@ -6,7 +6,7 @@ import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { worktreeBadge, type GateView } from '../src/shared/gate.ts';
 import type { BinaryView } from '../src/shared/ipc.ts';
-import { KEEL_LESS_BADGE, KEEL_NOT_INSTALLED_CHIP, showsKeelLessBadge, type KeelCheckView, type KeelSetupView } from '../src/shared/keelSetup.ts';
+import { KEEL_DRIFT_BADGE, KEEL_LESS_BADGE, KEEL_LINK_DRIFT_CHIP, KEEL_NOT_INSTALLED_CHIP, keelLessBadge, type KeelCheckView, type KeelSetupView } from '../src/shared/keelSetup.ts';
 import { badgeParts } from '../src/renderer/state/gateText.ts';
 import { GATE_BADGE_CODES } from '../src/renderer/state/viewModel.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -25,7 +25,7 @@ const CHECKS: KeelCheckView[] = [
 ];
 
 function readView(overrides: Partial<Extract<KeelSetupView, { state: 'read' }>> = {}): Extract<KeelSetupView, { state: 'read' }> {
-  return { state: 'read', checks: CHECKS, missing: true, registry: { kind: 'none' }, firstRun: true, dismissed: false, installAvailable: true, ...overrides };
+  return { state: 'read', checks: CHECKS, missing: true, status: 'not_installed', registry: { kind: 'none' }, firstRun: true, dismissed: false, installAvailable: true, ...overrides };
 }
 
 function renderSheet(view: Extract<KeelSetupView, { state: 'read' }>): string {
@@ -51,7 +51,7 @@ test('the buttons come in the brief order with Install first, focused while keel
 });
 
 test('with keel installed the sheet closes with Close, and a dev build offers no Install', () => {
-  const installed = renderSheet(readView({ missing: false, checks: CHECKS.map((check) => ({ ...check, ok: true })) }));
+  const installed = renderSheet(readView({ missing: false, status: 'installed', checks: CHECKS.map((check) => ({ ...check, ok: true })) }));
   assert.match(installed, />Close</);
   assert.doesNotMatch(installed, /Continue without keel/);
   const dev = renderSheet(readView({ installAvailable: false }));
@@ -65,22 +65,35 @@ test('the title bar shows the keel: not installed chip only while keel is missin
       createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics: null, auth: null, keelSetup, onOpenKeelSetup: () => {} }),
     );
   assert.match(titleBar(readView()), new RegExp(`<button[^>]*>${KEEL_NOT_INSTALLED_CHIP}</button>`));
-  assert.doesNotMatch(titleBar(readView({ missing: false })), /keel: not installed/);
-  assert.doesNotMatch(titleBar({ state: 'checking' }), /keel: not installed/);
+  assert.doesNotMatch(titleBar(readView({ missing: false, status: 'installed' })), /keel:/);
+  assert.doesNotMatch(titleBar({ state: 'checking' }), /keel:/);
+  const drift = titleBar(readView({ status: 'link_drift' }));
+  assert.ok(drift.includes(`>${KEEL_LINK_DRIFT_CHIP}</button>`), drift);
+  assert.doesNotMatch(drift, /not installed/);
+});
+
+test('link drift gets its own sheet title and wording, still refusing like missing', () => {
+  const html = renderSheet(readView({ status: 'link_drift' }));
+  assert.match(html, /<h1[^>]*>keel&#x27;s links have drifted<\/h1>/);
+  assert.match(html, /~\/git\/keel\/bin\/link --check/);
+  assert.ok(html.includes(KEEL_DRIFT_BADGE));
+  assert.doesNotMatch(html, /keel is not installed/);
 });
 
 test('every worktree reads ungated (keel not installed) only when keel is missing and there is no registry', () => {
   const view = { worktreeId: 'w1', checking: false, checkedAt: null, check: { kind: 'unknown', detail: 'keel not found' }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } } as GateView;
-  assert.equal(showsKeelLessBadge(readView()), true);
-  assert.equal(showsKeelLessBadge(readView({ registry: { kind: 'rows', count: 2 } })), false);
-  assert.equal(showsKeelLessBadge(readView({ missing: false })), false);
-  assert.equal(showsKeelLessBadge({ state: 'checking' }), false);
-  assert.equal(worktreeBadge(view, true), KEEL_LESS_BADGE);
-  assert.equal(worktreeBadge(null, true), KEEL_LESS_BADGE);
-  assert.equal(worktreeBadge(view, false), 'unknown');
-  assert.equal(worktreeBadge(null, false), null);
+  assert.equal(keelLessBadge(readView()), KEEL_LESS_BADGE);
+  assert.equal(keelLessBadge(readView({ registry: { kind: 'rows', count: 2 } })), null);
+  assert.equal(keelLessBadge(readView({ missing: false, status: 'installed' })), null);
+  assert.equal(keelLessBadge({ state: 'checking' }), null);
+  assert.equal(worktreeBadge(view, KEEL_LESS_BADGE), KEEL_LESS_BADGE);
+  assert.equal(worktreeBadge(null, KEEL_DRIFT_BADGE), KEEL_DRIFT_BADGE);
+  assert.equal(worktreeBadge(view, null), 'unknown');
+  assert.equal(worktreeBadge(null, null), null);
   assert.deepEqual(badgeParts(KEEL_LESS_BADGE), { text: 'ungated (keel not installed)', starred: false, style: 'dim' });
+  assert.deepEqual(badgeParts(KEEL_DRIFT_BADGE), { text: 'ungated (keel link drift)', starred: false, style: 'dim' });
   assert.equal(GATE_BADGE_CODES[KEEL_LESS_BADGE], 'NK');
+  assert.equal(GATE_BADGE_CODES[KEEL_DRIFT_BADGE], 'KD');
 });
 
 test('a missing keel CLI no longer replaces the app with the setup screen; a missing claude still does', () => {

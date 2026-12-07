@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { KEEL_README_COMMANDS, type KeelInstallResult, type KeelRegistryView, type KeelSetupView } from '../../shared/keelSetup.ts';
+import {
+  KEEL_DRIFT_BADGE,
+  KEEL_LESS_BADGE,
+  KEEL_README_COMMANDS,
+  type KeelInstallResult,
+  type KeelRegistryView,
+  type KeelSetupView,
+  type KeelStatus,
+} from '../../shared/keelSetup.ts';
 import { Sheet } from './Sheet.tsx';
 
 const STATUS_CLEAR_MS = 4000;
@@ -28,9 +36,9 @@ export function KeelSetupSheet({ view, onInstall, onCopy, onCheckAgain, onDismis
   };
 
   return (
-    <Sheet title={view.missing ? 'keel is not installed' : 'keel'} onDismiss={onDismiss} dismissible>
+    <Sheet title={SHEET_TITLES[view.status]} onDismiss={onDismiss} dismissible>
       <p className="sheet-text">
-        keel is optional but expected. {view.missing ? missingText(view.registry) : 'Every check below passed.'}
+        keel is optional but expected. {view.missing ? missingText(view.status, view.registry) : 'Every check below passed.'}
       </p>
       <ul className="keel-checks" aria-label="keel checks">
         {view.checks.map((check) => (
@@ -72,9 +80,18 @@ export function KeelSetupSheet({ view, onInstall, onCopy, onCheckAgain, onDismis
   );
 }
 
-function missingText(registry: KeelRegistryView): string {
-  const base = 'Without it, sessions run without keel hooks.';
-  if (registry.kind === 'none') return `${base} There is no gated-repos.tsv, so every repo runs and shows "ungated (keel not installed)".`;
+const SHEET_TITLES: Record<KeelStatus, string> = {
+  installed: 'keel',
+  not_installed: 'keel is not installed',
+  link_drift: "keel's links have drifted",
+};
+
+function missingText(status: KeelStatus, registry: KeelRegistryView): string {
+  const base =
+    status === 'link_drift'
+      ? 'bin/link --check reports drift, so keel hooks may not run. Run ~/git/keel/bin/link --check in your own terminal to see what changed; until it is clean binnacle treats keel as missing.'
+      : 'Without it, sessions run without keel hooks.';
+  if (registry.kind === 'none') return `${base} There is no gated-repos.tsv, so every repo runs and shows "${status === 'link_drift' ? KEEL_DRIFT_BADGE : KEEL_LESS_BADGE}".`;
   if (registry.kind === 'broken') return `${base} gated-repos.tsv cannot be used (${registry.detail}), so every repo is refused until keel is installed or the file is fixed.`;
   return `${base} The ${registry.count} repos listed in gated-repos.tsv are refused; other repos run.`;
 }

@@ -12,12 +12,15 @@ export interface KeelCheckView {
 
 export type KeelRegistryView = { kind: 'none' } | { kind: 'rows'; count: number } | { kind: 'broken'; detail: string };
 
+export type KeelStatus = 'installed' | 'not_installed' | 'link_drift';
+
 export type KeelSetupView =
   | { state: 'checking' }
   | {
       state: 'read';
       checks: KeelCheckView[];
       missing: boolean;
+      status: KeelStatus;
       registry: KeelRegistryView;
       firstRun: boolean;
       dismissed: boolean;
@@ -27,7 +30,9 @@ export type KeelSetupView =
 export type KeelInstallResult = { ok: true } | { ok: false; error: string };
 
 export const KEEL_NOT_INSTALLED_CHIP = 'keel: not installed';
+export const KEEL_LINK_DRIFT_CHIP = 'keel: link drift (run ~/git/keel/bin/link --check)';
 export const KEEL_LESS_BADGE = 'ungated (keel not installed)';
+export const KEEL_DRIFT_BADGE = 'ungated (keel link drift)';
 
 export const KEEL_README_COMMANDS = [
   'git clone https://github.com/flareshin/keel ~/git/keel',
@@ -43,6 +48,14 @@ export function isKeelMissing(checks: readonly KeelCheckView[]): boolean {
   return KEEL_MISSING_CHECK_IDS.some((id) => checks.find((check) => check.id === id)?.ok !== true);
 }
 
-export function showsKeelLessBadge(view: KeelSetupView | undefined): boolean {
-  return view?.state === 'read' && view.missing && view.registry.kind === 'none';
+export function keelChipText(view: KeelSetupView | undefined): string | null {
+  if (view?.state !== 'read') return null;
+  if (view.status === 'link_drift') return KEEL_LINK_DRIFT_CHIP;
+  return view.status === 'not_installed' ? KEEL_NOT_INSTALLED_CHIP : null;
+}
+
+export function keelLessBadge(view: KeelSetupView | undefined): typeof KEEL_LESS_BADGE | typeof KEEL_DRIFT_BADGE | null {
+  if (view?.state !== 'read' || view.registry.kind !== 'none') return null;
+  if (view.status === 'link_drift') return KEEL_DRIFT_BADGE;
+  return view.status === 'not_installed' ? KEEL_LESS_BADGE : null;
 }

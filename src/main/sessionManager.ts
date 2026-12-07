@@ -25,7 +25,11 @@ export interface SessionManagerDeps {
 
 export type ChatStarter = (request: ChatSessionRequest, events: ChatSessionEvents) => ChatSession;
 
-export type SettingsWatchStarter = (files: readonly string[], handlers: SettingsWatchHandlers) => () => void;
+export interface SettingsWatchScope {
+  keelPluginFiles: readonly string[];
+}
+
+export type SettingsWatchStarter = (files: readonly string[], handlers: SettingsWatchHandlers, scope: SettingsWatchScope) => () => void;
 
 export interface SpawnRecords {
   spawned(pid: number, sessionId: string): void;
@@ -48,6 +52,7 @@ export interface CreateSessionRequest {
   cols: number;
   rows: number;
   settingsFiles?: readonly string[];
+  keelPluginFiles?: readonly string[];
 }
 
 export type CreateChatRequest = Omit<CreateSessionRequest, 'cols' | 'rows'>;
@@ -106,7 +111,7 @@ export class SessionManager {
     this.#deps.records?.spawned(pid, id);
     session.pty.onData((data) => this.#handleOutput(id, data));
     session.pty.onExit(({ exitCode, signal }) => this.#handleExit(id, pid, exitCode, signal));
-    this.#watchSettings(id, session, request.settingsFiles);
+    this.#watchSettings(id, session, request.settingsFiles, request.keelPluginFiles ?? []);
     return { ok: true, session: { ...session.view } };
   }
 
@@ -127,7 +132,7 @@ export class SessionManager {
         auth: (auth) => this.#handleChatAuth(id, auth),
       },
     );
-    this.#watchSettings(id, session, request.settingsFiles);
+    this.#watchSettings(id, session, request.settingsFiles, request.keelPluginFiles ?? []);
     this.#deps.log('chat.created', { sessionId: id, cwd: request.cwd });
     return { ok: true, session: { ...session.view } };
   }
@@ -236,15 +241,16 @@ export class SessionManager {
     return session;
   }
 
-  #watchSettings(sessionId: string, session: Session, files: readonly string[] | undefined): void {
+  #watchSettings(sessionId: string, session: Session, files: readonly string[] | undefined, keelPluginFiles: readonly string[]): void {
     if (!files || !this.#deps.watchSettings) return;
-    session.stopWatching = this.#deps.watchSettings(files, {
+    const handlers: SettingsWatchHandlers = {
       finding: (finding) => void this.stopBySettings(sessionId, finding),
       permissionsOrHooksChanged: (file) => {
         this.#deps.log('session.permissions_or_hooks_changed', { sessionId, file });
         this.#events.permissionsOrHooksChanged?.(sessionId, file);
       },
-    });
+    };
+    session.stopWatching = this.#deps.watchSettings(files, handlers, { keelPluginFiles });
   }
 
   #killPty(sessionId: string, session: Session): Promise<void> {

@@ -67,8 +67,8 @@ export interface GateSnapshot {
   showUnread: ShowUnread[];
 }
 
-export function worktreeBadge(view: GateView | null, keelLess: boolean): GateBadge | null {
-  if (keelLess) return 'ungated (keel not installed)';
+export function worktreeBadge(view: GateView | null, keelLessBadge: GateBadge | null): GateBadge | null {
+  if (keelLessBadge !== null) return keelLessBadge;
   return view === null ? null : gateBadge(view);
 }
 

@@ -29,7 +29,7 @@ import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
 import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
-import { credentialHelperDigest, pendingCredentialHelper, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
+import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
 
@@ -54,7 +54,7 @@ export interface ControllerDeps {
   git: GitRunner;
   pathExists: PathExists;
   detectGate: (cwd: string) => Promise<GateDetection>;
-  keelSetup: Pick<KeelSetup, 'check' | 'missing' | 'registry' | 'view' | 'dismiss' | 'install' | 'copyCommands'>;
+  keelSetup: Pick<KeelSetup, 'check' | 'absence' | 'registry' | 'view' | 'dismiss' | 'install' | 'copyCommands'>;
   log: (event: string, fields?: Record<string, unknown>) => void;
   notifyChanged: () => void;
   now: () => Date;
@@ -192,7 +192,7 @@ export class AppController {
     const result = await startSession(
       {
         isPackaged,
-        keelMissing: () => keelSetup.missing(),
+        keelAbsence: (cwd) => keelSetup.absence(cwd),
         readRegistry: () => keelSetup.registry(),
         originKey: (cwd) => readOriginKey(git, cwd),
         detectGate,
@@ -310,10 +310,7 @@ export class AppController {
 
   #userConfigDirs(): string[] {
     const { host, spawnEnv } = this.#deps.runtime;
-    const dirs = [path.join(host.home, '.claude')];
-    const configured = spawnEnv.CLAUDE_CONFIG_DIR;
-    if (configured !== undefined && path.isAbsolute(configured)) dirs.push(configured);
-    return dirs;
+    return [...new Set([path.join(host.home, '.claude'), claudeUserConfigDir(host.home, spawnEnv)])];
   }
 
   async #closeSessionsIn(worktreeIds: readonly string[]): Promise<void> {

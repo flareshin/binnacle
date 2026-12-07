@@ -1,5 +1,6 @@
 import { worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
+import type { GateBadge } from '../../shared/types.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, gateBadgeLabel, MERGE_READINESS_TOOLTIP, queueUnreadText } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
@@ -13,7 +14,7 @@ interface SidebarProps {
   selectedWorktreeId: string | null;
   addProjectError: string | null;
   gates: ReadonlyMap<string, GateView>;
-  keelLess: boolean;
+  keelLessBadge: GateBadge | null;
   queue: QueueEntry[];
   showUnread: ShowUnread[];
   approvalError: string | null;
@@ -55,7 +56,7 @@ export function Sidebar(props: SidebarProps) {
               project={project}
               sessions={sessions}
               gates={props.gates}
-              keelLess={props.keelLess}
+              keelLessBadge={props.keelLessBadge}
               selectedWorktreeId={selectedWorktreeId}
               onSelectWorktree={props.onSelectWorktree}
               onNewWorktree={() => props.onNewWorktree(project)}
@@ -121,7 +122,7 @@ interface ProjectGroupProps {
   project: ProjectView;
   sessions: SessionView[];
   gates: ReadonlyMap<string, GateView>;
-  keelLess: boolean;
+  keelLessBadge: GateBadge | null;
   selectedWorktreeId: string | null;
   onSelectWorktree: (worktreeId: string) => void;
   onNewWorktree: () => void;
@@ -129,7 +130,7 @@ interface ProjectGroupProps {
   onRemoveProject: () => void;
 }
 
-function ProjectGroup({ project, sessions, gates, keelLess, selectedWorktreeId, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
+function ProjectGroup({ project, sessions, gates, keelLessBadge, selectedWorktreeId, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
   const linkedWorktrees = project.worktrees.filter((worktree) => worktree.path !== project.root);
   return (
     <div className="project-group">
@@ -156,7 +157,7 @@ function ProjectGroup({ project, sessions, gates, keelLess, selectedWorktreeId, 
           isMain={worktree.path === project.root}
           sessions={sessions.filter((session) => session.worktreeId === worktree.id)}
           gate={gates.get(worktree.id) ?? null}
-          keelLess={keelLess}
+          keelLessBadge={keelLessBadge}
           selected={worktree.id === selectedWorktreeId}
           onSelect={() => onSelectWorktree(worktree.id)}
           onRemove={() => onRemoveWorktree(worktree)}
@@ -179,16 +180,16 @@ interface WorktreeRowProps {
   isMain: boolean;
   sessions: SessionView[];
   gate: GateView | null;
-  keelLess: boolean;
+  keelLessBadge: GateBadge | null;
   selected: boolean;
   onSelect: () => void;
   onRemove: () => void;
 }
 
-function WorktreeRow({ worktree, isMain, sessions, gate, keelLess, selected, onSelect, onRemove }: WorktreeRowProps) {
+function WorktreeRow({ worktree, isMain, sessions, gate, keelLessBadge, selected, onSelect, onRemove }: WorktreeRowProps) {
   const activity = worktreeActivityMark(sessions.map((session) => session.state));
   const name = worktreeName(worktree);
-  const badge = worktreeBadge(gate, keelLess);
+  const badge = worktreeBadge(gate, keelLessBadge);
   const parts = badgeParts(badge);
   return (
     <div className={`worktree-line ${selected ? 'selected' : ''}`}>
