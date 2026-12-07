@@ -18,7 +18,7 @@ import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
 import { AppStateStore } from './appStateStore.ts';
-import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
+import { processIdentity, psProcessLookup, reapRecordedSessions } from './orphans.ts';
 import { osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
@@ -184,9 +184,9 @@ async function openApprovalDialog(gate: StartedApp['gate'], chainId: string, win
 
 async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {
   try {
-    const startedAt = await processStartTime(pid);
-    if (startedAt === null || !sessions.isRunning(sessionId)) return;
-    appState.addSpawn({ pid, startedAt, sessionId });
+    const identity = await processIdentity(pid);
+    if (identity === null || !sessions.isRunning(sessionId)) return;
+    appState.addSpawn({ pid, ...identity, sessionId });
   } catch (error) {
     log('state.record_failed', { pid, message: error instanceof Error ? error.message : String(error) });
   }
