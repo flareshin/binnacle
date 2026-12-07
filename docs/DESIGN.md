@@ -97,7 +97,7 @@ binnacle never writes keel evidence and never runs push, merge or approve.
   - the chain's repos, head verdict and evidence id.
 - **The owner types the command into their own Terminal.app.** There is no copy button, because an agent can rewrite the clipboard with `pbcopy`. For more certainty, the owner runs `keel evidence show --root <id>` there first.
 - **binnacle has no owner terminal of its own.** Push and merge work the same way.
-- **Chain ids are re-read from `show` and validated.** They must match `^[A-Za-z0-9._-]{8,64}$`. No agent-chosen string, such as a branch name, goes into any command.
+- **Chain ids are re-read from `show` and validated.** They must match `^[A-Za-z0-9._-]{8,64}$`. No agent-chosen string, such as a branch name, goes into the approve text.
 - **Touch ID proves presence, not intent.** The prompt text lets the owner tell binnacle's request apart from an agent's.
 
 ### Process environment
@@ -118,7 +118,7 @@ binnacle never writes keel evidence and never runs push, merge or approve.
   
   Unverified until the spike reads them back.
 - **Dev builds.** A dev build (`electron .`) runs from an agent-editable checkout with no fuses, so it never hosts sessions on gated repos.
-- **Terminal output.** OSC 52 is off in agent PTYs. Only real keystrokes are written to a PTY.
+- **Terminal output.** OSC 52 is off in agent PTYs. The clipboard is untrusted, since an agent can also write it with `pbcopy`.
 - **macOS permissions.** binnacle requests no TCC permissions.
 
 ### keel-side prerequisites (small keel branches)
