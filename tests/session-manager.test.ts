@@ -52,6 +52,7 @@ function harness({ holdKills = false } = {}) {
   const killed: number[] = [];
   const states: Array<[string, SessionState]> = [];
   const data: Array<[string, string]> = [];
+  const logs: Array<[string, Record<string, unknown> | undefined]> = [];
   const manager = new SessionManager(
     {
       spawnPty: (file, args, options) => {
@@ -67,13 +68,13 @@ function harness({ holdKills = false } = {}) {
       },
       now: () => clock,
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
-      log: () => {},
+      log: (event, fields) => logs.push([event, fields]),
     },
     { data: (id, chunk) => data.push([id, chunk]), state: (id, state) => states.push([id, state]) },
   );
   const create = (worktreeId = 'w1') =>
     manager.create({ worktreeId, cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV, cols: 120, rows: 32 });
-  return { manager, ptys, killed, heldKills, states, data, create, advance: (ms: number) => (clock += ms) };
+  return { manager, ptys, killed, heldKills, states, data, logs, create, advance: (ms: number) => (clock += ms) };
 }
 
 test('a session spawns claude directly with its own session id, in the worktree, with the allowlisted env', () => {
@@ -257,4 +258,17 @@ test('once closeAll has started, create and createRefused refuse and spawn nothi
   assert.equal(ptys.length, 1);
   assert.deepEqual(manager.views(), []);
   void closing;
+});
+
+test('the spawn log carries the terminal size, and a resize is logged only when the size changes', () => {
+  const { manager, ptys, logs, create } = harness();
+  const result = create();
+  assert.ok(result.ok);
+  const id = result.session.id;
+  assert.deepEqual(logs.find(([event]) => event === 'session.spawned')?.[1], { sessionId: id, pid: 1000, cwd: '/repos/scratch', cols: 120, rows: 32 });
+  manager.resize(id, 120, 32);
+  manager.resize(id, 97, 41);
+  manager.resize(id, 97, 41);
+  assert.deepEqual(ptys[0]?.sizes, [[120, 32], [97, 41], [97, 41]]);
+  assert.deepEqual(logs.filter(([event]) => event === 'session.resized'), [['session.resized', { sessionId: id, from: [120, 32], to: [97, 41] }]]);
 });

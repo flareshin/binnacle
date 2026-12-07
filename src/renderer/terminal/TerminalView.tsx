@@ -1,14 +1,11 @@
-import { FitAddon } from '@xterm/addon-fit';
-import { WebglAddon } from '@xterm/addon-webgl';
-import { Terminal } from '@xterm/xterm';
+import type { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
-import { chunkInput, ResizeSync } from '../state/sessionList.ts';
+import { chunkInput, FitThenAttach } from '../state/sessionList.ts';
 import { isLiveSession, NO_RETRY_TEXT, settingsFindingText } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
+import { openTerminal } from './openTerminal.ts';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
-
-const SCROLLBACK_LINES = 5000;
 
 interface TerminalViewProps {
   api: BinnacleApi;
@@ -28,25 +25,14 @@ export function TerminalView({ api, router, sessionId, state, visible }: Termina
     const host = hostRef.current;
     if (!host) return;
     const darkScheme = window.matchMedia(DARK_SCHEME_QUERY);
-    const terminal = new Terminal({
-      scrollback: SCROLLBACK_LINES,
-      fontFamily: '"SF Mono", ui-monospace, Menlo, monospace',
-      fontSize: 13,
-      theme: terminalTheme(darkScheme.matches),
+    const { terminal, fit } = openTerminal(host, terminalTheme(darkScheme.matches));
+    const wiring = new FitThenAttach({
+      resize: (cols, rows) => api.resize(sessionId, cols, rows),
+      attach: () => router.attach(sessionId, (data) => terminal.write(data)),
     });
-    const fit = new FitAddon();
-    terminal.loadAddon(fit);
-    terminal.open(host);
-    try {
-      terminal.loadAddon(new WebglAddon());
-    } catch (error) {
-      console.warn(`webgl renderer unavailable: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    const resizeSync = new ResizeSync();
     const fitAndSync = () => {
       fit.fit();
-      const size = resizeSync.afterFit(terminal.cols, terminal.rows);
-      if (size) api.resize(sessionId, ...size);
+      wiring.afterFit(terminal.cols, terminal.rows);
     };
     terminalRef.current = terminal;
     fitRef.current = fitAndSync;
@@ -58,15 +44,16 @@ export function TerminalView({ api, router, sessionId, state, visible }: Termina
     const input = terminal.onData((data) => {
       for (const chunk of chunkInput(data)) api.sendInput(sessionId, chunk);
     });
-    const detach = router.attach(sessionId, (data) => terminal.write(data));
+    const hasSize = () => host.offsetWidth > 0 && host.offsetHeight > 0;
     const observer = new ResizeObserver(() => {
-      if (host.offsetWidth > 0 && host.offsetHeight > 0) fitAndSync();
+      if (hasSize()) fitAndSync();
     });
     observer.observe(host);
+    if (hasSize()) fitAndSync();
 
     return () => {
       observer.disconnect();
-      detach();
+      wiring.dispose();
       input.dispose();
       darkScheme.removeEventListener('change', onScheme);
       terminal.dispose();

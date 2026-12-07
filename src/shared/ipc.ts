@@ -36,6 +36,11 @@ export type SendChannel = (typeof SEND_CHANNELS)[keyof typeof SEND_CHANNELS];
 export type EventChannel = (typeof EVENT_CHANNELS)[keyof typeof EVENT_CHANNELS];
 
 export const MAX_INPUT_CHARS = 64 * 1024;
+export const MAX_TERMINAL_DIMENSION = 1000;
+
+export function isTerminalDimension(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_TERMINAL_DIMENSION;
+}
 
 export const DATA_DIR_NAMES = ['KEEL_DATA_DIR', 'KEEL_OVERLAY_DIR', 'CLAUDE_CONFIG_DIR'] as const;
 export type DataDirName = (typeof DATA_DIR_NAMES)[number];

@@ -1,9 +1,8 @@
-import { MAX_INPUT_CHARS } from '../shared/ipc.ts';
+import { isTerminalDimension, MAX_INPUT_CHARS, MAX_TERMINAL_DIMENSION } from '../shared/ipc.ts';
 
-export { MAX_INPUT_CHARS };
+export { isTerminalDimension, MAX_INPUT_CHARS, MAX_TERMINAL_DIMENSION };
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WORKTREE_ID_PATTERN = /^w[0-9]{1,9}$/;
-export const MAX_TERMINAL_DIMENSION = 1000;
 
 export function isSessionId(value: unknown): value is string {
   return typeof value === 'string' && SESSION_ID_PATTERN.test(value);
@@ -17,10 +16,6 @@ export function isSettingsValue(value: unknown): value is string {
 
 export function isWorktreeId(value: unknown): value is string {
   return typeof value === 'string' && WORKTREE_ID_PATTERN.test(value);
-}
-
-export function isTerminalDimension(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_TERMINAL_DIMENSION;
 }
 
 export function isTerminalInput(value: unknown): value is string {

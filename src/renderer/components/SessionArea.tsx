@@ -1,6 +1,9 @@
+import { useRef } from 'react';
 import type { BinnacleApi, SessionView, StartRefusal } from '../../shared/ipc.ts';
+import { spawnSize, type TerminalSize } from '../state/sessionList.ts';
 import { canCreateSession, isLiveSession, NO_RETRY_TEXT, refusalText, sessionTabMark } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
+import { measureTerminalSize } from '../terminal/openTerminal.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
 
 interface SessionAreaProps {
@@ -12,7 +15,7 @@ interface SessionAreaProps {
   sessionCap: number;
   createError: string | null;
   onSelectSession: (sessionId: string) => void;
-  onCreateSession: () => void;
+  onCreateSession: (size: TerminalSize) => void;
   onCloseSession: (sessionId: string) => void;
 }
 
@@ -22,6 +25,8 @@ export function SessionArea(props: SessionAreaProps) {
   const running = sessions.filter((session) => isLiveSession(session.state)).length;
   const gate = canCreateSession(running, props.sessionCap, false, false);
   const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const createAtFittedSize = () => props.onCreateSession(spawnSize(measureRef.current ? measureTerminalSize(measureRef.current) : undefined));
 
   return (
     <div className="center-session">
@@ -42,7 +47,7 @@ export function SessionArea(props: SessionAreaProps) {
             disabled={!gate.allowed}
             title={gate.allowed ? 'New Agent Terminal' : gate.reason}
             aria-label="New Agent Terminal"
-            onClick={props.onCreateSession}
+            onClick={createAtFittedSize}
           >
             +
           </button>
@@ -55,6 +60,7 @@ export function SessionArea(props: SessionAreaProps) {
         )}
       </div>
       <div className="session-canvas">
+        <div className="terminal-host terminal-measure" ref={measureRef} aria-hidden="true" />
         {!worktreeSelected && <div className="empty-state">Select a worktree</div>}
         {worktreeSelected && tabs.length === 0 && <div className="empty-state">Open Agent Terminal or Chat</div>}
         {sessions.map((session) => {

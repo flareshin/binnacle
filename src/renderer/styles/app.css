@@ -437,6 +437,7 @@ button:disabled {
 }
 
 .session-canvas {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -459,6 +460,13 @@ button:disabled {
   flex: 1;
   min-height: 0;
   padding: 6px 0 0 8px;
+}
+
+.terminal-measure {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .terminal-footer {

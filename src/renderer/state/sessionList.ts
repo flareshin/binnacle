@@ -1,4 +1,11 @@
-import { MAX_INPUT_CHARS, type SessionView } from '../../shared/ipc.ts';
+import { isTerminalDimension, MAX_INPUT_CHARS, type SessionView } from '../../shared/ipc.ts';
+
+export interface TerminalSize {
+  cols: number;
+  rows: number;
+}
+
+export const FALLBACK_TERMINAL_SIZE: TerminalSize = { cols: 120, rows: 32 };
 
 export function chunkInput(data: string, limit: number = MAX_INPUT_CHARS): string[] {
   const chunks: string[] = [];
@@ -23,6 +30,37 @@ export class ResizeSync {
     if (this.#sent && this.#sent[0] === cols && this.#sent[1] === rows) return null;
     this.#sent = [cols, rows];
     return [cols, rows];
+  }
+}
+
+export function spawnSize(proposed: TerminalSize | undefined): TerminalSize {
+  if (proposed && isTerminalDimension(proposed.cols) && isTerminalDimension(proposed.rows)) return { cols: proposed.cols, rows: proposed.rows };
+  return FALLBACK_TERMINAL_SIZE;
+}
+
+export interface FitThenAttachDeps {
+  resize(cols: number, rows: number): void;
+  attach(): () => void;
+}
+
+export class FitThenAttach {
+  readonly #deps: FitThenAttachDeps;
+  readonly #resizeSync = new ResizeSync();
+  #detach: (() => void) | null = null;
+
+  constructor(deps: FitThenAttachDeps) {
+    this.#deps = deps;
+  }
+
+  afterFit(cols: number, rows: number): void {
+    const size = this.#resizeSync.afterFit(cols, rows);
+    if (size) this.#deps.resize(...size);
+    this.#detach ??= this.#deps.attach();
+  }
+
+  dispose(): void {
+    this.#detach?.();
+    this.#detach = null;
   }
 }
 

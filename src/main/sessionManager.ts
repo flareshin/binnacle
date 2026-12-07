@@ -42,6 +42,7 @@ export interface CreateSessionRequest {
 interface Session {
   view: SessionView;
   pty: PtyProcess | null;
+  size: [number, number] | null;
   activity: ActivityEstimate;
   stopWatching: (() => void) | null;
 }
@@ -85,7 +86,8 @@ export class SessionManager {
     }
 
     const pid = session.pty.pid;
-    this.#deps.log('session.spawned', { sessionId: id, pid, cwd: request.cwd });
+    session.size = [request.cols, request.rows];
+    this.#deps.log('session.spawned', { sessionId: id, pid, cwd: request.cwd, cols: request.cols, rows: request.rows });
     this.#deps.records?.spawned(pid, id);
     session.pty.onData((data) => this.#handleOutput(id, data));
     session.pty.onExit(({ exitCode, signal }) => this.#handleExit(id, pid, exitCode, signal));
@@ -126,7 +128,13 @@ export class SessionManager {
   }
 
   resize(sessionId: string, cols: number, rows: number): void {
-    this.#sessions.get(sessionId)?.pty?.resize(cols, rows);
+    const session = this.#sessions.get(sessionId);
+    if (!session?.pty) return;
+    session.pty.resize(cols, rows);
+    const from = session.size;
+    if (from && from[0] === cols && from[1] === rows) return;
+    session.size = [cols, rows];
+    this.#deps.log('session.resized', { sessionId, from, to: [cols, rows] });
   }
 
   refreshEstimates(): void {
@@ -170,6 +178,7 @@ export class SessionManager {
     const session: Session = {
       view: { id, worktreeId, label: this.#nextLabel(worktreeId), state },
       pty: null,
+      size: null,
       activity: new ActivityEstimate(),
       stopWatching: null,
     };

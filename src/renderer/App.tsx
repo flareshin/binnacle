@@ -8,13 +8,11 @@ import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.t
 import { DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar, worktreeName } from './components/Sidebar.tsx';
 import { TitleBar } from './components/TitleBar.tsx';
-import { withoutSession } from './state/sessionList.ts';
+import { withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { isLiveSession } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
-const INITIAL_COLS = 120;
-const INITIAL_ROWS = 32;
 
 type OpenSheet =
   | { kind: 'newWorktree'; project: ProjectView }
@@ -115,9 +113,9 @@ export function App({ api }: { api: BinnacleApi }) {
     [sessions],
   );
 
-  const createSession = useCallback(async () => {
+  const createSession = useCallback(async (size: TerminalSize) => {
     if (selectedWorktreeId === null) return;
-    const result = await api.createSession(selectedWorktreeId, INITIAL_COLS, INITIAL_ROWS);
+    const result = await api.createSession(selectedWorktreeId, size.cols, size.rows);
     if (!result.ok) {
       setCreateError(result.error);
       return;
@@ -221,7 +219,7 @@ export function App({ api }: { api: BinnacleApi }) {
             sessionCap={snapshot?.sessionCap ?? 0}
             createError={createError}
             onSelectSession={setActiveSessionId}
-            onCreateSession={() => void createSession()}
+            onCreateSession={(size) => void createSession(size)}
             onCloseSession={(sessionId) => void closeSession(sessionId)}
           />
           <DiffDrawer />

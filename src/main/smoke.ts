@@ -134,6 +134,19 @@ async function gateScenario(repo: string, context: SmokeContext): Promise<void> 
   log('smoke.gate_panel_text', { panel, queue });
   await captureWindow(window, 'smoke-s3-gate.png', log);
   log('smoke.approval_outside_queue', await gate.confirmChain(CHAIN_NOT_IN_QUEUE));
+  await rendererSessionScenario(context);
+}
+
+async function rendererSessionScenario(context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  const pending = controller.snapshot().pluginDirs.pending;
+  if (pending) log('smoke.plugin_dirs_confirmed', { confirmed: controller.confirmPluginDirs(pending.value) });
+  const before = new Set(sessions.views().map((view) => view.id));
+  await clickByLabelPrefix(window, 'New Agent Terminal');
+  const started = await waitFor(() => sessions.views().some((view) => !before.has(view.id)), DRIVER_TIMEOUT_MS);
+  await sleep(SETTLE_MS);
+  log('smoke.renderer_session', { started, session: sessions.views().find((view) => !before.has(view.id)) ?? null });
+  await captureWindow(window, 'smoke-s3-terminal.png', log);
 }
 
 async function persistedScenario(context: SmokeContext): Promise<void> {
