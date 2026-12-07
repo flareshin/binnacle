@@ -43,7 +43,8 @@ class FakePty implements PtyProcess {
 
 const ENV = buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
 
-function harness() {
+function harness({ holdKills = false } = {}) {
+  const heldKills = new Map<number, () => void>();
   let clock = 0;
   let nextPid = 1000;
   let nextId = 0;
@@ -58,9 +59,11 @@ function harness() {
         ptys.push(pty);
         return pty;
       },
-      killTree: async (pid): Promise<KillReport> => {
+      killTree: (pid): Promise<KillReport> => {
         killed.push(pid);
-        return { targets: [pid], escalated: false, survivors: [] };
+        const report = { targets: [pid], escalated: false, survivors: [] };
+        if (!holdKills) return Promise.resolve(report);
+        return new Promise((resolve) => heldKills.set(pid, () => resolve(report)));
       },
       now: () => clock,
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
@@ -70,7 +73,7 @@ function harness() {
   );
   const create = (worktreeId = 'w1') =>
     manager.create({ worktreeId, cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV, cols: 120, rows: 32 });
-  return { manager, ptys, killed, states, data, create, advance: (ms: number) => (clock += ms) };
+  return { manager, ptys, killed, heldKills, states, data, create, advance: (ms: number) => (clock += ms) };
 }
 
 test('a session spawns claude directly with its own session id, in the worktree, with the allowlisted env', () => {
@@ -94,7 +97,17 @@ test('the ninth running session is refused', () => {
   assert.equal(manager.runningCount(), 8);
 });
 
-test('an exited session frees its slot, ends read-only and keeps its exit code', () => {
+test('a closed session holds its cap slot until its process tree is dead', async () => {
+  const { manager, heldKills, create } = harness({ holdKills: true });
+  for (let index = 0; index < SESSION_CAP; index++) create();
+  const closing = manager.close(manager.views()[0]!.id);
+  assert.deepEqual(create(), { ok: false, error: 'Session cap reached (8/8 running)' });
+  heldKills.get(1000)!();
+  await closing;
+  assert.equal(create().ok, true);
+});
+
+test('an exited session ends read-only, keeps its exit code and frees its slot once its tree is killed', async () => {
   const { manager, ptys, states, create } = harness();
   for (let index = 0; index < SESSION_CAP; index++) create();
   const first = ptys[0]!;
@@ -102,6 +115,8 @@ test('an exited session frees its slot, ends read-only and keeps its exit code',
   assert.deepEqual(states.at(-1)?.[1], { phase: 'ended', exitCode: 3 });
   manager.write(manager.views()[0]!.id, 'ignored');
   assert.deepEqual(first.written, []);
+  assert.equal(create().ok, false);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(create().ok, true);
 });
 

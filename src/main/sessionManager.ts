@@ -143,7 +143,8 @@ export class SessionManager {
   }
 
   runningCount(): number {
-    return [...this.#sessions.values()].filter((session) => session.pty !== null).length;
+    const live = [...this.#sessions.values()].filter((session) => session.pty !== null).length;
+    return live + this.#pendingKills.size;
   }
 
   views(): SessionView[] {
