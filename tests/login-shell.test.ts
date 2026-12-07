@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -43,6 +44,23 @@ test('a real zsh reads values from .zprofile and .zshrc, and an rc file reading 
     values: { KEEL_DATA_DIR: '/from/zshrc dir', KEEL_OVERLAY_DIR: '/from/zprofile' },
   });
   assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
+});
+
+test('a real zsh whose rc file blocks is killed with its children at the timeout', async (t) => {
+  const home = mkdtempSync(path.join(os.tmpdir(), 'binnacle-zsh-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeFileSync(path.join(home, '.zshrc'), 'trap "" TERM HUP\n/bin/sleep 317\n');
+  const started = Date.now();
+  const run = execShellRunner({ HOME: home, PATH: '/usr/bin:/bin', TERM: 'dumb' });
+  await assert.rejects(run('/bin/zsh', ['-l', '-i', '-c', 'echo done'], 500));
+  assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+  const leftovers = () =>
+    execFileSync('/bin/ps', ['-axo', 'pid=,command='], { encoding: 'utf8' })
+      .split('\n')
+      .map((row) => row.trim().replace(/^\d+\s+/, ''))
+      .filter((command) => command === '/bin/sleep 317' || command === '/bin/zsh -l -i -c echo done');
+  for (let waited = 0; waited < 5000 && leftovers().length > 0; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(leftovers(), []);
 });
 
 test('rc-file noise before the block is ignored and set values are kept verbatim', () => {

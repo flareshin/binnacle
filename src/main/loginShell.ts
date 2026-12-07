@@ -1,8 +1,11 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { DATA_DIR_NAMES, type DataDirName, type DataDirValues, type LoginShellView } from '../shared/ipc.ts';
+import { osProcessControl } from './processControl.ts';
+import { killSessionTree } from './processTree.ts';
 
 export const SUPPORTED_LOGIN_SHELLS = ['/bin/zsh', '/bin/bash', '/bin/sh', '/opt/homebrew/bin/zsh', '/opt/homebrew/bin/bash'] as const;
 export const LOGIN_SHELL_TIMEOUT_MS = 10_000;
+const MAX_SHELL_OUTPUT_BYTES = 1024 * 1024;
 
 const BEGIN_MARK = '__BINNACLE_ENV_BEGIN__';
 const END_MARK = '__BINNACLE_ENV_END__';
@@ -37,14 +40,35 @@ export async function readLoginShellValues(shell: string, run: ShellRunner): Pro
   return { status: 'failed', shell, error: lastError };
 }
 
-export function execShellRunner(env: Readonly<Record<string, string>>): ShellRunner {
+export function execShellRunner(
+  env: Readonly<Record<string, string>>,
+  killTree: (pid: number) => Promise<unknown> = (pid) => killSessionTree(pid, osProcessControl),
+): ShellRunner {
   return (shell, args, timeoutMs) =>
     new Promise((resolve, reject) => {
-      const child = execFile(shell, [...args], { env, timeout: timeoutMs, maxBuffer: 1024 * 1024 }, (error, stdout) => {
+      const child = spawn(shell, [...args], { env, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      const chunks: Buffer[] = [];
+      let size = 0;
+      let settled = false;
+      const finish = (error: Error | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         if (error) reject(error);
-        else resolve(String(stdout));
+        else resolve(Buffer.concat(chunks).toString('utf8'));
+      };
+      const killGroup = (reason: string) => {
+        finish(new Error(reason));
+        if (child.pid !== undefined) void killTree(child.pid).catch(() => {});
+      };
+      const timer = setTimeout(() => killGroup('timed out'), timeoutMs);
+      child.stdout.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > MAX_SHELL_OUTPUT_BYTES) killGroup('login shell output too large');
+        else chunks.push(chunk);
       });
-      child.stdin?.end();
+      child.on('error', (error) => finish(error));
+      child.on('close', (code, signal) => finish(code === 0 ? null : new Error(`login shell exited ${code ?? signal}`)));
     });
 }
 
