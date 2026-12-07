@@ -41,7 +41,10 @@ export function TitleBar({ isDevBuild, loginShell, dataDirChanges, totalMb }: Ti
       {dataOpen && loginShell && (
         <div className="popover" role="dialog" aria-label="Data directories from the login shell">
           <div className="popover-title">
-            <span>Data directories · login shell {loginShell.shell} · untrusted</span>
+            <span>
+              Data directories · login shell {loginShell.shell}
+              {loginShell.status === 'read' ? ` (${loginShell.startupFiles})` : ''} · untrusted
+            </span>
             <button type="button" className="link-btn" onClick={() => setDataOpen(false)}>
               Close
             </button>

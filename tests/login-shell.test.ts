@@ -1,18 +1,48 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
-import { LOGIN_SHELL_PRINT_SCRIPT, parseLoginShellOutput, readLoginShellValues } from '../src/main/loginShell.ts';
+import { execShellRunner, LOGIN_SHELL_PRINT_SCRIPT, parseLoginShellOutput, readLoginShellValues } from '../src/main/loginShell.ts';
 
 const BEGIN = '__BINNACLE_ENV_BEGIN__';
 const END = '__BINNACLE_ENV_END__';
 
-test('the reader runs the shell as a login shell with the fixed print script', async () => {
+test('the reader runs an interactive login shell with the fixed print script', async () => {
   const calls: Array<{ shell: string; args: readonly string[] }> = [];
   const result = await readLoginShellValues('/bin/zsh', async (shell, args) => {
     calls.push({ shell, args });
     return `${BEGIN}\0${END}\0`;
   });
-  assert.deepEqual(calls, [{ shell: '/bin/zsh', args: ['-l', '-c', LOGIN_SHELL_PRINT_SCRIPT] }]);
-  assert.deepEqual(result, { status: 'read', shell: '/bin/zsh', values: {} });
+  assert.deepEqual(calls, [{ shell: '/bin/zsh', args: ['-l', '-i', '-c', LOGIN_SHELL_PRINT_SCRIPT] }]);
+  assert.deepEqual(result, { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} });
+});
+
+test('when the interactive shell fails, the login-only shell is read instead and says so', async () => {
+  const calls: Array<readonly string[]> = [];
+  const result = await readLoginShellValues('/bin/zsh', async (_shell, args) => {
+    calls.push(args);
+    if (args.includes('-i')) throw new Error('timed out');
+    return `${BEGIN}\0KEEL_DATA_DIR=/d\0${END}\0`;
+  });
+  assert.deepEqual(calls, [['-l', '-i', '-c', LOGIN_SHELL_PRINT_SCRIPT], ['-l', '-c', LOGIN_SHELL_PRINT_SCRIPT]]);
+  assert.deepEqual(result, { status: 'read', shell: '/bin/zsh', startupFiles: 'login only', values: { KEEL_DATA_DIR: '/d' } });
+});
+
+test('a real zsh reads values from .zprofile and .zshrc, and an rc file reading stdin does not hang', async (t) => {
+  const home = mkdtempSync(path.join(os.tmpdir(), 'binnacle-zsh-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeFileSync(path.join(home, '.zprofile'), 'export KEEL_OVERLAY_DIR=/from/zprofile\n');
+  writeFileSync(path.join(home, '.zshrc'), 'read -r answer\necho rc noise\nexport KEEL_DATA_DIR="/from/zshrc dir"\n');
+  const started = Date.now();
+  const result = await readLoginShellValues('/bin/zsh', execShellRunner({ HOME: home, PATH: '/usr/bin:/bin', TERM: 'dumb' }));
+  assert.deepEqual(result, {
+    status: 'read',
+    shell: '/bin/zsh',
+    startupFiles: 'login and interactive',
+    values: { KEEL_DATA_DIR: '/from/zshrc dir', KEEL_OVERLAY_DIR: '/from/zprofile' },
+  });
+  assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
 });
 
 test('rc-file noise before the block is ignored and set values are kept verbatim', () => {

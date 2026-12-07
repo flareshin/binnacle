@@ -38,7 +38,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
     runtime: {
       host,
       binaries: [{ name: 'claude', path: '/bin/claude', searched: ['/bin/claude'] }],
-      loginShell: { status: 'read', shell: '/bin/zsh', values: {} },
+      loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} },
       spawnEnv: buildSpawnEnv(host, dataDirs, []),
     },
     projects: new ProjectRegistry(),

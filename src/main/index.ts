@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { access, constants } from 'node:fs/promises';
@@ -13,7 +12,7 @@ import { detectGate, execKeel } from './gateCheck.ts';
 import { gitRunnerFor } from './git.ts';
 import { registerIpc, type IpcMainLike, type IpcSender } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
-import { readLoginShellValues, type ShellRunner } from './loginShell.ts';
+import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { ObservedStore } from './observedStore.ts';
 import { processStartTime, psProcessLookup, reapOrphans } from './orphans.ts';
@@ -26,7 +25,7 @@ import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
 import { watchSettings } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
-import { buildSpawnEnv, hostIdentityFrom, type SpawnEnv } from './spawnEnv.ts';
+import { buildSpawnEnv, hostIdentityFrom } from './spawnEnv.ts';
 
 const RENDERER_INDEX = path.join(import.meta.dirname, '../renderer/index.html');
 const PRELOAD_SCRIPT = path.join(import.meta.dirname, '../preload/index.cjs');
@@ -162,12 +161,12 @@ async function prepareRuntime(log: Logger): Promise<Runtime> {
   const host = hostIdentityFrom(process.env, { home: os.homedir(), user: os.userInfo().username, tmpdir: os.tmpdir() });
   const binaries = await resolveBinaries(host.home, isExecutable);
   const dirs = binaryDirs(binaries);
-  const loginShell = await readLoginShellValues(host.shell, shellRunner(buildSpawnEnv(host, {}, dirs)));
+  const loginShell = await readLoginShellValues(host.shell, execShellRunner(buildSpawnEnv(host, {}, dirs)));
   const spawnEnv = buildSpawnEnv(host, loginShell.status === 'read' ? loginShell.values : {}, dirs);
   log('runtime.ready', {
     binaries: binaries.map(({ name, path: found }) => ({ name, path: found })),
     loginShell: loginShell.status === 'read'
-      ? { status: 'read', shell: loginShell.shell, setNames: Object.keys(loginShell.values) }
+      ? { status: 'read', shell: loginShell.shell, startupFiles: loginShell.startupFiles, setNames: Object.keys(loginShell.values) }
       : loginShell,
     spawnEnvNames: Object.keys(spawnEnv),
     spawnPath: spawnEnv.PATH,
@@ -266,12 +265,3 @@ async function isExecutable(file: string): Promise<boolean> {
   }
 }
 
-function shellRunner(env: SpawnEnv): ShellRunner {
-  return (shell, args, timeoutMs) =>
-    new Promise((resolve, reject) => {
-      execFile(shell, [...args], { env, timeout: timeoutMs, maxBuffer: 1024 * 1024 }, (error, stdout) => {
-        if (error) reject(error);
-        else resolve(String(stdout));
-      });
-    });
-}

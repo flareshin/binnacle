@@ -35,7 +35,7 @@ export type DataDirName = (typeof DATA_DIR_NAMES)[number];
 export type DataDirValues = Partial<Record<DataDirName, string>>;
 
 export type LoginShellView =
-  | { status: 'read'; shell: string; values: DataDirValues }
+  | { status: 'read'; shell: string; startupFiles: 'login and interactive' | 'login only'; values: DataDirValues }
   | { status: 'failed'; shell: string; error: string };
 
 export interface BinaryView {
