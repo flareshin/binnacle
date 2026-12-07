@@ -6,11 +6,10 @@ interface ChatControlsBarProps {
   api: BinnacleApi;
   sessionId: string;
   controls: ChatControls | undefined;
-  live: boolean;
 }
 
-export function ChatControlsBar({ api, sessionId, controls, live }: ChatControlsBarProps) {
-  if (!controls || controls.models.length === 0) return <span className="chat-header-note">model: not read yet</span>;
+export function ChatControlsBar({ api, sessionId, controls }: ChatControlsBarProps) {
+  if (!controls || controls.models.length === 0) return <span className="chat-box-note">model: not read yet</span>;
   const efforts = effortLevelsFor(controls);
   return (
     <div className="chat-controls">
@@ -19,7 +18,6 @@ export function ChatControlsBar({ api, sessionId, controls, live }: ChatControls
         <select
           className="chat-control-select"
           value={controls.model ?? DEFAULT_CHOICE}
-          disabled={!live}
           onChange={(event) => void api.chatSetModel(sessionId, event.target.value === DEFAULT_CHOICE ? null : event.target.value)}
         >
           <option value={DEFAULT_CHOICE}>{defaultModelLabel(controls)}</option>
@@ -35,7 +33,7 @@ export function ChatControlsBar({ api, sessionId, controls, live }: ChatControls
         <select
           className="chat-control-select"
           value={controls.effort ?? DEFAULT_CHOICE}
-          disabled={!live || efforts.length === 0}
+          disabled={efforts.length === 0}
           onChange={(event) => void api.chatSetEffort(sessionId, isEffortLevel(event.target.value) ? event.target.value : null)}
         >
           <option value={DEFAULT_CHOICE}>{efforts.length === 0 ? 'not supported' : 'default'}</option>

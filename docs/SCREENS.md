@@ -98,7 +98,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 | Permission card | What the tool wants to do | `Allow once`, `Allow for this session`, `Deny`. There is no "always allow"; nothing is stored past the session. | Read-only line: "Allowed once", "Allowed for this session" or "Denied" |
 | Question card | Header "Question from Claude", the question, its options | Pick an option, or type an answer | Read-only line: "Answered: <text>" |
 | Blocked card | keel rule id, hook, and the blocked command | None | — |
-| Input | Multiline message box | `Send`; `Stop` while a turn runs | — |
+| Input | One box: pasted image thumbnails, the message text, then a footer with `model` and `effort` selects and the sign-in chip | `Send`; `Stop` while a turn runs; pick a model or effort; paste or remove an image | — |
 
 ### 4. Diff (bottom of the center, collapsible)
 - Shows the changes against the integration base: a file list, then line diffs.

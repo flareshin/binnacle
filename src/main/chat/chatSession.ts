@@ -139,9 +139,14 @@ export class ChatSession {
     }
     this.#setControls({ ...this.#controls, model: value, runningModel: null });
     this.#notice(`Model for the next response: ${option?.label ?? 'claude default'}`);
-    const effort = this.#controls.effort;
-    if (effort !== null && !effortLevelsFor(this.#controls).includes(effort)) await this.#changeEffort(null);
+    await this.#dropUnlistedEffort();
     return true;
+  }
+
+  async #dropUnlistedEffort(): Promise<boolean> {
+    const effort = this.#controls.effort;
+    if (effort === null || effortLevelsFor(this.#controls).includes(effort)) return true;
+    return this.#changeEffort(null);
   }
 
   async #changeEffort(level: EffortLevel | null): Promise<boolean> {
@@ -241,7 +246,10 @@ export class ChatSession {
       this.close();
       return;
     }
-    if (typeof model === 'string' && model !== '') this.#setControls({ ...this.#controls, runningModel: model });
+    if (typeof model === 'string' && model !== '') {
+      this.#setControls({ ...this.#controls, runningModel: model });
+      void this.#afterPendingControlChange(() => this.#dropUnlistedEffort());
+    }
     if (this.#accountRequested) return;
     this.#accountRequested = true;
     this.#initKeySource = apiKeySource;

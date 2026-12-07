@@ -1012,21 +1012,10 @@ button.tb-chip.warn[aria-expanded='true'] {
   display: none;
 }
 
-.chat-header {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 16px;
-  border-bottom: 1px solid var(--border);
-}
-
 .chat-controls {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-right: auto;
   min-width: 0;
 }
 
@@ -1064,7 +1053,7 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--text-muted);
 }
 
-.chat-header-note {
+.chat-box-note {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
@@ -1432,26 +1421,36 @@ button.tb-chip.warn[aria-expanded='true'] {
 .chat-composer {
   flex-shrink: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   padding: 10px 16px 12px;
   border-top: 1px solid var(--border);
 }
 
-.chat-input {
-  flex: 1;
-  min-width: 0;
-  resize: vertical;
-  padding: 7px 10px;
+.chat-box {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
   background: var(--bg-app);
-  color: var(--text-primary);
-  font: inherit;
   transition: border-color var(--ease-quick);
 }
 
-.chat-input:hover,
+.chat-box:hover {
+  border-color: var(--text-muted);
+}
+
+.chat-input {
+  min-width: 0;
+  resize: none;
+  padding: 9px 12px 4px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+}
+
 .answer-input:hover {
   border-color: var(--text-muted);
 }
@@ -1461,17 +1460,26 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--text-muted);
 }
 
+.chat-box-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px 8px 12px;
+}
+
 .chat-composer-actions {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .chat-attachments {
-  flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding: 12px 12px 2px;
   list-style: none;
 }
 
@@ -1505,7 +1513,6 @@ button.tb-chip.warn[aria-expanded='true'] {
 }
 
 .chat-composer .inline-error {
-  flex-basis: 100%;
   margin: 0;
 }
 

@@ -442,6 +442,19 @@ test('choosing a model forgets the running model, so the default is not named af
   assert.equal(await session.setEffort('low'), true);
 });
 
+test('an effort kept on the default model is cleared when a turn reports a model that does not list it', async () => {
+  const { session, controls, query } = chatHarness({ models: MODELS });
+  await flush();
+  await session.setModel('opus');
+  await session.setEffort('max');
+  await session.setModel(null);
+  assert.equal(controls.at(-1)!.effort, 'max');
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'haiku' });
+  await flush();
+  assert.deepEqual(query.flagCalls, [{ effortLevel: 'max' }, { effortLevel: null }]);
+  assert.equal(controls.at(-1)!.effort, null);
+});
+
 test('an effort picked while a model change is pending is judged against the new model', async () => {
   const { session, controls, query } = chatHarness({ models: MODELS });
   await flush();

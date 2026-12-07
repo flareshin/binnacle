@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
-import { MAX_CHAT_IMAGES, type ChatControls, type ChatImage, type ChatItem } from '../../shared/chat.ts';
+import type { ChatControls, ChatImage, ChatItem } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
@@ -33,6 +33,8 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
   const [atBottom, setAtBottom] = useState(true);
   const [draft, setDraft] = useState('');
   const [images, setImages] = useState<ChatImage[]>([]);
+  const attachedCount = useRef(0);
+  attachedCount.current = images.length;
   const [sendError, setSendError] = useState<string | null>(null);
   const [full, setFull] = useState<{ title: string; text: string } | null>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
@@ -74,21 +76,21 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
       setImages((current) => current.filter((image) => !images.includes(image)));
       setSendError(null);
       setAtBottom(true);
-    } else setSendError('Not sent: the chat is not running or refused the message.');
+    } else setSendError('Not sent: the chat did not take the message.');
   };
 
   const attachPasted = async (files: File[]) => {
-    let attachedCount = images.length;
     for (const file of files) {
-      const problem = attachmentProblem(file, attachedCount);
-      const image = problem === null ? imageFromDataUrl(await readAsDataUrl(file)) : null;
-      if (image === null) {
-        setSendError(problem ?? 'Not attached: the image could not be read.');
+      const refusal = attachmentProblem(file, attachedCount.current);
+      const image = refusal === null ? imageFromDataUrl(await readAsDataUrl(file)) : null;
+      const problem = refusal ?? (image === null ? 'Not attached: the image could not be read.' : attachmentProblem(file, attachedCount.current));
+      if (image === null || problem !== null) {
+        setSendError(problem);
         continue;
       }
-      attachedCount += 1;
+      attachedCount.current += 1;
       setSendError(null);
-      setImages((current) => (current.length < MAX_CHAT_IMAGES ? [...current, image] : current));
+      setImages((current) => [...current, image]);
     }
   };
 
@@ -107,10 +109,6 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
 
   return (
     <div className="chat-pane" hidden={!visible}>
-      <div className="chat-header">
-        <ChatControlsBar api={api} sessionId={sessionId} controls={controls} live={live} />
-        {auth ? <AuthChip auth={auth} /> : <span className="chat-header-note">{AUTH_NOT_READ_TEXT}</span>}
-      </div>
       <div className="chat-scroll" ref={scrollRef} onScroll={onScroll} role="log" aria-label="Chat messages" aria-live="polite">
         {items.length === 0 && <p className="chat-empty">{state.phase === 'starting' ? 'starting…' : 'Send a message to start.'}</p>}
         <div className="chat-rows" style={{ height: virtualizer.getTotalSize() }}>
@@ -139,48 +137,56 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
       )}
       {live ? (
         <div className="chat-composer">
-          <textarea
-            ref={inputRef}
-            className="chat-input"
-            aria-label="Message"
-            placeholder="Message…"
-            rows={3}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onPaste={(event) => {
-              const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
-              if (files.length > 0) void attachPasted(files);
-            }}
-            onKeyDown={(event) => {
-              const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode });
-              if (action === 'send') {
-                event.preventDefault();
-                void send();
-              }
-            }}
-          />
-          <div className="chat-composer-actions">
-            <button type="button" className="btn-ui" onClick={() => void send()} disabled={draft.trim() === '' && images.length === 0}>
-              Send
-            </button>
-            {state.phase === 'working' && (
-              <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
-                Stop
-              </button>
+          <div className="chat-box">
+            {images.length > 0 && (
+              <ul className="chat-attachments" aria-label="Attached images">
+                {images.map((image, index) => (
+                  <li key={`${index}-${image.data.length}`} className="chat-attachment">
+                    <img src={imageDataUrl(image)} alt={`Attached image ${index + 1}`} />
+                    <button type="button" className="icon-btn" aria-label={`Remove image ${index + 1}`} onClick={() => setImages((current) => current.filter((_, position) => position !== index))}>
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
-          </div>
-          {images.length > 0 && (
-            <ul className="chat-attachments" aria-label="Attached images">
-              {images.map((image, index) => (
-                <li key={`${index}-${image.data.length}`} className="chat-attachment">
-                  <img src={imageDataUrl(image)} alt={`Attached image ${index + 1}`} />
-                  <button type="button" className="icon-btn" aria-label={`Remove image ${index + 1}`} onClick={() => setImages((current) => current.filter((_, position) => position !== index))}>
-                    ×
+            <textarea
+              ref={inputRef}
+              className="chat-input"
+              aria-label="Message"
+              placeholder="Message…"
+              rows={3}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onPaste={(event) => {
+                const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+                if (files.length === 0) return;
+                event.preventDefault();
+                void attachPasted(files);
+              }}
+              onKeyDown={(event) => {
+                const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode });
+                if (action === 'send') {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
+            />
+            <div className="chat-box-footer">
+              <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />
+              <div className="chat-composer-actions">
+                {auth ? <AuthChip auth={auth} /> : <span className="chat-box-note">{AUTH_NOT_READ_TEXT}</span>}
+                {state.phase === 'working' && (
+                  <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
+                    Stop
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                )}
+                <button type="button" className="btn-ui" onClick={() => void send()} disabled={draft.trim() === '' && images.length === 0}>
+                  Send
+                </button>
+              </div>
+            </div>
+          </div>
           {sendError && (
             <p className="inline-error" role="alert">
               {sendError}
