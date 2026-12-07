@@ -235,7 +235,7 @@ export function App({ api }: { api: BinnacleApi }) {
     <div className="app-window">
       {titleBar}
       {snapshot && snapshot.loginShell.status !== 'reading' && !snapshot.firstLaunch.dataDirsConfirmed && (
-        <DataDirsSheet loginShell={snapshot.loginShell} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
+        <DataDirsSheet loginShell={snapshot.loginShell} dataDirs={snapshot.dataDirs} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
       )}
       {snapshot?.firstLaunch.dataDirsConfirmed && pendingPluginDirs && pluginDirsDismissed !== pendingPluginDirs.value && (
         <PluginDirsSheet

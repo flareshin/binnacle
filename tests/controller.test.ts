@@ -56,6 +56,12 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
   return { box, dataDir, controller, sessions, killed };
 }
 
+test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
+  const { controller } = controllerFor(t);
+  assert.deepEqual(controller.snapshot().dataDirs.map((use) => use.name), ['KEEL_DATA_DIR', 'KEEL_OVERLAY_DIR', 'CLAUDE_CONFIG_DIR']);
+  assert.match(controller.snapshot().dataDirs[0]!.used ?? '', /\/home\/\.claude$/);
+});
+
 test('removing a clean worktree stops its sessions first and drops it from the list', async (t) => {
   const { box, controller, sessions, killed } = controllerFor(t);
   const repo = box.initRepo('web-app');

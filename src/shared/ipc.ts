@@ -54,6 +54,12 @@ export const DATA_DIR_NAMES = ['KEEL_DATA_DIR', 'KEEL_OVERLAY_DIR', 'CLAUDE_CONF
 export type DataDirName = (typeof DATA_DIR_NAMES)[number];
 export type DataDirValues = Partial<Record<DataDirName, string>>;
 
+export interface DataDirUse {
+  name: DataDirName;
+  used: string | null;
+  dropped: string | null;
+}
+
 export type LoginShellView =
   | { status: 'read'; shell: string; startupFiles: 'login and interactive' | 'login only'; values: DataDirValues }
   | { status: 'failed'; shell: string; error: string };
@@ -130,6 +136,7 @@ export interface AppSnapshot {
   firstLaunch: FirstLaunchView;
   pluginDirs: PluginDirsView;
   loginShell: LoginShellState;
+  dataDirs: DataDirUse[];
   binaries: BinaryView[];
   projects: ProjectView[];
   sessions: SessionView[];

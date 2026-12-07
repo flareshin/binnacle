@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ALLOWED_ENV_NAMES, buildSpawnEnv, hostIdentityFrom } from '../src/main/spawnEnv.ts';
+import { ALLOWED_ENV_NAMES, buildSpawnEnv, hostIdentityFrom, resolveDataDirs } from '../src/main/spawnEnv.ts';
 
 const pollutedProcessEnv = {
   HOME: '/Users/owner',
@@ -66,10 +66,27 @@ test('the keel defaults are never derived from CLAUDE_CONFIG_DIR', () => {
 });
 
 test('empty and relative data-directory values are dropped: keel dirs fall back to the defaults, CLAUDE_CONFIG_DIR stays unset', () => {
-  const env = buildSpawnEnv(hostIdentityFrom(pollutedProcessEnv, fallback), { KEEL_DATA_DIR: '', KEEL_OVERLAY_DIR: 'overlay', CLAUDE_CONFIG_DIR: '~/cfg' }, []);
+  const env = buildSpawnEnv(hostIdentityFrom(pollutedProcessEnv, fallback), { KEEL_DATA_DIR: '', KEEL_OVERLAY_DIR: 'overlay', CLAUDE_CONFIG_DIR: '~owner/cfg' }, []);
   assert.equal(env.KEEL_DATA_DIR, '/Users/owner/.claude');
   assert.equal(env.KEEL_OVERLAY_DIR, '/Users/owner/git/keel-overlay');
   assert.equal('CLAUDE_CONFIG_DIR' in env, false);
+});
+
+test('a leading ~/ or a bare ~ expands to HOME before the absolute-path test, as keel expands it', () => {
+  const host = hostIdentityFrom(pollutedProcessEnv, fallback);
+  const env = buildSpawnEnv(host, { KEEL_DATA_DIR: '~/kd', KEEL_OVERLAY_DIR: '~', CLAUDE_CONFIG_DIR: '~/cfg' }, []);
+  assert.equal(env.KEEL_DATA_DIR, '/Users/owner/kd');
+  assert.equal(env.KEEL_OVERLAY_DIR, '/Users/owner');
+  assert.equal(env.CLAUDE_CONFIG_DIR, '/Users/owner/cfg');
+});
+
+test('each data directory reports the value used and any login-shell value that was dropped', () => {
+  assert.deepEqual(resolveDataDirs('/Users/owner', { KEEL_DATA_DIR: '~/kd', KEEL_OVERLAY_DIR: 'overlay' }), [
+    { name: 'KEEL_DATA_DIR', used: '/Users/owner/kd', dropped: null },
+    { name: 'KEEL_OVERLAY_DIR', used: '/Users/owner/git/keel-overlay', dropped: 'overlay' },
+    { name: 'CLAUDE_CONFIG_DIR', used: null, dropped: null },
+  ]);
+  assert.deepEqual(resolveDataDirs('/Users/owner', { CLAUDE_CONFIG_DIR: '' })[2], { name: 'CLAUDE_CONFIG_DIR', used: null, dropped: null });
 });
 
 test('missing identity variables fall back to the OS values and zsh', () => {

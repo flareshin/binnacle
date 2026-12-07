@@ -81,6 +81,7 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     firstLaunch: { dataDirsConfirmed: false, dataDirChanges: [] },
     pluginDirs: { pending: null },
     loginShell: { status: 'reading' },
+    dataDirs: [],
     binaries: [],
     projects: [],
     sessions: [],

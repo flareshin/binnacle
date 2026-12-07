@@ -22,7 +22,7 @@ import type { ProjectStore } from './projectStore.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
 import { scanSettings, settingsSources, type SettingsPolicy } from './settingsEnv.ts';
-import type { HostIdentity, SpawnEnv } from './spawnEnv.ts';
+import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
 
 export interface Runtime {
@@ -62,6 +62,7 @@ export class AppController {
       firstLaunch: structuredClone(firstLaunch),
       pluginDirs: this.#pluginDirs(),
       loginShell: runtime.loginShell,
+      dataDirs: resolveDataDirs(runtime.host.home, runtime.loginShell.status === 'read' ? runtime.loginShell.values : {}),
       binaries: runtime.binaries,
       projects: projects.views(),
       sessions: sessions.views(),

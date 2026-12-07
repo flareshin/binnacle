@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { DATA_DIR_NAMES, type DataDirValues } from '../shared/ipc.ts';
+import { DATA_DIR_NAMES, type DataDirName, type DataDirUse, type DataDirValues } from '../shared/ipc.ts';
 
 export const PINNED_NODE_DIR = '/opt/homebrew/bin';
 export const SYSTEM_PATH_DIRS = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'] as const;
@@ -41,13 +41,30 @@ export function buildSpawnEnv(host: HostIdentity, dataDirs: DataDirValues, binar
     LANG: SPAWN_LANG,
     PATH: buildSearchPath(binaryDirs),
   };
-  for (const name of DATA_DIR_NAMES) {
-    const value = dataDirs[name];
-    if (value !== undefined && path.isAbsolute(value)) env[name] = value;
+  for (const { name, used } of resolveDataDirs(host.home, dataDirs)) {
+    if (used !== null) env[name] = used;
   }
-  env.KEEL_DATA_DIR ??= path.join(host.home, KEEL_DATA_DIR_DEFAULT);
-  env.KEEL_OVERLAY_DIR ??= path.join(host.home, KEEL_OVERLAY_DIR_DEFAULT);
   return Object.freeze(env);
+}
+
+export function resolveDataDirs(home: string, dataDirs: DataDirValues): DataDirUse[] {
+  return DATA_DIR_NAMES.map((name) => {
+    const configured = dataDirs[name];
+    const expanded = configured === undefined ? '' : expandHome(configured, home);
+    if (path.isAbsolute(expanded)) return { name, used: expanded, dropped: null };
+    return { name, used: defaultDataDir(name, home), dropped: configured ? configured : null };
+  });
+}
+
+function expandHome(value: string, home: string): string {
+  if (value !== '~' && !value.startsWith('~/')) return value;
+  return path.join(home, value.slice(1));
+}
+
+function defaultDataDir(name: DataDirName, home: string): string | null {
+  if (name === 'KEEL_DATA_DIR') return path.join(home, KEEL_DATA_DIR_DEFAULT);
+  if (name === 'KEEL_OVERLAY_DIR') return path.join(home, KEEL_OVERLAY_DIR_DEFAULT);
+  return null;
 }
 
 export function buildSearchPath(binaryDirs: readonly string[]): string {

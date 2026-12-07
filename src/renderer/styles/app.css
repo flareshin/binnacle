@@ -185,6 +185,10 @@ button:disabled {
   word-break: break-all;
 }
 
+.kv-dropped {
+  color: var(--amber);
+}
+
 .neutral-mark {
   color: var(--text-secondary);
 }

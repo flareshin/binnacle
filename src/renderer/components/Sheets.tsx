@@ -1,31 +1,40 @@
 import { useEffect, useState } from 'react';
-import { DATA_DIR_NAMES, type BaseBranchList, type BinnacleApi, type LoginShellView, type ProjectView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
+import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import { worktreeFolder } from '../../shared/worktreeFolder.ts';
 import { KEEL_DEFAULT } from './TitleBar.tsx';
 import { Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
-export function DataDirsSheet({ loginShell, onUse, onQuit }: { loginShell: LoginShellView; onUse: () => void; onQuit: () => void }) {
+interface DataDirsSheetProps {
+  loginShell: LoginShellView;
+  dataDirs: DataDirUse[];
+  onUse: () => void;
+  onQuit: () => void;
+}
+
+export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsSheetProps) {
   return (
     <Sheet title="Confirm the data directories" onDismiss={() => {}} dismissible={false}>
       <p className="sheet-text">
         binnacle passes these to every session. They come from the login shell {loginShell.shell} and are untrusted.
       </p>
-      {loginShell.status === 'failed' ? (
+      {loginShell.status === 'failed' && (
         <div className="kv-row">
           <span className="kv-k">login shell read failed</span>
           <span className="kv-v">{loginShell.error}</span>
         </div>
-      ) : (
-        DATA_DIR_NAMES.map((name) => (
-          <div className="kv-row" key={name}>
-            <span className="kv-k">
-              <span className="neutral-mark" aria-hidden="true">◇</span> {name}
-            </span>
-            <span className="kv-v">{loginShell.values[name] ?? KEEL_DEFAULT}</span>
-          </div>
-        ))
       )}
+      {dataDirs.map((use) => (
+        <div className="kv-row" key={use.name}>
+          <span className="kv-k">
+            <span className="neutral-mark" aria-hidden="true">◇</span> {use.name}
+          </span>
+          <span className="kv-v">
+            {use.used ?? KEEL_DEFAULT}
+            {use.dropped !== null && <span className="kv-dropped"> (dropped {use.dropped}: not an absolute path)</span>}
+          </span>
+        </div>
+      ))}
       <div className="sheet-actions">
         <button type="button" className="btn-ui" onClick={onQuit}>
           Quit
