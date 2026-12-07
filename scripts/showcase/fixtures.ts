@@ -104,6 +104,7 @@ export const SNAPSHOT: AppSnapshot = {
   keelSetup: {
     state: 'read',
     checks: [],
+    checkedAt: '2026-12-07T10:43:00.000Z',
     missing: false,
     status: 'installed',
     registry: { kind: 'rows', count: 3 },

@@ -27,7 +27,7 @@ Based on [SCREENS.md](SCREENS.md) and [DESIGN.md](DESIGN.md) v0.5. Rule numbers 
 
 ## 2. Visual System
 
-Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **The app has no success green** (Rule #3): no `✓` or green on gate data, the registry or the data directories. `✓` / `✗` appear only as tool-call results in chat, in neutral text color.
+Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **No claim about work is green** (Rule #3): no `✓` or green on gate data, the registry, the data directories or diffs, because the renderer is untrusted and a green mark there would read as proof that work passed or was approved. Green is allowed for one kind of claim only: a state of this machine that binnacle's main process measured itself. Today that is a passing keel setup check, where the mark and the word `pass` are green; the label stays neutral and the word always accompanies the color. The sheet shows `checked HH:MM` under the checks, since a measurement is true only as of its time. A healthy state adds no green chip or badge anywhere else. `tests/no-success-green.test.ts` lists every selector that may use the `green` token and fails on any other. `✓` / `✗` appear only as tool-call results in chat, in neutral text color.
 
 ### Color tokens (all text tokens ≥ 4.5:1, measured on the base background)
 
@@ -42,12 +42,13 @@ Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **The app has 
 | gray | `#9CA3AF` (7.4:1) | `#59636E` (6.1:1) | `ungated`, `unknown` |
 | crimson | `#EF4444` (5.0:1) | `#B42318` (6.6:1) | blocked card, errors |
 | indigo | `#A5B4FC` (9.5:1) | `#4F46E5` (6.3:1) | question card |
+| green | `#3FB950` (7.4:1) | `#116329` (7.4:1) | a passing keel setup check, nothing else (Rule #3) |
 
 Minimum text size is `11px`. Opacity is never used to mute text; muted text uses `text-muted` at full opacity.
 
 ### Trust-tier visual grammar (Rule #4)
 
-None of the three tiers may look like proof, since the renderer is untrusted. None uses green.
+None of the three tiers may look like proof, since the renderer is untrusted. None uses green. The keel setup checks are outside the tiers: they state what binnacle measured on this machine, not what keel says about work.
 
 | Tier | What belongs here | Treatment |
 |---|---|---|

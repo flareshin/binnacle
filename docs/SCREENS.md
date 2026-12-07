@@ -192,7 +192,7 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 
 1. **No action anywhere runs approve, push or merge.** The approval queue opens only the approval window.
 2. **There is no owner terminal in the app.** Every terminal tab is an agent terminal running `claude` directly, and it never shows a shell prompt, even after it ends.
-3. **Badges, the approval queue and the panel are display-only.** Nothing may look like a basis for approving. The app uses no `✓` and no success green on gate data, the registry or the data directories.
+3. **Badges, the approval queue and the panel are display-only.** Nothing may look like a basis for approving. The app uses no `✓` and no success green on gate data, the registry, the data directories or diffs. Green marks only a state of this machine that binnacle measured itself (a passing keel setup check), never a claim about work.
 4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted. None uses success green.
    - keel reports signed: only `approved` from `show`. A neutral outline, a key glyph and the words "signed approved". Its absence is plain text, "signed not approved", with no glyph.
    - keel's judgment: the verdict, readiness, `ungated`, `unknown` and denies. Plain text; color only for problems and owner action (`NEEDS_FIXES` rose, `needs approval` amber, `unknown` and `ungated` gray).

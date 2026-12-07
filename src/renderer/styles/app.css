@@ -22,6 +22,7 @@
   --gray: light-dark(#59636e, #9ca3af);
   --crimson: light-dark(#b42318, #ef4444);
   --indigo: light-dark(#4f46e5, #a5b4fc);
+  --green: light-dark(#116329, #3fb950);
 
   --selection: light-dark(#b3d4fc, #1d4468);
   --scroll-thumb: light-dark(#8c959f, #5b6470);
@@ -1992,6 +1993,11 @@ dialog.sheet .inline-error {
   color: var(--text-secondary);
 }
 
+.keel-check[data-state='pass'] .keel-check-mark,
+.keel-check[data-state='pass'] .keel-check-state {
+  color: var(--green);
+}
+
 .keel-check[data-state='missing'] {
   color: var(--amber);
 }
@@ -2007,6 +2013,14 @@ dialog.sheet .inline-error {
   font-size: 11px;
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+.keel-checked {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: end;
 }
 
 .keel-commands {

@@ -146,6 +146,7 @@ async function nodeCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: st
 
 export interface KeelSetupDeps {
   isPackaged: boolean;
+  now: () => Date;
   probe: () => Promise<KeelDetection>;
   projectDisablesKeel: (cwd: string) => string | null;
   readRegistry: () => GatedRegistry;
@@ -163,7 +164,7 @@ export interface KeelSetupDeps {
 
 export class KeelSetup {
   readonly #deps: KeelSetupDeps;
-  #last: KeelDetection | null = null;
+  #last: { detection: KeelDetection; checkedAt: string } | null = null;
   #registry: KeelRegistryView = { kind: 'none' };
   #update: KeelUpdateView = { kind: 'not_checked' };
   #updateChecksStarted = 0;
@@ -175,7 +176,7 @@ export class KeelSetup {
 
   async check(): Promise<KeelDetection> {
     const detection = await this.#deps.probe();
-    this.#last = detection;
+    this.#last = { detection, checkedAt: this.#deps.now().toISOString() };
     this.#registry = registryView(this.#deps.readRegistry());
     this.#deps.log('keel.setup', {
       missing: detection.missing,
@@ -191,7 +192,7 @@ export class KeelSetup {
 
   async checkUpdate(): Promise<void> {
     const checkNumber = ++this.#updateChecksStarted;
-    const checkoutFound = this.#last?.checks.find((check) => check.id === 'checkout')?.ok === true;
+    const checkoutFound = this.#last?.detection.checks.find((check) => check.id === 'checkout')?.ok === true;
     this.#update = checkoutFound ? { kind: 'checking' } : { kind: 'not_checked' };
     this.#deps.notifyChanged();
     if (!checkoutFound) return;
@@ -225,9 +226,10 @@ export class KeelSetup {
     if (this.#last === null) return { state: 'checking' };
     return {
       state: 'read',
-      checks: this.#last.checks,
-      missing: this.#last.missing,
-      status: this.#last.status,
+      checks: this.#last.detection.checks,
+      checkedAt: this.#last.checkedAt,
+      missing: this.#last.detection.missing,
+      status: this.#last.detection.status,
       registry: this.#registry,
       update: this.#update,
       firstRun: !this.#deps.seen(),
@@ -240,7 +242,7 @@ export class KeelSetup {
   dismiss(): void {
     this.#dismissed = true;
     this.#deps.markSeen();
-    this.#deps.log('keel.setup_dismissed', { missing: this.#last?.missing ?? null });
+    this.#deps.log('keel.setup_dismissed', { missing: this.#last?.detection.missing ?? null });
     this.#deps.notifyChanged();
   }
 

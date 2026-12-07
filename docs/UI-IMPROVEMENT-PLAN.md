@@ -17,8 +17,9 @@
 
 Any visual change **must** pass these invariants:
 
-1. **No success green (Rule #3)**
+1. **No claim about work is green (Rule #3)**
    - Never use green or `✓` on gate data, the registry, data directory chips, or diff additions (added lines use a neutral left bar with a `+` prefix).
+   - Green marks only a state of this machine that binnacle measured itself: the mark and the word `pass` of a passing keel setup check. `tests/no-success-green.test.ts` holds the list of selectors.
    - `✓` / `✗` appear **only** on tool-call results inside chat, rendered in neutral text color.
 2. **Trust-tier visual grammar (Rule #4)**
    - **Tier 1 (`signed approved`)**: Neutral `1px` `--text-secondary` outline, key glyph, and text `signed approved`. Absence is plain text `signed not approved` (no glyph, no outline).

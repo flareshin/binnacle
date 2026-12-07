@@ -198,6 +198,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
   const notifyChanged = () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
   const keelSetup = new KeelSetup({
     isPackaged: app.isPackaged,
+    now: () => new Date(),
     probe: () =>
       detectKeel({
         home: runtime.host.home,

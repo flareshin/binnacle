@@ -275,6 +275,7 @@ test('a project or local settings file disables keel with an own enabledPlugins[
 const readView = (status: 'installed' | 'not_installed' | 'link_drift', registry: Extract<KeelSetupView, { state: 'read' }>['registry']): KeelSetupView => ({
   state: 'read',
   checks: [],
+  checkedAt: '2026-12-07T10:43:00.000Z',
   missing: status !== 'installed',
   status,
   registry,

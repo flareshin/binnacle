@@ -6,7 +6,7 @@ const CSS = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.u
 const MIN_TEXT_CONTRAST = 4.5;
 const MIN_FONT_PX = 11;
 const SURFACE_PREFIX = 'bg-';
-const TEXT_TOKENS = ['text-primary', 'text-secondary', 'text-muted', 'rose', 'amber', 'sky', 'gray', 'crimson', 'indigo'];
+const TEXT_TOKENS = ['text-primary', 'text-secondary', 'text-muted', 'rose', 'amber', 'sky', 'gray', 'crimson', 'indigo', 'green'];
 const THEMES = ['light', 'dark'] as const;
 
 type ThemedHex = Record<(typeof THEMES)[number], string>;

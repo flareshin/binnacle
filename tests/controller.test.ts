@@ -30,6 +30,7 @@ interface FakeDialog {
 
 interface KeelWorld {
   missing: boolean;
+  clock: Date;
   isPackaged: boolean;
   script: string | null;
   updateScript: string | null;
@@ -42,6 +43,8 @@ interface KeelWorld {
   logged: string[];
 }
 
+const KEEL_FIRST_CHECK = '2026-12-07T10:43:00.000Z';
+const KEEL_SECOND_CHECK = '2026-12-07T11:05:00.000Z';
 const KEEL_CHECKOUT_FOUND: KeelCheckView = { id: 'checkout', label: 'keel checkout at ~/git/keel', ok: true, detail: '/Users/owner/git/keel' };
 const KEEL_PRESENT: KeelDetection = { checks: [KEEL_CHECKOUT_FOUND], missing: false, status: 'installed', cliPath: '/Users/owner/.claude/bin/keel' };
 const KEEL_UPDATE_AVAILABLE: KeelUpdateResult = { kind: 'available', head: 'a'.repeat(40), latest: 'b'.repeat(40) };
@@ -78,6 +81,7 @@ function controllerFor(
   const spawnEnv = buildSpawnEnv(host, dataDirs, []);
   const keel: KeelWorld = {
     missing: false,
+    clock: new Date(KEEL_FIRST_CHECK),
     isPackaged,
     script: '/Applications/binnacle.app/Contents/Resources/keel-install.command',
     updateScript: '/Applications/binnacle.app/Contents/Resources/keel-update.command',
@@ -92,6 +96,7 @@ function controllerFor(
   const install: KeelInstall | null = options.realKeel ? installKeelFixture(host.home) : null;
   const keelSetup = new KeelSetup({
     isPackaged,
+    now: () => keel.clock,
     probe: install?.probe(spawnEnv) ?? (async () => ({ ...KEEL_PRESENT, missing: keel.missing, status: keel.missing ? 'not_installed' : 'installed' })),
     projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
     readRegistry: () => readGatedRegistry(gatedReposFile(spawnEnv.KEEL_OVERLAY_DIR!)),
@@ -400,6 +405,7 @@ test('keel missing: a repo whose real origin is listed in the overlay registry i
   const { box, controller, sessions, keel } = controllerFor(t, { KEEL_OVERLAY_DIR: overlay });
   t.after(() => sessions.closeAll());
   keel.missing = true;
+  keel.clock = new Date(KEEL_SECOND_CHECK);
   const listed = box.initRepo('app');
   box.fixtureGit(listed, 'remote', 'add', 'origin', 'git@github.com:Acme/App.git');
   const unlisted = box.initRepo('tool');
@@ -422,6 +428,7 @@ test('keel missing: a repo whose real origin is listed in the overlay registry i
   assert.deepEqual(controller.snapshot().keelSetup, {
     state: 'read',
     checks: [KEEL_CHECKOUT_FOUND],
+    checkedAt: KEEL_SECOND_CHECK,
     missing: true,
     status: 'not_installed',
     registry: { kind: 'rows', count: 1 },
@@ -533,6 +540,16 @@ test('install opens only the bundled script with a fixed open -a Terminal argv, 
   assert.deepEqual(dev.keel.opened, []);
   const devView = await dev.controller.checkKeel();
   assert.equal(devView.state === 'read' && devView.installAvailable, false);
+});
+
+const checkedAtOf = (view: KeelSetupView) => (view.state === 'read' ? view.checkedAt : null);
+
+test('the keel view carries the time of the latest check, which only another check moves', async (t) => {
+  const { controller, keel } = controllerFor(t);
+  assert.equal(checkedAtOf(await controller.checkKeel()), KEEL_FIRST_CHECK);
+  keel.clock = new Date(KEEL_SECOND_CHECK);
+  assert.equal(checkedAtOf(controller.snapshot().keelSetup), KEEL_FIRST_CHECK);
+  assert.equal(checkedAtOf(await controller.checkKeel()), KEEL_SECOND_CHECK);
 });
 
 const updateOf = (view: KeelSetupView) => (view.state === 'read' ? view.update : null);

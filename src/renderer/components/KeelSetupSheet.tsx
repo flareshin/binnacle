@@ -10,6 +10,7 @@ import {
   type KeelSetupView,
   type KeelStatus,
 } from '../../shared/keelSetup.ts';
+import { clockTime } from '../state/gateText.ts';
 import { Sheet } from './Sheet.tsx';
 
 const STATUS_CLEAR_MS = 4000;
@@ -60,6 +61,7 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
           </li>
         ))}
       </ul>
+      <p className="keel-checked">checked {clockTime(view.checkedAt)}</p>
       <p className="sheet-text">
         {view.installAvailable
           ? 'Install keel opens Terminal.app and runs the install script bundled with binnacle. It prints each command, skips steps already done and stops at the first failure.'
