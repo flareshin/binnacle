@@ -1,4 +1,4 @@
-import type { CreateSessionResult, SessionState, SessionView } from '../shared/ipc.ts';
+import type { CreateSessionResult, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { KillReport } from './processTree.ts';
 import type { PtyProcess, PtySpawner } from './pty.ts';
@@ -12,6 +12,15 @@ export interface SessionManagerDeps {
   now: () => number;
   newSessionId: () => string;
   log: (event: string, fields: Record<string, unknown>) => void;
+  watchSettings?: SettingsWatchStarter;
+  records?: SpawnRecords;
+}
+
+export type SettingsWatchStarter = (files: readonly string[], onFinding: (finding: SettingsFinding) => void) => () => void;
+
+export interface SpawnRecords {
+  spawned(pid: number, sessionId: string): void;
+  released(pid: number): void;
 }
 
 export interface SessionEvents {
@@ -26,13 +35,17 @@ export interface CreateSessionRequest {
   env: SpawnEnv;
   cols: number;
   rows: number;
+  settingsFiles?: readonly string[];
 }
 
 interface Session {
   view: SessionView;
   pty: PtyProcess | null;
   activity: ActivityEstimate;
+  stopWatching: (() => void) | null;
 }
+
+const TERMINAL_PHASES: ReadonlySet<SessionState['phase']> = new Set(['ended', 'error', 'refused', 'stopped']);
 
 export class SessionManager {
   readonly #deps: SessionManagerDeps;
@@ -49,13 +62,8 @@ export class SessionManager {
     const running = this.runningCount();
     if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
 
-    const id = this.#deps.newSessionId();
-    const session: Session = {
-      view: { id, worktreeId: request.worktreeId, label: this.#nextLabel(request.worktreeId), state: { phase: 'starting' } },
-      pty: null,
-      activity: new ActivityEstimate(),
-    };
-    this.#sessions.set(id, session);
+    const session = this.#addSession(request.worktreeId, { phase: 'starting' });
+    const id = session.view.id;
 
     try {
       session.pty = this.#deps.spawnPty(request.claudePath, ['--session-id', id], {
@@ -71,10 +79,37 @@ export class SessionManager {
       return { ok: true, session: { ...session.view } };
     }
 
-    this.#deps.log('session.spawned', { sessionId: id, pid: session.pty.pid, cwd: request.cwd });
+    const pid = session.pty.pid;
+    this.#deps.log('session.spawned', { sessionId: id, pid, cwd: request.cwd });
+    this.#deps.records?.spawned(pid, id);
     session.pty.onData((data) => this.#handleOutput(id, data));
-    session.pty.onExit(({ exitCode, signal }) => this.#handleExit(id, exitCode, signal));
+    session.pty.onExit(({ exitCode, signal }) => this.#handleExit(id, pid, exitCode, signal));
+    if (request.settingsFiles && this.#deps.watchSettings) {
+      session.stopWatching = this.#deps.watchSettings(request.settingsFiles, (finding) => void this.stopBySettings(id, finding));
+    }
     return { ok: true, session: { ...session.view } };
+  }
+
+  createRefused(worktreeId: string, refusal: StartRefusal): CreateSessionResult {
+    const session = this.#addSession(worktreeId, { phase: 'refused', refusal });
+    this.#deps.log('session.refused', { sessionId: session.view.id, worktreeId, refusal });
+    return { ok: true, session: { ...session.view } };
+  }
+
+  async stopBySettings(sessionId: string, finding: SettingsFinding): Promise<void> {
+    const session = this.#sessions.get(sessionId);
+    if (!session?.pty) return;
+    this.#deps.log('session.stopped_by_settings', { sessionId, finding });
+    this.#setState(sessionId, session, { phase: 'stopped', finding });
+    await this.#killPty(sessionId, session);
+  }
+
+  sessionsIn(worktreeIds: readonly string[]): SessionView[] {
+    return this.views().filter((view) => worktreeIds.includes(view.worktreeId));
+  }
+
+  isRunning(sessionId: string): boolean {
+    return this.#sessions.get(sessionId)?.pty != null;
   }
 
   write(sessionId: string, data: string): void {
@@ -113,12 +148,32 @@ export class SessionManager {
     return [...this.#sessions.values()].map((session) => ({ ...session.view }));
   }
 
+  #addSession(worktreeId: string, state: SessionState): Session {
+    const id = this.#deps.newSessionId();
+    const session: Session = {
+      view: { id, worktreeId, label: this.#nextLabel(worktreeId), state },
+      pty: null,
+      activity: new ActivityEstimate(),
+      stopWatching: null,
+    };
+    this.#sessions.set(id, session);
+    return session;
+  }
+
   async #killPty(sessionId: string, session: Session): Promise<void> {
-    if (!session.pty) return;
-    const pid = session.pty.pid;
-    session.pty = null;
+    const pid = this.#releasePty(session);
+    if (pid === null) return;
     const report = await this.#deps.killTree(pid);
     this.#deps.log('session.killed', { sessionId, pid, ...report });
+    this.#deps.records?.released(pid);
+  }
+
+  #releasePty(session: Session): number | null {
+    session.stopWatching?.();
+    session.stopWatching = null;
+    const pid = session.pty?.pid ?? null;
+    session.pty = null;
+    return pid;
   }
 
   #handleOutput(sessionId: string, data: string): void {
@@ -129,12 +184,15 @@ export class SessionManager {
     this.#refreshLivePhase(sessionId);
   }
 
-  #handleExit(sessionId: string, exitCode: number, signal: number | undefined): void {
+  #handleExit(sessionId: string, pid: number, exitCode: number, signal: number | undefined): void {
     const session = this.#sessions.get(sessionId);
     this.#deps.log('session.exited', { sessionId, exitCode, signal: signal ?? null, open: session !== undefined });
     if (!session) return;
-    session.pty = null;
-    this.#setState(sessionId, session, { phase: 'ended', exitCode });
+    if (session.pty?.pid === pid) {
+      this.#releasePty(session);
+      this.#deps.records?.released(pid);
+    }
+    if (!TERMINAL_PHASES.has(session.view.state.phase)) this.#setState(sessionId, session, { phase: 'ended', exitCode });
   }
 
   #refreshLivePhase(sessionId: string): void {

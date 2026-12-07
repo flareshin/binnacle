@@ -1,0 +1,120 @@
+import { readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import type { SettingsFinding } from '../shared/ipc.ts';
+
+export const FORBIDDEN_ENV_NAMES = ['NODE_OPTIONS', 'PATH'] as const;
+export const FORBIDDEN_ENV_PREFIXES = ['KEEL_', 'KEEL_TEST_', 'DYLD_'] as const;
+export const SETTINGS_POLL_MS = 250;
+const UNREADABLE_TICKS_BEFORE_STOP = 2;
+
+export function isForbiddenEnvName(name: string): boolean {
+  const upper = name.toUpperCase();
+  return (FORBIDDEN_ENV_NAMES as readonly string[]).includes(upper) || FORBIDDEN_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix));
+}
+
+export function settingsSources(userConfigDirs: readonly string[], cwd: string): string[] {
+  const files = [
+    ...userConfigDirs.map((dir) => path.join(dir, 'settings.json')),
+    path.join(cwd, '.claude', 'settings.json'),
+    path.join(cwd, '.claude', 'settings.local.json'),
+  ];
+  return [...new Set(files)];
+}
+
+export type ReadSettingsText = (file: string) => string | null;
+
+export const readSettingsText: ReadSettingsText = (file) => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+    throw error;
+  }
+};
+
+export function scanSettings(files: readonly string[], read: ReadSettingsText = readSettingsText): SettingsFinding | null {
+  for (const file of files) {
+    const finding = scanSettingsFile(file, read);
+    if (finding) return finding;
+  }
+  return null;
+}
+
+function scanSettingsFile(file: string, read: ReadSettingsText): SettingsFinding | null {
+  let text: string | null;
+  try {
+    text = read(file);
+  } catch (error) {
+    return { kind: 'unreadable', file, detail: error instanceof Error ? error.message : String(error) };
+  }
+  if (text === null || text.trim() === '') return null;
+
+  let settings: unknown;
+  try {
+    settings = JSON.parse(text);
+  } catch {
+    return { kind: 'unreadable', file, detail: 'not valid JSON' };
+  }
+  if (!isPlainObject(settings)) return { kind: 'unreadable', file, detail: 'not a JSON object' };
+  if (!('env' in settings) || settings.env === undefined) return null;
+  if (!isPlainObject(settings.env)) return { kind: 'unreadable', file, detail: 'env is not an object' };
+
+  const variable = Object.keys(settings.env).find(isForbiddenEnvName);
+  return variable === undefined ? null : { kind: 'forbidden_env', file, variable };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export interface SettingsWatchOptions {
+  intervalMs?: number;
+  read?: ReadSettingsText;
+  signature?: (file: string) => string;
+}
+
+export function watchSettings(
+  files: readonly string[],
+  onFinding: (finding: SettingsFinding) => void,
+  options: SettingsWatchOptions = {},
+): () => void {
+  const read = options.read ?? readSettingsText;
+  const signature = options.signature ?? fileSignature;
+  const seen = new Map<string, string>();
+  let unreadableTicks = 0;
+  let stopped = false;
+
+  const tick = () => {
+    if (stopped) return;
+    const current = files.map((file) => [file, signature(file)] as const);
+    const changed = unreadableTicks > 0 || current.some(([file, sig]) => seen.get(file) !== sig);
+    if (!changed) return;
+    for (const [file, sig] of current) seen.set(file, sig);
+
+    const finding = scanSettings(files, read);
+    if (finding === null) {
+      unreadableTicks = 0;
+      return;
+    }
+    if (finding.kind === 'unreadable' && ++unreadableTicks < UNREADABLE_TICKS_BEFORE_STOP) return;
+    dispose();
+    onFinding(finding);
+  };
+
+  const timer = setInterval(tick, options.intervalMs ?? SETTINGS_POLL_MS);
+  const dispose = () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+  tick();
+  return dispose;
+}
+
+function fileSignature(file: string): string {
+  try {
+    const stat = statSync(file);
+    return `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+  } catch (error) {
+    return error instanceof Error && 'code' in error ? String(error.code) : 'error';
+  }
+}
