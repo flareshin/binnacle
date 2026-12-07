@@ -24,6 +24,7 @@ import {
   isTerminalInput,
   isWorktreeId,
 } from './ipcArgs.ts';
+import { isCredentialHelperKey } from './settingsEnv.ts';
 
 export interface IpcSender {
   senderFrame?: { url: string } | null;
@@ -47,6 +48,7 @@ export interface AppServices {
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   confirmDataDirs(): void;
   confirmPluginDirs(value: string): boolean;
+  confirmCredentialHelper(key: string, value: string): boolean;
   quit(): void;
   gateSnapshot(): GateSnapshot;
   focusWorktree(worktreeId: string): void;
@@ -119,6 +121,7 @@ export function registerIpc(
   });
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
   handle(INVOKE_CHANNELS.confirmPluginDirs, (value) => isSettingsValue(value) && services.confirmPluginDirs(value));
+  handle(INVOKE_CHANNELS.confirmCredentialHelper, (key, value) => isCredentialHelperKey(key) && isSettingsValue(value) && services.confirmCredentialHelper(key, value));
   handle(INVOKE_CHANNELS.quit, () => services.quit());
   handle(INVOKE_CHANNELS.gateSnapshot, () => services.gateSnapshot());
   handle(INVOKE_CHANNELS.focusWorktree, (worktreeId) => {

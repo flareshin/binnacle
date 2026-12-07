@@ -22,6 +22,7 @@ export interface StartedApp {
     | 'removeWorktree'
     | 'confirmDataDirs'
     | 'confirmPluginDirs'
+    | 'confirmCredentialHelper'
   >;
   sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
@@ -65,6 +66,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     removeWorktree: async (worktreeId) => (await ready()).controller.removeWorktree(worktreeId),
     confirmDataDirs: () => started?.controller.confirmDataDirs(),
     confirmPluginDirs: (value) => started?.controller.confirmPluginDirs(value) ?? false,
+    confirmCredentialHelper: (key, value) => started?.controller.confirmCredentialHelper(key, value) ?? false,
     quit: () => window.quit(),
     gateSnapshot: () => started?.gate.snapshot() ?? NO_GATE_READINGS,
     focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),
@@ -87,6 +89,7 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     isPackaged,
     firstLaunch: { dataDirsConfirmed: false, dataDirChanges: [] },
     pluginDirs: { pending: null },
+    credentialHelpers: { pending: null },
     loginShell: { status: 'reading' },
     dataDirs: [],
     binaries: [],

@@ -4,7 +4,20 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { SettingsFinding } from '../src/shared/ipc.ts';
-import { ALLOWED_SETTINGS_ENV_NAMES, isAllowedSettingsEnvName, PLUGIN_DIRS_NAME, scanSettings, settingsSources, watchSettings, type SettingsPolicy, type SettingsWatchHandlers } from '../src/main/settingsEnv.ts';
+import {
+  ALLOWED_SETTINGS_ENV_NAMES,
+  CREDENTIAL_HELPER_KEYS,
+  credentialHelperDigest,
+  isAllowedSettingsEnvName,
+  pendingCredentialHelper,
+  PLUGIN_DIRS_NAME,
+  scanSettings,
+  settingsSources,
+  watchSettings,
+  type CredentialHelperKey,
+  type SettingsPolicy,
+  type SettingsWatchHandlers,
+} from '../src/main/settingsEnv.ts';
 
 const KEEL_HOOK_ENVIRONMENT_NAME = /^(?:NODE_OPTIONS|PATH|KEEL_[A-Z0-9_]*|DYLD_[A-Z0-9_]*)$/;
 
@@ -21,8 +34,23 @@ function tempLayout(t: test.TestContext) {
     writeFileSync(file, typeof settings === 'string' ? settings : JSON.stringify(settings));
   };
   const user = path.join(userDir, 'settings.json');
-  const policy = (confirmedPluginDirs: string | null = null): SettingsPolicy => ({ userFiles: [user], confirmedPluginDirs });
-  return { userDir, worktree, files, write, user, policy, local: path.join(worktree, '.claude', 'settings.local.json') };
+  const policy = (confirmedPluginDirs: string | null = null): SettingsPolicy => ({ userFiles: [user], confirmedPluginDirs, confirmedCredentialHelpers: [] });
+  const pinnedPolicy = (key: CredentialHelperKey, value: string): SettingsPolicy => ({
+    userFiles: [user],
+    confirmedPluginDirs: null,
+    confirmedCredentialHelpers: [{ file: user, key, sha256: credentialHelperDigest(value) }],
+  });
+  return {
+    userDir,
+    worktree,
+    files,
+    write,
+    user,
+    policy,
+    pinnedPolicy,
+    project: path.join(worktree, '.claude', 'settings.json'),
+    local: path.join(worktree, '.claude', 'settings.local.json'),
+  };
 }
 
 test('the settings env allowlist is exact, case-sensitive and has no prefixes', () => {
@@ -94,6 +122,57 @@ test('CLAUDE_CODE_PLUGIN_DIRS in the user file must equal the last owner-confirm
   assert.deepEqual(scanSettings(layout.files, layout.policy('/Users/o/other')), { kind: 'plugin_dirs_unconfirmed', file: layout.user, value: '/Users/o/plugins' });
   layout.write(layout.user, { env: { [PLUGIN_DIRS_NAME]: ['/a'] } });
   assert.deepEqual(scanSettings(layout.files, layout.policy('/a')), { kind: 'unreadable', file: layout.user, detail: `${PLUGIN_DIRS_NAME} is not a string` });
+});
+
+test('the command-running auth settings are the six credential helpers of the Claude Code settings schema', () => {
+  assert.deepEqual([...CREDENTIAL_HELPER_KEYS].sort(), ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper']);
+});
+
+test('every credential helper in project or local settings refuses, naming the key and the file, even with no env block', (t) => {
+  const layout = tempLayout(t);
+  for (const file of [layout.project, layout.local]) {
+    for (const key of CREDENTIAL_HELPER_KEYS) {
+      layout.write(file, { [key]: '/bin/echo helper' });
+      assert.deepEqual(scanSettings(layout.files, layout.pinnedPolicy(key, '/bin/echo helper')), { kind: 'credential_helper_forbidden', file, key }, `${key} in ${file}`);
+    }
+    layout.write(file, {});
+  }
+});
+
+test('a credential helper in the user file must match the owner-confirmed value, and the finding never carries the value', (t) => {
+  const layout = tempLayout(t);
+  layout.write(layout.user, { apiKeyHelper: '/Users/o/bin/key-helper' });
+  assert.equal(scanSettings(layout.files, layout.pinnedPolicy('apiKeyHelper', '/Users/o/bin/key-helper')), null);
+  assert.deepEqual(scanSettings(layout.files, layout.policy()), { kind: 'credential_helper_unconfirmed', file: layout.user, key: 'apiKeyHelper' });
+  assert.deepEqual(scanSettings(layout.files, layout.pinnedPolicy('apiKeyHelper', '/Users/o/bin/other')), { kind: 'credential_helper_unconfirmed', file: layout.user, key: 'apiKeyHelper' });
+  assert.deepEqual(scanSettings(layout.files, layout.pinnedPolicy('awsAuthRefresh', '/Users/o/bin/key-helper')), { kind: 'credential_helper_unconfirmed', file: layout.user, key: 'apiKeyHelper' });
+  assert.doesNotMatch(JSON.stringify(scanSettings(layout.files, layout.policy())), /key-helper/);
+  assert.deepEqual(pendingCredentialHelper([layout.user], layout.policy()), { file: layout.user, key: 'apiKeyHelper', value: '/Users/o/bin/key-helper' });
+  assert.equal(pendingCredentialHelper([layout.user], layout.pinnedPolicy('apiKeyHelper', '/Users/o/bin/key-helper')), null);
+  layout.write(layout.user, { gcpAuthRefresh: ['gcloud'] });
+  assert.deepEqual(scanSettings(layout.files, layout.policy()), { kind: 'unreadable', file: layout.user, detail: 'gcpAuthRefresh is not a string' });
+});
+
+test('the watcher stops a session when a credential helper appears in local settings', async (t) => {
+  const layout = tempLayout(t);
+  const found = waitForFinding();
+  const dispose = watchSettings(layout.files, layout.policy, findingsOnly(found.onFinding), { intervalMs: 20 });
+  t.after(dispose);
+  layout.write(layout.local, { awsCredentialExport: '/tmp/agent-export' });
+  assert.deepEqual(await found.promise, { kind: 'credential_helper_forbidden', file: layout.local, key: 'awsCredentialExport' });
+});
+
+test('the watcher stops a session when the user apiKeyHelper changes from the confirmed value, so the new value is asked again', async (t) => {
+  const layout = tempLayout(t);
+  layout.write(layout.user, { apiKeyHelper: '/Users/o/bin/key-helper' });
+  const policy = () => layout.pinnedPolicy('apiKeyHelper', '/Users/o/bin/key-helper');
+  const found = waitForFinding();
+  const dispose = watchSettings(layout.files, policy, findingsOnly(found.onFinding), { intervalMs: 20 });
+  t.after(dispose);
+  await pause(60);
+  layout.write(layout.user, { apiKeyHelper: '/tmp/agent-helper' });
+  assert.deepEqual(await found.promise, { kind: 'credential_helper_unconfirmed', file: layout.user, key: 'apiKeyHelper' });
+  assert.deepEqual(pendingCredentialHelper([layout.user], policy()), { file: layout.user, key: 'apiKeyHelper', value: '/tmp/agent-helper' });
 });
 
 test('an unparseable settings file fails closed', (t) => {

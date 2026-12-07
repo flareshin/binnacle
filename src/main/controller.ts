@@ -6,6 +6,7 @@ import type {
   BinaryView,
   CreateSessionResult,
   CreateWorktreeResult,
+  CredentialHelperView,
   FirstLaunchView,
   LoginShellView,
   PluginDirsView,
@@ -22,7 +23,7 @@ import type { ProjectRegistry } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
-import { scanSettings, settingsSources, type SettingsPolicy } from './settingsEnv.ts';
+import { credentialHelperDigest, pendingCredentialHelper, scanSettings, settingsSources, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
 
@@ -65,6 +66,7 @@ export class AppController {
       isPackaged,
       firstLaunch: structuredClone(firstLaunch),
       pluginDirs: this.#pluginDirs(),
+      credentialHelpers: this.#credentialHelpers(),
       loginShell: runtime.loginShell,
       dataDirs: resolveDataDirs(runtime.host.home, runtime.loginShell.status === 'read' ? runtime.loginShell.values : {}),
       binaries: runtime.binaries,
@@ -214,8 +216,23 @@ export class AppController {
     return true;
   }
 
+  confirmCredentialHelper(key: string, value: string): boolean {
+    const pending = pendingCredentialHelper(this.#userSettingsFiles(), this.settingsPolicy());
+    const confirmed = pending !== null && pending.key === key && pending.value === value;
+    this.#deps.log('credential_helper.confirm', { key, file: pending?.file ?? null, confirmed });
+    if (!confirmed) return false;
+    this.#deps.appState.pinCredentialHelper({ file: pending.file, key: pending.key, sha256: credentialHelperDigest(pending.value) });
+    this.#deps.notifyChanged();
+    return true;
+  }
+
   settingsPolicy(): SettingsPolicy {
-    return { userFiles: this.#userSettingsFiles(), confirmedPluginDirs: this.#deps.appState.state().confirmedPluginDirs };
+    const state = this.#deps.appState.state();
+    return { userFiles: this.#userSettingsFiles(), confirmedPluginDirs: state.confirmedPluginDirs, confirmedCredentialHelpers: state.confirmedCredentialHelpers };
+  }
+
+  #credentialHelpers(): CredentialHelperView {
+    return { pending: pendingCredentialHelper(this.#userSettingsFiles(), this.settingsPolicy()) };
   }
 
   #pluginDirs(): PluginDirsView {

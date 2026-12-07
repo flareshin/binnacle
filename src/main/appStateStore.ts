@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues } from '../shared/ipc.ts';
 import { readJsonFile, writeJsonFileAtomic } from './jsonFile.ts';
+import { isCredentialHelperKey, type PinnedCredentialHelper } from './settingsEnv.ts';
 
 export const STATE_FILE = 'state.json';
 export const LEGACY_STATE_FILE = 'observed.json';
@@ -16,11 +17,20 @@ export interface AppState {
   confirmedDataDirs: DataDirValues | null;
   lastSeenDataDirs: DataDirValues | null;
   confirmedPluginDirs: string | null;
+  confirmedCredentialHelpers: PinnedCredentialHelper[];
   spawned: SpawnRecord[];
   worktreeBases: Record<string, string>;
 }
 
-const EMPTY_STATE: AppState = { confirmedDataDirs: null, lastSeenDataDirs: null, confirmedPluginDirs: null, spawned: [], worktreeBases: {} };
+const EMPTY_STATE: AppState = {
+  confirmedDataDirs: null,
+  lastSeenDataDirs: null,
+  confirmedPluginDirs: null,
+  confirmedCredentialHelpers: [],
+  spawned: [],
+  worktreeBases: {},
+};
+const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 export class AppStateStore {
   readonly #file: string;
@@ -72,6 +82,12 @@ export class AppStateStore {
 
   confirmPluginDirs(value: string): void {
     this.#state.confirmedPluginDirs = value;
+    this.#save();
+  }
+
+  pinCredentialHelper(pinned: PinnedCredentialHelper): void {
+    const others = this.#state.confirmedCredentialHelpers.filter((entry) => entry.file !== pinned.file || entry.key !== pinned.key);
+    this.#state.confirmedCredentialHelpers = [...others, { ...pinned }];
     this.#save();
   }
 
@@ -129,6 +145,7 @@ function parseState(stored: unknown): AppState {
     confirmedDataDirs: parseDataDirs(raw.confirmedDataDirs),
     lastSeenDataDirs: parseDataDirs(raw.lastSeenDataDirs),
     confirmedPluginDirs: typeof raw.confirmedPluginDirs === 'string' ? raw.confirmedPluginDirs : null,
+    confirmedCredentialHelpers: Array.isArray(raw.confirmedCredentialHelpers) ? raw.confirmedCredentialHelpers.filter(isPinnedCredentialHelper) : [],
     spawned: Array.isArray(raw.spawned) ? raw.spawned.filter(isSpawnRecord) : [],
     worktreeBases: parseWorktreeBases(raw.worktreeBases),
   };
@@ -147,6 +164,12 @@ function parseDataDirs(value: unknown): DataDirValues | null {
 function parseWorktreeBases(value: unknown): Record<string, string> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].startsWith('refs/')));
+}
+
+function isPinnedCredentialHelper(value: unknown): value is PinnedCredentialHelper {
+  if (typeof value !== 'object' || value === null) return false;
+  const { file, key, sha256 } = value as Record<string, unknown>;
+  return typeof file === 'string' && isCredentialHelperKey(key) && typeof sha256 === 'string' && SHA256_HEX.test(sha256);
 }
 
 function isSpawnRecord(value: unknown): value is SpawnRecord {

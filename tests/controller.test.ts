@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -164,6 +164,45 @@ test('the user plugin dirs refuse a session until the owner confirms that exact 
   const reloaded = new AppStateStore(dataDir);
   reloaded.load();
   assert.equal(reloaded.state().confirmedPluginDirs, '/Users/owner/plugins');
+});
+
+test('a user apiKeyHelper refuses a session until the owner confirms that exact value; state.json keeps only its digest', async (t) => {
+  const { box, dataDir, controller, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const worktreeId = added.project.worktrees[0]!.id;
+  const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
+  mkdirSync(path.dirname(userSettings), { recursive: true });
+  writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: '/Users/owner/bin/key-helper' }));
+
+  assert.deepEqual(controller.snapshot().credentialHelpers, { pending: { file: userSettings, key: 'apiKeyHelper', value: '/Users/owner/bin/key-helper' } });
+  const refused = await controller.createSession(worktreeId, 80, 24);
+  assert.ok(refused.ok);
+  assert.deepEqual(refused.session.state, {
+    phase: 'refused',
+    refusal: { kind: 'settings', finding: { kind: 'credential_helper_unconfirmed', file: userSettings, key: 'apiKeyHelper' } },
+  });
+
+  assert.equal(controller.confirmCredentialHelper('apiKeyHelper', '/tmp/other'), false);
+  assert.equal(controller.confirmCredentialHelper('awsAuthRefresh', '/Users/owner/bin/key-helper'), false);
+  assert.equal(controller.confirmCredentialHelper('apiKeyHelper', '/Users/owner/bin/key-helper'), true);
+  assert.deepEqual(controller.snapshot().credentialHelpers, { pending: null });
+  const started = await controller.createSession(worktreeId, 80, 24);
+  assert.ok(started.ok);
+  assert.equal(started.session.state.phase, 'starting');
+  const stateText = readFileSync(appState.file, 'utf8');
+  assert.doesNotMatch(stateText, /key-helper/);
+
+  writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: '/tmp/agent-helper' }));
+  const reasked = await controller.createSession(worktreeId, 80, 24);
+  assert.ok(reasked.ok);
+  assert.equal(reasked.session.state.phase, 'refused');
+  assert.deepEqual(controller.snapshot().credentialHelpers, { pending: { file: userSettings, key: 'apiKeyHelper', value: '/tmp/agent-helper' } });
+
+  const reloaded = new AppStateStore(dataDir);
+  reloaded.load();
+  assert.equal(reloaded.state().confirmedCredentialHelpers.length, 1);
 });
 
 test('creating a worktree records the base it was created from, and removing it forgets the base', async (t) => {

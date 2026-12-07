@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { SettingsFinding } from '../shared/ipc.ts';
@@ -16,12 +17,35 @@ export const ALLOWED_SETTINGS_ENV_NAMES = [
   'CLAUDE_CODE_PLUGIN_DIR_WATCH',
   'CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT',
 ] as const;
+export const CREDENTIAL_HELPER_KEYS = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper'] as const;
+export type CredentialHelperKey = (typeof CREDENTIAL_HELPER_KEYS)[number];
 export const SETTINGS_POLL_MS = 250;
 const UNREADABLE_TICKS_BEFORE_STOP = 2;
+
+export interface PinnedCredentialHelper {
+  file: string;
+  key: CredentialHelperKey;
+  sha256: string;
+}
 
 export interface SettingsPolicy {
   userFiles: readonly string[];
   confirmedPluginDirs: string | null;
+  confirmedCredentialHelpers: readonly PinnedCredentialHelper[];
+}
+
+export interface PendingCredentialHelper {
+  file: string;
+  key: CredentialHelperKey;
+  value: string;
+}
+
+export function isCredentialHelperKey(value: unknown): value is CredentialHelperKey {
+  return typeof value === 'string' && (CREDENTIAL_HELPER_KEYS as readonly string[]).includes(value);
+}
+
+export function credentialHelperDigest(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
 export function isAllowedSettingsEnvName(name: string): boolean {
@@ -56,29 +80,68 @@ export function scanSettings(files: readonly string[], policy: SettingsPolicy, r
   return null;
 }
 
-function scanSettingsFile(file: string, policy: SettingsPolicy, read: ReadSettingsText): SettingsFinding | null {
+export function pendingCredentialHelper(userFiles: readonly string[], policy: SettingsPolicy, read: ReadSettingsText = readSettingsText): PendingCredentialHelper | null {
+  for (const file of userFiles) {
+    const settings = parsedSettings(file, read);
+    if (settings.kind !== 'parsed') continue;
+    for (const key of CREDENTIAL_HELPER_KEYS) {
+      const value = settings.settings[key];
+      if (typeof value === 'string' && !isPinnedCredentialHelper(file, key, value, policy)) return { file, key, value };
+    }
+  }
+  return null;
+}
+
+type ParsedSettings = { kind: 'absent' } | { kind: 'parsed'; settings: Record<string, unknown> } | { kind: 'unreadable'; detail: string };
+
+function parsedSettings(file: string, read: ReadSettingsText): ParsedSettings {
   let text: string | null;
   try {
     text = read(file);
   } catch (error) {
-    return { kind: 'unreadable', file, detail: error instanceof Error ? error.message : String(error) };
+    return { kind: 'unreadable', detail: error instanceof Error ? error.message : String(error) };
   }
-  if (text === null || text.trim() === '') return null;
-
+  if (text === null || text.trim() === '') return { kind: 'absent' };
   let settings: unknown;
   try {
     settings = JSON.parse(text);
   } catch {
-    return { kind: 'unreadable', file, detail: 'not valid JSON' };
+    return { kind: 'unreadable', detail: 'not valid JSON' };
   }
-  if (!isPlainObject(settings)) return { kind: 'unreadable', file, detail: 'not a JSON object' };
+  return isPlainObject(settings) ? { kind: 'parsed', settings } : { kind: 'unreadable', detail: 'not a JSON object' };
+}
+
+function scanSettingsFile(file: string, policy: SettingsPolicy, read: ReadSettingsText): SettingsFinding | null {
+  const parsed = parsedSettings(file, read);
+  if (parsed.kind === 'absent') return null;
+  if (parsed.kind === 'unreadable') return { kind: 'unreadable', file, detail: parsed.detail };
+  const settings = parsed.settings;
+  const isUserFile = policy.userFiles.includes(file);
+
+  const helperFinding = credentialHelperFinding(file, settings, isUserFile, policy);
+  if (helperFinding) return helperFinding;
   if (!('env' in settings) || settings.env === undefined) return null;
   if (!isPlainObject(settings.env)) return { kind: 'unreadable', file, detail: 'env is not an object' };
 
-  const isUserFile = policy.userFiles.includes(file);
   const variable = Object.keys(settings.env).find((name) => !isAllowedSettingsEnvName(name) || (name === PLUGIN_DIRS_NAME && !isUserFile));
   if (variable !== undefined) return { kind: 'forbidden_env', file, variable };
   return pluginDirsFinding(file, settings.env, policy);
+}
+
+function credentialHelperFinding(file: string, settings: Record<string, unknown>, isUserFile: boolean, policy: SettingsPolicy): SettingsFinding | null {
+  for (const key of CREDENTIAL_HELPER_KEYS) {
+    if (!Object.hasOwn(settings, key)) continue;
+    if (!isUserFile) return { kind: 'credential_helper_forbidden', file, key };
+    const value = settings[key];
+    if (typeof value !== 'string') return { kind: 'unreadable', file, detail: `${key} is not a string` };
+    if (!isPinnedCredentialHelper(file, key, value, policy)) return { kind: 'credential_helper_unconfirmed', file, key };
+  }
+  return null;
+}
+
+function isPinnedCredentialHelper(file: string, key: CredentialHelperKey, value: string, policy: SettingsPolicy): boolean {
+  const digest = credentialHelperDigest(value);
+  return policy.confirmedCredentialHelpers.some((pinned) => pinned.file === file && pinned.key === key && pinned.sha256 === digest);
 }
 
 function pluginDirsFinding(file: string, env: Record<string, unknown>, policy: SettingsPolicy): SettingsFinding | null {

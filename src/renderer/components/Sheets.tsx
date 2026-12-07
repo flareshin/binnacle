@@ -77,6 +77,45 @@ export function PluginDirsSheet({ file, value, onUse, onClose }: { file: string;
   );
 }
 
+interface CredentialHelperSheetProps {
+  file: string;
+  settingKey: string;
+  value: string;
+  onUse: () => void;
+  onClose: () => void;
+}
+
+export function CredentialHelperSheet({ file, settingKey, value, onUse, onClose }: CredentialHelperSheetProps) {
+  return (
+    <Sheet title={`Confirm ${settingKey}`} onDismiss={onClose} dismissible>
+      <p className="sheet-text">
+        Claude runs this command for credentials. Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is
+        yours.
+      </p>
+      <div className="kv-row">
+        <span className="kv-k">
+          <span className="neutral-mark" aria-hidden="true">◇</span> file
+        </span>
+        <span className="kv-v">{file}</span>
+      </div>
+      <div className="kv-row">
+        <span className="kv-k">
+          <span className="neutral-mark" aria-hidden="true">◇</span> {settingKey}
+        </span>
+        <span className="kv-v">{value}</span>
+      </div>
+      <div className="sheet-actions">
+        <button type="button" className="btn-ui" onClick={onClose}>
+          Not now
+        </button>
+        <button type="button" className="btn-ui primary" onClick={onUse}>
+          Use this value
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 function baseSourceLabel(bases: Extract<BaseBranchList, { ok: true }>): string {
   if (bases.fetchFailed !== null) return `(${bases.source}, not fetched: ${bases.fetchFailed})`;
   return bases.source === 'local' ? '(local, no remote)' : '(fetched remote)';

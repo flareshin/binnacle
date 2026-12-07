@@ -36,7 +36,7 @@ const env = buildSpawnEnv(host, loginShell.status === 'read' ? loginShell.values
 const appState = new AppStateStore(APP_DATA_DIR);
 appState.load();
 const userConfigDirs = [path.join(host.home, '.claude'), ...(env.CLAUDE_CONFIG_DIR ? [env.CLAUDE_CONFIG_DIR] : [])];
-const policy = (): SettingsPolicy => ({ userFiles: userConfigDirs.map((dir) => path.join(dir, 'settings.json')), confirmedPluginDirs: appState.state().confirmedPluginDirs });
+const policy = (): SettingsPolicy => ({ userFiles: userConfigDirs.map((dir) => path.join(dir, 'settings.json')), confirmedPluginDirs: appState.state().confirmedPluginDirs, confirmedCredentialHelpers: appState.state().confirmedCredentialHelpers });
 const settingsFiles = settingsSources(userConfigDirs, repo);
 const finding = scanSettings(settingsFiles, policy());
 report('probe.settings_scan', { files: settingsFiles, finding });

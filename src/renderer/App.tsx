@@ -10,7 +10,7 @@ import { GatePanel } from './components/GatePanel.tsx';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
-import { DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
+import { CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
 import { TitleBar } from './components/TitleBar.tsx';
@@ -50,6 +50,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [], showUnread: [] });
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
+  const [credentialHelperDismissed, setCredentialHelperDismissed] = useState<string | null>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
 
   useEffect(() => {
@@ -71,6 +72,7 @@ export function App({ api }: { api: BinnacleApi }) {
       if (state.phase === 'waiting' || state.phase === 'ended') setDiffRefresh((count) => count + 1);
       if (state.phase === 'stopped') {
         setPluginDirsDismissed(null);
+        setCredentialHelperDismissed(null);
         load();
       }
     });
@@ -186,6 +188,7 @@ export function App({ api }: { api: BinnacleApi }) {
     setCreateError(null);
     if (result.session.state.phase === 'refused') {
       setPluginDirsDismissed(null);
+      setCredentialHelperDismissed(null);
       void api.snapshot().then(setSnapshot);
     }
     setSessions((current) => [...current, result.session]);
@@ -211,6 +214,9 @@ export function App({ api }: { api: BinnacleApi }) {
   );
 
   const pendingPluginDirs = snapshot?.pluginDirs.pending ?? null;
+  const pendingCredentialHelper = snapshot?.credentialHelpers.pending ?? null;
+  const pendingCredentialHelperId = pendingCredentialHelper && `${pendingCredentialHelper.file}\0${pendingCredentialHelper.key}\0${pendingCredentialHelper.value}`;
+  const pluginDirsSheetOpen = Boolean(snapshot?.firstLaunch.dataDirsConfirmed && pendingPluginDirs && pluginDirsDismissed !== pendingPluginDirs.value);
   const gateInColumn = mode === 'full' && gateExpanded;
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
@@ -250,12 +256,21 @@ export function App({ api }: { api: BinnacleApi }) {
       {snapshot && snapshot.loginShell.status !== 'reading' && !snapshot.firstLaunch.dataDirsConfirmed && (
         <DataDirsSheet loginShell={snapshot.loginShell} dataDirs={snapshot.dataDirs} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
       )}
-      {snapshot?.firstLaunch.dataDirsConfirmed && pendingPluginDirs && pluginDirsDismissed !== pendingPluginDirs.value && (
+      {pluginDirsSheetOpen && pendingPluginDirs && (
         <PluginDirsSheet
           file={pendingPluginDirs.file}
           value={pendingPluginDirs.value}
           onUse={() => void api.confirmPluginDirs(pendingPluginDirs.value)}
           onClose={() => setPluginDirsDismissed(pendingPluginDirs.value)}
+        />
+      )}
+      {snapshot?.firstLaunch.dataDirsConfirmed && !pluginDirsSheetOpen && pendingCredentialHelper && credentialHelperDismissed !== pendingCredentialHelperId && (
+        <CredentialHelperSheet
+          file={pendingCredentialHelper.file}
+          settingKey={pendingCredentialHelper.key}
+          value={pendingCredentialHelper.value}
+          onUse={() => void api.confirmCredentialHelper(pendingCredentialHelper.key, pendingCredentialHelper.value)}
+          onClose={() => setCredentialHelperDismissed(pendingCredentialHelperId)}
         />
       )}
       {sheet?.kind === 'newWorktree' && <NewWorktreeSheet api={api} project={sheet.project} onDone={closeSheet} />}

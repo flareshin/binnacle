@@ -30,7 +30,7 @@ function worktreeDir(t: test.TestContext) {
 }
 
 function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: string; watchMs?: number }) {
-  const policy = () => ({ userFiles: [path.join(options.userDir, 'settings.json')], confirmedPluginDirs: null });
+  const policy = () => ({ userFiles: [path.join(options.userDir, 'settings.json')], confirmedPluginDirs: null, confirmedCredentialHelpers: [] });
   const ptys: FakePty[] = [];
   const chats = fakeChatStarter(6000);
   const killed: number[] = [];

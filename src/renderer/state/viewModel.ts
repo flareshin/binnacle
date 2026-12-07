@@ -62,6 +62,10 @@ export function settingsFindingText(finding: SettingsFinding): string {
       return `${finding.variable} in ${finding.file}`;
     case 'plugin_dirs_unconfirmed':
       return `CLAUDE_CODE_PLUGIN_DIRS in ${finding.file} is not the value you confirmed`;
+    case 'credential_helper_forbidden':
+      return `${finding.key} in ${finding.file}: a command-running auth setting, allowed only in user settings`;
+    case 'credential_helper_unconfirmed':
+      return `${finding.key} in ${finding.file} is not the value you confirmed`;
     case 'unreadable':
       return `${finding.file} could not be read (${finding.detail})`;
   }
@@ -82,6 +86,10 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
       return { title: `A settings file sets ${finding.variable}`, detail: settingsFindingText(finding) };
     case 'plugin_dirs_unconfirmed':
       return { title: 'CLAUDE_CODE_PLUGIN_DIRS needs your confirmation', detail: settingsFindingText(finding) };
+    case 'credential_helper_forbidden':
+      return { title: `A project or local settings file sets ${finding.key}`, detail: settingsFindingText(finding) };
+    case 'credential_helper_unconfirmed':
+      return { title: `${finding.key} needs your confirmation`, detail: settingsFindingText(finding) };
     case 'unreadable':
       return { title: 'A settings file could not be read', detail: settingsFindingText(finding) };
   }

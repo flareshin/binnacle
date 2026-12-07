@@ -17,6 +17,7 @@ export const INVOKE_CHANNELS = {
   removeWorktree: 'worktree:remove',
   confirmDataDirs: 'first-launch:confirm',
   confirmPluginDirs: 'plugin-dirs:confirm',
+  confirmCredentialHelper: 'credential-helper:confirm',
   quit: 'app:quit',
   gateSnapshot: 'gate:snapshot',
   focusWorktree: 'gate:focus',
@@ -98,6 +99,8 @@ export interface ProjectView {
 export type SettingsFinding =
   | { kind: 'forbidden_env'; file: string; variable: string }
   | { kind: 'plugin_dirs_unconfirmed'; file: string; value: string }
+  | { kind: 'credential_helper_forbidden'; file: string; key: string }
+  | { kind: 'credential_helper_unconfirmed'; file: string; key: string }
   | { kind: 'unreadable'; file: string; detail: string };
 
 export type GateKind = 'gated' | 'ungated' | 'unknown';
@@ -143,10 +146,15 @@ export interface PluginDirsView {
   pending: { file: string; value: string } | null;
 }
 
+export interface CredentialHelperView {
+  pending: { file: string; key: string; value: string } | null;
+}
+
 export interface AppSnapshot {
   isPackaged: boolean;
   firstLaunch: FirstLaunchView;
   pluginDirs: PluginDirsView;
+  credentialHelpers: CredentialHelperView;
   loginShell: LoginShellState;
   dataDirs: DataDirUse[];
   binaries: BinaryView[];
@@ -206,6 +214,7 @@ export interface BinnacleApi {
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   confirmDataDirs(): Promise<void>;
   confirmPluginDirs(value: string): Promise<boolean>;
+  confirmCredentialHelper(key: string, value: string): Promise<boolean>;
   quit(): void;
   gateSnapshot(): Promise<GateSnapshot>;
   focusWorktree(worktreeId: string): Promise<void>;
