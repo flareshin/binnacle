@@ -1,0 +1,35 @@
+{
+  "appId": "io.github.flareshin.binnacle",
+  "productName": "binnacle",
+  "directories": {
+    "output": "out",
+    "buildResources": "build-resources"
+  },
+  "files": [
+    "dist/**",
+    "package.json",
+    "!node_modules/node-pty/prebuilds/win32-*/**",
+    "!node_modules/node-pty/third_party/**",
+    "!node_modules/node-pty/deps/**",
+    "!node_modules/node-pty/src/**"
+  ],
+  "asar": true,
+  "asarUnpack": [
+    "node_modules/node-pty/prebuilds/darwin-*/*.node",
+    "node_modules/node-pty/prebuilds/darwin-*/spawn-helper"
+  ],
+  "npmRebuild": false,
+  "electronFuses": {
+    "runAsNode": false,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "onlyLoadAppFromAsar": true
+  },
+  "mac": {
+    "target": "dir",
+    "identity": "-",
+    "hardenedRuntime": false,
+    "category": "public.app-category.developer-tools"
+  }
+}
