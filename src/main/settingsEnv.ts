@@ -110,8 +110,9 @@ export function keelPluginDisabledIn(files: readonly string[], read: ReadSetting
   for (const file of files) {
     const parsed = parsedSettings(file, read);
     if (parsed.kind !== 'parsed') continue;
+    if (!Object.hasOwn(parsed.settings, 'enabledPlugins')) continue;
     const plugins = parsed.settings.enabledPlugins;
-    if (isPlainObject(plugins) && Object.hasOwn(plugins, KEEL_PLUGIN_ID) && plugins[KEEL_PLUGIN_ID] !== true) return file;
+    if (!isPlainObject(plugins) || (Object.hasOwn(plugins, KEEL_PLUGIN_ID) && plugins[KEEL_PLUGIN_ID] !== true)) return file;
   }
   return null;
 }
@@ -182,6 +183,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 export interface SettingsWatchOptions {
   intervalMs?: number;
   keelPluginFiles?: readonly string[];
+  keelUserSettingsFile?: string | null;
   read?: ReadSettingsText;
   signature?: (file: string) => string;
 }
@@ -199,6 +201,8 @@ export function watchSettings(
 ): () => void {
   const read = options.read ?? readSettingsText;
   const signature = options.signature ?? fileSignature;
+  const keelUserFile = options.keelUserSettingsFile ?? null;
+  const keelOnInUserFileAtStart = keelUserFile !== null && keelPluginEnabled(keelUserFile, read);
   const seen = new Map<string, string>();
   const accessRulesAtLastTick = new Map<string, string>();
   let unreadableTicks = 0;
@@ -222,7 +226,10 @@ export function watchSettings(
     for (const [file, sig] of current) seen.set(file, sig);
 
     const currentPolicy = policy();
-    const finding = scanSettings(files, currentPolicy, read) ?? keelPluginFinding(options.keelPluginFiles ?? [], read);
+    const finding =
+      scanSettings(files, currentPolicy, read) ??
+      keelPluginFinding(options.keelPluginFiles ?? [], read) ??
+      (keelOnInUserFileAtStart && keelUserFile !== null && !keelPluginEnabled(keelUserFile, read) ? { kind: 'keel_plugin_disabled', file: keelUserFile } : null);
     if (finding === null) {
       unreadableTicks = 0;
       flagAccessRuleChanges(files.filter((file) => !currentPolicy.userFiles.includes(file)));

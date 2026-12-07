@@ -149,7 +149,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
       now: () => performance.now(),
       newSessionId: randomUUID,
       log,
-      watchSettings: (files, handlers, scope): (() => void) => watchSettings(files, (): SettingsPolicy => controller.settingsPolicy(), handlers, { keelPluginFiles: scope.keelPluginFiles }),
+      watchSettings: (files, handlers, scope): (() => void) => watchSettings(files, (): SettingsPolicy => controller.settingsPolicy(), handlers, { keelPluginFiles: scope.keelPluginFiles, keelUserSettingsFile: scope.keelUserSettingsFile }),
       records: {
         spawned: (pid, sessionId) => void recordSpawn(appState, sessions, pid, sessionId, log),
         released: (pid) => appState.removeSpawn(pid),

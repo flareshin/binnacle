@@ -197,6 +197,7 @@ export class AppController {
         originKey: (cwd) => readOriginKey(git, cwd),
         detectGate,
         settingsFiles: (cwd) => settingsSources(this.#userConfigDirs(), cwd),
+        keelUserSettingsFile: () => path.join(claudeUserConfigDir(runtime.host.home, runtime.spawnEnv), 'settings.json'),
         scanSettings: (files) => scanSettings(files, this.settingsPolicy()),
         sessions,
         log,

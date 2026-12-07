@@ -16,12 +16,13 @@ export interface SessionStartDeps {
   originKey: (cwd: string) => Promise<string | null>;
   detectGate: (cwd: string) => Promise<GateDetection>;
   settingsFiles: (cwd: string) => string[];
+  keelUserSettingsFile: () => string;
   scanSettings: (files: readonly string[]) => SettingsFinding | null;
   sessions: Pick<SessionManager, 'create' | 'createChat' | 'createRefused'>;
   log: (event: string, fields: Record<string, unknown>) => void;
 }
 
-export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles' | 'keelPluginFiles'> & { kind: SessionKind };
+export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles' | 'keelPluginFiles' | 'keelUserSettingsFile'> & { kind: SessionKind };
 
 export async function startSession(deps: SessionStartDeps, request: SessionStartRequest): Promise<CreateSessionResult> {
   const { worktreeId, cwd, kind } = request;
@@ -32,9 +33,9 @@ export async function startSession(deps: SessionStartDeps, request: SessionStart
   const settingsFiles = deps.settingsFiles(cwd);
   const finding = deps.scanSettings(settingsFiles);
   if (finding) return deps.sessions.createRefused(worktreeId, kind, { kind: 'settings', finding });
-  const keelPluginFiles = absence ? [] : projectSettingsFiles(cwd);
-  if (kind === 'chat') return deps.sessions.createChat({ worktreeId, cwd, claudePath: request.claudePath, env: request.env, settingsFiles, keelPluginFiles });
-  return deps.sessions.create({ ...request, settingsFiles, keelPluginFiles });
+  const keelWatch = absence ? { keelPluginFiles: [], keelUserSettingsFile: null } : { keelPluginFiles: projectSettingsFiles(cwd), keelUserSettingsFile: deps.keelUserSettingsFile() };
+  if (kind === 'chat') return deps.sessions.createChat({ worktreeId, cwd, claudePath: request.claudePath, env: request.env, settingsFiles, ...keelWatch });
+  return deps.sessions.create({ ...request, settingsFiles, ...keelWatch });
 }
 
 async function keelLessRefusal(deps: SessionStartDeps, { worktreeId, cwd, kind }: SessionStartRequest, absence: KeelAbsence): Promise<StartRefusal | null> {

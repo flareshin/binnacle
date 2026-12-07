@@ -242,7 +242,7 @@ test('detection names its status: installed, not installed, or link drift only w
   }
 });
 
-test('a project or local settings file disables keel only with an own enabledPlugins["keel@keel"] that is not true', (t) => {
+test('a project or local settings file disables keel with an own enabledPlugins["keel@keel"] that is not true, or an enabledPlugins that is not a plain object', (t) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-project-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const [project, local] = projectSettingsFiles(dir) as [string, string];
@@ -255,7 +255,11 @@ test('a project or local settings file disables keel only with an own enabledPlu
     ['{"enabledPlugins":{"keel@keel":null}}', true],
     ['{"enabledPlugins":{"keel@keel":true}}', false],
     ['{"enabledPlugins":{"other@keel":false}}', false],
-    ['{"enabledPlugins":[]}', false],
+    ['{"enabledPlugins":[]}', true],
+    ['{"enabledPlugins":null}', true],
+    ['{"enabledPlugins":"keel@keel"}', true],
+    ['{"enabledPlugins":3}', true],
+    ['{"enabledPlugins":{}}', false],
     ['{}', false],
     ['not json', false],
   ];

@@ -59,7 +59,8 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
       now: () => 0,
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
-      watchSettings: (files, handlers, scope) => watchSettings(files, policy, handlers, { intervalMs: options.watchMs ?? 20, keelPluginFiles: scope.keelPluginFiles }),
+      watchSettings: (files, handlers, scope) =>
+        watchSettings(files, policy, handlers, { intervalMs: options.watchMs ?? 20, keelPluginFiles: scope.keelPluginFiles, keelUserSettingsFile: scope.keelUserSettingsFile }),
       startChat: chats.starter,
     },
     { data: () => {}, state: (id, state) => states.push([id, state]), permissionsOrHooksChanged: (id, file) => settingsChanges.push([id, file]) },
@@ -83,6 +84,7 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
       return options.gate;
     },
     settingsFiles: (cwd) => settingsSources([options.userDir], cwd),
+    keelUserSettingsFile: () => path.join(options.userDir, 'settings.json'),
     scanSettings: (files) => {
       events.push('scan');
       return scanSettings(files, policy());
@@ -402,4 +404,44 @@ test('a session admitted without keel is not stopped by a keel disable already i
   writeLocal({ enabledPlugins: { 'keel@keel': false }, permissions: { allow: ['Read'] } });
   await new Promise((resolve) => setTimeout(resolve, 120));
   assert.equal(run.states.some(([, state]) => state.phase === 'stopped'), false);
+});
+
+test('a session admitted with keel present stops when the user settings change keel@keel from true to anything else', async (t) => {
+  for (const [name, settings] of [
+    ['false', { enabledPlugins: { 'keel@keel': false } }],
+    ['removed', { enabledPlugins: {} }],
+    ['not an object', { enabledPlugins: null }],
+  ] as const) {
+    const { userDir, worktree } = worktreeDir(t);
+    const userFile = path.join(userDir, 'settings.json');
+    writeFileSync(userFile, JSON.stringify({ enabledPlugins: { 'keel@keel': true } }));
+    const run = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir });
+    t.after(() => run.sessions.closeAll());
+    const result = await startSession(run.deps, request(worktree));
+    assert.ok(result.ok);
+    assert.notEqual(result.session.state.phase, 'refused');
+    writeFileSync(userFile, JSON.stringify(settings));
+    await waitUntil(() => run.states.some(([, state]) => state.phase === 'stopped'));
+    assert.deepEqual(run.states.find(([, state]) => state.phase === 'stopped')![1], { phase: 'stopped', finding: { kind: 'keel_plugin_disabled', file: userFile } }, name);
+  }
+});
+
+test('a user settings change that keeps keel@keel true, or any change for a session admitted keel-less, does not stop it', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  const userFile = path.join(userDir, 'settings.json');
+  writeFileSync(userFile, JSON.stringify({ enabledPlugins: { 'keel@keel': true } }));
+  const present = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir });
+  t.after(() => present.sessions.closeAll());
+  assert.ok((await startSession(present.deps, request(worktree))).ok);
+  writeFileSync(userFile, JSON.stringify({ enabledPlugins: { 'keel@keel': true, 'other@market': true } }));
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(present.states.some(([, state]) => state.phase === 'stopped'), false);
+
+  writeFileSync(userFile, '{}');
+  const keelLess = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir, keelLess: { registry: { kind: 'none' }, origin: null } });
+  t.after(() => keelLess.sessions.closeAll());
+  assert.ok((await startSession(keelLess.deps, request(worktree))).ok);
+  writeFileSync(userFile, JSON.stringify({ enabledPlugins: { 'keel@keel': false } }));
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(keelLess.states.some(([, state]) => state.phase === 'stopped'), false);
 });
