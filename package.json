@@ -9,7 +9,7 @@
   "main": "dist/main/index.js",
   "scripts": {
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper node_modules/node-pty/prebuilds/darwin-x64/spawn-helper",
-    "build": "electron-vite build",
+    "build": "BINNACLE_SMOKE_BUILD=0 electron-vite build",
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'tests/**/*.test.ts'",
