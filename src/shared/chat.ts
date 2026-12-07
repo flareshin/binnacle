@@ -13,6 +13,7 @@ export const QUESTION_HEADER = 'Question from Claude';
 export const BLOCKED_HEADER = 'BLOCKED BY KEEL · read-only';
 export const TOOL_OUTPUT_PREVIEW_LINES = 200;
 export const MAX_TOOL_TEXT_CHARS = 512 * 1024;
+export const PERMISSION_INPUT_PREVIEW_CHARS = 2000;
 export const MAX_CHAT_MESSAGE_CHARS = 64 * 1024;
 
 export type ToolCallStatus = 'running' | 'ok' | 'error';
@@ -26,7 +27,7 @@ export interface ChatQuestion {
 export type ChatItem =
   | { kind: 'message'; id: string; author: 'Claude' | 'You'; text: string }
   | { kind: 'tool_call'; id: string; tool: string; summary: string; input: string; status: ToolCallStatus; durationMs: number | null; output: string | null }
-  | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; allowSession: boolean; resolution: PermissionResolution | null }
+  | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; input: string; allowSession: boolean; resolution: PermissionResolution | null }
   | { kind: 'question'; id: string; questions: ChatQuestion[]; answer: string | null }
   | { kind: 'blocked'; id: string; hook: string; ruleId: string; command: string }
   | { kind: 'notice'; id: string; text: string };

@@ -3,7 +3,7 @@ import type { ChatItem, PermissionChoice, PermissionResolution } from '../../sha
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
-import { assistantParts, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget } from './chatItems.ts';
+import { assistantParts, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import { CHAT_PERMISSION_MODE, type ChatQuery, type ChatQueryStarter } from './chatQuery.ts';
 import { InputQueue } from './inputQueue.ts';
@@ -220,7 +220,7 @@ export class ChatSession {
       return Promise.resolve({ behavior: 'allow' });
     }
     const itemId = this.#newId('p');
-    this.#upsert({ kind: 'permission', id: itemId, tool, target, detail: title, allowSession: sessionKey !== null, resolution: null });
+    this.#upsert({ kind: 'permission', id: itemId, tool, target, detail: title, input: permissionInputPreview(input), allowSession: sessionKey !== null, resolution: null });
     return this.#awaitAnswer(signal, itemId, (resolve) => ({ kind: 'permission', itemId, sessionKey, resolve }));
   }
 

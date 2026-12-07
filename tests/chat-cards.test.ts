@@ -34,7 +34,7 @@ function buttons(markup: string): Array<{ className: string; label: string }> {
   return [...markup.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([^<]*)<\/button>/g)].map((match) => ({ className: match[1]!, label: match[2]! }));
 }
 
-const PERMISSION: ChatItem = { kind: 'permission', id: 'p1', tool: 'Bash', target: 'git commit -m x', detail: null, allowSession: true, resolution: null };
+const PERMISSION: Extract<ChatItem, { kind: 'permission' }> = { kind: 'permission', id: 'p1', tool: 'Bash', target: 'git commit -m x', detail: null, input: '{\n  "command": "git commit -m x"\n}', allowSession: true, resolution: null };
 const BLOCKED: ChatItem = { kind: 'blocked', id: 'b1', hook: 'git-guard', ruleId: 'F-force-push', command: 'git push --force origin main' };
 
 test('blocked and permission cards differ without color: heavy versus light border, striped versus plain header, no buttons versus three', () => {
@@ -54,6 +54,17 @@ test('blocked and permission cards differ without color: heavy versus light bord
     { className: 'btn-ui equal', label: 'Deny' },
   ]);
   assert.doesNotMatch(permission, /primary|danger|Always/i);
+});
+
+test('the permission card shows the tool input below the target as plain wrapped text, never as markdown', () => {
+  const input = '{\n  "command": "echo **bold** <b>tag</b> [link](http://example.com)"\n}';
+  const markup = renderCard({ ...PERMISSION, input });
+  const target = markup.indexOf('permission-target');
+  const shown = markup.indexOf('<pre class="permission-input">');
+  assert.ok(target !== -1 && shown > target, markup);
+  assert.match(markup, /\*\*bold\*\* &lt;b&gt;tag&lt;\/b&gt; \[link\]\(http:\/\/example\.com\)/);
+  assert.doesNotMatch(markup, /<strong|<b>|<a |class="md/);
+  assert.match(rule('.permission-input'), /white-space: pre-wrap/);
 });
 
 test('a permission card with no target to show offers only Allow once and Deny', () => {

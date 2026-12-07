@@ -1,4 +1,4 @@
-import { MAX_TOOL_TEXT_CHARS, type ChatItem, type ChatQuestion } from '../../shared/chat.ts';
+import { MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatItem, type ChatQuestion } from '../../shared/chat.ts';
 
 export type AssistantPart =
   | { kind: 'text'; text: string }
@@ -11,6 +11,7 @@ export interface ToolResult {
 }
 
 const TRUNCATED_NOTE = '\n… (truncated at 512 KB)';
+const PREVIEW_CUT_NOTE = `\n… (first ${PERMISSION_INPUT_PREVIEW_CHARS} characters)`;
 const TARGET_FIELDS = ['command', 'file_path', 'notebook_path', 'path', 'pattern', 'url', 'query', 'description'] as const;
 
 export function assistantParts(content: unknown): AssistantPart[] {
@@ -39,6 +40,11 @@ export function toolTarget(input: Record<string, unknown>): string {
     if (typeof value === 'string' && value.trim() !== '') return value;
   }
   return '';
+}
+
+export function permissionInputPreview(input: Record<string, unknown>): string {
+  const text = JSON.stringify(input, null, 2);
+  return text.length <= PERMISSION_INPUT_PREVIEW_CHARS ? text : text.slice(0, PERMISSION_INPUT_PREVIEW_CHARS) + PREVIEW_CUT_NOTE;
 }
 
 export function sessionAllowKey(tool: string, input: Record<string, unknown>): string | null {

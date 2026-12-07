@@ -97,6 +97,7 @@ function PermissionCard({ item, actions, readOnly }: { item: Item<'permission'>;
         {item.tool} {item.target}
       </p>
       {item.detail && <p className="permission-detail">{item.detail}</p>}
+      <pre className="permission-input">{item.input}</pre>
       <div className="permission-actions">
         {PERMISSION_BUTTONS.filter(([choice]) => choice !== 'allow_session' || item.allowSession).map(([choice, label]) => (
           <button key={choice} type="button" className="btn-ui equal" disabled={readOnly} onClick={() => actions.permission(item.id, choice)}>

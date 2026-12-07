@@ -1321,6 +1321,16 @@ h2.aq-header {
   color: var(--text-secondary);
 }
 
+.permission-input {
+  max-height: 240px;
+  margin: 6px 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .permission-actions,
 .answer-chips {
   display: flex;

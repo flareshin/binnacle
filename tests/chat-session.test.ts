@@ -126,11 +126,11 @@ test('a permission request is a card, the session waits, and Deny returns a deny
   session.send('commit');
   const { result } = query.ask('Bash', { command: 'git commit -m x' }, 'Claude wants to run git commit');
   await flush();
-  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', allowSession: true, resolution: null });
+  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', input: JSON.stringify({ command: 'git commit -m x' }, null, 2), allowSession: true, resolution: null });
   assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
   assert.equal(session.answerPermission('p2', 'deny'), true);
   assert.deepEqual(await result, { behavior: 'deny', message: DENIED_BY_OWNER });
-  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', allowSession: true, resolution: 'deny' });
+  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', input: JSON.stringify({ command: 'git commit -m x' }, null, 2), allowSession: true, resolution: 'deny' });
   assert.deepEqual(states.at(-1), { phase: 'working' });
   assert.equal(session.answerPermission('p2', 'allow_once'), false);
   assert.equal(session.answerPermission('p99', 'allow_once'), false);
@@ -201,11 +201,23 @@ test('a tool call with no target to show gets no Allow for this session', async 
   const asked = chat.query.ask('mcp__notes__sync', { force: true });
   await flush();
   const [card] = openPermissionCards(chat.items);
-  assert.deepEqual(card, { kind: 'permission', id: 'p2', tool: 'mcp__notes__sync', target: '', detail: null, allowSession: false, resolution: null });
+  assert.deepEqual(card, { kind: 'permission', id: 'p2', tool: 'mcp__notes__sync', target: '', detail: null, input: '{\n  "force": true\n}', allowSession: false, resolution: null });
   assert.equal(chat.session.answerPermission('p2', 'allow_session'), false);
   assert.equal(chat.session.answerPermission('p2', 'allow_once'), true);
   assert.deepEqual(await asked.result, { behavior: 'allow' });
   assert.equal(await asksAgain(chat, 'mcp__notes__sync', { force: true }), true);
+});
+
+test('a permission card carries the tool input as JSON, cut to its first 2000 characters', async () => {
+  const chat = chatHarness();
+  chat.session.send('go');
+  const content = 'x'.repeat(3000);
+  void chat.query.ask('Write', { file_path: 'notes.md', content });
+  await flush();
+  const [card] = openPermissionCards(chat.items);
+  assert.ok(card?.kind === 'permission');
+  const full = JSON.stringify({ file_path: 'notes.md', content }, null, 2);
+  assert.equal(card.input, `${full.slice(0, 2000)}\n… (first 2000 characters)`);
 });
 
 test('a question card answers through updatedInput.answers keyed by question text', async () => {
