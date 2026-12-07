@@ -3,7 +3,7 @@ import { DATA_DIR_NAMES, type BaseBranchList, type BinnacleApi, type LoginShellV
 import { worktreeFolder } from '../../shared/worktreeFolder.ts';
 import { KEEL_DEFAULT } from './TitleBar.tsx';
 import { Sheet } from './Sheet.tsx';
-import { worktreeName } from './Sidebar.tsx';
+import { worktreeName } from '../../shared/worktreeName.ts';
 
 export function DataDirsSheet({ loginShell, onUse, onQuit }: { loginShell: LoginShellView; onUse: () => void; onQuit: () => void }) {
   return (

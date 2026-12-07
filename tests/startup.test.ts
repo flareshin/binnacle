@@ -29,7 +29,7 @@ function fakeStarted(calls: string[]): StartedApp {
       confirmDataDirs: () => void calls.push('confirmDataDirs'),
       confirmPluginDirs: () => true,
     },
-    sessions: { write: () => undefined, resize: () => undefined },
+    sessions: { write: () => undefined, resize: () => undefined, liveRoots: () => [{ sessionId: 's1', label: 'Agent terminal 1', pid: 4242 }] },
     gate: { snapshot: () => ({ gates: [], queue: [{ chainId: 'rv-1234567890', repo: 'o/r', worktreeIds: [] }] }), refresh: async () => undefined },
   } as unknown as StartedApp;
 }
@@ -37,7 +37,7 @@ function fakeStarted(calls: string[]): StartedApp {
 function shell() {
   return {
     isPackaged: true,
-    metrics: () => ({ totalMb: 1 }),
+    metrics: async () => ({ totalMb: 1, budgetMb: 1536, overBudget: false, app: [], agents: { kind: 'read' as const, mb: 0, processes: [] } }),
     pickFolder: async () => null,
     quit: () => undefined,
     openApproval: async () => ({ ok: true as const }),
@@ -72,4 +72,18 @@ test('before the runtime is ready the window gets a reading-login-shell snapshot
   assert.deepEqual(calls, ['createSession w1']);
   assert.equal(services.snapshot(), READY_SNAPSHOT);
   assert.equal(services.gateSnapshot().queue.length, 1);
+});
+
+test('memory is read with no session roots while starting and with the live session roots once ready', async () => {
+  const starting = deferred<StartedApp>();
+  const seen: unknown[] = [];
+  const services = servicesWhileStarting(starting.promise, { ...shell(), metrics: async (roots) => {
+    seen.push(roots);
+    return shell().metrics();
+  } });
+  await services.metrics();
+  starting.resolve(fakeStarted([]));
+  await starting.promise;
+  await services.metrics();
+  assert.deepEqual(seen, [[], [{ sessionId: 's1', label: 'Agent terminal 1', pid: 4242 }]]);
 });

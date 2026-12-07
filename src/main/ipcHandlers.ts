@@ -1,3 +1,4 @@
+import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import {
   INVOKE_CHANNELS,
@@ -18,6 +19,7 @@ import {
   isSettingsValue,
   isSessionId,
   isTerminalDimension,
+  isDiffFileArg,
   isTerminalInput,
   isWorktreeId,
 } from './ipcArgs.ts';
@@ -33,7 +35,7 @@ export interface IpcMainLike {
 
 export interface AppServices {
   snapshot(): AppSnapshot;
-  metrics(): AppMetrics;
+  metrics(): Promise<AppMetrics>;
   addProject(): Promise<AddProjectResult>;
   createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   closeSession(sessionId: string): Promise<void>;
@@ -48,6 +50,8 @@ export interface AppServices {
   gateSnapshot(): GateSnapshot;
   focusWorktree(worktreeId: string): void;
   openApproval(chainId: string): Promise<OpenApprovalResult>;
+  diffSummary(worktreeId: string): Promise<DiffSummary>;
+  diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
   writeInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
 }
@@ -119,6 +123,16 @@ export function registerIpc(
       return { ok: false, error: INVALID_REQUEST } satisfies OpenApprovalResult;
     }
     return services.openApproval(chainId);
+  });
+  handle(INVOKE_CHANNELS.diffSummary, (worktreeId) => {
+    if (!isWorktreeId(worktreeId)) return { kind: 'failed', base: null, error: INVALID_REQUEST } satisfies DiffSummary;
+    return services.diffSummary(worktreeId);
+  });
+  handle(INVOKE_CHANNELS.diffFile, (worktreeId, path, full) => {
+    if (!isWorktreeId(worktreeId) || !isDiffFileArg(path) || typeof full !== 'boolean') {
+      return { kind: 'failed', path: typeof path === 'string' ? path.slice(0, 200) : '', error: INVALID_REQUEST } satisfies FileDiff;
+    }
+    return services.diffFile(worktreeId, path, full);
   });
 
   listen(SEND_CHANNELS.sessionInput, (sessionId, data) => {

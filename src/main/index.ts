@@ -3,8 +3,16 @@ import { existsSync } from 'node:fs';
 import { access, constants } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, session as electronSession } from 'electron';
-import { EVENT_CHANNELS, type AppMetrics, type OpenApprovalResult } from '../shared/ipc.ts';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session as electronSession } from 'electron';
+import { EVENT_CHANNELS, type AgentMemory, type AppMetrics, type OpenApprovalResult } from '../shared/ipc.ts';
+import type { ThemeChoice } from '../shared/menu.ts';
+import type { NoticeTarget } from '../shared/notice.ts';
+import { worktreeName } from '../shared/worktreeName.ts';
+import { appMenuTemplate } from './appMenu.ts';
+import { DiffReader } from './diff.ts';
+import { agentMemory, memoryReport, type SessionRoot } from './memory.ts';
+import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
+import { VerdictNotices, WaitingNotices } from './notices.ts';
 import { APPROVAL_DIALOG_BUTTONS, approvalDialogText } from './approvalDialog.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
@@ -19,7 +27,7 @@ import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
 import { AppStateStore } from './appStateStore.ts';
 import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
-import { osProcessControl } from './processControl.ts';
+import { listProcessMemory, osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
 import { ProjectRegistry } from './projects.ts';
@@ -54,12 +62,18 @@ async function main(): Promise<void> {
   window.on('closed', () => {
     window = null;
   });
-  const starting = startServices(dataDir, log, () => window);
+  const setTheme = installAppMenu(() => window, log);
+  const noticeCenter = new NoticeCenter({
+    supported: () => Notification.isSupported(),
+    create: electronNotice,
+    banner: (notice) => window?.webContents.send(EVENT_CHANNELS.noticeBanner, notice),
+    focus: (target) => focusNoticeTarget(window, target),
+    log,
+  });
+  const starting = startServices(dataDir, log, () => window, noticeCenter);
   const services = servicesWhileStarting(starting, {
     isPackaged: app.isPackaged,
-    metrics: (): AppMetrics => ({
-      totalMb: Math.round(app.getAppMetrics().reduce((sum, metric) => sum + metric.memory.workingSetSize, 0) / 1024),
-    }),
+    metrics: (roots) => readMetrics(roots),
     pickFolder: () => pickFolder(window),
     quit: () => app.quit(),
     openApproval: (gate, chainId) => openApprovalDialog(gate, chainId, window, log),
@@ -86,7 +100,9 @@ async function main(): Promise<void> {
   quitAfterClosingSessions(sessions, log);
 
   await probeClaude(runtime, log);
-  if (smoke && SMOKE_PATH_ENABLED) await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, quit: () => app.quit() });
+  if (smoke && SMOKE_PATH_ENABLED) {
+    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme, metrics: () => services.metrics(), quit: () => app.quit() });
+  }
   else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
 }
 
@@ -95,10 +111,11 @@ interface Services extends StartedApp {
   controller: AppController;
   sessions: SessionManager;
   gate: GateProvider;
+  diff: DiffReader;
   smokeOutput: SmokeOutput;
 }
 
-async function startServices(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null): Promise<Services> {
+async function startServices(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, noticeCenter: NoticeCenter): Promise<Services> {
   const appState = new AppStateStore(dataDir);
   const stateLoad = appState.load();
   if (!stateLoad.ok) log('state.load_failed', { file: appState.file, error: stateLoad.error });
@@ -111,6 +128,9 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
   log('first_launch.state', { ...firstLaunch, stateFile: appState.file });
 
   let gate: GateProvider | null = null;
+  const projects = new ProjectRegistry();
+  const waitingNotices = new WaitingNotices();
+  const verdictNotices = new VerdictNotices();
   const smokeOutput: SmokeOutput = new Map();
   const sessions: SessionManager = new SessionManager(
     {
@@ -134,13 +154,17 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
         log('session.state', { sessionId, state });
         currentWindow()?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
         const worktreeId = sessions.worktreeOf(sessionId);
-        if (worktreeId !== undefined && (state.phase === 'waiting' || state.phase === 'ended')) void gate?.refresh(worktreeId, 'turn_end');
+        if (worktreeId === undefined) return;
+        if (state.phase === 'waiting' || state.phase === 'ended') void gate?.refresh(worktreeId, 'turn_end');
+        const worktree = projects.locate(worktreeId)?.worktree;
+        const windowFocused = currentWindow()?.isFocused() ?? false;
+        const notice = waitingNotices.onState({ sessionId, worktreeId, worktreeName: worktree ? worktreeName(worktree) : worktreeId, state, windowFocused, now: performance.now() });
+        if (notice) void noticeCenter.send(notice);
       },
     },
   );
 
   const git = gitRunnerFor(runtime.spawnEnv);
-  const projects = new ProjectRegistry();
   const controller: AppController = new AppController({
     isPackaged: app.isPackaged,
     runtime,
@@ -169,8 +193,70 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     now: () => new Date(),
     log,
     notifyChanged: () => currentWindow()?.webContents.send(EVENT_CHANNELS.gateChanged),
+    viewRead: (view) => {
+      const notice = verdictNotices.onGateView(view);
+      if (notice) void noticeCenter.send(notice);
+    },
   });
-  return { runtime, controller, sessions, gate, smokeOutput };
+  const diff = new DiffReader(git, (worktreeId) => {
+    const location = projects.locate(worktreeId);
+    if (!location) return null;
+    const mainWorktree = location.project.worktrees.find((worktree) => worktree.path === location.project.root);
+    return { worktreePath: location.worktree.path, projectRoot: location.project.root, mainBranch: mainWorktree?.branch ?? null };
+  });
+  return { runtime, controller, sessions, gate, diff, smokeOutput };
+}
+
+async function readMetrics(roots: SessionRoot[]): Promise<AppMetrics> {
+  const metrics = app.getAppMetrics().map((metric) => ({ pid: metric.pid, type: metric.type, name: metric.name, workingSetKb: metric.memory.workingSetSize }));
+  let agents: AgentMemory;
+  try {
+    agents = agentMemory(await listProcessMemory(), roots);
+  } catch (error) {
+    agents = { kind: 'unread', error: error instanceof Error ? error.message : String(error) };
+  }
+  return memoryReport(metrics, agents);
+}
+
+function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger): (choice: ThemeChoice) => void {
+  let theme: ThemeChoice = 'system';
+  const install = () => {
+    const template = appMenuTemplate(
+      {
+        send: (command) => currentWindow()?.webContents.send(EVENT_CHANNELS.menuCommand, command),
+        setTheme,
+      },
+      theme,
+    );
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  };
+  function setTheme(choice: ThemeChoice): void {
+    theme = choice;
+    nativeTheme.themeSource = choice;
+    log('theme.set', { choice, darkColors: nativeTheme.shouldUseDarkColors });
+    install();
+  }
+  install();
+  return setTheme;
+}
+
+function electronNotice(text: string): NativeNotice {
+  const notification = new Notification({ title: 'binnacle', body: text });
+  return {
+    onShow: (listener) => notification.on('show', () => listener()),
+    onFailed: (listener) => notification.on('failed', (_event, error) => listener(error)),
+    onClick: (listener) => notification.on('click', () => listener()),
+    onClose: (listener) => notification.on('close', () => listener()),
+    show: () => notification.show(),
+  };
+}
+
+function focusNoticeTarget(window: BrowserWindow | null, target: NoticeTarget): void {
+  if (!window) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  window.webContents.send(EVENT_CHANNELS.noticeFocus, target);
 }
 
 async function openApprovalDialog(gate: StartedApp['gate'], chainId: string, window: BrowserWindow | null, log: Logger): Promise<OpenApprovalResult> {
@@ -238,7 +324,7 @@ function createWindow(log: Logger): BrowserWindow {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 900,
+    minWidth: 640,
     minHeight: 560,
     title: 'binnacle',
     titleBarStyle: 'hiddenInset',

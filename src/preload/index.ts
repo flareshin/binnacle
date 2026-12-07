@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { EVENT_CHANNELS, INVOKE_CHANNELS, SEND_CHANNELS, type BinnacleApi, type SessionState } from '../shared/ipc.ts';
+import type { MenuCommand } from '../shared/menu.ts';
+import type { Notice, NoticeTarget } from '../shared/notice.ts';
 
 function subscribe<Args extends unknown[]>(channel: string, listener: (...args: Args) => void): () => void {
   const handler = (_event: IpcRendererEvent, ...args: unknown[]) => listener(...(args as Args));
@@ -24,12 +26,17 @@ const api: BinnacleApi = {
   gateSnapshot: () => ipcRenderer.invoke(INVOKE_CHANNELS.gateSnapshot),
   focusWorktree: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.focusWorktree, worktreeId),
   openApproval: (chainId) => ipcRenderer.invoke(INVOKE_CHANNELS.openApproval, chainId),
+  diffSummary: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.diffSummary, worktreeId),
+  diffFile: (worktreeId, path, full) => ipcRenderer.invoke(INVOKE_CHANNELS.diffFile, worktreeId, path, full),
   sendInput: (sessionId, data) => ipcRenderer.send(SEND_CHANNELS.sessionInput, sessionId, data),
   resize: (sessionId, cols, rows) => ipcRenderer.send(SEND_CHANNELS.sessionResize, sessionId, cols, rows),
   onSessionData: (listener) => subscribe<[string, string]>(EVENT_CHANNELS.sessionData, listener),
   onSessionState: (listener) => subscribe<[string, SessionState]>(EVENT_CHANNELS.sessionState, listener),
   onAppChanged: (listener) => subscribe<[]>(EVENT_CHANNELS.appChanged, listener),
   onGateChanged: (listener) => subscribe<[]>(EVENT_CHANNELS.gateChanged, listener),
+  onMenuCommand: (listener) => subscribe<[MenuCommand]>(EVENT_CHANNELS.menuCommand, listener),
+  onNoticeBanner: (listener) => subscribe<[Notice]>(EVENT_CHANNELS.noticeBanner, listener),
+  onNoticeFocus: (listener) => subscribe<[NoticeTarget]>(EVENT_CHANNELS.noticeFocus, listener),
 };
 
 contextBridge.exposeInMainWorld('binnacle', api);

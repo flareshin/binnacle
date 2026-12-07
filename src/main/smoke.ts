@@ -2,10 +2,12 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { app, type BrowserWindow } from 'electron';
-import type { SessionView } from '../shared/ipc.ts';
+import type { AppMetrics, SessionView } from '../shared/ipc.ts';
+import type { ThemeChoice } from '../shared/menu.ts';
 import type { AppController } from './controller.ts';
 import type { GateProvider } from './gateProvider.ts';
 import type { Logger } from './log.ts';
+import type { NoticeCenter } from './noticeCenter.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
 
@@ -36,6 +38,9 @@ export interface SmokeContext {
   log: Logger;
   window: BrowserWindow;
   smokeOutput: SmokeOutput;
+  noticeCenter: NoticeCenter;
+  setTheme: (choice: ThemeChoice) => void;
+  metrics: () => Promise<AppMetrics>;
   quit: () => void;
 }
 

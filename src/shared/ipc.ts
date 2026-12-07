@@ -1,4 +1,7 @@
+import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
+import type { MenuCommand } from './menu.ts';
+import type { Notice, NoticeTarget } from './notice.ts';
 
 export const INVOKE_CHANNELS = {
   snapshot: 'app:snapshot',
@@ -17,6 +20,8 @@ export const INVOKE_CHANNELS = {
   gateSnapshot: 'gate:snapshot',
   focusWorktree: 'gate:focus',
   openApproval: 'approval:open',
+  diffSummary: 'diff:summary',
+  diffFile: 'diff:file',
 } as const;
 
 export const SEND_CHANNELS = {
@@ -29,6 +34,9 @@ export const EVENT_CHANNELS = {
   sessionState: 'session:state',
   appChanged: 'app:changed',
   gateChanged: 'gate:changed',
+  menuCommand: 'menu:command',
+  noticeBanner: 'notice:banner',
+  noticeFocus: 'notice:focus',
 } as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
@@ -128,8 +136,20 @@ export interface AppSnapshot {
   sessionCap: number;
 }
 
+export interface ProcessMemory {
+  pid: number;
+  label: string;
+  mb: number;
+}
+
+export type AgentMemory = { kind: 'read'; mb: number; processes: ProcessMemory[] } | { kind: 'unread'; error: string };
+
 export interface AppMetrics {
   totalMb: number;
+  budgetMb: number;
+  overBudget: boolean;
+  app: ProcessMemory[];
+  agents: AgentMemory;
 }
 
 export type AddProjectError = 'Not a git repository' | 'Already added' | 'Cancelled' | 'Git failed';
@@ -169,10 +189,15 @@ export interface BinnacleApi {
   gateSnapshot(): Promise<GateSnapshot>;
   focusWorktree(worktreeId: string): Promise<void>;
   openApproval(chainId: string): Promise<OpenApprovalResult>;
+  diffSummary(worktreeId: string): Promise<DiffSummary>;
+  diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
   sendInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
   onSessionData(listener: (sessionId: string, data: string) => void): () => void;
   onSessionState(listener: (sessionId: string, state: SessionState) => void): () => void;
   onAppChanged(listener: () => void): () => void;
   onGateChanged(listener: () => void): () => void;
+  onMenuCommand(listener: (command: MenuCommand) => void): () => void;
+  onNoticeBanner(listener: (notice: Notice) => void): () => void;
+  onNoticeFocus(listener: (target: NoticeTarget) => void): () => void;
 }

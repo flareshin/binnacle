@@ -165,6 +165,10 @@ export class SessionManager {
     return [...this.#sessions.values()].map((session) => ({ ...session.view }));
   }
 
+  liveRoots(): Array<{ sessionId: string; label: string; pid: number }> {
+    return [...this.#sessions.values()].flatMap((session) => (session.pty ? [{ sessionId: session.view.id, label: session.view.label, pid: session.pty.pid }] : []));
+  }
+
   worktreeOf(sessionId: string): string | undefined {
     return this.#worktreeOfSession.get(sessionId);
   }

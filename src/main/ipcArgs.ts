@@ -1,4 +1,5 @@
 import { isTerminalDimension, MAX_INPUT_CHARS, MAX_TERMINAL_DIMENSION } from '../shared/ipc.ts';
+import { isRepoFilePath } from './git.ts';
 
 export { isTerminalDimension, MAX_INPUT_CHARS, MAX_TERMINAL_DIMENSION };
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -31,4 +32,8 @@ export function isProjectId(value: unknown): value is string {
 
 export function isRefArg(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_REF_ARG_CHARS;
+}
+
+export function isDiffFileArg(value: unknown): value is string {
+  return typeof value === 'string' && isRepoFilePath(value);
 }

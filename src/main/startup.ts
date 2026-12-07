@@ -1,7 +1,9 @@
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
 import type { AppController } from './controller.ts';
+import type { DiffReader } from './diff.ts';
 import type { GateProvider } from './gateProvider.ts';
+import type { SessionRoot } from './memory.ts';
 import type { AppServices } from './ipcHandlers.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
 
@@ -20,13 +22,14 @@ export interface StartedApp {
     | 'confirmDataDirs'
     | 'confirmPluginDirs'
   >;
-  sessions: Pick<SessionManager, 'write' | 'resize'>;
+  sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
+  diff: Pick<DiffReader, 'summary' | 'file'>;
 }
 
 export interface WindowServices {
   isPackaged: boolean;
-  metrics(): AppMetrics;
+  metrics(roots: SessionRoot[]): Promise<AppMetrics>;
   pickFolder(): Promise<string | null>;
   quit(): void;
   openApproval(gate: StartedApp['gate'], chainId: string): Promise<OpenApprovalResult>;
@@ -46,7 +49,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
 
   return {
     snapshot: () => started?.controller.snapshot() ?? startingSnapshot(window.isPackaged),
-    metrics: () => window.metrics(),
+    metrics: () => window.metrics(started?.sessions.liveRoots() ?? []),
     addProject: async () => {
       const { controller } = await ready();
       const folder = await window.pickFolder();
@@ -65,6 +68,8 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     gateSnapshot: () => started?.gate.snapshot() ?? NO_GATE_READINGS,
     focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),
     openApproval: async (chainId) => window.openApproval((await ready()).gate, chainId),
+    diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
+    diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
     writeInput: (sessionId, data) => started?.sessions.write(sessionId, data),
     resize: (sessionId, cols, rows) => started?.sessions.resize(sessionId, cols, rows),
   };

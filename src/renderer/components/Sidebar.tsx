@@ -1,5 +1,6 @@
 import { gateBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
+import { worktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
 import { worktreeActivityMark } from '../state/viewModel.ts';
 
@@ -196,11 +197,6 @@ function WorktreeRow({ worktree, isMain, sessions, gate, selected, onSelect, onR
       )}
     </div>
   );
-}
-
-export function worktreeName(worktree: WorktreeView): string {
-  if (worktree.branch) return worktree.branch;
-  return worktree.head ? `detached ${worktree.head.slice(0, 8)}` : 'detached';
 }
 
 function markClass(mark: string): string {
