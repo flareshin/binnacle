@@ -2,7 +2,7 @@
 
 Branch `app/s8-fixes` from `app/s8-layout` (fa79506). Nothing pushed. Fixes for the independent review of stages 7 and 8 (NEEDS_FIXES, score 72).
 
-**State: done.** Code commit 69b9c47, docs 06cdd02, redaction delta-review fixes c482e78, refuse-or-verbatim dialog 1d276cc (replaces all partial redaction).
+**State: done.** Code commit 69b9c47, docs 06cdd02, redaction delta-review fixes c482e78, refuse-or-verbatim dialog 1d276cc (replaces all partial redaction), escaping and limits 62aadb5.
 
 ## Web guidance
 
@@ -180,6 +180,38 @@ Mutation checks, each applied, run, then restored (`cmp` equal):
 Verification:
 - `keel test -- node --test 'tests/**/*.test.ts'`: 347 tests, 346 pass, 1 skipped, 0 fail.
   - `KEEL-TEST {"run_id":"tr-20261207T173230Z-436982","count":346,"exit":0,"evidence_id":"tests-20261207T173234Z-81d16667","submodule_evidence":{}}`
+- `npx tsc --noEmit`: exit 0.
+- `npm run package`: rebuilt. Fuses read back the same as below. `codesign --verify --deep --strict`: exit 0.
+- Not relaunched: the change is in the dialog only, and the dialog does not open at startup.
+
+## Third delta review: escaping and limits (1d276cc reviewed NEEDS_FIXES 86)
+
+All four findings were in `src/main/ownerConfirm.ts`. Each got a red test first; 7 tests failed before the fix (`# tests 12, # pass 5, # fail 7`).
+
+1. **MED: invisible and lookalike characters got through.**
+   - The denylist is replaced by an allowlist. Every code point outside printable ASCII 0x20–0x7E is shown as `\u{XXXX}`. That covers NBSP, U+2060, U+FEFF, U+00AD, U+034F, U+061C, U+3164, the tag character U+E0041, U+FE0F, and Cyrillic `е` (U+0435) in `kеy`.
+   - When anything was escaped, the dialog adds "Contains non-ASCII characters (shown escaped). Check the path carefully."
+   - Tests: each listed character, plus a lookalike path whose value line differs from the real one. Newlines and tabs now show as `\u{000A}` and `\u{0009}`.
+2. **LOW: Bearer needed a space or tab.** `Bearer` followed by any `\s` (NBSP, `\v`, `\f`, U+2003, U+3000, U+205F) and then a token now refuses. Tested.
+3. **LOW: `api_key_` refused ordinary paths.**
+   - The shape is now `api_?key_[A-Za-z0-9]{24,}\b`, case-insensitive.
+   - `/Users/owner/api_key_helpers_directory/run` and `/opt/api_key_rotation_scripts_for_the_team/run.sh` are shown verbatim and can be pinned.
+   - `api_key_` followed by 32 letters and digits refuses.
+4. **Unverified: an NSAlert may not scroll long detail text.**
+   - A value over 1024 characters is refused before any pattern runs, with "Value too long to review here (N chars). Shorten it in settings." The value is not shown.
+   - Tested at 1024 (pinnable, shown in full) and 1025 (refused).
+   - The 4096 IPC/settings cap still applies before the dialog.
+   - Whether NSAlert scrolls was not checked in a live window.
+
+Mutation checks, each applied, run, then restored (`cmp` equal):
+- all non-ASCII allowed: 3 fail;
+- `Bearer` only before a space or tab: 1 fail;
+- the old loose `api_key_` run: 1 fail;
+- review limit back to 4096: 1 fail.
+
+Verification:
+- `keel test -- node --test 'tests/**/*.test.ts'`: 351 tests, 350 pass, 1 skipped, 0 fail.
+  - `KEEL-TEST {"run_id":"tr-20261207T173607Z-96473c","count":350,"exit":0,"evidence_id":"tests-20261207T173611Z-65b3b5ce","submodule_evidence":{}}`
 - `npx tsc --noEmit`: exit 0.
 - `npm run package`: rebuilt. Fuses read back the same as below. `codesign --verify --deep --strict`: exit 0.
 - Not relaunched: the change is in the dialog only, and the dialog does not open at startup.
