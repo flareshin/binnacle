@@ -22,6 +22,7 @@ import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
 import { ProjectRegistry } from './projects.ts';
 import { ProjectStore } from './projectStore.ts';
+import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
 import { watchSettings } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
@@ -245,17 +246,15 @@ function isAppFrame(event: IpcSender): boolean {
 }
 
 function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
-  let sessionsClosed = false;
-  app.on('before-quit', (event) => {
-    if (sessionsClosed) return;
-    event.preventDefault();
-    log('app.quit_requested', { running: sessions.runningCount() });
-    void sessions.closeAll().then(() => {
-      sessionsClosed = true;
-      log('app.sessions_closed', {});
-      app.quit();
-    });
+  const handler = beforeQuitHandler({
+    closeAll: () => {
+      log('app.quit_running', { running: sessions.runningCount() });
+      return sessions.closeAll();
+    },
+    quit: () => app.quit(),
+    log,
   });
+  app.on('before-quit', handler);
 }
 
 async function isExecutable(file: string): Promise<boolean> {
