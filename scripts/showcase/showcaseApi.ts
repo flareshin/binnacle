@@ -1,5 +1,6 @@
+import { EMPTY_DELIVERY } from '../../src/shared/delivery.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
-import { BASES, CHAT_ITEMS, DIFF_SUMMARY, fileDiff, GATE, METRICS, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
+import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, GATE, METRICS, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 const AFTER_FIRST_SNAPSHOT_MS = 400;
 const NO_SUBSCRIPTION = () => () => undefined;
@@ -30,6 +31,8 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     onMenuCommand: NO_SUBSCRIPTION,
     onNoticeBanner: NO_SUBSCRIPTION,
     onChatItem: NO_SUBSCRIPTION,
+    chatDelivery: async (sessionId) => DELIVERIES[sessionId] ?? EMPTY_DELIVERY,
+    onChatDelivery: NO_SUBSCRIPTION,
     addProject: async () => ({ ok: false, error: 'Cancelled' }),
     createSession: async () => REFUSED,
     createChat: async () => REFUSED,

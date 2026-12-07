@@ -173,6 +173,7 @@ async function startServices(
     },
     {
       chatItem: (sessionId, item) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item),
+      chatDelivery: (sessionId, delivery) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatDeliveryChanged, sessionId, delivery),
       chatAuth: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
       permissionsOrHooksChanged: (sessionId, file) => {
         const worktreeId = sessions.worktreeOf(sessionId);

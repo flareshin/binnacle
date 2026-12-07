@@ -228,4 +228,4 @@ Surfaces drawn by the main process, not the renderer:
   - badge: `gate: needs fixes`;
   - unverified value: `score 91, unverified`.
 - **No state by color alone.** Every badge has text, and every mark has a distinct shape.
-- **Reduce motion:** the working ring and the waiting pulse are static.
+- **Reduce motion:** the working ring, the waiting pulse and the Delivery tab's agent crabs are static.
