@@ -60,12 +60,20 @@ test('the page shows the message, the detail and one submit button per label, wi
   const html = ownerWindowHtml(CONFIRM, '.btn-ui{}', TOKEN);
   assert.match(html, /<h1 class="sheet-title">Confirm apiKeyHelper<\/h1>/);
   assert.match(html, /<pre class="owner-window-detail">Value: \/usr\/local\/bin\/helper<\/pre>/);
-  assert.match(html, /<body class="owner-window owner-window-warning">/);
+  assert.match(html, /<body class="owner-window">/);
   assert.match(
     html,
     /<form class="sheet-actions" method="get" action="app:\/\/binnacle\/owner-window-answer\/3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d"><button class="btn-ui" name="answer" value="0" autofocus>Not now<\/button><button class="btn-ui" name="answer" value="1">Use this value<\/button><\/form>/,
   );
-  assert.doesNotMatch(ownerWindowHtml({ ...CONFIRM, type: 'none' }, '', TOKEN), /owner-window-warning/);
+});
+
+test('a warning page says in words beside the title that the owner must decide; a page that is not a warning has no badge', () => {
+  const warning = ownerWindowHtml(CONFIRM, '', TOKEN);
+  assert.match(warning, /<header class="owner-window-head"><h1 class="sheet-title">Confirm apiKeyHelper<\/h1><span class="gate-badge badge-amber">needs your decision<\/span><\/header>/);
+  const plain = ownerWindowHtml({ ...CONFIRM, type: 'none' }, '', TOKEN);
+  assert.match(plain, /<header class="owner-window-head"><h1 class="sheet-title">Confirm apiKeyHelper<\/h1><\/header>/);
+  assert.doesNotMatch(plain, /badge|needs your decision/);
+  for (const html of [warning, plain]) assert.doesNotMatch(html, /owner-window-warning/);
 });
 
 test('the page allows no script, no image and no network: only its inline style and a form post to the app scheme', () => {

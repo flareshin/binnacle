@@ -77,6 +77,15 @@ test('the owner window keeps its buttons in view while the detail scrolls, and i
   assert.doesNotMatch(detail, /text-overflow|line-clamp|overflow: hidden/);
 });
 
+test('the owner window marks a warning with the amber text badge beside its title, not with a coloured edge', () => {
+  assert.doesNotMatch(CSS, /owner-window-warning/);
+  assert.doesNotMatch(rule('body.owner-window'), /border/);
+  assert.match(rule('.owner-window-head'), /display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;/);
+  assert.match(rule('.gate-badge'), /border: 1px solid transparent;/);
+  assert.match(rule('.gate-badge'), /font-size: 11px;/);
+  assert.match(rule('.badge-amber'), /color: var\(--amber\);\n  border-color: var\(--amber\);/);
+});
+
 test('the terminal scrollbar thumb is the app scroll thumb color in both themes', async () => {
   const { DARK_TERMINAL_THEME, LIGHT_TERMINAL_THEME } = await import('../src/renderer/terminal/theme.ts');
   const [, light, dark] = /--scroll-thumb: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/.exec(CSS)!;
