@@ -7,6 +7,7 @@ import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.t
 import { DataDirsSheet, NewWorktreeSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar, worktreeName } from './components/Sidebar.tsx';
 import { TitleBar } from './components/TitleBar.tsx';
+import { withoutSession } from './state/sessionList.ts';
 import { isLiveSession } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -100,15 +101,11 @@ export function App({ api }: { api: BinnacleApi }) {
 
   const closeSession = useCallback(
     async (sessionId: string) => {
-      await api.closeSession(sessionId);
+      setSessions((current) => withoutSession(current, sessionId));
       router.forget(sessionId);
-      const remaining = sessions.filter((session) => session.id !== sessionId);
-      setSessions(remaining);
-      if (activeSessionId === sessionId) {
-        setActiveSessionId(remaining.find((session) => session.worktreeId === selectedWorktreeId)?.id ?? null);
-      }
+      await api.closeSession(sessionId);
     },
-    [api, router, sessions, activeSessionId, selectedWorktreeId],
+    [api, router],
   );
 
   const removeProject = useCallback(

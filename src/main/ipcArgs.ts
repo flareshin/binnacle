@@ -1,6 +1,8 @@
+import { MAX_INPUT_CHARS } from '../shared/ipc.ts';
+
+export { MAX_INPUT_CHARS };
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WORKTREE_ID_PATTERN = /^w[0-9]{1,9}$/;
-export const MAX_INPUT_CHARS = 64 * 1024;
 export const MAX_TERMINAL_DIMENSION = 1000;
 
 export function isSessionId(value: unknown): value is string {

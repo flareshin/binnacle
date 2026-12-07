@@ -28,6 +28,8 @@ export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNEL
 export type SendChannel = (typeof SEND_CHANNELS)[keyof typeof SEND_CHANNELS];
 export type EventChannel = (typeof EVENT_CHANNELS)[keyof typeof EVENT_CHANNELS];
 
+export const MAX_INPUT_CHARS = 64 * 1024;
+
 export const DATA_DIR_NAMES = ['KEEL_DATA_DIR', 'KEEL_OVERLAY_DIR', 'CLAUDE_CONFIG_DIR'] as const;
 export type DataDirName = (typeof DATA_DIR_NAMES)[number];
 export type DataDirValues = Partial<Record<DataDirName, string>>;

@@ -3,6 +3,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
+import { chunkInput, ResizeSync } from '../state/sessionList.ts';
 import { isLiveSession, NO_RETRY_TEXT, settingsFindingText } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
@@ -20,7 +21,7 @@ interface TerminalViewProps {
 export function TerminalView({ api, router, sessionId, state, visible }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
-  const fitRef = useRef<FitAddon | null>(null);
+  const fitRef = useRef<(() => void) | null>(null);
   const ended = !isLiveSession(state);
 
   useEffect(() => {
@@ -41,18 +42,25 @@ export function TerminalView({ api, router, sessionId, state, visible }: Termina
     } catch (error) {
       console.warn(`webgl renderer unavailable: ${error instanceof Error ? error.message : String(error)}`);
     }
+    const resizeSync = new ResizeSync();
+    const fitAndSync = () => {
+      fit.fit();
+      const size = resizeSync.afterFit(terminal.cols, terminal.rows);
+      if (size) api.resize(sessionId, ...size);
+    };
     terminalRef.current = terminal;
-    fitRef.current = fit;
+    fitRef.current = fitAndSync;
 
     const onScheme = (event: MediaQueryListEvent) => {
       terminal.options.theme = terminalTheme(event.matches);
     };
     darkScheme.addEventListener('change', onScheme);
-    const input = terminal.onData((data) => api.sendInput(sessionId, data));
-    const resize = terminal.onResize(({ cols, rows }) => api.resize(sessionId, cols, rows));
+    const input = terminal.onData((data) => {
+      for (const chunk of chunkInput(data)) api.sendInput(sessionId, chunk);
+    });
     const detach = router.attach(sessionId, (data) => terminal.write(data));
     const observer = new ResizeObserver(() => {
-      if (host.offsetWidth > 0 && host.offsetHeight > 0) fit.fit();
+      if (host.offsetWidth > 0 && host.offsetHeight > 0) fitAndSync();
     });
     observer.observe(host);
 
@@ -60,7 +68,6 @@ export function TerminalView({ api, router, sessionId, state, visible }: Termina
       observer.disconnect();
       detach();
       input.dispose();
-      resize.dispose();
       darkScheme.removeEventListener('change', onScheme);
       terminal.dispose();
       terminalRef.current = null;
@@ -73,7 +80,7 @@ export function TerminalView({ api, router, sessionId, state, visible }: Termina
     if (!terminal) return;
     terminal.options.disableStdin = ended;
     if (visible && !ended) terminal.focus();
-    if (visible) fitRef.current?.fit();
+    if (visible && hostRef.current && hostRef.current.offsetWidth > 0) fitRef.current?.();
   }, [ended, visible]);
 
   return (
