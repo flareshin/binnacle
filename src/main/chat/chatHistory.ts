@@ -2,6 +2,7 @@ import type { ChatItem } from '../../shared/chat.ts';
 import { assistantParts, isRecord, QUESTION_TOOL, toolCallItem, toolResults } from './chatItems.ts';
 
 export const NO_SAVED_RESULT = 'No result was saved for this tool call.';
+const INTERRUPT_MARKER = /^\[Request interrupted by user[^\]]*\]$/;
 
 export interface SavedMessage {
   type: string;
@@ -50,6 +51,7 @@ class HistoryBuilder {
 
   #addMessage(author: 'Claude' | 'You', text: string, imageCount: number): void {
     if (text.trim() === '' && imageCount === 0) return;
+    if (author === 'You' && INTERRUPT_MARKER.test(text.trim())) return;
     this.#messages += 1;
     const id = `h${this.#messages}`;
     this.#items.set(id, imageCount === 0 ? { kind: 'message', id, author, text } : { kind: 'message', id, author, text, imageCount });

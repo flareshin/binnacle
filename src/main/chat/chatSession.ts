@@ -77,6 +77,7 @@ export class ChatSession {
     this.#events = events;
     this.#request = request;
     for (const item of request.resume?.history ?? []) this.#items.set(item.id, item);
+    this.#nextId = highestItemNumber(this.#items.keys());
     const spawn = pinnedClaudeSpawner(
       request.claudePath,
       {
@@ -490,4 +491,12 @@ function mayFollowKeelDeny(message: SDKMessage): boolean {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+const NUMBERED_ITEM_ID = /^[a-z](\d{1,15})$/;
+
+function highestItemNumber(ids: Iterable<string>): number {
+  let highest = 0;
+  for (const id of ids) highest = Math.max(highest, Number(NUMBERED_ITEM_ID.exec(id)?.[1] ?? 0));
+  return highest;
 }

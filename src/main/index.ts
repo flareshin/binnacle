@@ -137,6 +137,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
   const runtime = await prepareRuntime(log);
+  const restoresSessions = readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv);
   const loginShellValues = runtime.loginShell.status === 'read' ? runtime.loginShell.values : null;
   const dataDirChanges = appState.seeDataDirs(loginShellValues);
   const firstLaunch = { dataDirsConfirmed: appState.dataDirsConfirmedFor(loginShellValues ?? {}), dataDirChanges };
@@ -160,7 +161,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
         spawned: (pid, sessionId) => void recordSpawn(appState, sessions, pid, sessionId, log),
         released: (pid) => appState.removeSpawn(pid),
       },
-      openTabs: openTabsIn(appState),
+      ...(restoresSessions ? { openTabs: openTabsIn(appState) } : {}),
       startChat: (request, events) =>
         new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId) }, events, request),
     },
@@ -242,7 +243,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     notifyChanged,
     now: () => new Date(),
     askOwner: (options) => askOwner(currentWindow(), options),
-    savedSessions: readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv) ? sdkSavedSessions : null,
+    savedSessions: restoresSessions ? sdkSavedSessions : null,
     openInMacOs: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),
   });
   await controller.restoreProjects();

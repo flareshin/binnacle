@@ -88,7 +88,7 @@ test('resuming a restored chat starts claude with resume for the same id and kee
 
   manager.chat(RESTORED_ID)!.send('And tests?');
   await flush();
-  assert.deepEqual(manager.chatItems(RESTORED_ID).map((item) => item.id), ['h1', 'h2', 'u1']);
+  assert.deepEqual(manager.chatItems(RESTORED_ID).map((item) => item.id), ['h1', 'h2', 'u3']);
 });
 
 test('a resumed query passes resume and no session id of its own; a new one passes its session id', () => {
@@ -282,4 +282,74 @@ test('the chat footer offers Resume only on an ended chat main marked resumable,
   const live = render({ state: { phase: 'waiting', estimated: false }, resumable: true, usage: { costUsd: 1.84, inputTokens: 412_300, outputTokens: 6120 } });
   assert.doesNotMatch(live, /Resume chat/);
   assert.match(live, /\$1\.84 est\. · 412\.3k in · 6\.1k out/);
+});
+
+test('a session stopped by the settings watcher loses its open-tab record, so a relaunch cannot bring it back as resumable', async () => {
+  const { manager, chats, closed, terminal, chat, view } = harness();
+  const finding = { kind: 'forbidden_env', file: '/repos/scratch/.claude/settings.json', variable: 'NODE_OPTIONS' } as const;
+  const shell = manager.create(terminal);
+  const talk = manager.createChat(chat);
+  assert.ok(shell.ok && talk.ok);
+  manager.chat(talk.session.id)!.send('hello');
+  await flush();
+
+  await manager.stopBySettings(shell.session.id, finding);
+  await manager.stopBySettings(talk.session.id, finding);
+  assert.deepEqual(closed, [shell.session.id, talk.session.id]);
+  assert.equal(view(shell.session.id)?.resumable, undefined);
+  assert.equal(view(talk.session.id)?.resumable, undefined);
+  assert.equal(chats.started.length, 1);
+});
+
+test('a chat resumed after live turns, and resumed twice, keeps every earlier message', async () => {
+  const { manager, chats, chat } = harness();
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 1', history: HISTORY });
+  const texts = () => manager.chatItems(RESTORED_ID).flatMap((item) => (item.kind === 'message' ? [item.text] : []));
+  const saved = texts();
+
+  assert.ok(manager.resumeChat({ ...chat, sessionId: RESTORED_ID }).ok);
+  manager.chat(RESTORED_ID)!.send('turn A');
+  await flush();
+  chats.started[0]!.query.stream.end();
+  await flush();
+
+  assert.ok(manager.resumeChat({ ...chat, sessionId: RESTORED_ID }).ok);
+  manager.chat(RESTORED_ID)!.send('turn B');
+  await flush();
+  assert.deepEqual(texts(), [...saved, 'turn A', 'turn B']);
+  assert.equal(new Set(manager.chatItems(RESTORED_ID).map((item) => item.id)).size, manager.chatItems(RESTORED_ID).length);
+});
+
+test('the open-session list keeps the newest 64 records, on write and on load', (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-open-cap-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const recordAt = (index: number): OpenSessionRecord => ({ sessionId: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`, worktreePath: '/repos/scratch', kind: 'chat', label: `Chat ${index}` });
+  const store = new AppStateStore(dir);
+  store.load();
+  for (let index = 0; index < 70; index += 1) store.rememberOpenSession(recordAt(index));
+  assert.deepEqual(store.state().openSessions.map((record) => record.label), Array.from({ length: 64 }, (_, offset) => `Chat ${offset + 6}`));
+
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ version: 1, openSessions: Array.from({ length: 200 }, (_, index) => recordAt(index)) }));
+  const loaded = new AppStateStore(dir);
+  loaded.load();
+  assert.equal(loaded.state().openSessions.length, 64);
+  assert.equal(loaded.state().openSessions.at(-1)?.label, 'Chat 199');
+});
+
+test('an interrupt marker claude saved is not shown as an owner message, a huge restored label number is ignored, and a count just under a million reads in M', () => {
+  const saved = [
+    { type: 'user', parent_tool_use_id: null, message: { content: 'Check the tests' } },
+    { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } },
+    { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } },
+  ];
+  assert.deepEqual(historyItems(saved), [{ kind: 'message', id: 'h1', author: 'You', text: 'Check the tests' }]);
+
+  const { manager, chat } = harness();
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: `Chat ${'9'.repeat(75)}`, history: [] });
+  const first = manager.createChat(chat);
+  const second = manager.createChat(chat);
+  assert.ok(first.ok && second.ok);
+  assert.notEqual(first.session.label, second.session.label);
+
+  assert.equal(usageText({ costUsd: 0, inputTokens: 999_949, outputTokens: 999_950 }), '$0.00 est. · 999.9k in · 1.00M out');
 });

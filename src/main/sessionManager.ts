@@ -13,7 +13,7 @@ const QUITTING_ERROR = 'binnacle is quitting';
 export const NOT_RESUMABLE_ERROR = 'This session cannot be resumed';
 const RESTORED_STATE: SessionState = { phase: 'ended', exitCode: 0 };
 const RESUMABLE_PHASES: ReadonlySet<SessionState['phase']> = new Set(['ended', 'error']);
-const LABEL_NUMBER = /(\d+)$/;
+const LABEL_NUMBER = /(\d{1,6})$/;
 const KIND_LABELS: Record<SessionKind, string> = { terminal: 'Agent terminal', chat: 'Chat' };
 
 export interface SessionManagerDeps {
@@ -243,6 +243,7 @@ export class SessionManager {
     if (!session || !isLive(session)) return;
     this.#deps.log('session.stopped_by_settings', { sessionId, finding });
     this.#setState(sessionId, session, { phase: 'stopped', finding });
+    this.#deps.openTabs?.closed(sessionId);
     await this.#killPty(sessionId, session);
   }
 

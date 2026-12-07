@@ -17,6 +17,7 @@ export interface SpawnRecord {
 }
 
 export const MAX_SESSION_LABEL_CHARS = 80;
+export const MAX_OPEN_SESSION_RECORDS = 64;
 
 export interface OpenSessionRecord {
   sessionId: string;
@@ -148,7 +149,8 @@ export class AppStateStore {
   }
 
   rememberOpenSession(record: OpenSessionRecord): void {
-    this.#state.openSessions = [...this.#state.openSessions.filter((existing) => existing.sessionId !== record.sessionId), { ...record }];
+    const others = this.#state.openSessions.filter((existing) => existing.sessionId !== record.sessionId);
+    this.#state.openSessions = [...others, { ...record }].slice(-MAX_OPEN_SESSION_RECORDS);
     this.#save();
   }
 
@@ -197,7 +199,7 @@ function parseState(stored: unknown): AppState {
     worktreeBases: parseWorktreeBases(raw.worktreeBases),
     paneWidths: parsePaneWidths(raw.paneWidths),
     keelSetupSeen: raw.keelSetupSeen === true,
-    openSessions: Array.isArray(raw.openSessions) ? raw.openSessions.filter(isOpenSessionRecord) : [],
+    openSessions: Array.isArray(raw.openSessions) ? raw.openSessions.filter(isOpenSessionRecord).slice(-MAX_OPEN_SESSION_RECORDS) : [],
   };
 }
 

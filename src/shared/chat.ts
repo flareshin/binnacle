@@ -65,7 +65,7 @@ export const USAGE_TOOLTIP = "claude's own estimate at list prices for this chat
 
 function compactCount(count: number): string {
   if (count < 1000) return String(count);
-  if (count < 1_000_000) return `${(count / 1000).toFixed(1)}k`;
+  if (count < 999_950) return `${(count / 1000).toFixed(1)}k`;
   return `${(count / 1_000_000).toFixed(2)}M`;
 }
 
