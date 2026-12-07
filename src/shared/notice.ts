@@ -26,3 +26,8 @@ export function passNoticeText(repo: string, chainId: string): string {
 export function needsFixesNoticeText(repo: string, chainId: string): string {
   return `${repo} ${chainId}: review NEEDS_FIXES`;
 }
+
+export function settingsChangedNoticeText(worktreeName: string, sessionLabel: string, file: string): string {
+  const fileName = file.split('/').at(-1) ?? file;
+  return `${worktreeName} ${sessionLabel}: settings changed: permissions/hooks in ${fileName}`;
+}

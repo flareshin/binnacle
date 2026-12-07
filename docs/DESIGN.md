@@ -230,3 +230,5 @@ Accepted by a Fable decision while the owner was away; not part of the reviewed 
   - Blocked cards come from `keel-fires.jsonl` deny rows for the chat's session id.
   - The renderer loads from `app://binnacle/index.html`; the `GrantFileProtocolExtraPrivileges` fuse is off.
   - Switching to a terminal tab no longer focuses it; ⌘L does.
+- Stage 6 review fixes (overnight build, same review status):
+  - Accepted limit: allow rules and hooks in agent-writable settings (the worktree's `.claude/settings.json` and `.claude/settings.local.json`) bypass the permission cards. While a terminal or chat runs, the settings watcher compares their `permissions` and `hooks` with the values it saw at the first tick and shows a banner "settings changed: permissions/hooks" on each change. It does not stop the session. Changes in user settings are not flagged.

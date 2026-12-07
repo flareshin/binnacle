@@ -1,3 +1,4 @@
+import { canonicalJson } from '../canonicalJson.ts';
 import { MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatItem, type ChatQuestion } from '../../shared/chat.ts';
 
 export type AssistantPart =
@@ -50,16 +51,6 @@ export function permissionInputPreview(input: Record<string, unknown>): string {
 export function sessionAllowKey(tool: string, input: Record<string, unknown>): string | null {
   if (toolTarget(input) === '') return null;
   return `${tool}\u0000${canonicalJson(input)}`;
-}
-
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(sortedKeys(value));
-}
-
-function sortedKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortedKeys);
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]));
 }
 
 export function toolCallItem(part: Extract<AssistantPart, { kind: 'tool_use' }>): Extract<ChatItem, { kind: 'tool_call' }> {

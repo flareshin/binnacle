@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { SettingsFinding } from '../shared/ipc.ts';
+import { canonicalJson } from './canonicalJson.ts';
 
 export const PLUGIN_DIRS_NAME = 'CLAUDE_CODE_PLUGIN_DIRS';
 export const ALLOWED_SETTINGS_ENV_NAMES = [
@@ -97,17 +98,33 @@ export interface SettingsWatchOptions {
   signature?: (file: string) => string;
 }
 
+export interface SettingsWatchHandlers {
+  finding(finding: SettingsFinding): void;
+  permissionsOrHooksChanged(file: string): void;
+}
+
 export function watchSettings(
   files: readonly string[],
   policy: () => SettingsPolicy,
-  onFinding: (finding: SettingsFinding) => void,
+  handlers: SettingsWatchHandlers,
   options: SettingsWatchOptions = {},
 ): () => void {
   const read = options.read ?? readSettingsText;
   const signature = options.signature ?? fileSignature;
   const seen = new Map<string, string>();
+  const accessRulesAtLastTick = new Map<string, string>();
   let unreadableTicks = 0;
   let stopped = false;
+
+  const flagAccessRuleChanges = (agentWritableFiles: readonly string[]) => {
+    for (const file of agentWritableFiles) {
+      const rules = accessRulesOf(file, read);
+      if (rules === null) continue;
+      const previous = accessRulesAtLastTick.get(file);
+      accessRulesAtLastTick.set(file, rules);
+      if (previous !== undefined && previous !== rules) handlers.permissionsOrHooksChanged(file);
+    }
+  };
 
   const tick = () => {
     if (stopped) return;
@@ -116,14 +133,16 @@ export function watchSettings(
     if (!changed) return;
     for (const [file, sig] of current) seen.set(file, sig);
 
-    const finding = scanSettings(files, policy(), read);
+    const currentPolicy = policy();
+    const finding = scanSettings(files, currentPolicy, read);
     if (finding === null) {
       unreadableTicks = 0;
+      flagAccessRuleChanges(files.filter((file) => !currentPolicy.userFiles.includes(file)));
       return;
     }
     if (finding.kind === 'unreadable' && ++unreadableTicks < UNREADABLE_TICKS_BEFORE_STOP) return;
     dispose();
-    onFinding(finding);
+    handlers.finding(finding);
   };
 
   const timer = setInterval(tick, options.intervalMs ?? SETTINGS_POLL_MS);
@@ -133,6 +152,17 @@ export function watchSettings(
   };
   tick();
   return dispose;
+}
+
+function accessRulesOf(file: string, read: ReadSettingsText): string | null {
+  try {
+    const text = read(file);
+    const settings: unknown = text === null || text.trim() === '' ? {} : JSON.parse(text);
+    if (!isPlainObject(settings)) return null;
+    return canonicalJson({ permissions: settings.permissions ?? null, hooks: settings.hooks ?? null });
+  } catch {
+    return null;
+  }
 }
 
 function fileSignature(file: string): string {

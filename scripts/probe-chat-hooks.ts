@@ -71,10 +71,13 @@ const session = new ChatSession(
   },
   { sessionId: options.sessionId, cwd: repo, claudePath: claude, env },
 );
-const stopWatching = watchSettings(settingsFiles, policy, (found) => {
-  stoppedBySettings = found;
-  report('probe.stopped_by_settings', { finding: found });
-  session.close();
+const stopWatching = watchSettings(settingsFiles, policy, {
+  finding: (found) => {
+    stoppedBySettings = found;
+    report('probe.stopped_by_settings', { finding: found });
+    session.close();
+  },
+  permissionsOrHooksChanged: (file) => report('probe.permissions_or_hooks_changed', { file }),
 });
 
 const sent = session.send(PROBE_PROMPT);

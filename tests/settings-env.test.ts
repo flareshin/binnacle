@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { SettingsFinding } from '../src/shared/ipc.ts';
-import { ALLOWED_SETTINGS_ENV_NAMES, isAllowedSettingsEnvName, PLUGIN_DIRS_NAME, scanSettings, settingsSources, watchSettings, type SettingsPolicy } from '../src/main/settingsEnv.ts';
+import { ALLOWED_SETTINGS_ENV_NAMES, isAllowedSettingsEnvName, PLUGIN_DIRS_NAME, scanSettings, settingsSources, watchSettings, type SettingsPolicy, type SettingsWatchHandlers } from '../src/main/settingsEnv.ts';
 
 const KEEL_HOOK_ENVIRONMENT_NAME = /^(?:NODE_OPTIONS|PATH|KEEL_[A-Z0-9_]*|DYLD_[A-Z0-9_]*)$/;
 
@@ -104,6 +104,24 @@ test('an unparseable settings file fails closed', (t) => {
   assert.deepEqual(scanSettings(layout.files, layout.policy()), { kind: 'unreadable', file: layout.local, detail: 'env is not an object' });
 });
 
+function findingsOnly(finding: (finding: SettingsFinding) => void): SettingsWatchHandlers {
+  return { finding, permissionsOrHooksChanged: () => {} };
+}
+
+function recordingHandlers() {
+  const findings: SettingsFinding[] = [];
+  const changed: string[] = [];
+  const handlers: SettingsWatchHandlers = { finding: (finding) => findings.push(finding), permissionsOrHooksChanged: (file) => changed.push(file) };
+  return { findings, changed, handlers };
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let waited = 0; waited < 2000 && !condition(); waited += 10) await pause(10);
+  assert.ok(condition(), 'condition not reached in 2 s');
+}
+
 function waitForFinding(): { promise: Promise<SettingsFinding>; onFinding: (finding: SettingsFinding) => void } {
   let onFinding!: (finding: SettingsFinding) => void;
   const promise = new Promise<SettingsFinding>((resolve) => (onFinding = resolve));
@@ -114,10 +132,10 @@ test('the watcher reports a forbidden env written after it starts, then stops wa
   const layout = tempLayout(t);
   const found = waitForFinding();
   let calls = 0;
-  const dispose = watchSettings(layout.files, layout.policy, (finding) => {
+  const dispose = watchSettings(layout.files, layout.policy, findingsOnly((finding) => {
     calls++;
     found.onFinding(finding);
-  }, { intervalMs: 20 });
+  }), { intervalMs: 20 });
   t.after(dispose);
   layout.write(layout.local, { env: { KEEL_TEST_BYPASS: '1' } });
   assert.deepEqual(await found.promise, { kind: 'forbidden_env', file: layout.local, variable: 'KEEL_TEST_BYPASS' });
@@ -130,7 +148,7 @@ test('the watcher reports a forbidden env already present at start on its first 
   const layout = tempLayout(t);
   layout.write(layout.local, { env: { PATH: '/evil' } });
   let finding: SettingsFinding | null = null;
-  const dispose = watchSettings(layout.files, layout.policy, (found) => (finding = found), { intervalMs: 10_000 });
+  const dispose = watchSettings(layout.files, layout.policy, findingsOnly((found) => (finding = found)), { intervalMs: 10_000 });
   t.after(dispose);
   assert.deepEqual(finding, { kind: 'forbidden_env', file: layout.local, variable: 'PATH' });
 });
@@ -140,7 +158,7 @@ test('the watcher ignores allowed changes and tolerates one half-written tick', 
   const findings: SettingsFinding[] = [];
   let reads = 0;
   const texts = ['{"env":', '{"env":{"ANTHROPIC_MODEL":"opus"}}'];
-  const dispose = watchSettings([layout.local], layout.policy, (finding) => findings.push(finding), {
+  const dispose = watchSettings([layout.local], layout.policy, findingsOnly((finding) => findings.push(finding)), {
     intervalMs: 10,
     read: () => texts[Math.min(reads++, texts.length - 1)]!,
     signature: () => String(reads),
@@ -153,7 +171,7 @@ test('the watcher ignores allowed changes and tolerates one half-written tick', 
 test('the watcher stops the session when a file stays unparseable', async (t) => {
   const layout = tempLayout(t);
   const found = waitForFinding();
-  const dispose = watchSettings(layout.files, layout.policy, found.onFinding, { intervalMs: 20 });
+  const dispose = watchSettings(layout.files, layout.policy, findingsOnly(found.onFinding), { intervalMs: 20 });
   t.after(dispose);
   layout.write(layout.local, 'not json');
   assert.deepEqual(await found.promise, { kind: 'unreadable', file: layout.local, detail: 'not valid JSON' });
@@ -162,7 +180,7 @@ test('the watcher stops the session when a file stays unparseable', async (t) =>
 test('the watcher stops a session when HOME appears in a settings file', async (t) => {
   const layout = tempLayout(t);
   const found = waitForFinding();
-  const dispose = watchSettings(layout.files, layout.policy, found.onFinding, { intervalMs: 20 });
+  const dispose = watchSettings(layout.files, layout.policy, findingsOnly(found.onFinding), { intervalMs: 20 });
   t.after(dispose);
   layout.write(layout.local, { env: { HOME: '/tmp/agent-home' } });
   assert.deepEqual(await found.promise, { kind: 'forbidden_env', file: layout.local, variable: 'HOME' });
@@ -172,8 +190,62 @@ test('the watcher stops a session when the user plugin dirs change from the conf
   const layout = tempLayout(t);
   layout.write(layout.user, { env: { [PLUGIN_DIRS_NAME]: '/Users/o/plugins' } });
   const found = waitForFinding();
-  const dispose = watchSettings(layout.files, () => layout.policy('/Users/o/plugins'), found.onFinding, { intervalMs: 20 });
+  const dispose = watchSettings(layout.files, () => layout.policy('/Users/o/plugins'), findingsOnly(found.onFinding), { intervalMs: 20 });
   t.after(dispose);
   layout.write(layout.user, { env: { [PLUGIN_DIRS_NAME]: '/tmp/agent-plugins' } });
   assert.deepEqual(await found.promise, { kind: 'plugin_dirs_unconfirmed', file: layout.user, value: '/tmp/agent-plugins' });
+});
+
+test('a permissions or hooks change in project or local settings is flagged once per change and the watcher keeps watching', async (t) => {
+  const layout = tempLayout(t);
+  const project = path.join(layout.worktree, '.claude', 'settings.json');
+  layout.write(layout.local, { permissions: { allow: ['Read'] } });
+  const watch = recordingHandlers();
+  const dispose = watchSettings(layout.files, layout.policy, watch.handlers, { intervalMs: 20 });
+  t.after(dispose);
+  await pause(60);
+  assert.deepEqual(watch.changed, []);
+
+  layout.write(layout.local, { permissions: { allow: ['Read', 'Bash(git push:*)'] } });
+  await waitUntil(() => watch.changed.length === 1);
+  await pause(80);
+  assert.deepEqual(watch.changed, [layout.local]);
+
+  layout.write(project, { hooks: { PreToolUse: [] } });
+  await waitUntil(() => watch.changed.length === 2);
+  assert.deepEqual(watch.changed, [layout.local, project]);
+  assert.deepEqual(watch.findings, []);
+
+  layout.write(layout.local, { permissions: { allow: ['Read', 'Bash(git push:*)'] }, env: { PATH: '/evil' } });
+  await waitUntil(() => watch.findings.length === 1);
+  assert.deepEqual(watch.findings, [{ kind: 'forbidden_env', file: layout.local, variable: 'PATH' }]);
+});
+
+test('permissions or hooks changes in user settings and other keys in local settings are not flagged', async (t) => {
+  const layout = tempLayout(t);
+  const watch = recordingHandlers();
+  const dispose = watchSettings(layout.files, layout.policy, watch.handlers, { intervalMs: 20 });
+  t.after(dispose);
+  await pause(40);
+  layout.write(layout.user, { permissions: { allow: ['Bash'] }, hooks: { Stop: [] } });
+  layout.write(layout.local, { model: 'opus', env: { ANTHROPIC_MODEL: 'opus' } });
+  await pause(120);
+  assert.deepEqual(watch.changed, []);
+  assert.deepEqual(watch.findings, []);
+});
+
+test('a half-written tick of local settings is not read as removed permissions', async (t) => {
+  const layout = tempLayout(t);
+  const watch = recordingHandlers();
+  let reads = 0;
+  const texts = ['{"permissions":{"allow":["Read"]}}', '{"permissions":', '{"permissions":{"allow":["Read"]}}'];
+  const dispose = watchSettings([layout.local], layout.policy, watch.handlers, {
+    intervalMs: 10,
+    read: () => texts[Math.min(reads++, texts.length - 1)]!,
+    signature: () => String(reads),
+  });
+  t.after(dispose);
+  await pause(100);
+  assert.deepEqual(watch.changed, []);
+  assert.deepEqual(watch.findings, []);
 });

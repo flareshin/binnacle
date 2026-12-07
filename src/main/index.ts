@@ -7,7 +7,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, p
 import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
-import { waitingNoticeName, type NoticeTarget } from '../shared/notice.ts';
+import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate } from './appMenu.ts';
 import { DiffReader } from './diff.ts';
 import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
@@ -144,7 +144,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
       now: () => performance.now(),
       newSessionId: randomUUID,
       log,
-      watchSettings: (files, onFinding): (() => void) => watchSettings(files, (): SettingsPolicy => controller.settingsPolicy(), onFinding),
+      watchSettings: (files, handlers): (() => void) => watchSettings(files, (): SettingsPolicy => controller.settingsPolicy(), handlers),
       records: {
         spawned: (pid, sessionId) => void recordSpawn(appState, sessions, pid, sessionId, log),
         released: (pid) => appState.removeSpawn(pid),
@@ -154,6 +154,14 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     },
     {
       chatItem: (sessionId, item) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item),
+      permissionsOrHooksChanged: (sessionId, file) => {
+        const worktreeId = sessions.worktreeOf(sessionId);
+        const label = sessions.views().find((view) => view.id === sessionId)?.label;
+        if (worktreeId === undefined || label === undefined) return;
+        const worktreeName = waitingNoticeName(projects.locate(worktreeId)?.worktree.path ?? worktreeId);
+        const notice: Notice = { text: settingsChangedNoticeText(worktreeName, label, file), target: { kind: 'session', worktreeId, sessionId } };
+        currentWindow()?.webContents.send(EVENT_CHANNELS.noticeBanner, notice);
+      },
       data: (sessionId, data) => {
         if (SMOKE_PATH_ENABLED) smokeOutput.set(sessionId, ((smokeOutput.get(sessionId) ?? '') + data).slice(0, 64 * 1024));
         currentWindow()?.webContents.send(EVENT_CHANNELS.sessionData, sessionId, data);

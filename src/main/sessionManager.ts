@@ -4,6 +4,7 @@ import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
 import type { KillReport } from './processTree.ts';
 import type { PtyProcess, PtySpawner } from './pty.ts';
+import type { SettingsWatchHandlers } from './settingsEnv.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const SESSION_CAP = 8;
@@ -23,7 +24,7 @@ export interface SessionManagerDeps {
 
 export type ChatStarter = (request: ChatSessionRequest, events: ChatSessionEvents) => ChatSession;
 
-export type SettingsWatchStarter = (files: readonly string[], onFinding: (finding: SettingsFinding) => void) => () => void;
+export type SettingsWatchStarter = (files: readonly string[], handlers: SettingsWatchHandlers) => () => void;
 
 export interface SpawnRecords {
   spawned(pid: number, sessionId: string): void;
@@ -34,6 +35,7 @@ export interface SessionEvents {
   data(sessionId: string, data: string): void;
   state(sessionId: string, state: SessionState): void;
   chatItem?(sessionId: string, item: ChatItem): void;
+  permissionsOrHooksChanged?(sessionId: string, file: string): void;
 }
 
 export interface CreateSessionRequest {
@@ -102,9 +104,7 @@ export class SessionManager {
     this.#deps.records?.spawned(pid, id);
     session.pty.onData((data) => this.#handleOutput(id, data));
     session.pty.onExit(({ exitCode, signal }) => this.#handleExit(id, pid, exitCode, signal));
-    if (request.settingsFiles && this.#deps.watchSettings) {
-      session.stopWatching = this.#deps.watchSettings(request.settingsFiles, (finding) => void this.stopBySettings(id, finding));
-    }
+    this.#watchSettings(id, session, request.settingsFiles);
     return { ok: true, session: { ...session.view } };
   }
 
@@ -124,9 +124,7 @@ export class SessionManager {
         started: (pid) => this.#handleChatStarted(id, pid),
       },
     );
-    if (request.settingsFiles && this.#deps.watchSettings) {
-      session.stopWatching = this.#deps.watchSettings(request.settingsFiles, (finding) => void this.stopBySettings(id, finding));
-    }
+    this.#watchSettings(id, session, request.settingsFiles);
     this.#deps.log('chat.created', { sessionId: id, cwd: request.cwd });
     return { ok: true, session: { ...session.view } };
   }
@@ -233,6 +231,17 @@ export class SessionManager {
     this.#sessions.set(id, session);
     this.#worktreeOfSession.set(id, worktreeId);
     return session;
+  }
+
+  #watchSettings(sessionId: string, session: Session, files: readonly string[] | undefined): void {
+    if (!files || !this.#deps.watchSettings) return;
+    session.stopWatching = this.#deps.watchSettings(files, {
+      finding: (finding) => void this.stopBySettings(sessionId, finding),
+      permissionsOrHooksChanged: (file) => {
+        this.#deps.log('session.permissions_or_hooks_changed', { sessionId, file });
+        this.#events.permissionsOrHooksChanged?.(sessionId, file);
+      },
+    });
   }
 
   #killPty(sessionId: string, session: Session): Promise<void> {

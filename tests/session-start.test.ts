@@ -35,6 +35,7 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
   const chats = fakeChatStarter(6000);
   const killed: number[] = [];
   const states: Array<[string, SessionState]> = [];
+  const settingsChanges: Array<[string, string]> = [];
   const events: string[] = [];
   let nextId = 0;
   const sessions = new SessionManager(
@@ -52,10 +53,10 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
       now: () => 0,
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
-      watchSettings: (files, onFinding) => watchSettings(files, policy, onFinding, { intervalMs: options.watchMs ?? 20 }),
+      watchSettings: (files, handlers) => watchSettings(files, policy, handlers, { intervalMs: options.watchMs ?? 20 }),
       startChat: chats.starter,
     },
-    { data: () => {}, state: (id, state) => states.push([id, state]) },
+    { data: () => {}, state: (id, state) => states.push([id, state]), permissionsOrHooksChanged: (id, file) => settingsChanges.push([id, file]) },
   );
   const deps: SessionStartDeps = {
     isPackaged: options.isPackaged,
@@ -71,7 +72,7 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
     sessions,
     log: () => {},
   };
-  return { sessions, ptys, chats, killed, states, events, deps };
+  return { sessions, ptys, chats, killed, states, settingsChanges, events, deps };
 }
 
 const request = (cwd: string, kind: 'terminal' | 'chat' = 'terminal') => ({ worktreeId: 'w1', kind, cwd, claudePath: '/bin/claude', env: ENV, cols: 80, rows: 24 });
@@ -218,4 +219,28 @@ test('chats share the session cap with terminals, list their pid as a live root,
   assert.deepEqual(killed, [6000]);
   assert.equal(chats.started[0]!.query.closed, 1);
   assert.equal(sessions.isRunning(chat.session.id), false);
+});
+
+test('a permissions or hooks change in local settings flags a running terminal and chat without stopping either', async (t) => {
+  const { userDir, worktree, local, writeLocal } = worktreeDir(t);
+  writeLocal({ permissions: { allow: ['Read'] } });
+  const run = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir, watchMs: 10 });
+  t.after(() => run.sessions.closeAll());
+  const terminal = await startSession(run.deps, request(worktree));
+  const chat = await startSession(run.deps, request(worktree, 'chat'));
+  assert.ok(terminal.ok && chat.ok);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(run.settingsChanges, []);
+
+  writeLocal({ permissions: { allow: ['Read', 'Bash'] }, hooks: { PreToolUse: [] } });
+  await waitUntil(() => run.settingsChanges.length === 2);
+  assert.deepEqual(new Set(run.settingsChanges), new Set([[terminal.session.id, local], [chat.session.id, local]]));
+  assert.deepEqual(run.killed, []);
+  assert.equal(run.sessions.isRunning(terminal.session.id), true);
+  assert.equal(run.sessions.isRunning(chat.session.id), true);
+  assert.equal(run.states.some(([, state]) => state.phase === 'stopped'), false);
+
+  writeLocal({ permissions: { allow: ['Read', 'Bash'] }, env: { NODE_OPTIONS: '--require x' } });
+  await waitUntil(() => run.killed.length === 2);
+  assert.equal(run.sessions.runningCount(), 0);
 });

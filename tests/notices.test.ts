@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChainReading, GateView } from '../src/shared/gate.ts';
 import type { SessionState } from '../src/shared/ipc.ts';
-import { waitingNoticeName, waitingNoticeText, type Notice, type NoticeTarget } from '../src/shared/notice.ts';
+import { settingsChangedNoticeText, waitingNoticeName, waitingNoticeText, type Notice, type NoticeTarget } from '../src/shared/notice.ts';
 import { NoticeCenter, type NativeNotice } from '../src/main/noticeCenter.ts';
 import { VerdictNotices, WAITING_NOTICE_COOLDOWN_MS, WaitingNotices } from '../src/main/notices.ts';
 
@@ -185,4 +185,11 @@ test('the waiting notice names the worktree folder in printable ASCII, at most 4
   assert.equal(waitingNoticeName(`/repos/${'a'.repeat(60)}`), 'a'.repeat(40));
   assert.equal(waitingNoticeName('/repos/\u4e2d\u6587'), 'worktree');
   assert.equal(waitingNoticeText(waitingNoticeName('/repos/web-app-feat')), 'web-app-feat: waiting for your input');
+});
+
+test('the settings banner names the worktree, the session and the settings file that changed permissions or hooks', () => {
+  assert.equal(
+    settingsChangedNoticeText('feat-login', 'Chat 1', '/repos/feat-login/.claude/settings.local.json'),
+    'feat-login Chat 1: settings changed: permissions/hooks in settings.local.json',
+  );
 });
