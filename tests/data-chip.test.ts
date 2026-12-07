@@ -1,16 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { DataDirUse } from '../src/shared/ipc.ts';
+import type { DataDirUse, DataDirValues, LoginShellView } from '../src/shared/ipc.ts';
 import { dataChipText, KEEL_DEFAULT } from '../src/renderer/state/dataDirs.ts';
 
-const USED: DataDirUse[] = [
-  { name: 'KEEL_DATA_DIR', used: '/Users/owner/.claude', dropped: 'relative/dir' },
-  { name: 'KEEL_OVERLAY_DIR', used: '/Users/owner/git/keel-overlay', dropped: null },
-];
+const DEFAULT_USE: DataDirUse = { name: 'KEEL_DATA_DIR', used: '/Users/owner/.claude', dropped: null };
 
-test('the data chip shows the KEEL_DATA_DIR value spawns use, not the raw login-shell value', () => {
-  const loginShell = { status: 'read' as const, shell: '/bin/zsh', startupFiles: 'login only' as const, values: { KEEL_DATA_DIR: 'relative/dir' } };
-  assert.equal(dataChipText(loginShell, USED), '◇ data: /Users/owner/.claude (login shell)');
-  assert.equal(dataChipText(loginShell, []), `◇ data: ${KEEL_DEFAULT} (login shell)`);
-  assert.equal(dataChipText({ status: 'failed', shell: '/bin/zsh', error: 'timeout' }, USED), 'data ! login shell unread');
+function loginShell(values: DataDirValues): LoginShellView {
+  return { status: 'read', shell: '/bin/zsh', startupFiles: 'login only', values };
+}
+
+test('the data chip shows the KEEL_DATA_DIR value spawns use and says (login shell) only for an absolute login-shell value', () => {
+  const absolute: DataDirUse = { name: 'KEEL_DATA_DIR', used: '/Volumes/data/keel', dropped: null };
+  assert.equal(dataChipText(loginShell({ KEEL_DATA_DIR: '/Volumes/data/keel' }), [absolute]), '◇ data: /Volumes/data/keel (login shell)');
+});
+
+test('the data chip says (default) when the login-shell value is dropped or unset', () => {
+  const dropped: DataDirUse = { ...DEFAULT_USE, dropped: 'relative/dir' };
+  assert.equal(dataChipText(loginShell({ KEEL_DATA_DIR: 'relative/dir' }), [dropped]), '◇ data: /Users/owner/.claude (default)');
+  assert.equal(dataChipText(loginShell({}), [DEFAULT_USE]), '◇ data: /Users/owner/.claude (default)');
+  assert.equal(dataChipText(loginShell({ KEEL_DATA_DIR: '' }), [DEFAULT_USE]), '◇ data: /Users/owner/.claude (default)');
+});
+
+test('the data chip names the keel default before the values are known and flags an unread login shell', () => {
+  assert.equal(dataChipText(loginShell({}), []), `◇ data: ${KEEL_DEFAULT}`);
+  assert.equal(dataChipText({ status: 'failed', shell: '/bin/zsh', error: 'timeout' }, [DEFAULT_USE]), 'data ! login shell unread');
 });
