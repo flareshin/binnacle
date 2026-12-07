@@ -1,16 +1,170 @@
+import type { ReactNode } from 'react';
+import type { ChainReading, CheckReading, DenyReading, GateView, ReadinessReason } from '../../shared/gate.ts';
+import type { SessionView } from '../../shared/ipc.ts';
+import { clockTime, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+
 interface GatePanelProps {
   worktreeName: string | null;
+  view: GateView | null;
+  openSessions: SessionView[];
+  onJumpToSession: (sessionId: string) => void;
 }
 
-export function GatePanel({ worktreeName }: GatePanelProps) {
+export function GatePanel({ worktreeName, view, openSessions, onJumpToSession }: GatePanelProps) {
   return (
-    <aside className="gate-panel" aria-label="Gate">
+    <aside className="gate-panel" aria-label="Gate" aria-busy={view?.checking ?? false}>
       <div className="gp-section-title">{worktreeName ? `GATE · ${worktreeName}` : 'GATE'}</div>
-      {worktreeName ? (
-        <div className="placeholder-note">Gate data arrives in stage 3</div>
-      ) : (
+      {worktreeName === null ? (
         <div className="placeholder-note">Select a worktree</div>
+      ) : view === null || view.check === null ? (
+        <div className="placeholder-note">checking…</div>
+      ) : (
+        <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} />
       )}
     </aside>
+  );
+}
+
+interface GateRowsProps {
+  view: GateView;
+  check: CheckReading;
+  openSessions: SessionView[];
+  onJumpToSession: (id: string) => void;
+}
+
+function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps) {
+  return (
+    <>
+      {check.kind === 'unknown' ? (
+        <div className="gp-group">
+          <Row label="gate" value={<span className="gate-badge badge-dim">unknown</span>} />
+          <div className="gp-detail">{check.detail}</div>
+        </div>
+      ) : (
+        <div className="gp-group">
+          <Row label="risk" value={check.risk ?? '—'} />
+          <Row label="gated" value={check.gated ? 'yes' : 'no'} />
+        </div>
+      )}
+      {check.kind === 'read' && !check.gated && <div className="gp-note">ungated: this repo is not in keel&apos;s registry</div>}
+      {check.kind === 'read' && check.gated && (
+        <>
+          <EvidenceRows view={view} />
+          {check.reasons.length > 0 && <WhyNotReady reasons={check.reasons} />}
+        </>
+      )}
+      <Denies denies={view.denies} openSessions={openSessions} onJumpToSession={onJumpToSession} />
+      <div className="gp-group gp-footer">
+        <div>registry not tracked yet</div>
+        <div>{view.checking || view.checkedAt === null ? 'checking…' : `checked ${clockTime(view.checkedAt)}`}</div>
+      </div>
+    </>
+  );
+}
+
+function EvidenceRows({ view }: { view: GateView }) {
+  const show = view.show;
+  if (show.kind !== 'read') {
+    return (
+      <div className="gp-group">
+        <Row label="signed" value="unknown" />
+        <Row label="review" value="unknown" />
+        {show.kind === 'unknown' && <div className="gp-detail">{show.detail}</div>}
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="gp-group" aria-label="Signed by the owner">
+        <SignedRow chain={show.chain} />
+      </div>
+      <div className="gp-group" aria-label="keel's judgment">
+        <Row label="review" value={show.chain?.verdict ?? 'none'} tone={show.chain?.verdict === 'NEEDS_FIXES' ? 'rose' : undefined} />
+        {show.chain && <Row label="chain" value={show.chain.id} mono />}
+        <Row
+          label="tests"
+          value={show.testsRecorded ? 'recorded' : 'none'}
+          title="Repo-level: keel evidence show lists tests evidence for this repo, not for this worktree's HEAD"
+        />
+      </div>
+      {view.score !== null && (
+        <div className="gp-group" aria-label="Unverified">
+          <div className="gp-unverified">
+            score {view.score} <span className="unverified-tag">unverified</span>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function SignedRow({ chain }: { chain: ChainReading | null }) {
+  if (chain?.approved) {
+    return (
+      <div className="signed-approved">
+        <span aria-hidden="true">⚿</span> signed approved
+      </div>
+    );
+  }
+  return <div className="gp-plain">signed not approved</div>;
+}
+
+function WhyNotReady({ reasons }: { reasons: ReadinessReason[] }) {
+  return (
+    <div className="gp-group">
+      <div className="gp-section-title">WHY NOT READY</div>
+      <ul className="gp-list">
+        {reasons.map((reason, index) => (
+          <li key={index}>
+            · {reason.ruleId} {reason.text}
+            <sup className="star" title={MERGE_READINESS_TOOLTIP}>
+              *
+            </sup>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Denies({ denies, openSessions, onJumpToSession }: { denies: DenyReading; openSessions: SessionView[]; onJumpToSession: (id: string) => void }) {
+  return (
+    <div className="gp-group">
+      <div className="gp-section-title">RECENT DENIES</div>
+      {denies.kind === 'unavailable' ? (
+        <div className="gp-detail" title={denies.reason}>
+          denies not available yet
+        </div>
+      ) : denies.rows.length === 0 ? (
+        <div className="gp-detail">no denies</div>
+      ) : (
+        <ul className="gp-list">
+          {denies.rows.map((row, index) => {
+            const tab = openSessions.find((session) => session.id === row.sessionId);
+            const text = `${clockTime(row.at)} ${row.ruleId} · ${row.hook}`;
+            return (
+              <li key={`${row.at}-${index}`}>
+                {tab ? (
+                  <button type="button" className="text-row" onClick={() => onJumpToSession(tab.id)}>
+                    {text} → {tab.label}
+                  </button>
+                ) : (
+                  <span>{text} (session closed)</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Row({ label, value, title, mono, tone }: { label: string; value: ReactNode; title?: string; mono?: boolean; tone?: 'rose' }) {
+  return (
+    <div className="gp-row" title={title}>
+      <span className="gp-label">{label}</span>
+      <span className={`gp-value${mono ? ' mono' : ''}${tone ? ` tone-${tone}` : ''}`}>{value}</span>
+    </div>
   );
 }

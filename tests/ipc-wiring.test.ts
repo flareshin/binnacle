@@ -58,3 +58,16 @@ test('bad arguments are rejected without reaching the services', async () => {
   await invoke(INVOKE_CHANNELS.createWorktree, 'p1', 'origin/main', 'feat/login');
   assert.deepEqual(calls, ['createWorktree("p1","origin/main","feat/login")']);
 });
+
+test('an approval request with an invalid chain id never reaches main and is logged', async () => {
+  const { handlers, calls, logged } = wired();
+  const open = (chainId: unknown) => handlers.get(INVOKE_CHANNELS.openApproval)!(APP_FRAME, chainId);
+  assert.deepEqual(await open('r-1'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await open('rv-20261207T101712Z-f58ac8; keel approve x'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await open({ id: 'rv-20261207T101712Z-f58ac8' }), { ok: false, error: 'Invalid request' });
+  await handlers.get(INVOKE_CHANNELS.focusWorktree)!(APP_FRAME, '/Users/owner/git/keel');
+  assert.deepEqual(calls, []);
+  assert.deepEqual(logged, ['approval.invalid_chain_id', 'approval.invalid_chain_id', 'approval.invalid_chain_id']);
+  await open('rv-20261207T101712Z-f58ac8');
+  assert.deepEqual(calls, ['openApproval("rv-20261207T101712Z-f58ac8")']);
+});

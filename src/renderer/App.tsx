@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppSnapshot, BinnacleApi, ProjectView, SessionView, WorktreeView } from '../shared/ipc.ts';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
@@ -31,6 +32,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const [createError, setCreateError] = useState<string | null>(null);
   const [totalMb, setTotalMb] = useState<number | null>(null);
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
+  const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [] });
+  const [approvalError, setApprovalError] = useState<string | null>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
 
   useEffect(() => {
@@ -60,6 +63,26 @@ export function App({ api }: { api: BinnacleApi }) {
     const inWorktree = sessions.filter((session) => session.worktreeId === selected);
     if (!inWorktree.some((session) => session.id === activeSessionId)) setActiveSessionId(inWorktree[0]?.id ?? null);
   }, [projects, sessions, selectedWorktreeId, activeSessionId]);
+
+  useEffect(() => {
+    const load = () => void api.gateSnapshot().then(setGate);
+    load();
+    return api.onGateChanged(load);
+  }, [api]);
+
+  useEffect(() => {
+    if (selectedWorktreeId !== null) void api.focusWorktree(selectedWorktreeId);
+  }, [api, selectedWorktreeId]);
+
+  const openApproval = useCallback(
+    async (chainId: string) => {
+      const result = await api.openApproval(chainId);
+      setApprovalError(result.ok ? null : result.error);
+    },
+    [api],
+  );
+
+  const gatesByWorktree = useMemo(() => new Map(gate.gates.map((view) => [view.worktreeId, view])), [gate]);
 
   useEffect(() => {
     const read = () => void api.metrics().then((metrics) => setTotalMb(metrics.totalMb));
@@ -160,6 +183,10 @@ export function App({ api }: { api: BinnacleApi }) {
           sessions={sessions}
           selectedWorktreeId={selectedWorktreeId}
           addProjectError={addProjectError}
+          gates={gatesByWorktree}
+          queue={gate.queue}
+          approvalError={approvalError}
+          onOpenApproval={(chainId) => void openApproval(chainId)}
           onSelectWorktree={selectWorktree}
           onAddProject={() => void addProject()}
           onNewWorktree={(project) => setSheet({ kind: 'newWorktree', project })}
@@ -181,7 +208,12 @@ export function App({ api }: { api: BinnacleApi }) {
           />
           <DiffDrawer />
         </main>
-        <GatePanel worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null} />
+        <GatePanel
+          worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          view={selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null)}
+          openSessions={sessions}
+          onJumpToSession={setActiveSessionId}
+        />
       </div>
     </div>
   );

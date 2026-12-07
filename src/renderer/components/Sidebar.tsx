@@ -1,11 +1,19 @@
+import { gateBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
+import { badgeParts, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
 import { worktreeActivityMark } from '../state/viewModel.ts';
+
+const AUTO_MERGE_TOOLTIP = "the auto_merge flag comes from the registry, which an agent can edit, until keel's show reports it";
 
 interface SidebarProps {
   projects: ProjectView[];
   sessions: SessionView[];
   selectedWorktreeId: string | null;
   addProjectError: string | null;
+  gates: ReadonlyMap<string, GateView>;
+  queue: QueueEntry[];
+  approvalError: string | null;
+  onOpenApproval: (chainId: string) => void;
   onSelectWorktree: (worktreeId: string) => void;
   onAddProject: () => void;
   onNewWorktree: (project: ProjectView) => void;
@@ -42,6 +50,7 @@ export function Sidebar(props: SidebarProps) {
               key={project.id}
               project={project}
               sessions={sessions}
+              gates={props.gates}
               selectedWorktreeId={selectedWorktreeId}
               onSelectWorktree={props.onSelectWorktree}
               onNewWorktree={() => props.onNewWorktree(project)}
@@ -51,17 +60,43 @@ export function Sidebar(props: SidebarProps) {
           ))
         )}
       </div>
-      <div className="approval-queue">
-        <div className="aq-header">Needs your approval in Terminal.app</div>
-        <div className="placeholder-note">Approval queue arrives in stage 3</div>
-      </div>
+      <ApprovalQueue queue={props.queue} error={props.approvalError} onOpen={props.onOpenApproval} />
     </aside>
+  );
+}
+
+function ApprovalQueue({ queue, error, onOpen }: { queue: QueueEntry[]; error: string | null; onOpen: (chainId: string) => void }) {
+  return (
+    <section className="approval-queue" aria-labelledby="aq-header">
+      <h2 id="aq-header" className="aq-header">
+        Needs your approval in Terminal.app ({queue.length})
+      </h2>
+      {queue.length === 0 ? (
+        <div className="placeholder-note">Nothing needs your approval</div>
+      ) : (
+        <ul className="aq-list">
+          {queue.map((entry) => (
+            <li key={entry.chainId}>
+              <button type="button" className="text-row aq-row" onClick={() => onOpen(entry.chainId)}>
+                <span className="aq-repo">{entry.repo}</span> <span className="aq-chain">{entry.chainId}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <div className="inline-error" role="alert">
+          {error}
+        </div>
+      )}
+    </section>
   );
 }
 
 interface ProjectGroupProps {
   project: ProjectView;
   sessions: SessionView[];
+  gates: ReadonlyMap<string, GateView>;
   selectedWorktreeId: string | null;
   onSelectWorktree: (worktreeId: string) => void;
   onNewWorktree: () => void;
@@ -69,7 +104,7 @@ interface ProjectGroupProps {
   onRemoveProject: () => void;
 }
 
-function ProjectGroup({ project, sessions, selectedWorktreeId, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
+function ProjectGroup({ project, sessions, gates, selectedWorktreeId, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
   const linkedWorktrees = project.worktrees.filter((worktree) => worktree.path !== project.root);
   return (
     <div className="project-group">
@@ -95,6 +130,7 @@ function ProjectGroup({ project, sessions, selectedWorktreeId, onSelectWorktree,
           worktree={worktree}
           isMain={worktree.path === project.root}
           sessions={sessions.filter((session) => session.worktreeId === worktree.id)}
+          gate={gates.get(worktree.id) ?? null}
           selected={worktree.id === selectedWorktreeId}
           onSelect={() => onSelectWorktree(worktree.id)}
           onRemove={() => onRemoveWorktree(worktree)}
@@ -116,27 +152,41 @@ interface WorktreeRowProps {
   worktree: WorktreeView;
   isMain: boolean;
   sessions: SessionView[];
+  gate: GateView | null;
   selected: boolean;
   onSelect: () => void;
   onRemove: () => void;
 }
 
-function WorktreeRow({ worktree, isMain, sessions, selected, onSelect, onRemove }: WorktreeRowProps) {
+function WorktreeRow({ worktree, isMain, sessions, gate, selected, onSelect, onRemove }: WorktreeRowProps) {
   const activity = worktreeActivityMark(sessions.map((session) => session.state));
   const name = worktreeName(worktree);
+  const badge = gate === null ? null : gateBadge(gate);
+  const parts = badgeParts(badge);
   return (
     <div className={`worktree-line ${selected ? 'selected' : ''}`}>
       <button
         type="button"
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
-        aria-label={`${name}, ${activity.label}`}
+        aria-label={`${name}, ${activity.label}, gate: ${badge ?? parts.text}`}
         title={worktree.path}
         onClick={onSelect}
       >
         <span className="wt-name">⎇ {name}</span>
         <span className={`act-mark act-${markClass(activity.mark)}`} title={activity.label} aria-hidden="true">
           {activity.mark}
+        </span>
+        <span className="wt-badge-line" aria-hidden="true">
+          <span className={`gate-badge badge-${parts.style}`}>
+            {parts.style === 'signed' && '⚿ '}
+            {parts.text}
+            {parts.starred && (
+              <sup className="star" title={badge === 'auto-merge PASS*' ? AUTO_MERGE_TOOLTIP : MERGE_READINESS_TOOLTIP}>
+                *
+              </sup>
+            )}
+          </span>
         </span>
       </button>
       {!isMain && (

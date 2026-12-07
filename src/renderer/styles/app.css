@@ -704,3 +704,154 @@ dialog.sheet::backdrop {
   font-size: 12px;
   background: var(--bg-panel);
 }
+
+.worktree-row {
+  flex-wrap: wrap;
+}
+
+.wt-badge-line {
+  flex-basis: 100%;
+  display: flex;
+}
+
+.gate-badge {
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.badge-dim {
+  color: var(--gray);
+  border: 1px dashed var(--gray);
+}
+
+.badge-rose {
+  color: var(--rose);
+  border-color: var(--rose);
+}
+
+.badge-amber {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.badge-signed,
+.badge-outline {
+  border-color: var(--text-secondary);
+}
+
+.badge-plain {
+  padding-left: 0;
+}
+
+.star {
+  font-size: 9px;
+  cursor: help;
+}
+
+.text-row {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.text-row:hover {
+  text-decoration: underline;
+}
+
+.aq-list,
+.gp-list {
+  list-style: none;
+}
+
+.aq-chain {
+  font-family: var(--font-mono);
+}
+
+.gp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.gp-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.gp-label {
+  color: var(--text-secondary);
+}
+
+.gp-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.gp-value.mono {
+  font-family: var(--font-mono);
+}
+
+.tone-rose {
+  color: var(--rose);
+}
+
+.gp-note,
+.gp-plain,
+.gp-list {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.gp-detail {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.signed-approved {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 1px solid var(--text-secondary);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.gp-unverified {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.unverified-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.gp-footer {
+  border-bottom: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+h2.aq-header {
+  font-size: 11px;
+}
+
+@media (max-width: 1100px) {
+  .gate-panel > :not(.gp-section-title) {
+    display: none;
+  }
+}
