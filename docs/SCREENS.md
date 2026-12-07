@@ -7,7 +7,7 @@ This file lists the screen content and the rules any visual design must keep. Th
 One window, full width at every monitor size, with no side margins. `*` marks a reason that needs the keel merge-readiness prerequisite (DESIGN §5); until it lands, `check` reports push readiness only.
 
 ```
-┌─ binnacle ─────────────────────────────── data: ~/.claude (login shell) · 412 MB ─┐
+┌─ binnacle ────────────────────────────── data: <data dir> (login shell) · 412 MB ─┐
 ├────────────────┬────────────────────────────────────────────┬─────────────────────┤
 │ PROJECTS     + │ feat-login ▸ [Terminal 1] [Chat 1] [+]     │ GATE · feat-login   │
 │                │ ┌────────────────────────────────────────┐ │ risk   standard     │
