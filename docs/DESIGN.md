@@ -222,3 +222,11 @@ Accepted by a Fable decision while the owner was away; not part of the reviewed 
   - Memory: the title bar chip and a banner warn from 90% of the 1.5 GB budget and say "over budget" above it. The renderer reload that §6 describes for an exceeded budget is deferred: binnacle only warns.
   - `state.json` also records, per worktree path, the full base ref binnacle created the worktree from; the diff drawer diffs against it, and only worktrees binnacle did not create fall back to origin/HEAD (or local main/master). Git receives full refs (`refs/remotes/<x>`, `refs/heads/<x>`); the drawer shows the short name.
   - The full file diff stops at 20000 lines with a notice. The waiting notification names the worktree folder in printable ASCII, at most 40 characters.
+- Stage 5 additions (overnight build, same review status):
+  - Chat uses Agent SDK `query()` (exact pin 0.3.337) with `pathToClaudeCodeExecutable` set to the pinned claude, the spawn allowlist as the whole `env` plus `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, `settingSources` user/project/local, `permissionMode: 'default'`, `canUseTool` and hook events. The child is spawned detached and its group is killed on close and quit. The same settings scan and watcher apply as for terminals.
+  - Packaged chat is refused on gated and `unknown` repos until a probe shows keel hooks fire in SDK sessions.
+  - "Allow for this session" is kept in main memory per tool and target; nothing is written to settings.
+  - Chat markdown renders through a whitelisted tree: no HTML, no remote images (text plus URL), links as text plus URL, headings at most h3.
+  - Blocked cards come from `keel-fires.jsonl` deny rows for the chat's session id.
+  - The renderer loads from `app://binnacle/index.html`; the `GrantFileProtocolExtraPrivileges` fuse is off.
+  - Switching to a terminal tab no longer focuses it; ⌘L does.
