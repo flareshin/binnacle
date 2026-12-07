@@ -5,13 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, session as electronSession } from 'electron';
-import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
+import { EVENT_CHANNELS, type AppMetrics, type OpenApprovalResult } from '../shared/ipc.ts';
+import { APPROVAL_DIALOG_BUTTONS, approvalDialogText } from './approvalDialog.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
+import { GateProvider } from './gateProvider.ts';
 import { gitRunnerFor } from './git.ts';
 import { registerIpc, type IpcMainLike, type IpcSender } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
+import { keelLogsDir, readLogTail } from './keelLogs.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { ObservedStore } from './observedStore.ts';
@@ -56,6 +59,7 @@ async function main(): Promise<void> {
   log('first_launch.state', { ...firstLaunch, observedFile: observed.file });
 
   let window: BrowserWindow | null = null;
+  let gate: GateProvider | null = null;
   const smokeOutput: SmokeOutput = new Map();
   const sessions = new SessionManager(
     {
@@ -78,16 +82,19 @@ async function main(): Promise<void> {
       state: (sessionId, state) => {
         log('session.state', { sessionId, state });
         window?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
+        const worktreeId = sessions.worktreeOf(sessionId);
+        if (worktreeId !== undefined && (state.phase === 'waiting' || state.phase === 'ended')) void gate?.refresh(worktreeId, 'turn_end');
       },
     },
   );
 
   const notifyChanged = () => window?.webContents.send(EVENT_CHANNELS.appChanged);
   const git = gitRunnerFor(runtime.spawnEnv);
+  const projects = new ProjectRegistry();
   const controller = new AppController({
     isPackaged: app.isPackaged,
     runtime,
-    projects: new ProjectRegistry(),
+    projects,
     projectStore: new ProjectStore(dataDir),
     observed,
     sessions,
@@ -100,6 +107,20 @@ async function main(): Promise<void> {
     now: () => new Date(),
   });
   await controller.restoreProjects();
+  gate = new GateProvider({
+    runKeel: execKeel,
+    keelPath: binaryPath(runtime.binaries, 'keel'),
+    env: runtime.spawnEnv,
+    logsDir: keelLogsDir(runtime.spawnEnv, runtime.host.home),
+    worktrees: () =>
+      projects.views().flatMap((project) => project.worktrees.map((worktree) => ({ id: worktree.id, path: worktree.path, projectRoot: project.root }))),
+    sessionIdsIn: (worktreeId) => sessions.sessionIdsEverIn(worktreeId),
+    readLogTail: (file) => readLogTail(file),
+    now: () => new Date(),
+    log,
+    notifyChanged: () => window?.webContents.send(EVENT_CHANNELS.gateChanged),
+  });
+  const gateProvider = gate;
 
   denyAllPermissionRequests();
   window = createWindow(log);
@@ -124,16 +145,32 @@ async function main(): Promise<void> {
     removeWorktree: (worktreeId) => controller.removeWorktree(worktreeId),
     confirmDataDirs: () => controller.confirmDataDirs(),
     quit: () => app.quit(),
+    gateSnapshot: () => gateProvider.snapshot(),
+    focusWorktree: (worktreeId) => void gateProvider.refresh(worktreeId, 'focus'),
+    openApproval: (chainId) => openApprovalDialog(gateProvider, chainId, window, log),
     writeInput: (sessionId, data) => sessions.write(sessionId, data),
     resize: (sessionId, cols, rows) => sessions.resize(sessionId, cols, rows),
   }, log);
   setInterval(() => sessions.refreshEstimates(), ESTIMATE_REFRESH_MS);
+  gateProvider.startPolling();
+  app.on('before-quit', () => gateProvider.stop());
   quitAfterClosingSessions(sessions, log);
   app.on('window-all-closed', () => app.quit());
 
   await probeClaude(runtime, log);
   if (smoke && SMOKE_PATH_ENABLED) await runSmoke(smoke, { controller, sessions, log, window, smokeOutput, quit: () => app.quit() });
   else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
+}
+
+async function openApprovalDialog(gate: GateProvider, chainId: string, window: BrowserWindow | null, log: Logger): Promise<OpenApprovalResult> {
+  const confirmed = await gate.confirmChain(chainId);
+  if (!confirmed.ok) return confirmed;
+  const { message, detail } = approvalDialogText(confirmed);
+  const options = { type: 'none' as const, message, detail, buttons: [...APPROVAL_DIALOG_BUTTONS], defaultId: 0, cancelId: 0, noLink: true };
+  log('approval.dialog_shown', { chainId, message, detail });
+  if (window) await dialog.showMessageBox(window, options);
+  else await dialog.showMessageBox(options);
+  return { ok: true };
 }
 
 async function reapEarlierSessions(observed: ObservedStore, log: Logger): Promise<void> {

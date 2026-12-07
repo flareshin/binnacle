@@ -1,3 +1,4 @@
+import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import {
   INVOKE_CHANNELS,
   SEND_CHANNELS,
@@ -7,6 +8,7 @@ import {
   type BaseBranchList,
   type CreateSessionResult,
   type CreateWorktreeResult,
+  type OpenApprovalResult,
   type RemoveWorktreeResult,
   type WorktreeRemovalPlan,
 } from '../shared/ipc.ts';
@@ -41,6 +43,9 @@ export interface AppServices {
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   confirmDataDirs(): void;
   quit(): void;
+  gateSnapshot(): GateSnapshot;
+  focusWorktree(worktreeId: string): void;
+  openApproval(chainId: string): Promise<OpenApprovalResult>;
   writeInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
 }
@@ -101,6 +106,17 @@ export function registerIpc(
   });
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
   handle(INVOKE_CHANNELS.quit, () => services.quit());
+  handle(INVOKE_CHANNELS.gateSnapshot, () => services.gateSnapshot());
+  handle(INVOKE_CHANNELS.focusWorktree, (worktreeId) => {
+    if (isWorktreeId(worktreeId)) services.focusWorktree(worktreeId);
+  });
+  handle(INVOKE_CHANNELS.openApproval, (chainId) => {
+    if (!isChainId(chainId)) {
+      log('approval.invalid_chain_id', { received: typeof chainId === 'string' ? chainId.slice(0, 80) : typeof chainId });
+      return { ok: false, error: INVALID_REQUEST } satisfies OpenApprovalResult;
+    }
+    return services.openApproval(chainId);
+  });
 
   listen(SEND_CHANNELS.sessionInput, (sessionId, data) => {
     if (isSessionId(sessionId) && isTerminalInput(data)) services.writeInput(sessionId, data);

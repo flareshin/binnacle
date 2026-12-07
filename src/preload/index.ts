@@ -20,11 +20,15 @@ const api: BinnacleApi = {
   removeWorktree: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.removeWorktree, worktreeId),
   confirmDataDirs: () => ipcRenderer.invoke(INVOKE_CHANNELS.confirmDataDirs),
   quit: () => void ipcRenderer.invoke(INVOKE_CHANNELS.quit),
+  gateSnapshot: () => ipcRenderer.invoke(INVOKE_CHANNELS.gateSnapshot),
+  focusWorktree: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.focusWorktree, worktreeId),
+  openApproval: (chainId) => ipcRenderer.invoke(INVOKE_CHANNELS.openApproval, chainId),
   sendInput: (sessionId, data) => ipcRenderer.send(SEND_CHANNELS.sessionInput, sessionId, data),
   resize: (sessionId, cols, rows) => ipcRenderer.send(SEND_CHANNELS.sessionResize, sessionId, cols, rows),
   onSessionData: (listener) => subscribe<[string, string]>(EVENT_CHANNELS.sessionData, listener),
   onSessionState: (listener) => subscribe<[string, SessionState]>(EVENT_CHANNELS.sessionState, listener),
   onAppChanged: (listener) => subscribe<[]>(EVENT_CHANNELS.appChanged, listener),
+  onGateChanged: (listener) => subscribe<[]>(EVENT_CHANNELS.gateChanged, listener),
 };
 
 contextBridge.exposeInMainWorld('binnacle', api);

@@ -1,3 +1,5 @@
+import type { GateSnapshot } from './gate.ts';
+
 export const INVOKE_CHANNELS = {
   snapshot: 'app:snapshot',
   metrics: 'app:metrics',
@@ -11,6 +13,9 @@ export const INVOKE_CHANNELS = {
   removeWorktree: 'worktree:remove',
   confirmDataDirs: 'first-launch:confirm',
   quit: 'app:quit',
+  gateSnapshot: 'gate:snapshot',
+  focusWorktree: 'gate:focus',
+  openApproval: 'approval:open',
 } as const;
 
 export const SEND_CHANNELS = {
@@ -22,6 +27,7 @@ export const EVENT_CHANNELS = {
   sessionData: 'session:data',
   sessionState: 'session:state',
   appChanged: 'app:changed',
+  gateChanged: 'gate:changed',
 } as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
@@ -128,6 +134,8 @@ export type WorktreeRemovalPlan =
 
 export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number };
 
+export type OpenApprovalResult = { ok: true } | { ok: false; error: string };
+
 export interface BinnacleApi {
   snapshot(): Promise<AppSnapshot>;
   metrics(): Promise<AppMetrics>;
@@ -141,9 +149,13 @@ export interface BinnacleApi {
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   confirmDataDirs(): Promise<void>;
   quit(): void;
+  gateSnapshot(): Promise<GateSnapshot>;
+  focusWorktree(worktreeId: string): Promise<void>;
+  openApproval(chainId: string): Promise<OpenApprovalResult>;
   sendInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
   onSessionData(listener: (sessionId: string, data: string) => void): () => void;
   onSessionState(listener: (sessionId: string, state: SessionState) => void): () => void;
   onAppChanged(listener: () => void): () => void;
+  onGateChanged(listener: () => void): () => void;
 }
