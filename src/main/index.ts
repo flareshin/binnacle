@@ -28,11 +28,12 @@ import { registerIpc, type IpcMainLike } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
 import { FIRES_LOG, keelLogsDir, readLogTail, sessionDenies, type SessionDeny } from './keelLogs.ts';
 import { ChatSession } from './chat/chatSession.ts';
+import { sdkSavedSessions } from './chat/sdkHistory.ts';
 import { startSdkQuery } from './chat/sdkQuery.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
-import { AppStateStore } from './appStateStore.ts';
+import { AppStateStore, openTabsIn } from './appStateStore.ts';
 import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
 import { listProcessMemory, osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
@@ -159,6 +160,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
         spawned: (pid, sessionId) => void recordSpawn(appState, sessions, pid, sessionId, log),
         released: (pid) => appState.removeSpawn(pid),
       },
+      openTabs: openTabsIn(appState),
       startChat: (request, events) =>
         new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId) }, events, request),
     },
@@ -166,6 +168,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
       chatItem: (sessionId, item) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item),
       chatAuth: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
       chatControls: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
+      chatUsage: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
       permissionsOrHooksChanged: (sessionId, file) => {
         const worktreeId = sessions.worktreeOf(sessionId);
         const label = sessions.views().find((view) => view.id === sessionId)?.label;
@@ -181,6 +184,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
       state: (sessionId, state) => {
         log('session.state', { sessionId, state });
         currentWindow()?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
+        if (state.phase === 'ended' || state.phase === 'error') currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
         const worktreeId = sessions.worktreeOf(sessionId);
         if (worktreeId === undefined) return;
         if (state.phase === 'waiting' || state.phase === 'ended') void gate?.refresh(worktreeId, 'turn_end');
@@ -238,8 +242,11 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     notifyChanged,
     now: () => new Date(),
     askOwner: (options) => askOwner(currentWindow(), options),
+    savedSessions: readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv) ? sdkSavedSessions : null,
+    openInMacOs: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),
   });
   await controller.restoreProjects();
+  await controller.restoreSessions();
   gate = new GateProvider({
     runKeel: execKeel,
     keelPath: binaryPath(runtime.binaries, 'keel'),

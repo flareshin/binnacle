@@ -955,12 +955,24 @@ button.tb-chip.warn[aria-expanded='true'] {
 
 .terminal-footer {
   flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   padding: 6px 14px;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-secondary);
   border-top: 1px solid var(--border);
   background: var(--bg-sidebar);
+}
+
+.worktree-openers {
+  margin-left: auto;
+  display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 0 12px;
 }
 
 .terminal-footer.error {

@@ -1,5 +1,5 @@
 import type { ChatAuth } from './auth.ts';
-import type { ChatControls, ChatImage, ChatItem, EffortLevel, PermissionChoice } from './chat.ts';
+import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice } from './chat.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
@@ -13,12 +13,14 @@ export const INVOKE_CHANNELS = {
   addProject: 'project:add',
   createSession: 'session:create',
   closeSession: 'session:close',
+  resumeSession: 'session:resume',
   removeProject: 'project:remove',
   listBases: 'worktree:bases',
   createWorktree: 'worktree:create',
   removalPlan: 'worktree:removal-plan',
   removeWorktree: 'worktree:remove',
   worktreeTitles: 'worktree:titles',
+  openWorktree: 'worktree:open-in',
   confirmDataDirs: 'first-launch:confirm',
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
@@ -149,6 +151,8 @@ export interface SessionView {
   state: SessionState;
   auth?: ChatAuth;
   controls?: ChatControls;
+  usage?: ChatUsage;
+  resumable?: boolean;
 }
 
 export interface DataDirChange {
@@ -223,6 +227,16 @@ export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; ch
 
 export type WorktreeTitles = Record<string, string>;
 
+export const WORKTREE_OPENERS = ['terminal', 'finder'] as const;
+export type WorktreeOpener = (typeof WORKTREE_OPENERS)[number];
+export const WORKTREE_OPENER_LABELS: Record<WorktreeOpener, string> = { terminal: 'Open in Terminal', finder: 'Show in Finder' };
+
+export function isWorktreeOpener(value: unknown): value is WorktreeOpener {
+  return typeof value === 'string' && (WORKTREE_OPENERS as readonly string[]).includes(value);
+}
+
+export type OpenWorktreeResult = { ok: true } | { ok: false; error: string };
+
 export type OpenApprovalResult = { ok: true } | { ok: false; error: string };
 
 export interface BinnacleApi {
@@ -231,12 +245,14 @@ export interface BinnacleApi {
   addProject(): Promise<AddProjectResult>;
   createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   closeSession(sessionId: string): Promise<void>;
+  resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   removeProject(projectId: string): Promise<void>;
   listBases(projectId: string): Promise<BaseBranchList>;
   createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult>;
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   worktreeTitles(): Promise<WorktreeTitles>;
+  openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult>;
   confirmDataDirs(): Promise<void>;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;

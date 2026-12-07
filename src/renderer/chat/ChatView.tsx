@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
-import type { ChatControls, ChatImage, ChatItem } from '../../shared/chat.ts';
+import { USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
@@ -18,14 +18,18 @@ interface ChatViewProps {
   state: SessionState;
   auth: ChatAuth | undefined;
   controls: ChatControls | undefined;
+  usage: ChatUsage | undefined;
+  resumable: boolean;
+  onResume: () => void;
   items: ChatItem[];
   visible: boolean;
   focusSignal: number;
 }
 
 export const AUTH_NOT_READ_TEXT = 'claude: sign-in not read yet';
+export const RESUME_CHAT_LABEL = 'Resume chat';
 
-export function ChatView({ api, sessionId, state, auth, controls, items, visible, focusSignal }: ChatViewProps) {
+export function ChatView({ api, sessionId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal }: ChatViewProps) {
   const live = state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -175,6 +179,11 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
             <div className="chat-box-footer">
               <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />
               <div className="chat-composer-actions">
+                {usage && (
+                  <span className="chat-box-note" title={USAGE_TOOLTIP}>
+                    {usageText(usage)}
+                  </span>
+                )}
                 {auth ? <AuthChip auth={auth} /> : <span className="chat-box-note">{AUTH_NOT_READ_TEXT}</span>}
                 {state.phase === 'working' && (
                   <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
@@ -194,7 +203,14 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
           )}
         </div>
       ) : (
-        <p className="terminal-footer">{state.phase === 'ended' ? 'Chat ended' : 'Chat stopped'} · read-only</p>
+        <div className="terminal-footer">
+          <span>{state.phase === 'ended' ? 'Chat ended' : 'Chat stopped'} · read-only</span>
+          {resumable && (
+            <button type="button" className="btn-ui" onClick={onResume}>
+              {RESUME_CHAT_LABEL}
+            </button>
+          )}
+        </div>
       )}
       {full && (
         <dialog ref={fullRef} className="full-output" aria-label={full.title} onClose={() => setFull(null)}>

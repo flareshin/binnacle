@@ -7,6 +7,7 @@ export const BACKGROUND_WAIT_CEILING_ENV = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
 
 export interface ChatQueryRequest {
   sessionId: string;
+  resume: boolean;
   cwd: string;
   claudePath: string;
   env: SpawnEnv;
@@ -21,7 +22,7 @@ export type ChatQueryStarter = (prompt: AsyncIterable<SDKUserMessage>, request: 
 export function chatQueryOptions(request: ChatQueryRequest): Options {
   return {
     cwd: request.cwd,
-    sessionId: request.sessionId,
+    ...(request.resume ? { resume: request.sessionId } : { sessionId: request.sessionId }),
     pathToClaudeCodeExecutable: request.claudePath,
     env: { ...request.env, [BACKGROUND_WAIT_CEILING_ENV]: '0' },
     systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },

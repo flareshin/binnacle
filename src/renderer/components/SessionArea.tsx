@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ChatItem } from '../../shared/chat.ts';
-import type { BinnacleApi, SessionKind, SessionView, StartRefusal } from '../../shared/ipc.ts';
+import { WORKTREE_OPENER_LABELS, WORKTREE_OPENERS, type BinnacleApi, type SessionKind, type SessionView, type StartRefusal, type WorktreeOpener } from '../../shared/ipc.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { spawnSize, type TerminalSize } from '../state/sessionList.ts';
 import { canCreateSession, isLiveSession, NO_RETRY_TEXT, refusalText, sessionTabMark } from '../state/viewModel.ts';
@@ -22,6 +22,8 @@ interface SessionAreaProps {
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (kind: SessionKind, size: TerminalSize) => void;
   onCloseSession: (sessionId: string) => void;
+  onResumeSession: (sessionId: string, size: TerminalSize) => void;
+  onOpenWorktree: (opener: WorktreeOpener) => void;
 }
 
 export function SessionArea(props: SessionAreaProps) {
@@ -39,6 +41,10 @@ export function SessionArea(props: SessionAreaProps) {
     props.onCreateSession(kind, spawnSize(measured));
   };
   const createAtFittedSize = () => create('terminal');
+  const resume = (session: SessionView) => {
+    const measured = session.kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current) : undefined;
+    props.onResumeSession(session.id, spawnSize(measured));
+  };
   const createFromShortcut = useRef(createAtFittedSize);
   createFromShortcut.current = worktreeSelected && gate.allowed ? createAtFittedSize : () => undefined;
   useEffect(() => {
@@ -80,6 +86,15 @@ export function SessionArea(props: SessionAreaProps) {
           </>
         )}
         {!gate.allowed && <span className="cap-tag">{gate.reason}</span>}
+        {worktreeSelected && (
+          <span className="worktree-openers">
+            {WORKTREE_OPENERS.map((opener) => (
+              <button key={opener} type="button" className="link-btn" onClick={() => props.onOpenWorktree(opener)}>
+                {WORKTREE_OPENER_LABELS[opener]}
+              </button>
+            ))}
+          </span>
+        )}
         {props.createError && (
           <span className="inline-error" role="alert">
             {props.createError}
@@ -94,10 +109,10 @@ export function SessionArea(props: SessionAreaProps) {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;
           if (session.state.phase === 'refused') return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} />;
           if (session.kind === 'chat') {
-            return <ChatView key={session.id} api={api} sessionId={session.id} state={session.state} auth={session.auth} controls={session.controls} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} />;
+            return <ChatView key={session.id} api={api} sessionId={session.id} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={session.resumable === true} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} />;
           }
           return (
-            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} visible={visible} focusSignal={props.focusSignal} />
+            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={session.resumable === true} onResume={() => resume(session)} visible={visible} focusSignal={props.focusSignal} />
           );
         })}
       </div>

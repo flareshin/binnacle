@@ -166,3 +166,19 @@ test('the keel setup channels forward no renderer argument: no command, path or 
   }
   assert.deepEqual(calls, ['checkKeel()', 'installKeel()', 'updateKeel()', 'copyKeelCommands()', 'dismissKeelSetup()']);
 });
+
+test('resume and open-in refuse malformed ids, sizes and openers before any service runs', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
+  const sessionId = '00000000-0000-4000-8000-000000000001';
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.resumeSession, '../../etc', 80, 24), { ok: false, error: 'Invalid session request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.resumeSession, sessionId, 0, 24), { ok: false, error: 'Invalid session request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.openWorktree, '/Users/owner/git/keel', 'terminal'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.openWorktree, 'w1', 'iTerm; rm -rf /'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.openWorktree, 'w1', '/bin/sh'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(calls, []);
+
+  await invoke(INVOKE_CHANNELS.resumeSession, sessionId, 80, 24);
+  await invoke(INVOKE_CHANNELS.openWorktree, 'w1', 'finder');
+  assert.deepEqual(calls, [`resumeSession("${sessionId}",80,24)`, 'openWorktree("w1","finder")']);
+});

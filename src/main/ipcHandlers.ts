@@ -6,6 +6,7 @@ import { isPaneSide, isStoredPaneWidth, type PaneSide } from '../shared/paneWidt
 import {
   INVOKE_CHANNELS,
   SEND_CHANNELS,
+  isWorktreeOpener,
   type AddProjectResult,
   type AppMetrics,
   type AppSnapshot,
@@ -13,6 +14,8 @@ import {
   type CreateSessionResult,
   type CreateWorktreeResult,
   type OpenApprovalResult,
+  type OpenWorktreeResult,
+  type WorktreeOpener,
   type RemoveWorktreeResult,
   type WorktreeRemovalPlan,
   type WorktreeTitles,
@@ -43,6 +46,8 @@ export interface AppServices {
   addProject(): Promise<AddProjectResult>;
   createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   closeSession(sessionId: string): Promise<void>;
+  resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult>;
+  openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult>;
   removeProject(projectId: string): Promise<void>;
   listBases(projectId: string): Promise<BaseBranchList>;
   createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult>;
@@ -108,6 +113,16 @@ export function registerIpc(
   });
   handle(INVOKE_CHANNELS.closeSession, async (sessionId) => {
     if (isSessionId(sessionId)) await services.closeSession(sessionId);
+  });
+  handle(INVOKE_CHANNELS.resumeSession, (sessionId, cols, rows) => {
+    if (!isSessionId(sessionId) || !isTerminalDimension(cols) || !isTerminalDimension(rows)) {
+      return { ok: false, error: 'Invalid session request' } satisfies CreateSessionResult;
+    }
+    return services.resumeSession(sessionId, cols, rows);
+  });
+  handle(INVOKE_CHANNELS.openWorktree, (worktreeId, opener) => {
+    if (!isWorktreeId(worktreeId) || !isWorktreeOpener(opener)) return { ok: false, error: INVALID_REQUEST } satisfies OpenWorktreeResult;
+    return services.openWorktree(worktreeId, opener);
   });
   handle(INVOKE_CHANNELS.removeProject, async (projectId) => {
     if (isProjectId(projectId)) await services.removeProject(projectId);

@@ -1,0 +1,285 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { AppStateStore, STATE_FILE, type OpenSessionRecord } from '../src/main/appStateStore.ts';
+import { historyItems, NO_SAVED_RESULT } from '../src/main/chat/chatHistory.ts';
+import { chatQueryOptions } from '../src/main/chat/chatQuery.ts';
+import { usageFrom } from '../src/main/chat/chatItems.ts';
+import { ChatSession } from '../src/main/chat/chatSession.ts';
+import { openWorktreeCommand } from '../src/main/openWorktree.ts';
+import { NOT_RESUMABLE_ERROR, SESSION_CAP, SessionManager, type OpenTab } from '../src/main/sessionManager.ts';
+import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import { usageText, type ChatItem, type ChatUsage } from '../src/shared/chat.ts';
+import type { SessionState } from '../src/shared/ipc.ts';
+import { CLAUDE, fakeChatStarter, FakeQuery, flush } from './helpers/fakeChat.ts';
+import { FakePty } from './helpers/fakePty.ts';
+
+const ENV = buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
+const RESTORED_ID = '11111111-1111-4111-8111-111111111111';
+const HISTORY: ChatItem[] = [
+  { kind: 'message', id: 'h1', author: 'You', text: 'Add a limiter' },
+  { kind: 'message', id: 'h2', author: 'Claude', text: 'Done.' },
+];
+
+function harness() {
+  const ptys: FakePty[] = [];
+  const states: Array<[string, SessionState]> = [];
+  const opened: OpenTab[] = [];
+  const closed: string[] = [];
+  const usageChanges: string[] = [];
+  const chats = fakeChatStarter(6000);
+  let nextPid = 1000;
+  let nextId = 0;
+  const manager = new SessionManager(
+    {
+      spawnPty: (file, args, options) => {
+        const pty = new FakePty(nextPid++, file, args, options);
+        ptys.push(pty);
+        return pty;
+      },
+      killTree: async (pid) => ({ targets: [pid], escalated: false, survivors: [] }),
+      now: () => 0,
+      newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
+      log: () => {},
+      startChat: chats.starter,
+      openTabs: { opened: (tab) => opened.push(tab), closed: (sessionId) => closed.push(sessionId) },
+    },
+    { data: () => {}, state: (id, state) => states.push([id, state]), chatUsage: (id) => usageChanges.push(id) },
+  );
+  const terminal = { worktreeId: 'w1', cwd: '/repos/scratch', claudePath: CLAUDE, env: ENV, cols: 120, rows: 32 };
+  const chat = { worktreeId: 'w1', cwd: '/repos/scratch', claudePath: CLAUDE, env: ENV };
+  const view = (sessionId: string) => manager.views().find((candidate) => candidate.id === sessionId);
+  return { manager, ptys, states, opened, closed, usageChanges, chats, terminal, chat, view };
+}
+
+test('a restored chat tab shows its saved history, is not running and offers resume', () => {
+  const { manager, view, ptys, chats } = harness();
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 3', history: HISTORY });
+
+  assert.deepEqual(view(RESTORED_ID), { id: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 3', state: { phase: 'ended', exitCode: 0 }, resumable: true });
+  assert.deepEqual(manager.chatItems(RESTORED_ID), HISTORY);
+  assert.equal(manager.runningCount(), 0);
+  assert.equal(ptys.length + chats.started.length, 0);
+  assert.deepEqual(manager.promptedChatIdsEverIn('w1'), [RESTORED_ID]);
+});
+
+test('a new tab after a restore does not reuse the restored tab label', () => {
+  const { manager, chat } = harness();
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 3', history: [] });
+  const created = manager.createChat(chat);
+  assert.ok(created.ok);
+  assert.equal(created.session.label, 'Chat 4');
+});
+
+test('resuming a restored chat starts claude with resume for the same id and keeps the history above the new turn', async () => {
+  const { manager, chats, chat, states, view } = harness();
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 1', history: HISTORY });
+
+  const resumed = manager.resumeChat({ ...chat, sessionId: RESTORED_ID });
+  assert.ok(resumed.ok);
+  const [started] = chats.started;
+  assert.equal(started?.query.request.resume, true);
+  assert.equal(started?.query.request.sessionId, RESTORED_ID);
+  assert.equal(manager.runningCount(), 1);
+  assert.equal(view(RESTORED_ID)?.resumable, undefined);
+  assert.deepEqual(states[0], [RESTORED_ID, { phase: 'starting' }]);
+
+  manager.chat(RESTORED_ID)!.send('And tests?');
+  await flush();
+  assert.deepEqual(manager.chatItems(RESTORED_ID).map((item) => item.id), ['h1', 'h2', 'u1']);
+});
+
+test('a resumed query passes resume and no session id of its own; a new one passes its session id', () => {
+  const base = { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: ENV, canUseTool: async () => ({ behavior: 'deny' as const, message: 'test' }), spawn: () => { throw new Error('not spawned'); } };
+  const resumed = chatQueryOptions({ ...base, resume: true });
+  assert.equal(resumed.resume, RESTORED_ID);
+  assert.equal(resumed.sessionId, undefined);
+  const fresh = chatQueryOptions({ ...base, resume: false });
+  assert.equal(fresh.sessionId, RESTORED_ID);
+  assert.equal(fresh.resume, undefined);
+});
+
+test('a restored terminal resumes with claude --resume for its id at the measured size', () => {
+  const { manager, ptys, terminal, view } = harness();
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 2', history: [] });
+
+  const resumed = manager.resume({ ...terminal, sessionId: RESTORED_ID, cols: 90, rows: 20 });
+  assert.ok(resumed.ok);
+  assert.deepEqual(ptys[0]?.args, ['--resume', RESTORED_ID]);
+  assert.equal(ptys[0]?.options.cols, 90);
+  assert.deepEqual(view(RESTORED_ID)?.state, { phase: 'starting' });
+});
+
+test('a terminal that exited can be resumed in its own tab, and a running one cannot', () => {
+  const { manager, ptys, terminal, view } = harness();
+  const created = manager.create(terminal);
+  assert.ok(created.ok);
+  const id = created.session.id;
+  assert.deepEqual(manager.resume({ ...terminal, sessionId: id }), { ok: false, error: NOT_RESUMABLE_ERROR });
+
+  ptys[0]!.exit(0);
+  assert.equal(view(id)?.resumable, true);
+  assert.equal(manager.resume({ ...terminal, sessionId: id }).ok, true);
+  assert.deepEqual(ptys[1]?.args, ['--resume', id]);
+  assert.equal(manager.views().length, 1);
+});
+
+test('a chat that never took a message, a refused tab and a wrong-kind request are not resumable', async () => {
+  const { manager, chats, chat, terminal, view } = harness();
+  const created = manager.createChat(chat);
+  assert.ok(created.ok);
+  chats.started[0]!.query.close();
+  await flush();
+  assert.equal(view(created.session.id)?.state.phase, 'ended');
+  assert.equal(view(created.session.id)?.resumable, undefined);
+  assert.deepEqual(manager.resumeChat({ ...chat, sessionId: created.session.id }), { ok: false, error: NOT_RESUMABLE_ERROR });
+
+  const refused = manager.createRefused('w1', 'terminal', { kind: 'dev_build', gate: 'gated', detail: 'x' });
+  assert.ok(refused.ok);
+  assert.deepEqual(manager.resume({ ...terminal, sessionId: refused.session.id }), { ok: false, error: NOT_RESUMABLE_ERROR });
+
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 9', history: [] });
+  assert.deepEqual(manager.resume({ ...terminal, sessionId: RESTORED_ID }), { ok: false, error: NOT_RESUMABLE_ERROR });
+});
+
+test('a resume counts against the session cap', () => {
+  const { manager, terminal } = harness();
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 1', history: [] });
+  for (let index = 0; index < SESSION_CAP; index++) assert.equal(manager.create(terminal).ok, true);
+  assert.deepEqual(manager.resume({ ...terminal, sessionId: RESTORED_ID }), { ok: false, error: 'Session cap reached (8/8 running)' });
+});
+
+test('open tabs are recorded when a session starts and forgotten only when its tab closes, not when the app quits', async () => {
+  const { manager, opened, closed, terminal, chat } = harness();
+  const first = manager.create(terminal);
+  const second = manager.createChat(chat);
+  assert.ok(first.ok && second.ok);
+  manager.createRefused('w1', 'chat', { kind: 'dev_build', gate: 'gated', detail: 'x' });
+  assert.deepEqual(opened, [
+    { sessionId: first.session.id, cwd: '/repos/scratch', kind: 'terminal', label: 'Agent terminal 1' },
+    { sessionId: second.session.id, cwd: '/repos/scratch', kind: 'chat', label: 'Chat 1' },
+  ]);
+
+  await manager.close(first.session.id);
+  assert.deepEqual(closed, [first.session.id]);
+  await manager.closeAll();
+  assert.deepEqual(closed, [first.session.id]);
+});
+
+test('saved messages become the same items a live chat shows: messages, tool calls with their results, images counted', () => {
+  const items = historyItems([
+    { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: 'List the files' } },
+    { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } }] } },
+    { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'README.md', is_error: false }] } },
+    { type: 'assistant', parent_tool_use_id: 'toolu_9', message: { content: [{ type: 'text', text: 'subagent chatter' }] } },
+    { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'image', source: {} }, { type: 'text', text: 'What is this?' }] } },
+    { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'toolu_2', name: 'Read', input: { file_path: 'a.txt' } }, { type: 'tool_use', id: 'toolu_3', name: 'AskUserQuestion', input: {} }] } },
+    { type: 'system', parent_tool_use_id: null, message: { content: 'ignored' } },
+  ]);
+
+  assert.deepEqual(items.map((item) => (item.kind === 'message' ? `${item.id} ${item.author}: ${item.text}` : `${item.kind} ${item.id}`)), [
+    'h1 You: List the files',
+    'h2 Claude: Looking.',
+    'tool_call toolu_1',
+    'h3 You: What is this?',
+    'tool_call toolu_2',
+  ]);
+  const [, , ran, withImage, unfinished] = items;
+  assert.deepEqual(ran?.kind === 'tool_call' && [ran.status, ran.output], ['ok', 'README.md']);
+  assert.equal(withImage?.kind === 'message' && withImage.imageCount, 1);
+  assert.deepEqual(unfinished?.kind === 'tool_call' && [unfinished.status, unfinished.output], ['error', NO_SAVED_RESULT]);
+});
+
+test('usage sums every model and counts cached input; a result without readable numbers reports nothing', () => {
+  const modelUsage = {
+    'claude-a': { inputTokens: 2, cacheReadInputTokens: 100, cacheCreationInputTokens: 43314, outputTokens: 145 },
+    'claude-b': { inputTokens: 1176, outputTokens: 12 },
+  };
+  assert.deepEqual(usageFrom(0.6989636, modelUsage), { costUsd: 0.6989636, inputTokens: 44592, outputTokens: 157 });
+  assert.equal(usageFrom(undefined, modelUsage), null);
+  assert.equal(usageFrom(-1, modelUsage), null);
+  assert.equal(usageFrom(0.1, null), null);
+  assert.equal(usageText({ costUsd: 0.6989636, inputTokens: 44592, outputTokens: 157 }), '$0.70 est. · 44.6k in · 157 out');
+  assert.equal(usageText({ costUsd: 12, inputTokens: 2_340_000, outputTokens: 999 }), '$12.00 est. · 2.34M in · 999 out');
+});
+
+test('a chat reports the usage of each finished turn, and the tab view carries the latest', async () => {
+  const usages: ChatUsage[] = [];
+  let query: FakeQuery | null = null;
+  const session = new ChatSession(
+    {
+      startQuery: (prompt, request) => (query = new FakeQuery(prompt, request)),
+      now: () => 0,
+      log: () => {},
+      readDenies: () => Promise.resolve([]),
+    },
+    { item: () => {}, state: () => {}, started: () => {}, auth: () => {}, usage: (usage) => usages.push(usage) },
+    { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' } },
+  );
+  query!.emit({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.25, modelUsage: { m: { inputTokens: 10, outputTokens: 4 } } });
+  query!.emit({ type: 'result', subtype: 'success', is_error: false });
+  await flush();
+  assert.deepEqual(usages, [{ costUsd: 0.25, inputTokens: 10, outputTokens: 4 }]);
+  session.close();
+
+  const { manager, chats, chat, usageChanges, view } = harness();
+  const created = manager.createChat(chat);
+  assert.ok(created.ok);
+  chats.started[0]!.query.emit({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 1.5, modelUsage: { m: { inputTokens: 7, outputTokens: 3 } } });
+  await flush();
+  assert.deepEqual(view(created.session.id)?.usage, { costUsd: 1.5, inputTokens: 7, outputTokens: 3 });
+  assert.deepEqual(usageChanges, [created.session.id]);
+});
+
+test('open session records persist, replace by id, and a malformed record is dropped on load', (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-open-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const record: OpenSessionRecord = { sessionId: RESTORED_ID, worktreePath: '/repos/scratch', kind: 'chat', label: 'Chat 1' };
+  const store = new AppStateStore(dir);
+  store.load();
+  store.rememberOpenSession(record);
+  store.rememberOpenSession({ ...record, label: 'Chat 2' });
+
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().openSessions, [{ ...record, label: 'Chat 2' }]);
+  reloaded.forgetOpenSession(RESTORED_ID);
+  assert.deepEqual(reloaded.state().openSessions, []);
+
+  const malformed = [
+    { ...record, sessionId: '../../etc' },
+    { ...record, worktreePath: 'relative/path' },
+    { ...record, kind: 'shell' },
+    { ...record, label: 'x'.repeat(81) },
+    record,
+  ];
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ version: 1, openSessions: malformed }));
+  const filtered = new AppStateStore(dir);
+  filtered.load();
+  assert.deepEqual(filtered.state().openSessions, [record]);
+});
+
+test('a worktree opens through /usr/bin/open only: Terminal by name or a Finder reveal, never a relative path', () => {
+  assert.deepEqual(openWorktreeCommand('terminal', '/repos/web-app-feat'), ['/usr/bin/open', '-a', 'Terminal', '/repos/web-app-feat']);
+  assert.deepEqual(openWorktreeCommand('finder', '/repos/web-app-feat'), ['/usr/bin/open', '-R', '/repos/web-app-feat']);
+  assert.equal(openWorktreeCommand('terminal', '-a Calculator'), null);
+  assert.equal(openWorktreeCommand('finder', 'repos/x'), null);
+});
+
+test('the chat footer offers Resume only on an ended chat main marked resumable, and a live chat shows its usage note', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { importTsx } = await import('./helpers/renderTsx.ts');
+  const { ChatView } = await importTsx<{ ChatView: (props: Record<string, unknown>) => unknown }>('src/renderer/chat/ChatView.tsx');
+  const render = (props: Record<string, unknown>) =>
+    renderToStaticMarkup(createElement(ChatView as never, { api: {}, sessionId: RESTORED_ID, auth: undefined, controls: undefined, usage: undefined, onResume: () => {}, items: HISTORY, visible: true, focusSignal: 0, ...props }));
+
+  const ended = { phase: 'ended', exitCode: 0 };
+  assert.match(render({ state: ended, resumable: true }), /<button type="button" class="btn-ui">Resume chat<\/button>/);
+  assert.doesNotMatch(render({ state: ended, resumable: false }), /Resume chat/);
+  const live = render({ state: { phase: 'waiting', estimated: false }, resumable: true, usage: { costUsd: 1.84, inputTokens: 412_300, outputTokens: 6120 } });
+  assert.doesNotMatch(live, /Resume chat/);
+  assert.match(live, /\$1\.84 est\. · 412\.3k in · 6\.1k out/);
+});

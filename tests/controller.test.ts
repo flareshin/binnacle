@@ -8,13 +8,14 @@ import type { KeelCheckView, KeelSetupView, KeelUpdateResult } from '../src/shar
 import { fakeAnthropicKey, fakeJwt } from './helpers/fakeSecrets.ts';
 import { registerIpc, type AppServices, type IpcSender } from '../src/main/ipcHandlers.ts';
 import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
-import { AppController } from '../src/main/controller.ts';
+import type { ChatItem } from '../src/shared/chat.ts';
+import { AppController, NOTHING_SAVED_ERROR, OPEN_FAILED_ERROR } from '../src/main/controller.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
 import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keelSetup.ts';
 import { KEEL_UPDATE_RECHECK_MS } from '../src/main/keelUpdate.ts';
 import { installKeelFixture, type KeelInstall } from './helpers/keelFixture.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
-import { AppStateStore } from '../src/main/appStateStore.ts';
+import { AppStateStore, openTabsIn } from '../src/main/appStateStore.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { SessionManager } from '../src/main/sessionManager.ts';
@@ -26,6 +27,12 @@ import { gitSandbox } from './helpers/gitFixture.ts';
 interface FakeDialog {
   shown: OwnerDialogOptions[];
   answer: (options: OwnerDialogOptions) => Promise<number>;
+}
+
+interface SavedWorld {
+  ids: Set<string>;
+  history: ChatItem[];
+  unreadable: boolean;
 }
 
 interface KeelWorld {
@@ -51,9 +58,12 @@ function controllerFor(
   dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {},
   dataDirsConfirmed = true,
   isPackaged = true,
-  options: { realKeel?: boolean } = {},
+  options: { realKeel?: boolean; savedSessionsOff?: boolean } = {},
 ) {
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
+  const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false };
+  const openedInMacOs: Array<readonly string[]> = [];
+  const macOsOpen = { exitCode: 0 as number | null };
   const box = gitSandbox();
   t.after(box.cleanup);
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
@@ -71,6 +81,7 @@ function controllerFor(
       now: () => 0,
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
+      openTabs: openTabsIn(appState),
     },
     { data: () => {}, state: () => {} },
   );
@@ -136,8 +147,21 @@ function controllerFor(
       dialog.shown.push(options);
       return dialog.answer(options);
     },
+    savedSessions: options.savedSessionsOff
+      ? null
+      : {
+          exists: async (sessionId) => {
+            if (saved.unreadable) throw new Error('transcript unreadable');
+            return saved.ids.has(sessionId);
+          },
+          history: async () => saved.history,
+        },
+    openInMacOs: async (argv): Promise<CommandRun> => {
+      openedInMacOs.push(argv);
+      return { exitCode: macOsOpen.exitCode, stdout: '' };
+    },
   });
-  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install };
+  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -633,4 +657,114 @@ test('dismissing the keel sheet marks it seen for later launches and copy goes t
   assert.equal(controller.copyKeelCommands(), true);
   assert.equal(keel.copied, 1);
   assert.ok(keel.logged.includes('keel.setup') && keel.logged.includes('keel.commands_copied'));
+});
+
+const SAVED_ID = '22222222-2222-4222-8222-222222222222';
+const SAVED_HISTORY: ChatItem[] = [{ kind: 'message', id: 'h1', author: 'You', text: 'Add a limiter' }];
+
+test('after a relaunch a recorded chat comes back as a resumable tab with its history, in the worktree it ran in', async (t) => {
+  const { box, controller, sessions, appState, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: worktree.path, kind: 'chat', label: 'Chat 2' });
+  saved.ids.add(SAVED_ID);
+  saved.history = SAVED_HISTORY;
+
+  await controller.restoreSessions();
+  assert.deepEqual(controller.snapshot().sessions, [{ id: SAVED_ID, worktreeId: worktree.id, kind: 'chat', label: 'Chat 2', state: { phase: 'ended', exitCode: 0 }, resumable: true }]);
+  assert.deepEqual(sessions.chatItems(SAVED_ID), SAVED_HISTORY);
+  assert.equal(sessions.runningCount(), 0);
+});
+
+test('a record whose worktree is gone or whose conversation was never saved is dropped; one that could not be read is kept for the next launch', async (t) => {
+  const { box, controller, appState, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktreePath = added.project.worktrees[0]!.path;
+  const unsaved = '33333333-3333-4333-8333-333333333333';
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: '/repos/removed', kind: 'chat', label: 'Chat 1' });
+  appState.rememberOpenSession({ sessionId: unsaved, worktreePath, kind: 'terminal', label: 'Agent terminal 1' });
+  saved.ids.add(SAVED_ID);
+
+  await controller.restoreSessions();
+  assert.deepEqual(controller.snapshot().sessions, []);
+  assert.deepEqual(appState.state().openSessions, []);
+
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath, kind: 'chat', label: 'Chat 1' });
+  saved.unreadable = true;
+  await controller.restoreSessions();
+  assert.deepEqual(controller.snapshot().sessions, []);
+  assert.equal(appState.state().openSessions.length, 1);
+});
+
+test('nothing is restored when binnacle and its sessions read different Claude config dirs', async (t) => {
+  const { box, controller, appState } = controllerFor(t, {}, true, true, { savedSessionsOff: true });
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: added.project.worktrees[0]!.path, kind: 'chat', label: 'Chat 1' });
+  await controller.restoreSessions();
+  assert.deepEqual(controller.snapshot().sessions, []);
+  assert.equal(appState.state().openSessions.length, 1);
+});
+
+test('resume starts the restored terminal in place, refuses when claude saved nothing, and closing the tab forgets the record', async (t) => {
+  const { box, controller, sessions, appState, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  const started = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(started.ok);
+  assert.deepEqual(appState.state().openSessions, [{ sessionId: started.session.id, worktreePath: worktree.path, kind: 'terminal', label: 'Agent terminal 1' }]);
+  assert.deepEqual(await controller.resumeSession(started.session.id, 80, 24), { ok: false, error: 'This session cannot be resumed' });
+
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: worktree.path, kind: 'terminal', label: 'Agent terminal 2' });
+  saved.ids.add(SAVED_ID);
+  await controller.restoreSessions();
+  saved.ids.delete(SAVED_ID);
+  assert.deepEqual(await controller.resumeSession(SAVED_ID, 80, 24), { ok: false, error: NOTHING_SAVED_ERROR });
+
+  saved.ids.add(SAVED_ID);
+  const resumed = await controller.resumeSession(SAVED_ID, 100, 30);
+  assert.ok(resumed.ok);
+  assert.equal(resumed.session.id, SAVED_ID);
+  assert.deepEqual(resumed.session.state, { phase: 'starting' });
+  assert.equal(sessions.views().length, 2);
+
+  await controller.closeSession(SAVED_ID);
+  assert.deepEqual(appState.state().openSessions.map((record) => record.sessionId), [started.session.id]);
+});
+
+test('a resume passes the same start checks as a new session: a forbidden env refuses it and starts nothing', async (t) => {
+  const { box, controller, sessions, appState, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: worktree.path, kind: 'terminal', label: 'Agent terminal 1' });
+  saved.ids.add(SAVED_ID);
+  await controller.restoreSessions();
+  mkdirSync(path.join(worktree.path, '.claude'), { recursive: true });
+  writeFileSync(path.join(worktree.path, '.claude', 'settings.local.json'), JSON.stringify({ env: { NODE_OPTIONS: '--inspect' } }));
+
+  const refused = await controller.resumeSession(SAVED_ID, 80, 24);
+  assert.ok(refused.ok);
+  assert.equal(refused.session.state.phase, 'refused');
+  assert.notEqual(refused.session.id, SAVED_ID);
+  assert.equal(sessions.runningCount(), 0);
+  assert.deepEqual(sessions.views().find((view) => view.id === SAVED_ID)?.state, { phase: 'ended', exitCode: 0 });
+});
+
+test('opening a worktree runs the fixed open command on the path main holds, and reports a failed open', async (t) => {
+  const { box, controller, openedInMacOs, macOsOpen } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+
+  assert.deepEqual(await controller.openWorktree(worktree.id, 'terminal'), { ok: true });
+  assert.deepEqual(await controller.openWorktree(worktree.id, 'finder'), { ok: true });
+  assert.deepEqual(openedInMacOs, [['/usr/bin/open', '-a', 'Terminal', worktree.path], ['/usr/bin/open', '-R', worktree.path]]);
+  assert.deepEqual(await controller.openWorktree('w999', 'terminal'), { ok: false, error: 'Unknown worktree' });
+  assert.equal(openedInMacOs.length, 2);
+  macOsOpen.exitCode = 1;
+  assert.deepEqual(await controller.openWorktree(worktree.id, 'finder'), { ok: false, error: OPEN_FAILED_ERROR });
 });

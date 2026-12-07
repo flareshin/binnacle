@@ -25,6 +25,7 @@ export const SESSION = {
   cartTerminal: 'term-fix-cart',
   cartChat: 'chat-fix-cart',
   docsTerminal: 'term-docs-nav',
+  docsChat: 'chat-docs-nav',
 } as const;
 
 export interface SceneFocus {
@@ -38,6 +39,7 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   terminal: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal },
   ungated: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsTerminal },
   tools: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.cartChat },
+  restored: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsChat },
 };
 
 const AUTH: ChatAuth = {
@@ -87,12 +89,13 @@ const CONTROLS: ChatControls = {
 };
 
 const SESSIONS: SessionView[] = [
-  { id: SESSION.loginChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false }, auth: AUTH, controls: CONTROLS },
+  { id: SESSION.loginChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false }, auth: AUTH, controls: CONTROLS, usage: { costUsd: 1.84, inputTokens: 412_300, outputTokens: 6120 } },
   { id: SESSION.loginTerminal, worktreeId: WORKTREE.featLogin, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } },
   { id: SESSION.cardsChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 2', state: { phase: 'waiting', estimated: false }, auth: AUTH, controls: { ...CONTROLS, model: 'sonnet', effort: 'high' } },
   { id: SESSION.cartTerminal, worktreeId: WORKTREE.fixCart, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } },
   { id: SESSION.cartChat, worktreeId: WORKTREE.fixCart, kind: 'chat', label: 'Chat 1', state: { phase: 'working' }, auth: AUTH, controls: CONTROLS },
-  { id: SESSION.docsTerminal, worktreeId: WORKTREE.docsNav, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'ended', exitCode: 0 } },
+  { id: SESSION.docsTerminal, worktreeId: WORKTREE.docsNav, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'ended', exitCode: 0 }, resumable: true },
+  { id: SESSION.docsChat, worktreeId: WORKTREE.docsNav, kind: 'chat', label: 'Chat 1', state: { phase: 'ended', exitCode: 0 }, resumable: true },
 ];
 
 export const SNAPSHOT: AppSnapshot = {
@@ -275,10 +278,17 @@ const CART_CHAT: ChatItem[] = [
   { kind: 'tool_call', id: 'ct8', tool: 'Bash', summary: 'npm run lint', input: 'npm run lint', status: 'running', durationMs: null, output: null },
 ];
 
+const DOCS_CHAT: ChatItem[] = [
+  { kind: 'message', id: 'h1', author: 'You', text: 'Move the sidebar links into the new nav component.' },
+  { kind: 'tool_call', id: 'h-t1', tool: 'Edit', summary: 'src/nav/Nav.tsx', input: 'src/nav/Nav.tsx', status: 'ok', durationMs: null, output: 'Edited src/nav/Nav.tsx' },
+  { kind: 'message', id: 'h2', author: 'Claude', text: 'The links now live in `Nav.tsx`. The old sidebar still imports them; removing that import is next.' },
+];
+
 export const CHAT_ITEMS: Readonly<Record<string, ChatItem[]>> = {
   [SESSION.loginChat]: LOGIN_CHAT,
   [SESSION.cardsChat]: CARDS_CHAT,
   [SESSION.cartChat]: CART_CHAT,
+  [SESSION.docsChat]: DOCS_CHAT,
 };
 
 const TERMINAL_LINES = [

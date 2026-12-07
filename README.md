@@ -12,6 +12,8 @@ The screenshots on this page show the real renderer filled with sample data by `
 ## Key features
 
 - **Worktrees first.** Projects, their worktrees and one or more sessions per worktree. A session is either an agent terminal (a real PTY running `claude`) or a chat built on the Claude Agent SDK, with model and effort selects, pasted images and long tool runs folded into one line.
+- **Sessions survive a relaunch.** Open tabs come back read-only with the chat history claude saved; `Resume` continues the same conversation, and only when you press it.
+- **Open in Terminal and Show in Finder** for the selected worktree, and a usage note per chat (claude's own cost estimate and token counts).
 - **A gate panel per worktree**, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies.
 - **An approval queue** of passed review chains that wait for the owner. binnacle shows the chain and opens a Close-only dialog with the `keel approve` command; the owner types it in a terminal.
 - **A read-only diff drawer** against the integration base, next to the session that produced it.
@@ -82,7 +84,7 @@ Other commands:
 
 ## Status
 
-Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat is built and tested but has not yet run a full live turn in a packaged build. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
+Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude from a script (a new chat and a resumed one) but not yet inside a packaged build. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
 ## Documentation
 

@@ -17,6 +17,7 @@ const RESULT_SUCCESS = { type: 'result', subtype: 'success' };
 function request(overrides: Partial<ChatQueryRequest> = {}): ChatQueryRequest {
   return {
     sessionId: SESSION_ID,
+    resume: false,
     cwd: '/repos/scratch',
     claudePath: CLAUDE,
     env: buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []),

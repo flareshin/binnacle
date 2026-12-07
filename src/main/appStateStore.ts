@@ -1,7 +1,9 @@
 import path from 'node:path';
-import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues } from '../shared/ipc.ts';
+import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type SessionKind } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
+import { isSessionId } from './ipcArgs.ts';
 import { readJsonFile, writeJsonFileAtomic } from './jsonFile.ts';
+import type { OpenTabs } from './sessionManager.ts';
 import { isCredentialHelperKey, type PinnedCredentialHelper } from './settingsEnv.ts';
 
 export const STATE_FILE = 'state.json';
@@ -14,6 +16,15 @@ export interface SpawnRecord {
   sessionId: string;
 }
 
+export const MAX_SESSION_LABEL_CHARS = 80;
+
+export interface OpenSessionRecord {
+  sessionId: string;
+  worktreePath: string;
+  kind: SessionKind;
+  label: string;
+}
+
 export interface AppState {
   confirmedDataDirs: DataDirValues | null;
   lastSeenDataDirs: DataDirValues | null;
@@ -23,6 +34,7 @@ export interface AppState {
   worktreeBases: Record<string, string>;
   paneWidths: StoredPaneWidths;
   keelSetupSeen: boolean;
+  openSessions: OpenSessionRecord[];
 }
 
 const EMPTY_STATE: AppState = {
@@ -34,6 +46,7 @@ const EMPTY_STATE: AppState = {
   worktreeBases: {},
   paneWidths: { ...DEFAULT_PANE_WIDTHS },
   keelSetupSeen: false,
+  openSessions: [],
 };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -134,6 +147,17 @@ export class AppStateStore {
     this.#save();
   }
 
+  rememberOpenSession(record: OpenSessionRecord): void {
+    this.#state.openSessions = [...this.#state.openSessions.filter((existing) => existing.sessionId !== record.sessionId), { ...record }];
+    this.#save();
+  }
+
+  forgetOpenSession(sessionId: string): void {
+    if (!this.#state.openSessions.some((record) => record.sessionId === sessionId)) return;
+    this.#state.openSessions = this.#state.openSessions.filter((record) => record.sessionId !== sessionId);
+    this.#save();
+  }
+
   clearSpawns(): void {
     this.#state.spawned = [];
     this.#save();
@@ -142,6 +166,13 @@ export class AppStateStore {
   #save(): void {
     writeJsonFileAtomic(this.#file, { version: FORMAT_VERSION, ...this.#state });
   }
+}
+
+export function openTabsIn(store: AppStateStore): OpenTabs {
+  return {
+    opened: (tab) => store.rememberOpenSession({ sessionId: tab.sessionId, worktreePath: tab.cwd, kind: tab.kind, label: tab.label }),
+    closed: (sessionId) => store.forgetOpenSession(sessionId),
+  };
 }
 
 export function dataDirChanges(previous: DataDirValues | null, current: DataDirValues | null): DataDirChange[] {
@@ -166,6 +197,7 @@ function parseState(stored: unknown): AppState {
     worktreeBases: parseWorktreeBases(raw.worktreeBases),
     paneWidths: parsePaneWidths(raw.paneWidths),
     keelSetupSeen: raw.keelSetupSeen === true,
+    openSessions: Array.isArray(raw.openSessions) ? raw.openSessions.filter(isOpenSessionRecord) : [],
   };
 }
 
@@ -195,6 +227,13 @@ function isPinnedCredentialHelper(value: unknown): value is PinnedCredentialHelp
   if (typeof value !== 'object' || value === null) return false;
   const { file, key, sha256 } = value as Record<string, unknown>;
   return typeof file === 'string' && isCredentialHelperKey(key) && typeof sha256 === 'string' && SHA256_HEX.test(sha256);
+}
+
+function isOpenSessionRecord(value: unknown): value is OpenSessionRecord {
+  if (typeof value !== 'object' || value === null) return false;
+  const { sessionId, worktreePath, kind, label } = value as Record<string, unknown>;
+  if (!isSessionId(sessionId) || typeof worktreePath !== 'string' || !path.isAbsolute(worktreePath)) return false;
+  return (kind === 'terminal' || kind === 'chat') && typeof label === 'string' && label.length > 0 && label.length <= MAX_SESSION_LABEL_CHARS;
 }
 
 function isSpawnRecord(value: unknown): value is SpawnRecord {

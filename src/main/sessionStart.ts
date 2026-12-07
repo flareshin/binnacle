@@ -18,11 +18,11 @@ export interface SessionStartDeps {
   settingsFiles: (cwd: string) => string[];
   keelUserSettingsFile: () => string;
   scanSettings: (files: readonly string[]) => SettingsFinding | null;
-  sessions: Pick<SessionManager, 'create' | 'createChat' | 'createRefused'>;
+  sessions: Pick<SessionManager, 'create' | 'createChat' | 'createRefused' | 'resume' | 'resumeChat'>;
   log: (event: string, fields: Record<string, unknown>) => void;
 }
 
-export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles' | 'keelPluginFiles' | 'keelUserSettingsFile'> & { kind: SessionKind };
+export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles' | 'keelPluginFiles' | 'keelUserSettingsFile'> & { kind: SessionKind; resumeSessionId?: string };
 
 export async function startSession(deps: SessionStartDeps, request: SessionStartRequest): Promise<CreateSessionResult> {
   const { worktreeId, cwd, kind } = request;
@@ -34,8 +34,13 @@ export async function startSession(deps: SessionStartDeps, request: SessionStart
   const finding = deps.scanSettings(settingsFiles);
   if (finding) return deps.sessions.createRefused(worktreeId, kind, { kind: 'settings', finding });
   const keelWatch = absence ? { keelPluginFiles: [], keelUserSettingsFile: null } : { keelPluginFiles: projectSettingsFiles(cwd), keelUserSettingsFile: deps.keelUserSettingsFile() };
-  if (kind === 'chat') return deps.sessions.createChat({ worktreeId, cwd, claudePath: request.claudePath, env: request.env, settingsFiles, ...keelWatch });
-  return deps.sessions.create({ ...request, settingsFiles, ...keelWatch });
+  const resumeSessionId = request.resumeSessionId;
+  if (kind === 'chat') {
+    const chat = { worktreeId, cwd, claudePath: request.claudePath, env: request.env, settingsFiles, ...keelWatch };
+    return resumeSessionId === undefined ? deps.sessions.createChat(chat) : deps.sessions.resumeChat({ ...chat, sessionId: resumeSessionId });
+  }
+  const terminal = { ...request, settingsFiles, ...keelWatch };
+  return resumeSessionId === undefined ? deps.sessions.create(terminal) : deps.sessions.resume({ ...terminal, sessionId: resumeSessionId });
 }
 
 async function keelLessRefusal(deps: SessionStartDeps, { worktreeId, cwd, kind }: SessionStartRequest, absence: KeelAbsence): Promise<StartRefusal | null> {

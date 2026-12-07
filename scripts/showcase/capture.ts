@@ -46,6 +46,7 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'new-worktree-sheet', scene: 'workspace', width: 1440, height: 900, clicks: ['[aria-label="New worktree in web-app"]'] },
   { name: 'remove-worktree-sheet', scene: 'workspace', width: 1440, height: 900, clicks: ['[aria-label="Remove worktree feat-login"]'] },
   { name: 'ungated-ended', scene: 'ungated', width: 1440, height: 900 },
+  { name: 'restored-chat', scene: 'restored', width: 1440, height: 900 },
   { name: 'tool-group', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'] },
   { name: 'tool-group-open', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header', '.tool-group-row'] },
   { name: 'message-box-focus-640', scene: 'tools', width: 640, height: 760, focus: '.chat-pane:not([hidden]) .chat-input' },

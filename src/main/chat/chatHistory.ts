@@ -1,0 +1,57 @@
+import type { ChatItem } from '../../shared/chat.ts';
+import { assistantParts, isRecord, QUESTION_TOOL, toolCallItem, toolResults } from './chatItems.ts';
+
+export const NO_SAVED_RESULT = 'No result was saved for this tool call.';
+
+export interface SavedMessage {
+  type: string;
+  message: unknown;
+  parent_tool_use_id: string | null;
+}
+
+export function historyItems(saved: readonly SavedMessage[]): ChatItem[] {
+  const history = new HistoryBuilder();
+  for (const entry of saved) {
+    if (entry.parent_tool_use_id !== null || !isRecord(entry.message)) continue;
+    if (entry.type === 'assistant') history.addAssistant(entry.message.content);
+    else if (entry.type === 'user') history.addUser(entry.message.content);
+  }
+  return history.items();
+}
+
+class HistoryBuilder {
+  readonly #items = new Map<string, ChatItem>();
+  #messages = 0;
+
+  addAssistant(content: unknown): void {
+    for (const part of assistantParts(content)) {
+      if (part.kind === 'text') this.#addMessage('Claude', part.text, 0);
+      else if (part.tool !== QUESTION_TOOL) this.#items.set(part.toolUseId, toolCallItem(part));
+    }
+  }
+
+  addUser(content: unknown): void {
+    if (typeof content === 'string') {
+      this.#addMessage('You', content, 0);
+      return;
+    }
+    for (const result of toolResults(content)) {
+      const call = this.#items.get(result.toolUseId);
+      if (call?.kind === 'tool_call') this.#items.set(call.id, { ...call, status: result.isError ? 'error' : 'ok', output: result.text });
+    }
+    const blocks = Array.isArray(content) ? content.filter(isRecord) : [];
+    const text = blocks.flatMap((block) => (block.type === 'text' && typeof block.text === 'string' ? [block.text] : [])).join('\n');
+    this.#addMessage('You', text, blocks.filter((block) => block.type === 'image').length);
+  }
+
+  items(): ChatItem[] {
+    return [...this.#items.values()].map((item) => (item.kind === 'tool_call' && item.status === 'running' ? { ...item, status: 'error', output: NO_SAVED_RESULT } : item));
+  }
+
+  #addMessage(author: 'Claude' | 'You', text: string, imageCount: number): void {
+    if (text.trim() === '' && imageCount === 0) return;
+    this.#messages += 1;
+    const id = `h${this.#messages}`;
+    this.#items.set(id, imageCount === 0 ? { kind: 'message', id, author, text } : { kind: 'message', id, author, text, imageCount });
+  }
+}

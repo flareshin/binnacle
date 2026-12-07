@@ -13,11 +13,15 @@ interface TerminalViewProps {
   router: TerminalOutputRouter;
   sessionId: string;
   state: SessionState;
+  resumable: boolean;
+  onResume: () => void;
   visible: boolean;
   focusSignal: number;
 }
 
-export function TerminalView({ api, router, sessionId, state, visible, focusSignal }: TerminalViewProps) {
+export const RESUME_TERMINAL_LABEL = 'Resume session';
+
+export function TerminalView({ api, router, sessionId, state, resumable, onResume, visible, focusSignal }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
@@ -81,7 +85,16 @@ export function TerminalView({ api, router, sessionId, state, visible, focusSign
         </div>
       )}
       <div className="terminal-host" ref={hostRef} />
-      {state.phase === 'ended' && <div className="terminal-footer">Session ended (exit {state.exitCode})</div>}
+      {state.phase === 'ended' && (
+        <div className="terminal-footer">
+          <span>Session ended (exit {state.exitCode})</span>
+          {resumable && (
+            <button type="button" className="btn-ui" onClick={onResume}>
+              {RESUME_TERMINAL_LABEL}
+            </button>
+          )}
+        </div>
+      )}
       {state.phase === 'error' && <div className="terminal-footer error">Session failed to start: {state.message}</div>}
     </div>
   );

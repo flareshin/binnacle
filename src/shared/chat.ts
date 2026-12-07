@@ -51,6 +51,24 @@ export function effortLevelsFor(controls: ChatControls): EffortLevel[] {
   return running ? running.effortLevels : [...EFFORT_LEVELS];
 }
 
+export interface ChatUsage {
+  costUsd: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export function usageText(usage: ChatUsage): string {
+  return `$${usage.costUsd.toFixed(2)} est. · ${compactCount(usage.inputTokens)} in · ${compactCount(usage.outputTokens)} out`;
+}
+
+export const USAGE_TOOLTIP = "claude's own estimate at list prices for this chat, not a bill; input counts cached tokens";
+
+function compactCount(count: number): string {
+  if (count < 1000) return String(count);
+  if (count < 1_000_000) return `${(count / 1000).toFixed(1)}k`;
+  return `${(count / 1_000_000).toFixed(2)}M`;
+}
+
 export type ToolCallStatus = 'running' | 'ok' | 'error';
 
 export interface ChatQuestion {

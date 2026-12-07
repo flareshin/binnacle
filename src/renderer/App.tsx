@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { ChatItem } from '../shared/chat.ts';
-import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
+import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeOpener, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
@@ -223,6 +223,26 @@ export function App({ api }: { api: BinnacleApi }) {
     setActiveSessionId(result.session.id);
   }, [api, selectedWorktreeId]);
 
+  const resumeSession = useCallback(
+    async (sessionId: string, size: TerminalSize) => {
+      const result = await api.resumeSession(sessionId, size.cols, size.rows);
+      setCreateError(result.ok ? null : result.error);
+      if (!result.ok) return;
+      setSessions((current) => (current.some((session) => session.id === result.session.id) ? current.map((session) => (session.id === result.session.id ? result.session : session)) : [...current, result.session]));
+      setActiveSessionId(result.session.id);
+    },
+    [api],
+  );
+
+  const openWorktree = useCallback(
+    async (opener: WorktreeOpener) => {
+      if (selectedWorktreeId === null) return;
+      const result = await api.openWorktree(selectedWorktreeId, opener);
+      setCreateError(result.ok ? null : result.error);
+    },
+    [api, selectedWorktreeId],
+  );
+
   const closeSession = useCallback(
     async (sessionId: string) => {
       setSessions((current) => withoutSession(current, sessionId));
@@ -431,6 +451,8 @@ export function App({ api }: { api: BinnacleApi }) {
             onSelectSession={setActiveSessionId}
             onCreateSession={(kind, size) => void createSession(kind, size)}
             onCloseSession={(sessionId) => void closeSession(sessionId)}
+            onResumeSession={(sessionId, size) => void resumeSession(sessionId, size)}
+            onOpenWorktree={(opener) => void openWorktree(opener)}
           />
           <DiffDrawer api={api} worktreeId={selectedWorktreeId} open={diffOpen} refreshSignal={diffRefresh} onToggle={() => setDiffOpen((open) => !open)} />
         </main>

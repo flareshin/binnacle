@@ -8,12 +8,15 @@ import type {
   CreateWorktreeResult,
   CredentialHelperView,
   FirstLaunchView,
+  OpenWorktreeResult,
   LoginShellView,
   PluginDirsView,
   RemoveWorktreeResult,
   SessionKind,
+  WorktreeOpener,
   WorktreeRemovalPlan,
 } from '../shared/ipc.ts';
+import type { ChatItem } from '../shared/chat.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import { changedFilesMessage } from '../shared/worktreeFolder.ts';
@@ -21,11 +24,13 @@ import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { readOriginKey } from './gatedRegistry.ts';
 import type { GitRunner } from './git.ts';
-import type { KeelSetup } from './keelSetup.ts';
-import type { AppStateStore } from './appStateStore.ts';
+import type { CommandRun, KeelSetup } from './keelSetup.ts';
+import type { SavedSessions } from './chat/sdkHistory.ts';
+import { openWorktreeCommand } from './openWorktree.ts';
+import type { AppStateStore, OpenSessionRecord } from './appStateStore.ts';
 import type { ProjectRegistry } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
-import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
+import { NOT_RESUMABLE_ERROR, SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
 import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
@@ -35,6 +40,9 @@ import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, t
 
 const CHAT_NOMINAL_COLS = 120;
 const CHAT_NOMINAL_ROWS = 32;
+export const NOTHING_SAVED_ERROR = 'Nothing to resume: claude saved no conversation for this session';
+export const OPEN_FAILED_ERROR = 'macOS could not open the worktree';
+const UNKNOWN_WORKTREE_ERROR = 'Unknown worktree';
 
 export interface Runtime {
   host: HostIdentity;
@@ -59,6 +67,8 @@ export interface ControllerDeps {
   notifyChanged: () => void;
   now: () => Date;
   askOwner: AskOwner;
+  savedSessions: SavedSessions | null;
+  openInMacOs: (argv: readonly string[]) => Promise<CommandRun>;
 }
 
 export class AppController {
@@ -96,6 +106,38 @@ export class AppController {
       const project = await projects.restore(root, git);
       log('project.restored', { root, worktrees: project.worktrees.length, problem: project.problem });
     }
+  }
+
+  async restoreSessions(): Promise<void> {
+    const { appState, sessions, log } = this.#deps;
+    if (this.#deps.savedSessions === null) {
+      log('sessions.restore_off', { reason: 'binnacle and its sessions use different Claude config dirs' });
+      return;
+    }
+    const alreadyOpen = new Set(sessions.views().map((view) => view.id));
+    for (const record of appState.state().openSessions.filter((candidate) => !alreadyOpen.has(candidate.sessionId))) {
+      const worktreeId = this.#worktreeIdAt(record.worktreePath);
+      const saved = worktreeId === null ? { kind: 'none' as const } : await this.#savedConversation(record, this.#deps.savedSessions);
+      log('session.restore', { sessionId: record.sessionId, worktreePath: record.worktreePath, worktreeListed: worktreeId !== null, saved: saved.kind });
+      if (worktreeId !== null && saved.kind === 'read') sessions.restore({ sessionId: record.sessionId, worktreeId, kind: record.kind, label: record.label, history: saved.history });
+      else if (saved.kind === 'none') appState.forgetOpenSession(record.sessionId);
+    }
+    this.#deps.notifyChanged();
+  }
+
+  async #savedConversation(record: OpenSessionRecord, savedSessions: SavedSessions): Promise<{ kind: 'read'; history: ChatItem[] } | { kind: 'none' } | { kind: 'unread' }> {
+    try {
+      if (!(await savedSessions.exists(record.sessionId, record.worktreePath))) return { kind: 'none' };
+      return { kind: 'read', history: record.kind === 'chat' ? await savedSessions.history(record.sessionId, record.worktreePath) : [] };
+    } catch (error) {
+      this.#deps.log('session.saved_unread', { sessionId: record.sessionId, message: error instanceof Error ? error.message : String(error) });
+      return { kind: 'unread' };
+    }
+  }
+
+  #worktreeIdAt(worktreePath: string): string | null {
+    const worktrees = this.#deps.projects.views().flatMap((project) => project.worktrees);
+    return worktrees.find((worktree) => worktree.path === worktreePath)?.id ?? null;
   }
 
   async addProjectFrom(folder: string): Promise<AddProjectResult> {
@@ -179,14 +221,36 @@ export class AppController {
     return this.#startSession(worktreeId, 'chat', CHAT_NOMINAL_COLS, CHAT_NOMINAL_ROWS);
   }
 
-  async #startSession(worktreeId: string, kind: SessionKind, cols: number, rows: number): Promise<CreateSessionResult> {
+  async resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult> {
+    const { sessions, projects, savedSessions } = this.#deps;
+    const view = sessions.views().find((candidate) => candidate.id === sessionId);
+    if (!view?.resumable) return { ok: false, error: NOT_RESUMABLE_ERROR };
+    const location = projects.locate(view.worktreeId);
+    if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    if (savedSessions !== null) {
+      const saved = await this.#savedConversation({ sessionId, worktreePath: location.worktree.path, kind: 'terminal', label: view.label }, savedSessions);
+      if (saved.kind === 'none') return { ok: false, error: NOTHING_SAVED_ERROR };
+    }
+    return this.#startSession(view.worktreeId, view.kind, cols, rows, sessionId);
+  }
+
+  async openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult> {
+    const location = this.#deps.projects.locate(worktreeId);
+    const command = location ? openWorktreeCommand(opener, location.worktree.path) : null;
+    if (command === null) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    const run = await this.#deps.openInMacOs(command);
+    this.#deps.log('worktree.opened_in', { worktreeId, opener, exitCode: run.exitCode, failure: run.failure ?? null });
+    return run.exitCode === 0 ? { ok: true } : { ok: false, error: OPEN_FAILED_ERROR };
+  }
+
+  async #startSession(worktreeId: string, kind: SessionKind, cols: number, rows: number, resumeSessionId?: string): Promise<CreateSessionResult> {
     const { runtime, projects, sessions, isPackaged, detectGate, keelSetup, git, log, firstLaunch } = this.#deps;
     if (!firstLaunch.dataDirsConfirmed) {
       log('session.refused_data_dirs_unconfirmed', { worktreeId, kind });
       return { ok: false, error: 'Confirm the data directories first' };
     }
     const location = projects.locate(worktreeId);
-    if (!location) return { ok: false, error: 'Unknown worktree' };
+    if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
     const claude = binaryPath(runtime.binaries, 'claude');
     if (claude === null) return { ok: false, error: 'claude not found' };
     const result = await startSession(
@@ -202,7 +266,7 @@ export class AppController {
         sessions,
         log,
       },
-      { worktreeId, kind, cwd: location.worktree.path, claudePath: claude, env: runtime.spawnEnv, cols, rows },
+      { worktreeId, kind, cwd: location.worktree.path, claudePath: claude, env: runtime.spawnEnv, cols, rows, ...(resumeSessionId === undefined ? {} : { resumeSessionId }) },
     );
     if (result.ok) this.#deps.notifyChanged();
     return result;

@@ -85,9 +85,9 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
   - Clicking an entry opens the native approval dialog (§6). It never starts anything.
 
 ### 3. Session area (center)
-- **Tabs.** The tab bar shows the sessions of the selected worktree. `[+]` asks which kind to open: Agent terminal or Chat.
+- **Tabs.** The tab bar shows the sessions of the selected worktree. `[+]` asks which kind to open: Agent terminal or Chat. At the right end, `Open in Terminal` and `Show in Finder` open the selected worktree's folder in macOS Terminal or Finder, outside the app.
 - **Tab marks.** Each tab shows its kind, its state as a shape with a text label on hover and its memory: `starting…`, `◌` working, `●` waiting for input, `■` ended, and `▲` with its own word for each failure ("error", "refused at start", "stopped by settings watcher", "restart limit reached").
-- **Agent terminal.** The real Claude Code CLI in a terminal (xterm.js), with Korean input working. The PTY runs `claude` directly, never a shell. When `claude` exits, the PTY closes and the tab shows a read-only footer "Session ended (exit N)". No prompt is ever shown, so there is nowhere to type a command.
+- **Agent terminal.** The real Claude Code CLI in a terminal (xterm.js), with Korean input working. The PTY runs `claude` directly, never a shell. When `claude` exits, the PTY closes and the tab shows a read-only footer "Session ended (exit N)". No prompt is ever shown, so there is nowhere to type a command. When claude saved a conversation for the session, the footer also has `Resume session`, which runs `claude --resume` in the same tab.
 - **Chat session.** A Claude-app-like conversation bound to this worktree. It has these elements:
 
 | Element | Content | Actions | After the choice |
@@ -98,7 +98,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 | Permission card | What the tool wants to do | `Allow once`, `Allow for this session`, `Deny`. There is no "always allow"; nothing is stored past the session. | Read-only line: "Allowed once", "Allowed for this session" or "Denied" |
 | Question card | Header "Question from Claude", the question, its options | Pick an option, or type an answer | Read-only line: "Answered: <text>" |
 | Blocked card | keel rule id, hook, and the blocked command | None | — |
-| Input | One box: pasted image thumbnails, the message text, then a footer with `model` and `effort` selects and the sign-in chip | `Send`; `Stop` while a turn runs; pick a model or effort; paste or remove an image | — |
+| Input | One box: pasted image thumbnails, the message text, then a footer with `model` and `effort` selects, the usage note (`$0.85 est. · 141.1k in · 260 out`, claude's own estimate) and the sign-in chip | `Send`; `Stop` while a turn runs; pick a model or effort; paste or remove an image | — |
 
 ### 4. Diff (bottom of the center, collapsible)
 - Shows the changes against the integration base: a file list, then line diffs.
@@ -146,6 +146,7 @@ Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 Each state below needs its own screen or banner, showing the reason in words:
 - **Session refused at start.** A settings file sets a forbidden `env` (such as `NODE_OPTIONS`). Show the file path and the variable name. There is no Retry and no automatic restart; after fixing the file, the owner opens a new session.
 - **Session stopped mid-run** by the settings watcher, for the same reason. The tab keeps its history, read-only.
+- **Restored after a relaunch.** Tabs that were open at quit come back ended and read-only; a chat shows its saved history with the footer "Chat ended · read-only". Nothing runs until the owner presses `Resume chat` or `Resume session`. A refused resume opens the usual refused tab and leaves this one.
 - **Session cap reached.** `[+]` is disabled and shows how many run and what the cap is.
 - **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why ("Renderer reloaded: memory exceeded 1.50 GB").
 - **Dev build.** No session runs on a gated repo: new ones are refused and none is shown as running, with a note that only the packaged build may host them.
@@ -192,7 +193,7 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 ## Rules the visual design must keep
 
 1. **No action anywhere runs approve, push or merge.** The approval queue opens only the native dialog.
-2. **There is no owner terminal in the app.** Every terminal tab is an agent terminal running `claude` directly, and it never shows a shell prompt, even after it ends.
+2. **There is no owner terminal in the app.** Every terminal tab is an agent terminal running `claude` directly, and it never shows a shell prompt, even after it ends. `Open in Terminal` opens macOS Terminal, a separate app; no shell runs inside binnacle.
 3. **Badges, the approval queue and the panel are display-only.** Nothing may look like a basis for approving. The app uses no `✓` and no success green on gate data, the registry or the data directories.
 4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted. None uses success green.
    - keel reports signed: only `approved` from `show`. A neutral outline, a key glyph and the words "signed approved". Its absence is plain text, "signed not approved", with no glyph.

@@ -1,16 +1,16 @@
 import type { AccountInfo, CanUseTool, ModelInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
-import { effortLevelsFor, isEffortLevel, MAX_QUESTIONS, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import { effortLevelsFor, isEffortLevel, MAX_QUESTIONS, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type ChatUsage, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
-import { assistantParts, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget } from './chatItems.ts';
+import { assistantParts, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import { CHAT_PERMISSION_MODE, type ChatQuery, type ChatQueryStarter } from './chatQuery.ts';
 import { InputQueue } from './inputQueue.ts';
 
-export const QUESTION_TOOL = 'AskUserQuestion';
+export { QUESTION_TOOL };
 export const DENIED_BY_OWNER = 'The owner denied this in binnacle.';
 export const CANCELLED_BY_STOP = 'The owner stopped the turn in binnacle.';
 export const QUESTIONS_OUT_OF_RANGE = `binnacle shows 1 to ${MAX_QUESTIONS} questions per card; this question request was denied.`;
@@ -21,6 +21,7 @@ export interface ChatSessionRequest {
   cwd: string;
   claudePath: string;
   env: SpawnEnv;
+  resume?: { history: readonly ChatItem[] };
 }
 
 export interface ChatSessionEvents {
@@ -29,6 +30,7 @@ export interface ChatSessionEvents {
   started(pid: number): void;
   auth(auth: ChatAuth): void;
   controls?(controls: ChatControls): void;
+  usage?(usage: ChatUsage): void;
 }
 
 export interface ChatSessionDeps {
@@ -74,6 +76,7 @@ export class ChatSession {
     this.#deps = deps;
     this.#events = events;
     this.#request = request;
+    for (const item of request.resume?.history ?? []) this.#items.set(item.id, item);
     const spawn = pinnedClaudeSpawner(
       request.claudePath,
       {
@@ -90,7 +93,8 @@ export class ChatSession {
       deps.spawnChild,
     );
     const canUseTool: CanUseTool = (tool, input, options) => this.#canUseTool(tool, input, options.signal, options.title ?? null);
-    this.#query = deps.startQuery(this.#inputs, { ...request, canUseTool, spawn });
+    const { sessionId, cwd, claudePath, env } = request;
+    this.#query = deps.startQuery(this.#inputs, { sessionId, cwd, claudePath, env, resume: request.resume !== undefined, canUseTool, spawn });
     void this.#consume();
     void this.#readModels();
   }
@@ -218,7 +222,10 @@ export class ChatSession {
     if (message.type === 'assistant' && isAuthError(message.error)) this.#onAuthFailed();
     if (message.type === 'assistant' && message.parent_tool_use_id === null) this.#onAssistant(message.message.content);
     else if (message.type === 'user') this.#onToolResults(message.message.content);
-    else if (message.type === 'result') this.#onResult(message.subtype, 'errors' in message ? message.errors : [], message.is_error);
+    else if (message.type === 'result') {
+      this.#onUsage(message.total_cost_usd, message.modelUsage);
+      this.#onResult(message.subtype, 'errors' in message ? message.errors : [], message.is_error);
+    }
     else if (message.type === 'system' && message.subtype === 'init') this.#onInit(message.permissionMode, message.apiKeySource ?? null, message.model);
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
@@ -348,6 +355,11 @@ export class ChatSession {
     this.#turnAuthFailed = false;
     if (subtype !== 'success') this.#notice(`Turn ended: ${subtype}${errors.length > 0 ? ` (${errors.join('; ')})` : ''}`);
     this.#refreshState();
+  }
+
+  #onUsage(totalCostUsd: unknown, modelUsage: unknown): void {
+    const usage = usageFrom(totalCostUsd, modelUsage);
+    if (usage !== null) this.#events.usage?.(usage);
   }
 
   #canUseTool(tool: string, input: Record<string, unknown>, signal: AbortSignal, title: string | null): Promise<PermissionResult> {

@@ -17,6 +17,8 @@ export interface StartedApp {
     | 'createSession'
     | 'createChat'
     | 'closeSession'
+    | 'resumeSession'
+    | 'openWorktree'
     | 'removeProject'
     | 'listBases'
     | 'createWorktree'
@@ -32,7 +34,7 @@ export interface StartedApp {
     | 'copyKeelCommands'
     | 'dismissKeelSetup'
   >;
-  sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat'>;
+  sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat' | 'chatItems'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
   diff: Pick<DiffReader, 'summary' | 'file'>;
   titles: Pick<WorktreeTitleReader, 'read'>;
@@ -68,6 +70,8 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     },
     createSession: async (worktreeId, cols, rows) => (await ready()).controller.createSession(worktreeId, cols, rows),
     closeSession: async (sessionId) => (await ready()).controller.closeSession(sessionId),
+    resumeSession: async (sessionId, cols, rows) => (await ready()).controller.resumeSession(sessionId, cols, rows),
+    openWorktree: async (worktreeId, opener) => (await ready()).controller.openWorktree(worktreeId, opener),
     removeProject: async (projectId) => (await ready()).controller.removeProject(projectId),
     listBases: async (projectId) => (await ready()).controller.listBases(projectId),
     createWorktree: async (projectId, base, branch) => (await ready()).controller.createWorktree(projectId, base, branch),
@@ -90,7 +94,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
     diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
-    chatItems: (sessionId) => started?.sessions.chat(sessionId)?.items() ?? [],
+    chatItems: (sessionId) => started?.sessions.chatItems(sessionId) ?? [],
     chatSend: (sessionId, text, images) => started?.sessions.chat(sessionId)?.send(text, images) ?? false,
     chatStop: async (sessionId) => started?.sessions.chat(sessionId)?.stop(),
     chatSetModel: async (sessionId, model) => (await started?.sessions.chat(sessionId)?.setModel(model)) ?? false,

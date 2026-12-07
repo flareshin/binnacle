@@ -1,5 +1,5 @@
 import { canonicalJson } from '../canonicalJson.ts';
-import { MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatItem, type ChatQuestion } from '../../shared/chat.ts';
+import { MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
 
 export type AssistantPart =
   | { kind: 'text'; text: string }
@@ -11,6 +11,7 @@ export interface ToolResult {
   text: string;
 }
 
+export const QUESTION_TOOL = 'AskUserQuestion';
 const TRUNCATED_NOTE = '\n… (truncated at 512 KB)';
 const PREVIEW_CUT_NOTE = `\n… (first ${PERMISSION_INPUT_PREVIEW_CHARS} characters)`;
 const TARGET_FIELDS = ['command', 'file_path', 'notebook_path', 'path', 'pattern', 'url', 'query', 'description'] as const;
@@ -73,6 +74,20 @@ export function questionsFrom(input: Record<string, unknown>): ChatQuestion[] {
     const options = Array.isArray(entry.options) ? entry.options.flatMap((option) => (isRecord(option) && typeof option.label === 'string' ? [option.label] : [])) : [];
     return [{ header: typeof entry.header === 'string' ? entry.header : '', question: entry.question, options }];
   });
+}
+
+const INPUT_TOKEN_FIELDS = ['inputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens'] as const;
+
+export function usageFrom(totalCostUsd: unknown, modelUsage: unknown): ChatUsage | null {
+  if (!isCount(totalCostUsd) || !isRecord(modelUsage)) return null;
+  const models = Object.values(modelUsage).filter(isRecord);
+  const sumOf = (field: string) => models.reduce((sum, model) => sum + (isCount(model[field]) ? model[field] : 0), 0);
+  const inputTokens = INPUT_TOKEN_FIELDS.reduce((sum, field) => sum + sumOf(field), 0);
+  return { costUsd: totalCostUsd, inputTokens, outputTokens: sumOf('outputTokens') };
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 export function capText(text: string): string {

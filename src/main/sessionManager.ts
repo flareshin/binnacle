@@ -1,5 +1,5 @@
 import type { ChatAuth } from '../shared/auth.ts';
-import type { ChatControls, ChatItem } from '../shared/chat.ts';
+import type { ChatControls, ChatItem, ChatUsage } from '../shared/chat.ts';
 import type { CreateSessionResult, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
@@ -10,6 +10,10 @@ import type { SpawnEnv } from './spawnEnv.ts';
 
 export const SESSION_CAP = 8;
 const QUITTING_ERROR = 'binnacle is quitting';
+export const NOT_RESUMABLE_ERROR = 'This session cannot be resumed';
+const RESTORED_STATE: SessionState = { phase: 'ended', exitCode: 0 };
+const RESUMABLE_PHASES: ReadonlySet<SessionState['phase']> = new Set(['ended', 'error']);
+const LABEL_NUMBER = /(\d+)$/;
 const KIND_LABELS: Record<SessionKind, string> = { terminal: 'Agent terminal', chat: 'Chat' };
 
 export interface SessionManagerDeps {
@@ -21,6 +25,19 @@ export interface SessionManagerDeps {
   watchSettings?: SettingsWatchStarter;
   records?: SpawnRecords;
   startChat?: ChatStarter;
+  openTabs?: OpenTabs;
+}
+
+export interface OpenTab {
+  sessionId: string;
+  cwd: string;
+  kind: SessionKind;
+  label: string;
+}
+
+export interface OpenTabs {
+  opened(tab: OpenTab): void;
+  closed(sessionId: string): void;
 }
 
 export type ChatStarter = (request: ChatSessionRequest, events: ChatSessionEvents) => ChatSession;
@@ -43,6 +60,7 @@ export interface SessionEvents {
   chatItem?(sessionId: string, item: ChatItem): void;
   chatAuth?(sessionId: string): void;
   chatControls?(sessionId: string): void;
+  chatUsage?(sessionId: string): void;
   permissionsOrHooksChanged?(sessionId: string, file: string): void;
 }
 
@@ -59,12 +77,24 @@ export interface CreateSessionRequest {
 }
 
 export type CreateChatRequest = Omit<CreateSessionRequest, 'cols' | 'rows'>;
+export type ResumeSessionRequest = CreateSessionRequest & { sessionId: string };
+export type ResumeChatRequest = CreateChatRequest & { sessionId: string };
+
+export interface RestoreSessionRequest {
+  sessionId: string;
+  worktreeId: string;
+  kind: SessionKind;
+  label: string;
+  history: readonly ChatItem[];
+}
 
 interface Session {
   view: SessionView;
   pty: PtyProcess | null;
   chat: ChatSession | null;
   transcript: ChatSession | null;
+  restoredHistory: readonly ChatItem[];
+  mayHaveConversation: boolean;
   size: [number, number] | null;
   activity: ActivityEstimate;
   stopWatching: (() => void) | null;
@@ -93,29 +123,8 @@ export class SessionManager {
     if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
 
     const session = this.#addSession(request.worktreeId, 'terminal', { phase: 'starting' });
-    const id = session.view.id;
-
-    try {
-      session.pty = this.#deps.spawnPty(request.claudePath, ['--session-id', id], {
-        cwd: request.cwd,
-        env: request.env,
-        cols: request.cols,
-        rows: request.rows,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      session.view.state = { phase: 'error', message };
-      this.#deps.log('session.spawn_failed', { sessionId: id, message });
-      return { ok: true, session: { ...session.view } };
-    }
-
-    const pid = session.pty.pid;
-    session.size = [request.cols, request.rows];
-    this.#deps.log('session.spawned', { sessionId: id, pid, cwd: request.cwd, cols: request.cols, rows: request.rows });
-    this.#deps.records?.spawned(pid, id);
-    session.pty.onData((data) => this.#handleOutput(id, data));
-    session.pty.onExit(({ exitCode, signal }) => this.#handleExit(id, pid, exitCode, signal));
-    this.#watchSettings(id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });
+    this.#spawnTerminal(session, request, ['--session-id', session.view.id]);
+    if (session.pty) this.#deps.openTabs?.opened({ sessionId: session.view.id, cwd: request.cwd, kind: 'terminal', label: session.view.label });
     return { ok: true, session: { ...session.view } };
   }
 
@@ -126,20 +135,96 @@ export class SessionManager {
     if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
 
     const session = this.#addSession(request.worktreeId, 'chat', { phase: 'starting' });
+    this.#startChat(session, request, this.#deps.startChat, null);
+    this.#deps.openTabs?.opened({ sessionId: session.view.id, cwd: request.cwd, kind: 'chat', label: session.view.label });
+    this.#deps.log('chat.created', { sessionId: session.view.id, cwd: request.cwd });
+    return { ok: true, session: { ...session.view } };
+  }
+
+  restore(request: RestoreSessionRequest): void {
+    if (this.#closing || this.#sessions.has(request.sessionId)) return;
+    const session = this.#addSession(request.worktreeId, request.kind, RESTORED_STATE, { id: request.sessionId, label: request.label });
+    session.restoredHistory = request.history;
+    session.mayHaveConversation = true;
+    if (request.kind === 'chat') this.#promptedChatIds.add(request.sessionId);
+    this.#deps.log('session.restored', { sessionId: request.sessionId, worktreeId: request.worktreeId, kind: request.kind, historyItems: request.history.length });
+  }
+
+  resume(request: ResumeSessionRequest): CreateSessionResult {
+    const session = this.#resumableSession(request.sessionId, 'terminal');
+    if (typeof session === 'string') return { ok: false, error: session };
+    this.#setState(request.sessionId, session, { phase: 'starting' });
+    this.#spawnTerminal(session, request, ['--resume', request.sessionId]);
+    if (!session.pty) this.#events.state(request.sessionId, session.view.state);
+    this.#deps.log('session.resumed', { sessionId: request.sessionId, cwd: request.cwd, started: session.pty !== null });
+    return { ok: true, session: { ...session.view } };
+  }
+
+  resumeChat(request: ResumeChatRequest): CreateSessionResult {
+    if (!this.#deps.startChat) return { ok: false, error: 'Chat is not available' };
+    const session = this.#resumableSession(request.sessionId, 'chat');
+    if (typeof session === 'string') return { ok: false, error: session };
+    const history = this.chatItems(request.sessionId);
+    this.#setState(request.sessionId, session, { phase: 'starting' });
+    this.#startChat(session, request, this.#deps.startChat, { history });
+    this.#deps.log('chat.resumed', { sessionId: request.sessionId, cwd: request.cwd, historyItems: history.length });
+    return { ok: true, session: { ...session.view } };
+  }
+
+  #resumableSession(sessionId: string, kind: SessionKind): Session | string {
+    if (this.#closing) return QUITTING_ERROR;
+    const session = this.#sessions.get(sessionId);
+    if (!session || session.view.kind !== kind || !isResumable(session)) return NOT_RESUMABLE_ERROR;
+    const running = this.runningCount();
+    return running >= SESSION_CAP ? `Session cap reached (${running}/${SESSION_CAP} running)` : session;
+  }
+
+  #spawnTerminal(session: Session, request: CreateSessionRequest, claudeArgs: string[]): void {
     const id = session.view.id;
-    session.chat = session.transcript = this.#deps.startChat(
-      { sessionId: id, cwd: request.cwd, claudePath: request.claudePath, env: request.env },
+    try {
+      session.pty = this.#deps.spawnPty(request.claudePath, claudeArgs, {
+        cwd: request.cwd,
+        env: request.env,
+        cols: request.cols,
+        rows: request.rows,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      session.view.state = { phase: 'error', message };
+      session.mayHaveConversation = false;
+      this.#deps.log('session.spawn_failed', { sessionId: id, message });
+      return;
+    }
+
+    const pid = session.pty.pid;
+    session.size = [request.cols, request.rows];
+    this.#deps.log('session.spawned', { sessionId: id, pid, cwd: request.cwd, cols: request.cols, rows: request.rows });
+    this.#deps.records?.spawned(pid, id);
+    session.pty.onData((data) => this.#handleOutput(id, data));
+    session.pty.onExit(({ exitCode, signal }) => this.#handleExit(id, pid, exitCode, signal));
+    this.#watchSettings(id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });
+  }
+
+  #startChat(session: Session, request: CreateChatRequest, startChat: ChatStarter, resume: { history: readonly ChatItem[] } | null): void {
+    const id = session.view.id;
+    session.chat = session.transcript = startChat(
+      { sessionId: id, cwd: request.cwd, claudePath: request.claudePath, env: request.env, ...(resume ? { resume } : {}) },
       {
         item: (item) => this.#events.chatItem?.(id, item),
         state: (state) => this.#handleChatState(id, state),
         started: (pid) => this.#handleChatStarted(id, pid),
         auth: (auth) => this.#handleChatAuth(id, auth),
         controls: (controls) => this.#handleChatControls(id, controls),
+        usage: (usage) => this.#handleChatUsage(id, usage),
       },
     );
     this.#watchSettings(id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });
-    this.#deps.log('chat.created', { sessionId: id, cwd: request.cwd });
-    return { ok: true, session: { ...session.view } };
+  }
+
+  chatItems(sessionId: string): ChatItem[] {
+    const session = this.#sessions.get(sessionId);
+    if (!session) return [];
+    return session.transcript?.items() ?? [...session.restoredHistory];
   }
 
   chat(sessionId: string): ChatSession | null {
@@ -195,6 +280,7 @@ export class SessionManager {
     const session = this.#sessions.get(sessionId);
     if (!session) return;
     this.#sessions.delete(sessionId);
+    this.#deps.openTabs?.closed(sessionId);
     await this.#killPty(sessionId, session);
   }
 
@@ -212,7 +298,7 @@ export class SessionManager {
   }
 
   views(): SessionView[] {
-    return [...this.#sessions.values()].map((session) => ({ ...session.view }));
+    return [...this.#sessions.values()].map((session) => (isResumable(session) ? { ...session.view, resumable: true } : { ...session.view }));
   }
 
   liveRoots(): Array<{ sessionId: string; label: string; pid: number }> {
@@ -234,13 +320,16 @@ export class SessionManager {
     return this.sessionIdsEverIn(worktreeId).filter((sessionId) => this.#promptedChatIds.has(sessionId));
   }
 
-  #addSession(worktreeId: string, kind: SessionKind, state: SessionState): Session {
-    const id = this.#deps.newSessionId();
+  #addSession(worktreeId: string, kind: SessionKind, state: SessionState, restored?: { id: string; label: string }): Session {
+    const id = restored?.id ?? this.#deps.newSessionId();
+    const label = restored ? this.#keepLabel(worktreeId, kind, restored.label) : this.#nextLabel(worktreeId, kind);
     const session: Session = {
-      view: { id, worktreeId, kind, label: this.#nextLabel(worktreeId, kind), state },
+      view: { id, worktreeId, kind, label, state },
       pty: null,
       chat: null,
       transcript: null,
+      restoredHistory: [],
+      mayHaveConversation: kind === 'terminal',
       size: null,
       activity: new ActivityEstimate(),
       stopWatching: null,
@@ -308,10 +397,20 @@ export class SessionManager {
     this.#events.chatControls?.(sessionId);
   }
 
+  #handleChatUsage(sessionId: string, usage: ChatUsage): void {
+    const session = this.#sessions.get(sessionId);
+    if (!session) return;
+    session.view.usage = usage;
+    this.#events.chatUsage?.(sessionId);
+  }
+
   #handleChatState(sessionId: string, state: SessionState): void {
     const session = this.#sessions.get(sessionId);
     if (!session || TERMINAL_PHASES.has(session.view.state.phase)) return;
-    if (state.phase === 'working') this.#promptedChatIds.add(sessionId);
+    if (state.phase === 'working') {
+      this.#promptedChatIds.add(sessionId);
+      session.mayHaveConversation = true;
+    }
     this.#setState(sessionId, session, state);
     if (TERMINAL_PHASES.has(state.phase)) void this.#killPty(sessionId, session);
   }
@@ -351,6 +450,17 @@ export class SessionManager {
     this.#labelCounters.set(key, next);
     return `${KIND_LABELS[kind]} ${next}`;
   }
+
+  #keepLabel(worktreeId: string, kind: SessionKind, label: string): string {
+    const key = `${kind}\u0000${worktreeId}`;
+    const number = Number(LABEL_NUMBER.exec(label)?.[1] ?? 0);
+    this.#labelCounters.set(key, Math.max(this.#labelCounters.get(key) ?? 0, number));
+    return label;
+  }
+}
+
+function isResumable(session: Session): boolean {
+  return !isLive(session) && session.mayHaveConversation && RESUMABLE_PHASES.has(session.view.state.phase);
 }
 
 function isLive(session: Session): boolean {
