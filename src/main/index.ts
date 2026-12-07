@@ -74,7 +74,7 @@ async function main(): Promise<void> {
   window.on('closed', () => {
     window = null;
   });
-  const setTheme = installAppMenu(() => window, log);
+  const applyTheme = installAppMenu(() => window, log, (choice) => void starting.then(({ controller }) => controller.setTheme(choice), () => applyTheme(choice)));
   const noticeCenter = new NoticeCenter({
     supported: () => Notification.isSupported(),
     create: electronNotice,
@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     focus: (target) => focusNoticeTarget(window, target),
     log,
   });
-  const starting = startServices(dataDir, log, () => window, noticeCenter);
+  const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme);
   const services = servicesWhileStarting(starting, {
     isPackaged: app.isPackaged,
     metrics: (roots) => readMetrics(roots),
@@ -115,7 +115,7 @@ async function main(): Promise<void> {
 
   await probeClaude(runtime, log);
   if (smoke && SMOKE_PATH_ENABLED) {
-    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme, metrics: () => services.metrics(), quit: () => app.quit() });
+    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme: applyTheme, metrics: () => services.metrics(), quit: () => app.quit() });
   }
   else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
 }
@@ -129,10 +129,17 @@ interface Services extends StartedApp {
   smokeOutput: SmokeOutput;
 }
 
-async function startServices(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, noticeCenter: NoticeCenter): Promise<Services> {
+async function startServices(
+  dataDir: string,
+  log: Logger,
+  currentWindow: () => BrowserWindow | null,
+  noticeCenter: NoticeCenter,
+  applyTheme: (choice: ThemeChoice) => void,
+): Promise<Services> {
   const appState = new AppStateStore(dataDir);
   const stateLoad = appState.load();
   if (!stateLoad.ok) log('state.load_failed', { file: appState.file, error: stateLoad.error });
+  applyTheme(appState.state().preferences.theme);
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
   const runtime = await prepareRuntime(log);
@@ -237,6 +244,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     notifyChanged,
     now: () => new Date(),
     askOwner: (options) => askOwner(currentWindow(), options),
+    applyTheme,
   });
   await controller.restoreProjects();
   gate = new GateProvider({
@@ -284,26 +292,26 @@ async function readMetrics(roots: SessionRoot[]): Promise<AppMetrics> {
   return memoryReport(metrics, await agentMemoryReader.read(roots));
 }
 
-function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger): (choice: ThemeChoice) => void {
+function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, onThemeChosen: (choice: ThemeChoice) => void): (choice: ThemeChoice) => void {
   let theme: ThemeChoice = 'system';
   const install = () => {
     const template = appMenuTemplate(
       {
         send: (command) => currentWindow()?.webContents.send(EVENT_CHANNELS.menuCommand, command),
-        setTheme,
+        setTheme: onThemeChosen,
       },
       theme,
     );
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   };
-  function setTheme(choice: ThemeChoice): void {
+  function applyTheme(choice: ThemeChoice): void {
     theme = choice;
     nativeTheme.themeSource = choice;
     log('theme.set', { choice, darkColors: nativeTheme.shouldUseDarkColors });
     install();
   }
   install();
-  return setTheme;
+  return applyTheme;
 }
 
 function electronNotice(text: string): NativeNotice {

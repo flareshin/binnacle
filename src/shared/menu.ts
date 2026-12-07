@@ -8,6 +8,7 @@ export const MENU_COMMANDS = [
   'previous-worktree',
   'next-worktree',
   'open-keel-setup',
+  'open-preferences',
   ...Array.from({ length: TAB_SHORTCUT_COUNT }, (_, index) => `select-tab-${index + 1}` as const),
 ] as const;
 
@@ -24,3 +25,9 @@ export function tabIndexOf(command: MenuCommand): number | null {
 
 export const THEME_CHOICES = ['system', 'light', 'dark'] as const;
 export type ThemeChoice = (typeof THEME_CHOICES)[number];
+
+export const THEME_LABELS: Record<ThemeChoice, string> = { system: 'Follow System', light: 'Light', dark: 'Dark' };
+
+export function isThemeChoice(value: unknown): value is ThemeChoice {
+  return typeof value === 'string' && (THEME_CHOICES as readonly string[]).includes(value);
+}

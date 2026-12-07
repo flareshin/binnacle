@@ -1,8 +1,8 @@
 import type { CanUseTool, Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
-export const CHAT_PERMISSION_MODE = 'default';
 export const BACKGROUND_WAIT_CEILING_ENV = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS';
 
 export interface ChatQueryRequest {

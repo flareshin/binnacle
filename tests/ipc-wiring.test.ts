@@ -129,6 +129,33 @@ test('a pane width reaches the services only for a known side and an integer wit
   assert.deepEqual(calls, ['setPaneWidth("sidebar",300)', 'setPaneWidth("gate",null)']);
 });
 
+test('preferences reach the services only as the exact four fields, each within its limits', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (preferences: unknown) => handlers.get(INVOKE_CHANNELS.setPreferences)!(APP_FRAME, preferences);
+  const valid = { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 14, terminalScrollback: 8000 };
+  const rejected: unknown[] = [
+    undefined,
+    'dark',
+    [valid],
+    { ...valid, theme: 'sepia' },
+    { ...valid, terminalFontFamily: '' },
+    { ...valid, terminalFontFamily: 'Menlo", serif' },
+    { ...valid, terminalFontFamily: 'x'.repeat(65) },
+    { ...valid, terminalFontSize: 10 },
+    { ...valid, terminalFontSize: 25 },
+    { ...valid, terminalFontSize: '14' },
+    { ...valid, terminalScrollback: 999 },
+    { ...valid, terminalScrollback: 20_001 },
+    { ...valid, terminalScrollback: 8000.5 },
+    { ...valid, claudePath: '/tmp/evil' },
+    { theme: 'dark' },
+  ];
+  for (const preferences of rejected) assert.equal(await invoke(preferences), false, JSON.stringify(preferences));
+  assert.deepEqual(calls, []);
+  await invoke(valid);
+  assert.deepEqual(calls, [`setPreferences(${JSON.stringify(valid)})`]);
+});
+
 test('the renderer can only ask main to open an owner dialog: a bad key never reaches the services and no value is forwarded', async () => {
   const { handlers, calls } = wired();
   const helper = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.confirmCredentialHelper)!(APP_FRAME, ...args);

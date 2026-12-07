@@ -15,7 +15,9 @@ import type {
   WorktreeRemovalPlan,
 } from '../shared/ipc.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
+import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
+import type { Preferences } from '../shared/preferences.ts';
 import { changedFilesMessage } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
@@ -59,6 +61,7 @@ export interface ControllerDeps {
   notifyChanged: () => void;
   now: () => Date;
   askOwner: AskOwner;
+  applyTheme: (choice: ThemeChoice) => void;
 }
 
 export class AppController {
@@ -83,6 +86,7 @@ export class AppController {
       sessions: sessions.views(),
       sessionCap: SESSION_CAP,
       paneWidths: this.#deps.appState.state().paneWidths,
+      preferences: this.#deps.appState.state().preferences,
       keelSetup: this.#deps.keelSetup.view(),
     };
   }
@@ -293,6 +297,19 @@ export class AppController {
     this.#deps.appState.setPaneWidth(side, px);
     this.#deps.log('ui.pane_width', { side, px });
     return true;
+  }
+
+  setPreferences(preferences: Preferences): boolean {
+    const { appState, applyTheme, log, notifyChanged } = this.#deps;
+    appState.setPreferences(preferences);
+    applyTheme(preferences.theme);
+    log('ui.preferences', { ...preferences });
+    notifyChanged();
+    return true;
+  }
+
+  setTheme(choice: ThemeChoice): void {
+    this.setPreferences({ ...this.#deps.appState.state().preferences, theme: choice });
   }
 
   settingsPolicy(): SettingsPolicy {

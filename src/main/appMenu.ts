@@ -1,12 +1,10 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { TAB_SHORTCUT_COUNT, type MenuCommand, type ThemeChoice } from '../shared/menu.ts';
+import { TAB_SHORTCUT_COUNT, THEME_LABELS, type MenuCommand, type ThemeChoice } from '../shared/menu.ts';
 
 export interface AppMenuActions {
   send(command: MenuCommand): void;
   setTheme(choice: ThemeChoice): void;
 }
-
-const THEME_LABELS: Record<ThemeChoice, string> = { system: 'Follow System', light: 'Light', dark: 'Dark' };
 
 export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): MenuItemConstructorOptions[] {
   const command = (label: string, accelerator: string, name: MenuCommand): MenuItemConstructorOptions => ({
@@ -27,6 +25,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): Me
       submenu: [
         { role: 'about' },
         { type: 'separator' },
+        command('Settings…', 'CmdOrCtrl+,', 'open-preferences'),
         { label: 'keel Setup and Updates…', click: () => actions.send('open-keel-setup') },
         { type: 'separator' },
         { role: 'hide' },

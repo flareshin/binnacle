@@ -56,6 +56,7 @@ test('the shortcuts follow UI-DESIGN §8', () => {
   const { items } = menu();
   const accelerators = Object.fromEntries(items.filter((item) => item.accelerator).map((item) => [item.label, item.accelerator]));
   assert.deepEqual(accelerators, {
+    'Settings…': 'CmdOrCtrl+,',
     'Toggle Diff': 'CmdOrCtrl+Shift+D',
     'Toggle Gate Panel': 'CmdOrCtrl+Shift+G',
     'New Agent Terminal': 'CmdOrCtrl+T',

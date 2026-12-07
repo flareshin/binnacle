@@ -1,6 +1,7 @@
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS } from '../shared/paneWidths.ts';
+import { DEFAULT_PREFERENCES } from '../shared/preferences.ts';
 import type { AppController } from './controller.ts';
 import type { DiffReader } from './diff.ts';
 import type { GateProvider } from './gateProvider.ts';
@@ -26,6 +27,7 @@ export interface StartedApp {
     | 'confirmPluginDirs'
     | 'confirmCredentialHelper'
     | 'setPaneWidth'
+    | 'setPreferences'
     | 'checkKeel'
     | 'installKeel'
     | 'updateKeel'
@@ -78,6 +80,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
+    setPreferences: (preferences) => started?.controller.setPreferences(preferences) ?? false,
     checkKeel: async () => (await ready()).controller.checkKeel(),
     installKeel: async () => (await ready()).controller.installKeel(),
     updateKeel: async () => (await ready()).controller.updateKeel(),
@@ -113,6 +116,7 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     sessions: [],
     sessionCap: SESSION_CAP,
     paneWidths: { ...DEFAULT_PANE_WIDTHS },
+    preferences: { ...DEFAULT_PREFERENCES },
     keelSetup: { state: 'checking' },
   };
 }

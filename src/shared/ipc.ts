@@ -5,6 +5,7 @@ import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
 import type { MenuCommand } from './menu.ts';
 import type { PaneSide, StoredPaneWidths } from './paneWidths.ts';
+import type { Preferences } from './preferences.ts';
 import type { Notice, NoticeTarget } from './notice.ts';
 
 export const INVOKE_CHANNELS = {
@@ -23,6 +24,7 @@ export const INVOKE_CHANNELS = {
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
   setPaneWidth: 'ui:pane-width',
+  setPreferences: 'ui:preferences',
   checkKeel: 'keel-setup:check',
   installKeel: 'keel-setup:install',
   updateKeel: 'keel-setup:update',
@@ -179,6 +181,7 @@ export interface AppSnapshot {
   sessions: SessionView[];
   sessionCap: number;
   paneWidths: StoredPaneWidths;
+  preferences: Preferences;
   keelSetup: KeelSetupView;
 }
 
@@ -238,6 +241,7 @@ export interface BinnacleApi {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
+  setPreferences(preferences: Preferences): Promise<boolean>;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
   updateKeel(): Promise<KeelInstallResult>;

@@ -218,7 +218,8 @@ Native surfaces (drawn by the main process, not the renderer):
   - `⌘L` focus the input;
   - `⌘⇧D` toggle the diff;
   - `⌘⇧G` toggle the gate panel;
-  - `⌘⌥↑/↓` switch worktree.
+  - `⌘⌥↑/↓` switch worktree;
+  - `⌘,` open Settings.
 - **VoiceOver labels:**
   - worktree row: `feat-login, waiting for your input, gate: needs approval`; a session title is read last and named as one, after the real activity and gate state: `feat-login, waiting for your input, gate: needs approval, session title: Fix the login flow`;
   - badge: `gate: needs fixes`;
