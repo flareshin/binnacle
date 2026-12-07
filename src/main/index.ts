@@ -158,7 +158,7 @@ async function main(): Promise<void> {
   app.on('window-all-closed', () => app.quit());
 
   await probeClaude(runtime, log);
-  if (smoke && SMOKE_PATH_ENABLED) await runSmoke(smoke, { controller, sessions, log, window, smokeOutput, quit: () => app.quit() });
+  if (smoke && SMOKE_PATH_ENABLED) await runSmoke(smoke, { controller, sessions, gate: gateProvider, log, window, smokeOutput, quit: () => app.quit() });
   else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
 }
 

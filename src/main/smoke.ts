@@ -4,17 +4,20 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { app, type BrowserWindow } from 'electron';
 import type { SessionView } from '../shared/ipc.ts';
 import type { AppController } from './controller.ts';
+import type { GateProvider } from './gateProvider.ts';
 import type { Logger } from './log.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
 const DRIVER_TIMEOUT_MS = 60_000;
 const SETTLE_MS = 3000;
+const GATE_READ_TIMEOUT_MS = 60_000;
+const CHAIN_NOT_IN_QUEUE = 'rv-20990101T000000Z-000000';
 const POLL_MS = 100;
 const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
@@ -29,6 +32,7 @@ export interface SmokeRequest {
 export interface SmokeContext {
   controller: AppController;
   sessions: SessionManager;
+  gate: GateProvider;
   log: Logger;
   window: BrowserWindow;
   smokeOutput: SmokeOutput;
@@ -50,6 +54,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
   try {
     if (request.step === 's2') await worktreeAndSettingsScenario(request.repo, context);
     else if (request.step === 'orphan') await orphanScenario(request.repo, context);
+    else if (request.step === 's3') await gateScenario(request.repo, context);
     else await persistedScenario(context);
   } catch (error) {
     log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
@@ -111,6 +116,24 @@ async function orphanScenario(repo: string, context: SmokeContext): Promise<void
   if (!main) throw new Error('main worktree not listed');
   const session = await openSession(main.id, context);
   context.log('smoke.orphan_ready', { sessionId: session.id, mainPid: process.pid });
+}
+
+async function gateScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, gate, log, window } = context;
+  if (!controller.snapshot().firstLaunch.dataDirsConfirmed) controller.confirmDataDirs();
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  const read = () => gate.snapshot().gates.find((view) => view.worktreeId === worktree.id);
+  const observed = await waitFor(() => read()?.checkedAt != null && read()?.checking === false, GATE_READ_TIMEOUT_MS);
+  log('smoke.gate_view', { observed, view: read(), queue: gate.snapshot().queue });
+  await sleep(SETTLE_MS);
+  const panel: unknown = await window.webContents.executeJavaScript(`document.querySelector('.gate-panel')?.innerText ?? null`);
+  const queue: unknown = await window.webContents.executeJavaScript(`document.querySelector('.approval-queue')?.innerText ?? null`);
+  log('smoke.gate_panel_text', { panel, queue });
+  await captureWindow(window, 'smoke-s3-gate.png', log);
+  log('smoke.approval_outside_queue', await gate.confirmChain(CHAIN_NOT_IN_QUEUE));
 }
 
 async function persistedScenario(context: SmokeContext): Promise<void> {
