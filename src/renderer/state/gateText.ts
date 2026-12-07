@@ -9,6 +9,12 @@ export function clockTime(iso: string): string {
   return `${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`;
 }
 
+export function gateBadgeLabel(badge: GateBadge | null): string {
+  if (badge === null) return `gate: ${CHECKING_TEXT}`;
+  const words = badge === 'NEEDS_FIXES' ? 'needs fixes' : badge.replace(/\*$/, '');
+  return `gate: ${words}`;
+}
+
 export type BadgeStyle = 'dim' | 'rose' | 'amber' | 'signed' | 'outline' | 'plain';
 
 export function badgeParts(badge: GateBadge | null): { text: string; starred: boolean; style: BadgeStyle } {

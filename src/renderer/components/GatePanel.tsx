@@ -8,12 +8,20 @@ interface GatePanelProps {
   view: GateView | null;
   openSessions: SessionView[];
   onJumpToSession: (sessionId: string) => void;
+  onClose?: () => void;
 }
 
-export function GatePanel({ worktreeName, view, openSessions, onJumpToSession }: GatePanelProps) {
+export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, onClose }: GatePanelProps) {
   return (
     <aside className="gate-panel" aria-label="Gate" aria-busy={view?.checking ?? false}>
-      <div className="gp-section-title">{worktreeName ? `GATE · ${worktreeName}` : 'GATE'}</div>
+      <div className="gp-title-row">
+        <div className="gp-section-title">{worktreeName ? `GATE · ${worktreeName}` : 'GATE'}</div>
+        {onClose && (
+          <button type="button" className="link-btn" onClick={onClose}>
+            Close
+          </button>
+        )}
+      </div>
       {worktreeName === null ? (
         <div className="placeholder-note">Select a worktree</div>
       ) : view === null || view.check === null ? (

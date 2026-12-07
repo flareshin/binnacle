@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { BinnacleApi, SessionView, StartRefusal } from '../../shared/ipc.ts';
 import { spawnSize, type TerminalSize } from '../state/sessionList.ts';
 import { canCreateSession, isLiveSession, NO_RETRY_TEXT, refusalText, sessionTabMark } from '../state/viewModel.ts';
@@ -14,6 +14,8 @@ interface SessionAreaProps {
   activeSessionId: string | null;
   sessionCap: number;
   createError: string | null;
+  newSessionSignal: number;
+  focusSignal: number;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (size: TerminalSize) => void;
   onCloseSession: (sessionId: string) => void;
@@ -27,6 +29,11 @@ export function SessionArea(props: SessionAreaProps) {
   const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
   const measureRef = useRef<HTMLDivElement>(null);
   const createAtFittedSize = () => props.onCreateSession(spawnSize(measureRef.current ? measureTerminalSize(measureRef.current) : undefined));
+  const createFromShortcut = useRef(createAtFittedSize);
+  createFromShortcut.current = worktreeSelected && gate.allowed ? createAtFittedSize : () => undefined;
+  useEffect(() => {
+    if (props.newSessionSignal > 0) createFromShortcut.current();
+  }, [props.newSessionSignal]);
 
   return (
     <div className="center-session">
@@ -68,7 +75,7 @@ export function SessionArea(props: SessionAreaProps) {
           return session.state.phase === 'refused' ? (
             <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} />
           ) : (
-            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} visible={visible} />
+            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} visible={visible} focusSignal={props.focusSignal} />
           );
         })}
       </div>

@@ -13,9 +13,10 @@ interface TerminalViewProps {
   sessionId: string;
   state: SessionState;
   visible: boolean;
+  focusSignal: number;
 }
 
-export function TerminalView({ api, router, sessionId, state, visible }: TerminalViewProps) {
+export function TerminalView({ api, router, sessionId, state, visible, focusSignal }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
@@ -69,6 +70,10 @@ export function TerminalView({ api, router, sessionId, state, visible }: Termina
     if (visible && !ended) terminal.focus();
     if (visible && hostRef.current && hostRef.current.offsetWidth > 0) fitRef.current?.();
   }, [ended, visible]);
+
+  useEffect(() => {
+    if (focusSignal > 0 && visible) terminalRef.current?.focus();
+  }, [focusSignal, visible]);
 
   return (
     <div className="terminal-pane" hidden={!visible}>

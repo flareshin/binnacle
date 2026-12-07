@@ -1,7 +1,8 @@
 import { gateBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
-import { badgeParts, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+import { badgeParts, gateBadgeLabel, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+import { activityClass } from './Rails.tsx';
 import { worktreeActivityMark } from '../state/viewModel.ts';
 
 const AUTO_MERGE_TOOLTIP = "the auto_merge flag comes from the registry, which an agent can edit, until keel's show reports it";
@@ -170,12 +171,12 @@ function WorktreeRow({ worktree, isMain, sessions, gate, selected, onSelect, onR
         type="button"
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
-        aria-label={`${name}, ${activity.label}, gate: ${badge ?? parts.text}`}
+        aria-label={`${name}, ${activity.label}, ${gateBadgeLabel(badge)}`}
         title={worktree.path}
         onClick={onSelect}
       >
         <span className="wt-name">⎇ {name}</span>
-        <span className={`act-mark act-${markClass(activity.mark)}`} title={activity.label} aria-hidden="true">
+        <span className={`act-mark act-${activityClass(activity.mark)}`} title={activity.label} aria-hidden="true">
           {activity.mark}
         </span>
         <span className="wt-badge-line" aria-hidden="true">
@@ -197,11 +198,4 @@ function WorktreeRow({ worktree, isMain, sessions, gate, selected, onSelect, onR
       )}
     </div>
   );
-}
-
-function markClass(mark: string): string {
-  if (mark === '●') return 'waiting';
-  if (mark === '▲') return 'failed';
-  if (mark === '◌') return 'working';
-  return 'none';
 }

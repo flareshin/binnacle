@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
-import type { AppSnapshot, BinnacleApi, ProjectView, SessionView, WorktreeView } from '../shared/ipc.ts';
+import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionView, WorktreeView } from '../shared/ipc.ts';
+import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
+import type { Notice, NoticeTarget } from '../shared/notice.ts';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
+import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
 import { DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
-import { TitleBar } from './components/TitleBar.tsx';
+import { memoryWarningText, TitleBar } from './components/TitleBar.tsx';
+import { GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode } from './state/layout.ts';
 import { withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { isLiveSession } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
+const MAX_NOTICE_BANNERS = 3;
 
 type OpenSheet =
   | { kind: 'newWorktree'; project: ProjectView }
@@ -29,7 +34,14 @@ export function App({ api }: { api: BinnacleApi }) {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [totalMb, setTotalMb] = useState<number | null>(null);
+  const [metrics, setMetrics] = useState<AppMetrics | null>(null);
+  const mode = useLayoutMode();
+  const [gateExpanded, setGateExpanded] = useState(mode === 'full');
+  const [diffOpen, setDiffOpen] = useState(true);
+  const [diffRefresh, setDiffRefresh] = useState(0);
+  const [newSessionSignal, setNewSessionSignal] = useState(0);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const [noticeBanners, setNoticeBanners] = useState<Notice[]>([]);
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [] });
   const [approvalError, setApprovalError] = useState<string | null>(null);
@@ -47,6 +59,7 @@ export function App({ api }: { api: BinnacleApi }) {
     const stopData = api.onSessionData((sessionId, data) => router.push(sessionId, data));
     const stopState = api.onSessionState((sessionId, state) => {
       setSessions((current) => current.map((session) => (session.id === sessionId ? { ...session, state } : session)));
+      if (state.phase === 'waiting' || state.phase === 'ended') setDiffRefresh((count) => count + 1);
       if (state.phase === 'stopped') {
         setPluginDirsDismissed(null);
         load();
@@ -89,7 +102,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const gatesByWorktree = useMemo(() => new Map(gate.gates.map((view) => [view.worktreeId, view])), [gate]);
 
   useEffect(() => {
-    const read = () => void api.metrics().then((metrics) => setTotalMb(metrics.totalMb));
+    const read = () => void api.metrics().then(setMetrics);
     read();
     const timer = setInterval(read, METRICS_POLL_MS);
     return () => clearInterval(timer);
@@ -113,6 +126,44 @@ export function App({ api }: { api: BinnacleApi }) {
     },
     [sessions],
   );
+
+  useEffect(() => setGateExpanded(mode === 'full'), [mode]);
+
+  const focusTarget = useCallback((target: NoticeTarget) => {
+    setSelectedWorktreeId(target.worktreeId);
+    if (target.kind === 'session') setActiveSessionId(target.sessionId);
+    else setGateExpanded(true);
+  }, []);
+
+  useEffect(() => {
+    const stopBanner = api.onNoticeBanner((notice) =>
+      setNoticeBanners((current) => [notice, ...current.filter((shown) => shown.text !== notice.text)].slice(0, MAX_NOTICE_BANNERS)),
+    );
+    const stopFocus = api.onNoticeFocus(focusTarget);
+    return () => {
+      stopBanner();
+      stopFocus();
+    };
+  }, [api, focusTarget]);
+
+  const runMenuCommand = useRef<(command: MenuCommand) => void>(() => undefined);
+  runMenuCommand.current = (command) => {
+    const worktreeIds = projects.flatMap((project) => project.worktrees.map((worktree) => worktree.id));
+    const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
+    const tabIndex = tabIndexOf(command);
+    if (tabIndex !== null) {
+      const tab = tabs[tabIndex];
+      if (tab) setActiveSessionId(tab.id);
+    } else if (command === 'toggle-diff') setDiffOpen((open) => !open);
+    else if (command === 'toggle-gate-panel') setGateExpanded((expanded) => !expanded);
+    else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
+    else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
+    else {
+      const next = neighborId(worktreeIds, selectedWorktreeId, command === 'next-worktree' ? 1 : -1);
+      if (next !== null) selectWorktree(next);
+    }
+  };
+  useEffect(() => api.onMenuCommand((command) => runMenuCommand.current(command)), [api]);
 
   const createSession = useCallback(async (size: TerminalSize) => {
     if (selectedWorktreeId === null) return;
@@ -148,6 +199,8 @@ export function App({ api }: { api: BinnacleApi }) {
   );
 
   const pendingPluginDirs = snapshot?.pluginDirs.pending ?? null;
+  const gateInColumn = mode === 'full' && gateExpanded;
+  const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
   const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
   const titleBar = (
@@ -155,7 +208,17 @@ export function App({ api }: { api: BinnacleApi }) {
       isDevBuild={snapshot !== null && !snapshot.isPackaged}
       loginShell={snapshot?.loginShell ?? null}
       dataDirChanges={snapshot?.firstLaunch.dataDirChanges ?? []}
-      totalMb={totalMb}
+      metrics={metrics}
+    />
+  );
+
+  const gatePanel = (
+    <GatePanel
+      worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+      view={selectedGate}
+      openSessions={sessions}
+      onJumpToSession={setActiveSessionId}
+      onClose={mode === 'full' ? undefined : () => setGateExpanded(false)}
     />
   );
 
@@ -194,22 +257,55 @@ export function App({ api }: { api: BinnacleApi }) {
           onDone={closeSheet}
         />
       )}
-      <div className="workspace">
-        <Sidebar
-          projects={projects}
-          sessions={sessions}
-          selectedWorktreeId={selectedWorktreeId}
-          addProjectError={addProjectError}
-          gates={gatesByWorktree}
-          queue={gate.queue}
-          approvalError={approvalError}
-          onOpenApproval={(chainId) => void openApproval(chainId)}
-          onSelectWorktree={selectWorktree}
-          onAddProject={() => void addProject()}
-          onNewWorktree={(project) => setSheet({ kind: 'newWorktree', project })}
-          onRemoveWorktree={(worktree) => setSheet({ kind: 'removeWorktree', worktree })}
-          onRemoveProject={(project) => setSheet({ kind: 'removeProject', project })}
-        />
+      <div className="banners" role="status">
+        {metrics?.overBudget && <div className="global-banner">{memoryWarningText(metrics)}</div>}
+        {noticeBanners.map((notice) => (
+          <div className="global-banner notice-banner" key={notice.text}>
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                focusTarget(notice.target);
+                setNoticeBanners((current) => current.filter((shown) => shown !== notice));
+              }}
+            >
+              Show
+            </button>
+            <button type="button" className="link-btn" onClick={() => setNoticeBanners((current) => current.filter((shown) => shown !== notice))}>
+              Dismiss
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className={`workspace ${mode === 'compact' ? 'sidebar-railed' : ''} ${gateInColumn ? '' : 'gate-railed'}`}>
+        {mode === 'compact' ? (
+          <SidebarRail
+            projects={projects}
+            sessions={sessions}
+            gates={gatesByWorktree}
+            queue={gate.queue}
+            selectedWorktreeId={selectedWorktreeId}
+            onSelectWorktree={selectWorktree}
+            onAddProject={() => void addProject()}
+          />
+        ) : (
+          <Sidebar
+            projects={projects}
+            sessions={sessions}
+            selectedWorktreeId={selectedWorktreeId}
+            addProjectError={addProjectError}
+            gates={gatesByWorktree}
+            queue={gate.queue}
+            approvalError={approvalError}
+            onOpenApproval={(chainId) => void openApproval(chainId)}
+            onSelectWorktree={selectWorktree}
+            onAddProject={() => void addProject()}
+            onNewWorktree={(project) => setSheet({ kind: 'newWorktree', project })}
+            onRemoveWorktree={(worktree) => setSheet({ kind: 'removeWorktree', worktree })}
+            onRemoveProject={(project) => setSheet({ kind: 'removeProject', project })}
+          />
+        )}
         <main className="center-pane">
           <SessionArea
             api={api}
@@ -219,19 +315,34 @@ export function App({ api }: { api: BinnacleApi }) {
             activeSessionId={activeSessionId}
             sessionCap={snapshot?.sessionCap ?? 0}
             createError={createError}
+            newSessionSignal={newSessionSignal}
+            focusSignal={focusSignal}
             onSelectSession={setActiveSessionId}
             onCreateSession={(size) => void createSession(size)}
             onCloseSession={(sessionId) => void closeSession(sessionId)}
           />
-          <DiffDrawer />
+          <DiffDrawer api={api} worktreeId={selectedWorktreeId} open={diffOpen} refreshSignal={diffRefresh} onToggle={() => setDiffOpen((open) => !open)} />
         </main>
-        <GatePanel
-          worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
-          view={selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null)}
-          openSessions={sessions}
-          onJumpToSession={setActiveSessionId}
-        />
+        {gateInColumn ? (
+          gatePanel
+        ) : (
+          <GateRail view={selectedGate} expanded={gateExpanded} onToggle={() => setGateExpanded((expanded) => !expanded)} />
+        )}
+        {!gateInColumn && gateExpanded && <div className="gate-overlay">{gatePanel}</div>}
       </div>
     </div>
   );
+}
+
+function useLayoutMode(): LayoutMode {
+  const [mode, setMode] = useState<LayoutMode>(() => layoutMode(window.innerWidth));
+  useEffect(() => {
+    const queries = [GATE_RAIL_BELOW_PX, SIDEBAR_RAIL_BELOW_PX].map((px) => window.matchMedia(`(max-width: ${px - 1}px)`));
+    const update = () => setMode(layoutMode(window.innerWidth));
+    for (const query of queries) query.addEventListener('change', update);
+    return () => {
+      for (const query of queries) query.removeEventListener('change', update);
+    };
+  }, []);
+  return mode;
 }

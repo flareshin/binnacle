@@ -1,10 +1,201 @@
-export function DiffDrawer() {
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { diffHeaderText, emptyDiffText, patchLineKinds, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
+import type { BinnacleApi } from '../../shared/ipc.ts';
+import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, DRAWER_MIN_PX } from '../state/layout.ts';
+
+export const DIFF_POLL_MS = 15_000;
+const READING_TEXT = 'reading diff…';
+
+interface DiffDrawerProps {
+  api: BinnacleApi;
+  worktreeId: string | null;
+  open: boolean;
+  refreshSignal: number;
+  onToggle: () => void;
+}
+
+interface ExpandedFile {
+  path: string;
+  full: boolean;
+  diff: FileDiff | null;
+}
+
+export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: DiffDrawerProps) {
+  const [summary, setSummary] = useState<DiffSummary | null>(null);
+  const [expanded, setExpanded] = useState<ExpandedFile | null>(null);
+  const [height, setHeight] = useState(DRAWER_MIN_PX);
+  const latestRequest = useRef(0);
+  const expandedRef = useRef<ExpandedFile | null>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  expandedRef.current = expanded;
+
+  const readFile = useCallback(
+    async (path: string, full: boolean, request: number) => {
+      if (worktreeId === null) return;
+      const diff = await api.diffFile(worktreeId, path, full);
+      if (latestRequest.current === request) setExpanded((current) => (current?.path === path ? { path, full, diff } : current));
+    },
+    [api, worktreeId],
+  );
+
+  const refresh = useCallback(async () => {
+    if (worktreeId === null) return;
+    const request = ++latestRequest.current;
+    const read = await api.diffSummary(worktreeId);
+    if (latestRequest.current !== request) return;
+    setSummary(read);
+    const current = expandedRef.current;
+    if (current === null) return;
+    if (read.kind === 'read' && read.files.some((file) => file.path === current.path)) await readFile(current.path, current.full, request);
+    else setExpanded(null);
+  }, [api, worktreeId, readFile]);
+
+  useEffect(() => {
+    latestRequest.current++;
+    setSummary(null);
+    setExpanded(null);
+  }, [worktreeId]);
+
+  useEffect(() => {
+    if (!open || worktreeId === null) return;
+    void refresh();
+    const timer = setInterval(() => void refresh(), DIFF_POLL_MS);
+    return () => clearInterval(timer);
+  }, [open, worktreeId, refresh, refreshSignal]);
+
+  const toggleFile = (file: DiffFile) => {
+    if (expanded?.path === file.path) {
+      setExpanded(null);
+      return;
+    }
+    setExpanded({ path: file.path, full: false, diff: null });
+    void readFile(file.path, false, latestRequest.current);
+  };
+
+  const showFull = (path: string) => {
+    setExpanded({ path, full: true, diff: expanded?.diff ?? null });
+    void readFile(path, true, latestRequest.current);
+  };
+
+  const containerHeight = () => drawerRef.current?.parentElement?.clientHeight ?? window.innerHeight;
+  const resizeBy = (deltaPx: number) => setHeight((current) => clampDrawerHeight(current + deltaPx, containerHeight()));
+
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const handle = event.currentTarget;
+    const startY = event.clientY;
+    const startHeight = height;
+    handle.setPointerCapture(event.pointerId);
+    const move = (moveEvent: globalThis.PointerEvent) => setHeight(clampDrawerHeight(startHeight + startY - moveEvent.clientY, containerHeight()));
+    const stop = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', stop);
+      handle.removeEventListener('pointercancel', stop);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  };
+
+  const resizeByKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowUp') resizeBy(DRAWER_KEY_STEP_PX);
+    else if (event.key === 'ArrowDown') resizeBy(-DRAWER_KEY_STEP_PX);
+    else return;
+    event.preventDefault();
+  };
+
   return (
-    <section className="diff-drawer" aria-label="Diff">
-      <div className="diff-header">
-        <span>DIFF</span>
-        <span className="placeholder-note">Diff arrives in stage 4</span>
-      </div>
+    <section ref={drawerRef} className={`diff-drawer ${open ? 'open' : 'collapsed'}`} aria-label="Diff" style={open ? { height } : undefined}>
+      {open && (
+        <div
+          className="diff-resize"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize diff"
+          aria-valuemin={DRAWER_MIN_PX}
+          aria-valuemax={drawerMaxPx(containerHeight())}
+          aria-valuenow={height}
+          tabIndex={0}
+          onPointerDown={startDrag}
+          onKeyDown={resizeByKey}
+        />
+      )}
+      <button type="button" className="diff-header" aria-expanded={open} onClick={onToggle}>
+        <span>{worktreeId === null ? 'DIFF' : summary === null ? `DIFF · ${READING_TEXT}` : diffHeaderText(summary)}</span>
+        <span aria-hidden="true">{open ? '▾' : '▴'}</span>
+      </button>
+      {open && <DiffBody worktreeId={worktreeId} summary={summary} expanded={expanded} onToggleFile={toggleFile} onShowFull={showFull} />}
     </section>
+  );
+}
+
+interface DiffBodyProps {
+  worktreeId: string | null;
+  summary: DiffSummary | null;
+  expanded: ExpandedFile | null;
+  onToggleFile: (file: DiffFile) => void;
+  onShowFull: (path: string) => void;
+}
+
+function DiffBody({ worktreeId, summary, expanded, onToggleFile, onShowFull }: DiffBodyProps) {
+  if (worktreeId === null) return <div className="diff-body placeholder-note">Select a worktree</div>;
+  if (summary === null) return <div className="diff-body placeholder-note">{READING_TEXT}</div>;
+  if (summary.kind === 'failed') {
+    return (
+      <div className="diff-body diff-failed" role="alert">
+        Diff could not be read: {summary.error}
+      </div>
+    );
+  }
+  if (summary.files.length === 0) return <div className="diff-body placeholder-note">{emptyDiffText(summary.base)}</div>;
+  return (
+    <ul className="diff-body diff-files">
+      {summary.files.map((file) => {
+        const isOpen = expanded?.path === file.path;
+        return (
+          <li key={file.path}>
+            <button type="button" className="diff-file-row" aria-expanded={isOpen} onClick={() => onToggleFile(file)}>
+              <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+              <span className="diff-file-path">{file.path}</span>
+              <span className="diff-file-count">{fileCountText(file)}</span>
+            </button>
+            {isOpen && <FileLines expanded={expanded} onShowFull={onShowFull} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function fileCountText(file: DiffFile): string {
+  if (file.change === 'untracked') return 'untracked';
+  if (file.binary) return 'binary';
+  return `+${file.added} −${file.deleted}`;
+}
+
+function FileLines({ expanded, onShowFull }: { expanded: ExpandedFile; onShowFull: (path: string) => void }) {
+  const diff = expanded.diff;
+  if (diff === null) return <div className="diff-note">{READING_TEXT}</div>;
+  if (diff.kind === 'binary') return <div className="diff-note">binary file changed</div>;
+  if (diff.kind === 'untracked') return <div className="diff-note">untracked file: git diff does not list it until it is added</div>;
+  if (diff.kind === 'failed') return <div className="diff-note diff-failed">{diff.error}</div>;
+  const kinds = patchLineKinds(diff.lines);
+  return (
+    <div className="diff-lines" role="region" aria-label={`Diff of ${diff.path}`} tabIndex={0}>
+      {diff.lines.map((line, index) => (
+        <div key={index} className={`diff-line line-${kinds[index]}`}>
+          {line}
+        </div>
+      ))}
+      {diff.truncated && (
+        <div className="diff-truncated">
+          <span>
+            Showing the first {diff.lines.length} of {diff.totalLines} lines.
+          </span>{' '}
+          <button type="button" className="link-btn" onClick={() => onShowFull(diff.path)}>
+            Show full file diff
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
