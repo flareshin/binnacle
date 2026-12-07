@@ -61,6 +61,8 @@ None of the three tiers may look like proof, since the renderer is untrusted. No
 
 Each worktree row keeps **session activity** (right of the name) separate from **gate state** (badge under the name). "Waiting for input" and "needs approval" never share a word, color or shape.
 
+Between the name and the badge, a row shows the **title of the latest Claude Code session** run in that worktree folder: its custom title, else its generated summary, else its first prompt. The title is read from Claude's own session files, which an agent can write, so it is untrusted text and gets the unverified look (`12px`, `text-muted` italic, one line, ellipsis; the tooltip repeats the shown text). binnacle strips control, invisible and direction-override characters, removes the four state marks (signed, waiting, failed, working), and cuts the title at 80 characters. A worktree with no session shows no title line. Counted are the sessions Claude Code's `/resume` list shows, plus the Chat tabs binnacle itself opened in that worktree since it started, once a prompt was sent in them; the newer one gives the title. Other sessions started through the SDK or by a script are not counted, so a reviewer agent's prompt never becomes the title. No title is read when binnacle and its sessions use different Claude config dirs.
+
 1. **Session activity mark (`8px`).** It sums up the worktree's sessions; the first that applies wins:
    - `●` waiting for your input: solid sky dot.
    - `▲` a session failed (error, refused at start, stopped by settings watcher, restart limit reached): crimson triangle; its tooltip names the failure.
@@ -218,7 +220,7 @@ Native surfaces (drawn by the main process, not the renderer):
   - `⌘⇧G` toggle the gate panel;
   - `⌘⌥↑/↓` switch worktree.
 - **VoiceOver labels:**
-  - worktree row: `feat-login, waiting for your input, gate: needs approval`;
+  - worktree row: `feat-login, waiting for your input, gate: needs approval`; a session title is read last and named as one, after the real activity and gate state: `feat-login, waiting for your input, gate: needs approval, session title: Fix the login flow`;
   - badge: `gate: needs fixes`;
   - unverified value: `score 91, unverified`.
 - **No state by color alone.** Every badge has text, and every mark has a distinct shape.

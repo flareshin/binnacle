@@ -15,6 +15,7 @@ import {
   type OpenApprovalResult,
   type RemoveWorktreeResult,
   type WorktreeRemovalPlan,
+  type WorktreeTitles,
 } from '../shared/ipc.ts';
 import {
   isProjectId,
@@ -47,6 +48,7 @@ export interface AppServices {
   createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult>;
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
+  worktreeTitles(): Promise<WorktreeTitles>;
   confirmDataDirs(): void;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
@@ -125,6 +127,7 @@ export function registerIpc(
     if (!isWorktreeId(worktreeId)) return { ok: false, error: INVALID_REQUEST } satisfies RemoveWorktreeResult;
     return services.removeWorktree(worktreeId);
   });
+  handle(INVOKE_CHANNELS.worktreeTitles, () => services.worktreeTitles());
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
   handle(INVOKE_CHANNELS.confirmPluginDirs, () => services.confirmPluginDirs());
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));

@@ -21,6 +21,7 @@ const api: BinnacleApi = {
   createWorktree: (projectId, base, branch) => ipcRenderer.invoke(INVOKE_CHANNELS.createWorktree, projectId, base, branch),
   removalPlan: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.removalPlan, worktreeId),
   removeWorktree: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.removeWorktree, worktreeId),
+  worktreeTitles: () => ipcRenderer.invoke(INVOKE_CHANNELS.worktreeTitles),
   confirmDataDirs: () => ipcRenderer.invoke(INVOKE_CHANNELS.confirmDataDirs),
   confirmPluginDirs: () => ipcRenderer.invoke(INVOKE_CHANNELS.confirmPluginDirs),
   confirmCredentialHelper: (key) => ipcRenderer.invoke(INVOKE_CHANNELS.confirmCredentialHelper, key),

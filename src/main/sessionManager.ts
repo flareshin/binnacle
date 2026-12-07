@@ -78,6 +78,7 @@ export class SessionManager {
   readonly #labelCounters = new Map<string, number>();
   readonly #pendingKills = new Set<Promise<void>>();
   readonly #worktreeOfSession = new Map<string, string>();
+  readonly #promptedChatIds = new Set<string>();
   #closing = false;
 
   constructor(deps: SessionManagerDeps, events: SessionEvents) {
@@ -227,6 +228,10 @@ export class SessionManager {
     return [...this.#worktreeOfSession].filter(([, owner]) => owner === worktreeId).map(([sessionId]) => sessionId);
   }
 
+  promptedChatIdsEverIn(worktreeId: string): string[] {
+    return this.sessionIdsEverIn(worktreeId).filter((sessionId) => this.#promptedChatIds.has(sessionId));
+  }
+
   #addSession(worktreeId: string, kind: SessionKind, state: SessionState): Session {
     const id = this.#deps.newSessionId();
     const session: Session = {
@@ -297,6 +302,7 @@ export class SessionManager {
   #handleChatState(sessionId: string, state: SessionState): void {
     const session = this.#sessions.get(sessionId);
     if (!session || TERMINAL_PHASES.has(session.view.state.phase)) return;
+    if (state.phase === 'working') this.#promptedChatIds.add(sessionId);
     this.#setState(sessionId, session, state);
     if (TERMINAL_PHASES.has(state.phase)) void this.#killPty(sessionId, session);
   }

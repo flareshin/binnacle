@@ -43,6 +43,8 @@ import { SessionManager } from './sessionManager.ts';
 import { servicesWhileStarting, type StartedApp } from './startup.ts';
 import { keelPluginDisabledIn, keelPluginEnabled, projectSettingsFiles, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
+import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
+import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
 
 const RENDERER_ROOT = path.join(import.meta.dirname, '../renderer');
@@ -251,7 +253,14 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     const mainWorktree = location.project.worktrees.find((worktree) => worktree.path === location.project.root);
     return { worktreePath: location.worktree.path, projectRoot: location.project.root, mainBranch: mainWorktree?.branch ?? null, recordedBase: appState.worktreeBase(location.worktree.path) };
   });
-  return { runtime, controller, sessions, gate, diff, smokeOutput };
+  const titles = new WorktreeTitleReader({
+    latestSessionTitle: sdkLatestSessionTitle,
+    worktrees: () => projects.views().flatMap((project) => project.worktrees),
+    promptedChatIdsIn: (worktreeId) => sessions.promptedChatIdsEverIn(worktreeId),
+    readsSessionConfigDir: readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv),
+    log,
+  });
+  return { runtime, controller, sessions, gate, diff, titles, smokeOutput };
 }
 
 async function readSessionDenies(runtime: Runtime, sessionId: string): Promise<SessionDeny[]> {

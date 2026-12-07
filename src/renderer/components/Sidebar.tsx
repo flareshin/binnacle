@@ -1,5 +1,5 @@
 import { worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
-import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
+import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, gateBadgeLabel, MERGE_READINESS_TOOLTIP, queueUnreadText } from '../state/gateText.ts';
@@ -11,6 +11,7 @@ const AUTO_MERGE_TOOLTIP = "the auto_merge flag comes from the registry, which a
 interface SidebarProps {
   projects: ProjectView[];
   sessions: SessionView[];
+  worktreeTitles: WorktreeTitles;
   selectedWorktreeId: string | null;
   addProjectError: string | null;
   gates: ReadonlyMap<string, GateView>;
@@ -55,6 +56,7 @@ export function Sidebar(props: SidebarProps) {
               key={project.id}
               project={project}
               sessions={sessions}
+              worktreeTitles={props.worktreeTitles}
               gates={props.gates}
               keelLessBadge={props.keelLessBadge}
               selectedWorktreeId={selectedWorktreeId}
@@ -121,6 +123,7 @@ function ApprovalQueue({ queue, unread, error, onOpen }: ApprovalQueueProps) {
 interface ProjectGroupProps {
   project: ProjectView;
   sessions: SessionView[];
+  worktreeTitles: WorktreeTitles;
   gates: ReadonlyMap<string, GateView>;
   keelLessBadge: GateBadge | null;
   selectedWorktreeId: string | null;
@@ -130,7 +133,7 @@ interface ProjectGroupProps {
   onRemoveProject: () => void;
 }
 
-function ProjectGroup({ project, sessions, gates, keelLessBadge, selectedWorktreeId, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
+function ProjectGroup({ project, sessions, worktreeTitles, gates, keelLessBadge, selectedWorktreeId, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
   const linkedWorktrees = project.worktrees.filter((worktree) => worktree.path !== project.root);
   return (
     <div className="project-group">
@@ -155,6 +158,7 @@ function ProjectGroup({ project, sessions, gates, keelLessBadge, selectedWorktre
           key={worktree.id}
           worktree={worktree}
           isMain={worktree.path === project.root}
+          sessionTitle={worktreeTitles[worktree.id] ?? null}
           sessions={sessions.filter((session) => session.worktreeId === worktree.id)}
           gate={gates.get(worktree.id) ?? null}
           keelLessBadge={keelLessBadge}
@@ -178,6 +182,7 @@ function ProjectGroup({ project, sessions, gates, keelLessBadge, selectedWorktre
 interface WorktreeRowProps {
   worktree: WorktreeView;
   isMain: boolean;
+  sessionTitle: string | null;
   sessions: SessionView[];
   gate: GateView | null;
   keelLessBadge: GateBadge | null;
@@ -186,7 +191,7 @@ interface WorktreeRowProps {
   onRemove: () => void;
 }
 
-function WorktreeRow({ worktree, isMain, sessions, gate, keelLessBadge, selected, onSelect, onRemove }: WorktreeRowProps) {
+function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessBadge, selected, onSelect, onRemove }: WorktreeRowProps) {
   const activity = worktreeActivityMark(sessions.map((session) => session.state));
   const name = worktreeName(worktree);
   const badge = worktreeBadge(gate, keelLessBadge);
@@ -197,7 +202,7 @@ function WorktreeRow({ worktree, isMain, sessions, gate, keelLessBadge, selected
         type="button"
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
-        aria-label={`${name}, ${activity.label}, ${gateBadgeLabel(badge)}`}
+        aria-label={`${name}, ${activity.label}, ${gateBadgeLabel(badge)}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
         title={worktree.path}
         onClick={onSelect}
       >
@@ -205,6 +210,11 @@ function WorktreeRow({ worktree, isMain, sessions, gate, keelLessBadge, selected
         <span className={`act-mark act-${activityClass(activity.mark)}`} title={activity.label} aria-hidden="true">
           {activity.mark}
         </span>
+        {sessionTitle !== null && (
+          <span className="wt-title" title={sessionTitle}>
+            {sessionTitle}
+          </span>
+        )}
         <span className="wt-badge-line" aria-hidden="true">
           <span className={`gate-badge badge-${parts.style}`}>
             {parts.style === 'signed' && '⚿ '}

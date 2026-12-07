@@ -76,6 +76,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
     - `not ready`: none of the above.
   - "Waiting for input" and "needs approval" never share a word, a color or a shape.
   - A collapsed project shows `●` when any of its worktrees waits for input.
+  - Under the name, a row shows the title of the latest Claude Code session run in that worktree, when there is one, so a worktree with a generated branch name can be told apart. It is untrusted text in the unverified look. Chat tabs binnacle opened since it started count; other SDK or scripted sessions do not.
 - **Actions:** add a project; add a worktree from a base branch; remove a worktree; add a session (see Flows).
 - **Approval queue** (bottom):
   - Header: "Needs your approval in Terminal.app (N)".
@@ -166,7 +167,7 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **Dark and light themes.** Both meet WCAG AA: text at least 4.5:1, including muted "unverified" text, and at least 11 px.
 - **No state by color alone.** Every badge has text and every mark has a shape.
 - **Keyboard.** Every action works from the keyboard, with a visible focus ring. Focus order: title bar, sidebar, tabs, session, diff, gate panel. The designer proposes shortcuts for: switch worktree, switch tab, new session, focus the input, toggle the diff, toggle the gate panel.
-- **VoiceOver.** Each worktree row reads as, for example, "feat-login, waiting for your input, gate: needs approval".
+- **VoiceOver.** Each worktree row reads as, for example, "feat-login, waiting for your input, gate: needs approval". A session title, when there is one, is read last, as "session title: …".
 - **Korean input.** Enter during IME composition never sends. The composition underline shows in chat and in the terminal.
 
 ## Not yet in DESIGN.md
