@@ -1,6 +1,6 @@
 import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
 import type { GitResult, GitRunner } from './git.ts';
-import { gitFailureLine, listBaseBranches } from './worktreeOps.ts';
+import { fullBaseRef, gitFailureLine, listBaseBranches } from './worktreeOps.ts';
 
 const DEFAULT_BRANCHES = ['main', 'master'] as const;
 const ORIGIN_PREFIX = 'origin/';
@@ -73,16 +73,16 @@ export async function integrationBase(git: GitRunner, projectRoot: string, mainB
   if (!listed.ok) return listed;
   if (listed.source === 'remote') return originBase(git, projectRoot, listed.bases);
   const local = [...DEFAULT_BRANCHES, ...(mainBranch === null ? [] : [mainBranch])].find((name) => listed.bases.includes(name));
-  return local ? { ok: true, base: local } : { ok: false, error: 'No local default branch (main or master) to diff against' };
+  return local ? { ok: true, base: fullBaseRef('local', local) } : { ok: false, error: 'No local default branch (main or master) to diff against' };
 }
 
 async function originBase(git: GitRunner, projectRoot: string, remoteBases: readonly string[]): Promise<IntegrationBase> {
   const originBranches = remoteBases.filter((name) => name.startsWith(ORIGIN_PREFIX) && name !== `${ORIGIN_PREFIX}HEAD`);
   const head = await git('originHead', projectRoot);
   const named = head.ok ? head.stdout.trim() : '';
-  if (originBranches.includes(named)) return { ok: true, base: named };
+  if (originBranches.includes(named)) return { ok: true, base: fullBaseRef('remote', named) };
   const fallback = DEFAULT_BRANCHES.map((name) => `${ORIGIN_PREFIX}${name}`).find((name) => originBranches.includes(name));
-  if (fallback) return { ok: true, base: fallback };
+  if (fallback) return { ok: true, base: fullBaseRef('remote', fallback) };
   return { ok: false, error: 'origin/HEAD is not set and origin has no main or master branch' };
 }
 

@@ -25,6 +25,10 @@ export async function listBaseBranches(git: GitRunner, root: string): Promise<Ba
   return { ok: true, source: 'local', bases: refNames(local.stdout, LOCAL_PREFIX) };
 }
 
+export function fullBaseRef(source: 'remote' | 'local', base: string): string {
+  return `${source === 'remote' ? REMOTE_PREFIX : LOCAL_PREFIX}${base}`;
+}
+
 export type CreatedWorktree = { ok: true; path: string; baseRef: string } | { ok: false; error: string };
 
 export interface CreateWorktreeRequest {
@@ -45,9 +49,10 @@ export async function createWorktree(git: GitRunner, exists: PathExists, request
   if ((await git('branchExists', root, { branch })).ok) return { ok: false, error: 'Branch exists' };
   if (exists(folder)) return { ok: false, error: 'Folder exists' };
 
-  const added = await git('worktreeAdd', root, { branch, path: folder, base });
+  const baseRef = fullBaseRef(listed.source, base);
+  const added = await git('worktreeAdd', root, { branch, path: folder, base: baseRef });
   if (!added.ok) return { ok: false, error: `git worktree add failed: ${gitFailureLine(added)}` };
-  return { ok: true, path: folder, baseRef: `${listed.source === 'remote' ? REMOTE_PREFIX : LOCAL_PREFIX}${base}` };
+  return { ok: true, path: folder, baseRef };
 }
 
 export async function countChangedFiles(git: GitRunner, worktreePath: string): Promise<number | null> {

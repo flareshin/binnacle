@@ -38,10 +38,17 @@ export function patchLineKinds(lines: readonly string[]): PatchLineKind[] {
   });
 }
 
+const BASE_REF_PREFIXES = ['refs/heads/', 'refs/remotes/'] as const;
+
+export function baseLabel(baseRef: string): string {
+  const prefix = BASE_REF_PREFIXES.find((candidate) => baseRef.startsWith(candidate));
+  return prefix === undefined ? baseRef : baseRef.slice(prefix.length);
+}
+
 export function diffHeaderText(summary: DiffSummary): string {
-  if (summary.kind === 'failed') return summary.base === null ? 'DIFF' : `DIFF vs ${summary.base}`;
+  if (summary.kind === 'failed') return summary.base === null ? 'DIFF' : `DIFF vs ${baseLabel(summary.base)}`;
   const count = summary.files.length;
-  return `DIFF vs ${summary.base} · ${count} ${count === 1 ? 'file' : 'files'} +${summary.added} −${summary.deleted}`;
+  return `DIFF vs ${baseLabel(summary.base)} · ${count} ${count === 1 ? 'file' : 'files'} +${summary.added} −${summary.deleted}`;
 }
 
 export function diffLimitText(diff: Extract<FileDiff, { kind: 'lines' }>): string {
@@ -54,5 +61,5 @@ export function numstatChanged(previous: DiffFile | undefined, next: DiffFile): 
 }
 
 export function emptyDiffText(base: string): string {
-  return `No changes against ${base}`;
+  return `No changes against ${baseLabel(base)}`;
 }

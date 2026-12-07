@@ -21,7 +21,7 @@ test('a repo without a remote diffs against its local main, listing tracked chan
   const summary = await reader.summary('w1');
   assert.deepEqual(summary, {
     kind: 'read',
-    base: 'main',
+    base: 'refs/heads/main',
     files: [
       { path: 'README.md', change: 'diffed', added: 1, deleted: 0, binary: false },
       { path: 'notes.txt', change: 'untracked', added: 0, deleted: 0, binary: false },
@@ -55,8 +55,9 @@ test('a clean worktree reads as an empty list, and the empty text names the base
   t.after(box.cleanup);
   const repo = box.initRepo('clean');
   const summary = await readerFor(box, repo).summary('w1');
-  assert.deepEqual(summary, { kind: 'read', base: 'main', files: [], added: 0, deleted: 0 });
-  assert.equal(emptyDiffText('main'), 'No changes against main');
+  assert.deepEqual(summary, { kind: 'read', base: 'refs/heads/main', files: [], added: 0, deleted: 0 });
+  assert.equal(emptyDiffText('refs/heads/main'), 'No changes against main');
+  assert.equal(emptyDiffText('refs/remotes/origin/main'), 'No changes against origin/main');
 });
 
 test('a clone diffs against origin/HEAD from the merge base, so newer upstream commits do not show as deletions', async (t) => {
@@ -73,7 +74,7 @@ test('a clone diffs against origin/HEAD from the merge base, so newer upstream c
   assert.deepEqual(head, { ok: true, stdout: 'origin/main\n' });
   const summary = await readerFor(box, clone).summary('w1');
   assert.ok(summary.kind === 'read', JSON.stringify(summary));
-  assert.equal(summary.base, 'origin/main');
+  assert.equal(summary.base, 'refs/remotes/origin/main');
   assert.deepEqual(summary.files.map((file) => file.path), ['README.md']);
 });
 
@@ -84,7 +85,7 @@ test('without origin/HEAD the base falls back to origin/main', async (t) => {
   box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
   const clone = path.join(box.dir, 'clone');
   box.fixtureGit(clone, 'remote', 'set-head', 'origin', '-d');
-  assert.deepEqual(await integrationBase(box.git, clone, 'main'), { ok: true, base: 'origin/main' });
+  assert.deepEqual(await integrationBase(box.git, clone, 'main'), { ok: true, base: 'refs/remotes/origin/main' });
 });
 
 test('a local repo whose only branch is the main worktree branch uses that branch, and none at all is a failure', async (t) => {
@@ -92,7 +93,7 @@ test('a local repo whose only branch is the main worktree branch uses that branc
   t.after(box.cleanup);
   const repo = box.initRepo('trunk');
   box.fixtureGit(repo, 'branch', '-m', 'main', 'trunk');
-  assert.deepEqual(await integrationBase(box.git, repo, 'trunk'), { ok: true, base: 'trunk' });
+  assert.deepEqual(await integrationBase(box.git, repo, 'trunk'), { ok: true, base: 'refs/heads/trunk' });
   const failed = await readerFor(box, repo, repo, null).summary('w1');
   assert.deepEqual(failed, { kind: 'failed', base: null, error: 'No local default branch (main or master) to diff against' });
 });
@@ -105,7 +106,7 @@ test('a worktree with no merge base is a failure with git\'s reason, never the e
   box.commitFile(repo, 'other.txt', 'unrelated\n');
   const summary = await readerFor(box, repo).summary('w1');
   assert.equal(summary.kind, 'failed');
-  assert.ok(summary.kind === 'failed' && summary.base === 'main' && /git diff failed: .+/.test(summary.error), JSON.stringify(summary));
+  assert.ok(summary.kind === 'failed' && summary.base === 'refs/heads/main' && /git diff failed: .+/.test(summary.error), JSON.stringify(summary));
 });
 
 test('only a file from the last list can be diffed, and its name is a literal path, not pathspec magic', async (t) => {

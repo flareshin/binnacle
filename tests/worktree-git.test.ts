@@ -96,3 +96,18 @@ test('the folder preview sits next to the repo with slashes flattened', () => {
   assert.equal(worktreeFolder('/repos/web-app', 'feat/login'), '/repos/web-app-feat-login');
   assert.equal(worktreeFolder('/web-app', 'x'), '/web-app-x');
 });
+
+test('a worktree is created from the full ref of the base, so a local branch that shadows a remote name is not picked', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  const clone = path.join(box.dir, 'clone');
+  box.fixtureGit(box.dir, 'clone', '--quiet', upstream, clone);
+  box.fixtureGit(clone, 'checkout', '--quiet', '-b', 'origin/main');
+  box.commitFile(clone, 'shadow.txt', 'local branch named like the remote one\n');
+  box.fixtureGit(clone, 'checkout', '--quiet', 'main');
+  const created = await createWorktree(box.git, existsSync, { root: clone, base: 'origin/main', branch: 'feat' });
+  assert.ok(created.ok, JSON.stringify(created));
+  assert.equal(created.baseRef, 'refs/remotes/origin/main');
+  assert.equal(existsSync(path.join(created.path, 'shadow.txt')), false);
+});
