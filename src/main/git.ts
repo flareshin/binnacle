@@ -20,6 +20,20 @@ export const GIT_COMMAND_TABLE = {
 
 export type GitCommandName = keyof typeof GIT_COMMAND_TABLE;
 
+export const GIT_COMMAND_CONFIG = {
+  fetchAll: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
+} as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
+
+const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {
+  diff: ['--no-ext-diff', '--no-textconv'],
+  log: ['--no-ext-diff', '--no-textconv'],
+};
+
+export function missingRequiredFlags(argv: readonly string[]): string[] {
+  const required = REQUIRED_FLAGS[argv[0] ?? ''] ?? [];
+  return required.filter((flag) => !argv.includes(flag));
+}
+
 export interface GitParams {
   branch?: string;
   path?: string;
@@ -34,10 +48,12 @@ const MAX_REF_LENGTH = 200;
 
 export function gitArgv(name: GitCommandName, params: GitParams = {}): string[] {
   if (!Object.hasOwn(GIT_COMMAND_TABLE, name)) throw new Error(`git command not in table: ${String(name)}`);
-  const args = GIT_COMMAND_TABLE[name].map((token) =>
-    token.replace(PLACEHOLDER, (_match, param: ParamName) => checkedParam(param, params[param])),
-  );
-  return [...GIT_GLOBAL_ARGS, ...args];
+  const entry: readonly string[] = GIT_COMMAND_TABLE[name];
+  const missing = missingRequiredFlags(entry);
+  if (missing.length > 0) throw new Error(`git command ${name} lacks ${missing.join(' ')}`);
+  const args = entry.map((token) => token.replace(PLACEHOLDER, (_match, param: ParamName) => checkedParam(param, params[param])));
+  const config: readonly string[] = GIT_COMMAND_CONFIG[name as keyof typeof GIT_COMMAND_CONFIG] ?? [];
+  return [...GIT_GLOBAL_ARGS, ...config, ...args];
 }
 
 function checkedParam(name: ParamName, value: string | undefined): string {

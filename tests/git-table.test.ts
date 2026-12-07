@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ALLOWED_GIT_SUBCOMMANDS, GIT_BINARY, GIT_COMMAND_TABLE, gitArgv, type GitCommandName } from '../src/main/git.ts';
+import {
+  ALLOWED_GIT_SUBCOMMANDS,
+  GIT_BINARY,
+  GIT_COMMAND_CONFIG,
+  GIT_COMMAND_TABLE,
+  gitArgv,
+  missingRequiredFlags,
+  type GitCommandName,
+} from '../src/main/git.ts';
 
 test('the allowed subcommands are pinned', () => {
   assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse']);
@@ -32,12 +40,33 @@ test('the only worktree writes are add and remove, and neither forces', () => {
 
 const PARAMS = { branch: 'feat/login', path: '/repos/web-app-feat-login', base: 'origin/main' };
 
-test('every built argv disables fsmonitor first and uses an allowed subcommand', () => {
+test('every built argv disables fsmonitor first and uses an allowed subcommand after its config', () => {
   for (const name of Object.keys(GIT_COMMAND_TABLE) as GitCommandName[]) {
     const argv = gitArgv(name, PARAMS);
+    const config: readonly string[] = GIT_COMMAND_CONFIG[name as keyof typeof GIT_COMMAND_CONFIG] ?? [];
     assert.deepEqual(argv.slice(0, 2), ['-c', 'core.fsmonitor=false'], name);
-    assert.ok((ALLOWED_GIT_SUBCOMMANDS as readonly string[]).includes(argv[2] ?? ''), name);
+    assert.deepEqual(argv.slice(2, 2 + config.length), [...config], name);
+    assert.ok((ALLOWED_GIT_SUBCOMMANDS as readonly string[]).includes(argv[2 + config.length] ?? ''), name);
   }
+});
+
+test('fetch runs plain ssh with no credential helper and no ext transport', () => {
+  assert.deepEqual(GIT_COMMAND_CONFIG, {
+    fetchAll: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
+  });
+  assert.deepEqual(gitArgv('fetchAll'), [
+    '-c', 'core.fsmonitor=false',
+    '-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never',
+    'fetch', '--all', '--quiet',
+  ]);
+});
+
+test('a diff or log entry must turn off external diff and textconv', () => {
+  assert.deepEqual(missingRequiredFlags(['diff', '--stat']), ['--no-ext-diff', '--no-textconv']);
+  assert.deepEqual(missingRequiredFlags(['log', '--no-ext-diff', '--oneline']), ['--no-textconv']);
+  assert.deepEqual(missingRequiredFlags(['diff', '--no-ext-diff', '--no-textconv']), []);
+  assert.deepEqual(missingRequiredFlags(['status', '--porcelain=v1']), []);
+  for (const argv of Object.values(GIT_COMMAND_TABLE)) assert.deepEqual(missingRequiredFlags(argv), [], argv.join(' '));
 });
 
 test('placeholders are filled only after the end of options', () => {
