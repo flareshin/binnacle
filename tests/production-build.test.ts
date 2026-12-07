@@ -41,7 +41,11 @@ test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privi
   });
 });
 
-test('the keel install script ships outside the asar as Contents/Resources/keel-install.command, the only extra resource', () => {
+test('the keel install and update scripts ship outside the asar next to the library they source, the only extra resources', () => {
   const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { extraResources: unknown };
-  assert.deepEqual(builder.extraResources, [{ from: 'resources/keel-install.command', to: 'keel-install.command' }]);
+  assert.deepEqual(builder.extraResources, [
+    { from: 'resources/keel-install.command', to: 'keel-install.command' },
+    { from: 'resources/keel-update.command', to: 'keel-update.command' },
+    { from: 'resources/keel-setup-lib.sh', to: 'keel-setup-lib.sh' },
+  ]);
 });

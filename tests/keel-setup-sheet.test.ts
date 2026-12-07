@@ -6,7 +6,7 @@ import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { worktreeBadge, type GateView } from '../src/shared/gate.ts';
 import type { BinaryView } from '../src/shared/ipc.ts';
-import { KEEL_DRIFT_BADGE, KEEL_LESS_BADGE, KEEL_LINK_DRIFT_CHIP, KEEL_NOT_INSTALLED_CHIP, keelLessBadge, type KeelCheckView, type KeelSetupView } from '../src/shared/keelSetup.ts';
+import { KEEL_DRIFT_BADGE, KEEL_LESS_BADGE, KEEL_LINK_DRIFT_CHIP, KEEL_NOT_INSTALLED_CHIP, KEEL_UPDATE_CHIP, keelLessBadge, type KeelCheckView, type KeelSetupView } from '../src/shared/keelSetup.ts';
 import { badgeParts } from '../src/renderer/state/gateText.ts';
 import { GATE_BADGE_CODES } from '../src/renderer/state/viewModel.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -25,13 +25,50 @@ const CHECKS: KeelCheckView[] = [
 ];
 
 function readView(overrides: Partial<Extract<KeelSetupView, { state: 'read' }>> = {}): Extract<KeelSetupView, { state: 'read' }> {
-  return { state: 'read', checks: CHECKS, missing: true, status: 'not_installed', registry: { kind: 'none' }, firstRun: true, dismissed: false, installAvailable: true, ...overrides };
+  return { state: 'read', checks: CHECKS, missing: true, status: 'not_installed', registry: { kind: 'none' }, update: { kind: 'not_checked' }, firstRun: true, dismissed: false, installAvailable: true, updateScriptAvailable: true, ...overrides };
 }
 
 function renderSheet(view: Extract<KeelSetupView, { state: 'read' }>): string {
   const noop = () => {};
-  return renderToStaticMarkup(createElement(KeelSetupSheet, { view, onInstall: noop, onCopy: noop, onCheckAgain: noop, onDismiss: noop }));
+  return renderToStaticMarkup(createElement(KeelSetupSheet, { view, onInstall: noop, onUpdate: noop, onCopy: noop, onCheckAgain: noop, onDismiss: noop }));
 }
+
+const INSTALLED = { missing: false, status: 'installed', checks: CHECKS.map((check) => ({ ...check, ok: true })) } as const;
+const HEAD = '1111111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const LATEST = '2222222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+test('an available update shows both commits, the Update keel button first and the update chip', () => {
+  const view = readView({ ...INSTALLED, update: { kind: 'available', head: HEAD, latest: LATEST } });
+  const html = renderSheet(view);
+  const buttons = [...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text);
+  assert.deepEqual(buttons, ['Update keel', 'Install keel', 'Copy commands', 'Check again', 'Close']);
+  assert.match(html, /data-keel-update="available"[^>]*>A newer keel is on origin \(1111111111 here, 2222222222 there\)\./);
+  assert.match(html, /~\/git\/keel\/bin\/keel update/);
+  assert.match(html, /start new ones afterwards/);
+  const titleBar = renderToStaticMarkup(
+    createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics: null, auth: null, keelSetup: view, onOpenKeelSetup: () => {} }),
+  );
+  assert.ok(titleBar.includes(`>${KEEL_UPDATE_CHIP}</button>`), titleBar);
+});
+
+test('a dev build shows the update command to run by hand and disables Update keel', () => {
+  const html = renderSheet(readView({ ...INSTALLED, update: { kind: 'available', head: HEAD, latest: LATEST }, updateScriptAvailable: false }));
+  assert.match(html, /<button[^>]*disabled=""[^>]*>Update keel</);
+  assert.match(html, /Run ~\/git\/keel\/bin\/keel update in Terminal\.app/);
+});
+
+test('a failed update check says so and never reads as up to date; a current or unchecked keel offers no Update button', () => {
+  const unknown = renderSheet(readView({ ...INSTALLED, update: { kind: 'unknown', detail: 'origin not reached: timeout' } }));
+  assert.match(unknown, /Could not check for a newer keel \(origin not reached: timeout\)\. This is not a sign that keel is up to date\./);
+  assert.doesNotMatch(unknown, /Update keel</);
+  const current = renderSheet(readView({ ...INSTALLED, update: { kind: 'current', head: HEAD } }));
+  assert.match(current, /keel is at origin&#x27;s latest commit \(1111111111\)\./);
+  assert.doesNotMatch(current, /Update keel</);
+  assert.doesNotMatch(renderSheet(readView(INSTALLED)), /data-keel-update|Update keel</);
+  const checking = renderSheet(readView({ ...INSTALLED, update: { kind: 'checking' } }));
+  assert.match(checking, /data-keel-update="checking"[^>]*>Checking origin for a newer keel…/);
+  assert.doesNotMatch(checking, /Update keel</);
+});
 
 test('the sheet lists every check with a worded pass or missing state, in order, as a labelled modal', () => {
   const html = renderSheet(readView());

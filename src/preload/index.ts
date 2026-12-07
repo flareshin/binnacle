@@ -27,6 +27,7 @@ const api: BinnacleApi = {
   setPaneWidth: (side, px) => ipcRenderer.invoke(INVOKE_CHANNELS.setPaneWidth, side, px),
   checkKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.checkKeel),
   installKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.installKeel),
+  updateKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.updateKeel),
   copyKeelCommands: () => ipcRenderer.invoke(INVOKE_CHANNELS.copyKeelCommands),
   dismissKeelSetup: () => ipcRenderer.invoke(INVOKE_CHANNELS.dismissKeelSetup),
   quit: () => void ipcRenderer.invoke(INVOKE_CHANNELS.quit),

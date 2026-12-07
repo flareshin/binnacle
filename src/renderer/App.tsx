@@ -152,6 +152,7 @@ export function App({ api }: { api: BinnacleApi }) {
   useEffect(() => setGateExpanded(mode === 'full'), [mode]);
 
   const focusTarget = useCallback((target: NoticeTarget) => {
+    if (target.kind === 'keel_setup') return setKeelSheetRequested(true);
     setSelectedWorktreeId(target.worktreeId);
     if (target.kind === 'session') setActiveSessionId(target.sessionId);
     else setGateExpanded(true);
@@ -180,6 +181,7 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (command === 'toggle-gate-panel') setGateExpanded((expanded) => !expanded);
     else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
+    else if (command === 'open-keel-setup') setKeelSheetRequested(true);
     else {
       const next = neighborId(worktreeIds, selectedWorktreeId, command === 'next-worktree' ? 1 : -1);
       if (next !== null) selectWorktree(next);
@@ -316,6 +318,7 @@ export function App({ api }: { api: BinnacleApi }) {
         <KeelSetupSheet
           view={keelSheetView}
           onInstall={() => api.installKeel()}
+          onUpdate={() => api.updateKeel()}
           onCopy={() => api.copyKeelCommands()}
           onCheckAgain={() => api.checkKeel().then((view) => setSnapshot((current) => (current ? { ...current, keelSetup: view } : current)))}
           onDismiss={dismissKeelSheet}

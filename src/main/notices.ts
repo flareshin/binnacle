@@ -1,6 +1,7 @@
 import { awaitsApproval, type GateView, type Verdict } from '../shared/gate.ts';
 import type { SessionState } from '../shared/ipc.ts';
-import { needsFixesNoticeText, passNoticeText, waitingNoticeText, type Notice } from '../shared/notice.ts';
+import type { KeelUpdateResult } from '../shared/keelSetup.ts';
+import { keelUpdateNoticeText, needsFixesNoticeText, passNoticeText, waitingNoticeText, type Notice } from '../shared/notice.ts';
 
 export const WAITING_NOTICE_COOLDOWN_MS = 60_000;
 
@@ -30,6 +31,16 @@ export class WaitingNotices {
     if (last !== undefined && now - last < WAITING_NOTICE_COOLDOWN_MS) return null;
     this.#lastNoticeAt.set(sessionId, now);
     return { text: waitingNoticeText(event.worktreeName), target: { kind: 'session', worktreeId, sessionId } };
+  }
+}
+
+export class KeelUpdateNotices {
+  #announcedOriginCommit: string | null = null;
+
+  onUpdateRead(update: KeelUpdateResult): Notice | null {
+    if (update.kind !== 'available' || update.latest === this.#announcedOriginCommit) return null;
+    this.#announcedOriginCommit = update.latest;
+    return { text: keelUpdateNoticeText(update.head, update.latest), target: { kind: 'keel_setup' } };
   }
 }
 

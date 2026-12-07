@@ -4,7 +4,7 @@ import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
 export const GIT_GLOBAL_ARGS = ['-c', 'core.fsmonitor=false'] as const;
-export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote'] as const;
+export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base'] as const;
 
 export const GIT_COMMAND_TABLE = {
   worktreeList: ['worktree', 'list', '--porcelain'],
@@ -20,12 +20,19 @@ export const GIT_COMMAND_TABLE = {
   diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z', '--merge-base', '<base>', '--'],
   diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', '<base>', '--', '<file>'],
   originUrl: ['remote', 'get-url', 'origin'],
+  headCommit: ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'],
+  originHeadCommit: ['ls-remote', '--exit-code', 'origin', 'HEAD'],
+  commitPresent: ['rev-parse', '--verify', '--quiet', '<commit>^{commit}'],
+  headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
 export type GitCommandName = keyof typeof GIT_COMMAND_TABLE;
 
+const NETWORK_CONFIG = ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'] as const;
+
 export const GIT_COMMAND_CONFIG = {
-  fetchAll: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
+  fetchAll: NETWORK_CONFIG,
+  originHeadCommit: NETWORK_CONFIG,
   diffFile: ['--literal-pathspecs'],
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 
@@ -44,11 +51,12 @@ export interface GitParams {
   path?: string;
   base?: string;
   file?: string;
+  commit?: string;
 }
 
 type ParamName = keyof GitParams;
 
-const PLACEHOLDER = /<(branch|path|base|file)>/g;
+const PLACEHOLDER = /<(branch|path|base|file|commit)>/g;
 const MAX_FILE_PATH_LENGTH = 4096;
 const REF_CHARACTERS = /^[A-Za-z0-9._\/-]+$/;
 const MAX_REF_LENGTH = 200;
@@ -75,7 +83,14 @@ const PARAM_CHECKS: Record<ParamName, (value: string) => boolean> = {
   path: (value) => isWorktreeFolder(value),
   base: (value) => isRefName(value),
   file: (value) => isRepoFilePath(value),
+  commit: (value) => isCommitId(value),
 };
+
+const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+export function isCommitId(value: string): boolean {
+  return COMMIT_ID.test(value);
+}
 
 export function isRepoFilePath(value: string): boolean {
   return value.length > 0 && value.length <= MAX_FILE_PATH_LENGTH && !value.includes('\0') && !value.startsWith('/');

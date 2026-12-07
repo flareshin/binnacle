@@ -23,6 +23,15 @@ test('the top-level menus are the app menu, Edit, View and Window', () => {
   assert.deepEqual(menu().template.map((item) => item.label), ['binnacle', 'Edit', 'View', 'Window']);
 });
 
+test('the app menu opens the keel sheet in every keel state, so Check again and the update text stay reachable', () => {
+  const { template, sent } = menu();
+  const appItems = template[0]!.submenu as MenuItemConstructorOptions[];
+  const keelItem = appItems.find((item) => item.label === 'keel Setup and Updates…');
+  assert.ok(keelItem);
+  click(keelItem);
+  assert.deepEqual(sent, ['open-keel-setup']);
+});
+
 test('roles are only standard ones: no reload, no developer tools, and Edit has copy and paste for the terminal', () => {
   const roles = menu().items.flatMap((item) => (item.role ? [item.role] : []));
   assert.deepEqual(roles, [

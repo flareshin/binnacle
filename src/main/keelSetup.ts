@@ -1,7 +1,18 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import type { KeelAbsenceCause } from '../shared/ipc.ts';
-import { isKeelMissing, KEEL_MISSING_CHECK_IDS, type KeelCheckView, type KeelInstallResult, type KeelRegistryView, type KeelSetupView, type KeelStatus } from '../shared/keelSetup.ts';
+import {
+  isKeelMissing,
+  KEEL_MISSING_CHECK_IDS,
+  KEEL_UPDATE_COMMAND,
+  type KeelCheckView,
+  type KeelInstallResult,
+  type KeelRegistryView,
+  type KeelSetupView,
+  type KeelStatus,
+  type KeelUpdateResult,
+  type KeelUpdateView,
+} from '../shared/keelSetup.ts';
 import { binaryCandidates } from './binaries.ts';
 import type { GatedRegistry } from './gatedRegistry.ts';
 import { claudeUserConfigDir } from './settingsEnv.ts';
@@ -12,13 +23,14 @@ export const JQ_CANDIDATES = ['/opt/homebrew/bin/jq', '/usr/local/bin/jq', '/usr
 export const MIN_NODE_MAJOR = 24;
 export const OPEN_BINARY = '/usr/bin/open';
 export const INSTALL_SCRIPT_NAME = 'keel-install.command';
+export const UPDATE_SCRIPT_NAME = 'keel-update.command';
 const SETUP_COMMAND_TIMEOUT_MS = 30_000;
 const SETUP_COMMAND_MAX_OUTPUT_BYTES = 1024 * 1024;
 
 export const KEEL_SETUP_COMMANDS = {
   linkCheck: ['<home>/git/keel/bin/link', '--check'],
   nodeVersion: ['<pinned node>', '--version'],
-  openTerminal: [OPEN_BINARY, '-a', 'Terminal', `<bundled ${INSTALL_SCRIPT_NAME}>`],
+  openTerminal: [OPEN_BINARY, '-a', 'Terminal', `<bundled ${INSTALL_SCRIPT_NAME} or ${UPDATE_SCRIPT_NAME}>`],
 } as const;
 
 export const LINK_CHECK_EXIT_MEANINGS: Readonly<Record<number, string>> = { 0: 'no drift', 1: 'drift', 2: 'usage error', 3: 'refused', 70: 'internal error' };
@@ -138,6 +150,9 @@ export interface KeelSetupDeps {
   projectDisablesKeel: (cwd: string) => string | null;
   readRegistry: () => GatedRegistry;
   installScript: () => string | null;
+  updateScript: () => string | null;
+  readUpdate: () => Promise<KeelUpdateResult>;
+  onUpdateRead: (update: KeelUpdateResult) => void;
   openTerminal: (argv: readonly string[]) => Promise<CommandRun>;
   copyCommands: () => void;
   seen: () => boolean;
@@ -150,6 +165,8 @@ export class KeelSetup {
   readonly #deps: KeelSetupDeps;
   #last: KeelDetection | null = null;
   #registry: KeelRegistryView = { kind: 'none' };
+  #update: KeelUpdateView = { kind: 'not_checked' };
+  #updateChecksStarted = 0;
   #dismissed = false;
 
   constructor(deps: KeelSetupDeps) {
@@ -170,6 +187,24 @@ export class KeelSetup {
     });
     this.#deps.notifyChanged();
     return detection;
+  }
+
+  async checkUpdate(): Promise<void> {
+    const checkNumber = ++this.#updateChecksStarted;
+    const checkoutFound = this.#last?.checks.find((check) => check.id === 'checkout')?.ok === true;
+    this.#update = checkoutFound ? { kind: 'checking' } : { kind: 'not_checked' };
+    this.#deps.notifyChanged();
+    if (!checkoutFound) return;
+
+    const update = await this.#deps
+      .readUpdate()
+      .catch((error: unknown): KeelUpdateResult => ({ kind: 'unknown', detail: `the check itself failed: ${error instanceof Error ? error.message : String(error)}` }));
+    const supersededByNewerCheck = checkNumber !== this.#updateChecksStarted;
+    this.#deps.log('keel.update_check', { ...update, superseded: supersededByNewerCheck });
+    if (supersededByNewerCheck) return;
+    this.#update = update;
+    this.#deps.notifyChanged();
+    this.#deps.onUpdateRead(update);
   }
 
   async absence(cwd: string): Promise<KeelAbsence | null> {
@@ -194,9 +229,11 @@ export class KeelSetup {
       missing: this.#last.missing,
       status: this.#last.status,
       registry: this.#registry,
+      update: this.#update,
       firstRun: !this.#deps.seen(),
       dismissed: this.#dismissed,
       installAvailable: this.#deps.isPackaged && this.#deps.installScript() !== null,
+      updateScriptAvailable: this.#deps.isPackaged && this.#deps.updateScript() !== null,
     };
   }
 
@@ -213,18 +250,25 @@ export class KeelSetup {
     return true;
   }
 
-  async install(): Promise<KeelInstallResult> {
+  install(): Promise<KeelInstallResult> {
+    return this.#openBundledScript('install', this.#deps.installScript(), 'Install runs only from the packaged app. Use Copy commands and run them in Terminal.');
+  }
+
+  update(): Promise<KeelInstallResult> {
+    return this.#openBundledScript('update', this.#deps.updateScript(), `Update runs only from the packaged app. Run ${KEEL_UPDATE_COMMAND} in Terminal.`);
+  }
+
+  async #openBundledScript(action: 'install' | 'update', script: string | null, devBuildError: string): Promise<KeelInstallResult> {
     if (!this.#deps.isPackaged) {
-      this.#deps.log('keel.install_refused', { reason: 'dev_build' });
-      return { ok: false, error: 'Install runs only from the packaged app. Use Copy commands and run them in Terminal.' };
+      this.#deps.log(`keel.${action}_refused`, { reason: 'dev_build' });
+      return { ok: false, error: devBuildError };
     }
-    const script = this.#deps.installScript();
     if (script === null) {
-      this.#deps.log('keel.install_refused', { reason: 'script_missing' });
-      return { ok: false, error: 'The install script is missing from the app bundle.' };
+      this.#deps.log(`keel.${action}_refused`, { reason: 'script_missing' });
+      return { ok: false, error: `The ${action} script is missing from the app bundle.` };
     }
     const run = await this.#deps.openTerminal(openTerminalArgv(script));
-    this.#deps.log('keel.install_opened', { script, exitCode: run.exitCode, failure: run.failure ?? null });
+    this.#deps.log(`keel.${action}_opened`, { script, exitCode: run.exitCode, failure: run.failure ?? null });
     return run.exitCode === 0 ? { ok: true } : { ok: false, error: `Terminal could not be opened (${run.failure ?? `exit ${String(run.exitCode)}`})` };
   }
 }

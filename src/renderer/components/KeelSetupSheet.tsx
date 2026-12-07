@@ -3,7 +3,9 @@ import {
   KEEL_DRIFT_BADGE,
   KEEL_LESS_BADGE,
   KEEL_README_COMMANDS,
+  KEEL_UPDATE_COMMAND,
   type KeelInstallResult,
+  type KeelUpdateView,
   type KeelRegistryView,
   type KeelSetupView,
   type KeelStatus,
@@ -16,14 +18,20 @@ const REPEAT_MARK = ' ';
 interface KeelSetupSheetProps {
   view: Extract<KeelSetupView, { state: 'read' }>;
   onInstall: () => Promise<KeelInstallResult>;
+  onUpdate: () => Promise<KeelInstallResult>;
   onCopy: () => Promise<boolean>;
   onCheckAgain: () => Promise<unknown>;
   onDismiss: () => void;
 }
 
-export function KeelSetupSheet({ view, onInstall, onCopy, onCheckAgain, onDismiss }: KeelSetupSheetProps) {
+export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain, onDismiss }: KeelSetupSheetProps) {
   const [status, announce] = useStatusMessage();
+  const updateText = keelUpdateText(view.update, view.updateScriptAvailable);
 
+  const update = async () => {
+    const result = await onUpdate();
+    announce(result.ok ? 'Terminal opened. When it finishes, start new sessions and press Check again.' : result.error);
+  };
   const install = async () => {
     const result = await onInstall();
     announce(result.ok ? 'Terminal opened. Follow the steps there, then press Check again.' : result.error);
@@ -59,10 +67,20 @@ export function KeelSetupSheet({ view, onInstall, onCopy, onCheckAgain, onDismis
         These are the commands from keel&apos;s README:
       </p>
       <pre className="keel-commands">{KEEL_README_COMMANDS}</pre>
+      {updateText !== null && (
+        <p className="sheet-text" data-keel-update={view.update.kind}>
+          {updateText}
+        </p>
+      )}
       <p className="keel-status" role="status">
         {status}
       </p>
       <div className="sheet-actions">
+        {view.update.kind === 'available' && (
+          <button type="button" className="btn-ui primary" disabled={!view.updateScriptAvailable} onClick={() => void update()}>
+            Update keel
+          </button>
+        )}
         <button type="button" className="btn-ui primary" autoFocus={view.missing && view.installAvailable} disabled={!view.installAvailable} onClick={() => void install()}>
           Install keel
         </button>
@@ -94,6 +112,20 @@ function missingText(status: KeelStatus, registry: KeelRegistryView): string {
   if (registry.kind === 'none') return `${base} There is no gated-repos.tsv, so every repo runs and shows "${status === 'link_drift' ? KEEL_DRIFT_BADGE : KEEL_LESS_BADGE}".`;
   if (registry.kind === 'broken') return `${base} gated-repos.tsv cannot be used (${registry.detail}), so every repo is refused until keel is installed or the file is fixed.`;
   return `${base} The ${registry.count} repos listed in gated-repos.tsv are refused; other repos run.`;
+}
+
+const SHOWN_COMMIT_LENGTH = 10;
+
+export function keelUpdateText(update: KeelUpdateView, scriptAvailable: boolean): string | null {
+  if (update.kind === 'not_checked') return null;
+  if (update.kind === 'checking') return 'Checking origin for a newer keel…';
+  if (update.kind === 'unknown') return `Could not check for a newer keel (${update.detail}). This is not a sign that keel is up to date.`;
+  const head = update.head.slice(0, SHOWN_COMMIT_LENGTH);
+  if (update.kind === 'current') return `keel is at origin's latest commit (${head}).`;
+  const how = scriptAvailable
+    ? `Update keel opens Terminal.app and runs ${KEEL_UPDATE_COMMAND}, then brings the links up to date.`
+    : `Run ${KEEL_UPDATE_COMMAND} in Terminal.app, then ~/git/keel/bin/link --check.`;
+  return `A newer keel is on origin (${head} here, ${update.latest.slice(0, SHOWN_COMMIT_LENGTH)} there). ${how} Sessions already running keep the keel they started with; start new ones afterwards.`;
 }
 
 function useStatusMessage(): [string, (message: string) => void] {

@@ -26,6 +26,14 @@
     {
       "from": "resources/keel-install.command",
       "to": "keel-install.command"
+    },
+    {
+      "from": "resources/keel-update.command",
+      "to": "keel-update.command"
+    },
+    {
+      "from": "resources/keel-setup-lib.sh",
+      "to": "keel-setup-lib.sh"
     }
   ],
   "npmRebuild": false,

@@ -12,7 +12,7 @@ import { appMenuTemplate } from './appMenu.ts';
 import { DiffReader } from './diff.ts';
 import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
-import { VerdictNotices, WaitingNotices } from './notices.ts';
+import { KeelUpdateNotices, VerdictNotices, WaitingNotices } from './notices.ts';
 import { openApprovalDialog, type ApprovalDialogOptions } from './approvalDialog.ts';
 import type { OwnerDialogOptions } from './ownerConfirm.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
@@ -20,7 +20,8 @@ import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
 import { GateProvider } from './gateProvider.ts';
 import { gatedReposFile, readGatedRegistry } from './gatedRegistry.ts';
-import { detectKeel, execSetupCommand, INSTALL_SCRIPT_NAME, KeelSetup } from './keelSetup.ts';
+import { detectKeel, execSetupCommand, INSTALL_SCRIPT_NAME, keelCheckoutDir, KeelSetup, UPDATE_SCRIPT_NAME } from './keelSetup.ts';
+import { checkKeelUpdate, KEEL_UPDATE_RECHECK_MS } from './keelUpdate.ts';
 import { KEEL_README_COMMANDS } from '../shared/keelSetup.ts';
 import { gitRunnerFor } from './git.ts';
 import { registerIpc, type IpcMainLike } from './ipcHandlers.ts';
@@ -105,6 +106,7 @@ async function main(): Promise<void> {
   window?.webContents.send(EVENT_CHANNELS.appChanged);
   window?.webContents.send(EVENT_CHANNELS.gateChanged);
   setInterval(() => sessions.refreshEstimates(), ESTIMATE_REFRESH_MS);
+  setInterval(() => controller.startKeelUpdateCheck(), KEEL_UPDATE_RECHECK_MS);
   gate.startPolling();
   app.on('before-quit', () => gate.stop());
   quitAfterClosingSessions(sessions, log);
@@ -141,6 +143,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
   const projects = new ProjectRegistry();
   const waitingNotices = new WaitingNotices();
   const verdictNotices = new VerdictNotices();
+  const keelUpdateNotices = new KeelUpdateNotices();
   const smokeOutput: SmokeOutput = new Map();
   const sessions: SessionManager = new SessionManager(
     {
@@ -202,7 +205,13 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
       }),
     projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
     readRegistry: () => readGatedRegistry(gatedReposFile(runtime.spawnEnv.KEEL_OVERLAY_DIR ?? path.join(runtime.host.home, KEEL_OVERLAY_DIR_DEFAULT))),
-    installScript: bundledInstallScript,
+    installScript: () => bundledScript(INSTALL_SCRIPT_NAME),
+    updateScript: () => bundledScript(UPDATE_SCRIPT_NAME),
+    readUpdate: () => checkKeelUpdate(git, keelCheckoutDir(runtime.host.home)),
+    onUpdateRead: (update) => {
+      const notice = keelUpdateNotices.onUpdateRead(update);
+      if (notice) void noticeCenter.sendWhereTheOwnerLooks(notice, currentWindow()?.isFocused() ?? false);
+    },
     openTerminal: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),
     copyCommands: () => clipboard.writeText(KEEL_README_COMMANDS),
     seen: () => appState.state().keelSetupSeen,
@@ -437,9 +446,9 @@ function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
   app.on('before-quit', handler);
 }
 
-function bundledInstallScript(): string | null {
+function bundledScript(name: string): string | null {
   if (!app.isPackaged) return null;
-  const script = path.join(process.resourcesPath, INSTALL_SCRIPT_NAME);
+  const script = path.join(process.resourcesPath, name);
   try {
     accessSync(script, constants.X_OK);
     return script;

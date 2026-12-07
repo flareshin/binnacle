@@ -11,7 +11,7 @@ import {
 } from '../src/main/git.ts';
 
 test('the allowed subcommands are pinned', () => {
-  assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote']);
+  assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base']);
   assert.equal(GIT_BINARY, '/usr/bin/git');
 });
 
@@ -30,7 +30,29 @@ test('the command table is pinned', () => {
     diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z', '--merge-base', '<base>', '--'],
     diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', '<base>', '--', '<file>'],
     originUrl: ['remote', 'get-url', 'origin'],
+    headCommit: ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'],
+    originHeadCommit: ['ls-remote', '--exit-code', 'origin', 'HEAD'],
+    commitPresent: ['rev-parse', '--verify', '--quiet', '<commit>^{commit}'],
+    headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
   });
+});
+
+test('the keel update check only reads: one ls-remote of origin HEAD, hardened like fetch, and one ancestry question about a full commit id', () => {
+  const entries = Object.values(GIT_COMMAND_TABLE) as ReadonlyArray<readonly string[]>;
+  assert.deepEqual(entries.filter((argv) => argv[0] === 'ls-remote'), [['ls-remote', '--exit-code', 'origin', 'HEAD']]);
+  assert.deepEqual(entries.filter((argv) => argv[0] === 'merge-base'), [['merge-base', '--is-ancestor', '<commit>', 'HEAD']]);
+  assert.deepEqual(gitArgv('originHeadCommit'), [
+    '-c', 'core.fsmonitor=false',
+    '-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never',
+    'ls-remote', '--exit-code', 'origin', 'HEAD',
+  ]);
+  const commit = '0123456789abcdef0123456789abcdef01234567';
+  assert.deepEqual(gitArgv('headContains', { commit }).slice(2), ['merge-base', '--is-ancestor', commit, 'HEAD']);
+  for (const hostile of ['--all', '-a', 'HEAD', 'origin/main', commit.slice(1), `${commit}0`, commit.toUpperCase(), `${commit}\n`, '']) {
+    assert.throws(() => gitArgv('headContains', { commit: hostile }), /refused/, hostile);
+    assert.throws(() => gitArgv('commitPresent', { commit: hostile }), /refused/, hostile);
+  }
+  assert.deepEqual(gitArgv('commitPresent', { commit }).slice(2), ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
 });
 
 test('the only remote entry reads the origin URL; nothing adds, removes or rewrites a remote', () => {
@@ -48,7 +70,7 @@ test('the only worktree writes are add and remove, and neither forces', () => {
   }
 });
 
-const PARAMS = { branch: 'feat/login', path: '/repos/web-app-feat-login', base: 'origin/main', file: 'src/app.ts' };
+const PARAMS = { branch: 'feat/login', path: '/repos/web-app-feat-login', base: 'origin/main', file: 'src/app.ts', commit: 'f'.repeat(40) };
 
 test('every built argv disables fsmonitor first and uses an allowed subcommand after its config', () => {
   for (const name of Object.keys(GIT_COMMAND_TABLE) as GitCommandName[]) {
@@ -63,6 +85,7 @@ test('every built argv disables fsmonitor first and uses an allowed subcommand a
 test('fetch runs plain ssh with no credential helper and no ext transport, and a file diff reads its path literally', () => {
   assert.deepEqual(GIT_COMMAND_CONFIG, {
     fetchAll: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
+    originHeadCommit: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
     diffFile: ['--literal-pathspecs'],
   });
   assert.deepEqual(gitArgv('fetchAll'), [

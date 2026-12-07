@@ -27,6 +27,8 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): Me
       submenu: [
         { role: 'about' },
         { type: 'separator' },
+        { label: 'keel Setup and Updates…', click: () => actions.send('open-keel-setup') },
+        { type: 'separator' },
         { role: 'hide' },
         { role: 'hideOthers' },
         { role: 'unhide' },
