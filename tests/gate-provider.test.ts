@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { gateBadge, type GateView } from '../src/shared/gate.ts';
-import { execKeel } from '../src/main/gateCheck.ts';
+import { approvalDialogText } from '../src/main/approvalDialog.ts';
+import { execKeel, type KeelRunner } from '../src/main/gateCheck.ts';
 import { GateProvider, type GateProviderDeps } from '../src/main/gateProvider.ts';
 import { readLogTail, type LogsDir } from '../src/main/keelLogs.ts';
 import { ALLOWED_ENV_NAMES, buildSpawnEnv } from '../src/main/spawnEnv.ts';
@@ -227,6 +228,30 @@ test('confirming a queued chain re-reads show --root across the open repos', asy
     unread: [],
   });
   assert.equal(keel.calls().at(-1), `evidence show --repo ${WORKTREE.projectRoot} --root ${ROOT}`);
+});
+
+test('an unread repo reaches the approval dialog as its root and exit code or failure kind, never keel output', async (t) => {
+  const other = { id: 'w2', path: '/repos/other', projectRoot: '/repos/other' };
+  const timedOut = { id: 'w3', path: '/repos/slow', projectRoot: '/repos/slow' };
+  const spawnFailed = { id: 'w4', path: '/repos/gone', projectRoot: '/repos/gone' };
+  const runKeel: KeelRunner = async (keelPath, args, env, signal) => {
+    if (args.includes(other.path)) return { exitCode: 2, stdout: 'STDOUT-TEXT\n', stderr: 'keel: STDERR-TEXT\n' };
+    if (args.includes(timedOut.path)) return { exitCode: null, stdout: 'PARTIAL-TEXT', stderr: '', failure: 'keel call timed out' };
+    if (args.includes(spawnFailed.path)) return { exitCode: null, stdout: '', stderr: '', failure: 'spawn /opt/SPAWN-TEXT EACCES' };
+    return execKeel(keelPath, args, env, signal);
+  };
+  const { keel, provider } = harness(t, { runKeel, worktrees: () => [WORKTREE, other, timedOut, spawnFailed] });
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({})]) }, ROOT);
+  await provider.refreshAll('test');
+  const confirmed = await provider.confirmChain(ROOT);
+  assert.ok(confirmed.ok);
+  const detail = approvalDialogText(confirmed).detail;
+  assert.deepEqual(
+    detail.split('\n').filter((line) => line.startsWith('Not read:')),
+    ['Not read: /repos/other (exit 2)', 'Not read: /repos/slow (keel call timed out)', 'Not read: /repos/gone (keel could not run)'],
+  );
+  for (const keelText of ['STDOUT-TEXT', 'STDERR-TEXT', 'PARTIAL-TEXT', 'SPAWN-TEXT']) assert.doesNotMatch(detail, new RegExp(keelText));
 });
 
 test('confirming refuses an invalid id, a chain outside the queue and a chain approved since the last read', async (t) => {

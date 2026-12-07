@@ -27,7 +27,7 @@ export function approvalDialogText(confirmed: ConfirmedChain): ApprovalDialogTex
     touchIdPromptText(chainId, repos),
     '',
     'binnacle read only the repos open in it. If Touch ID names other repos, a chain with this id exists there too.',
-    ...unread.map((repo) => `Not read: ${repo.root} (${repo.detail})`),
+    ...unread.map((repo) => `Not read: ${repo.root} (${repo.failure})`),
   ];
   return { message: `Approve review chain ${chainId} in Terminal.app`, detail: lines.join('\n') };
 }

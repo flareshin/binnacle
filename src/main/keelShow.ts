@@ -1,5 +1,5 @@
 import { isChainId, type ChainReading, type ShowReading, type Verdict } from '../shared/gate.ts';
-import { exitDetail, parseJsonObject, unknownReading, type KeelRun } from './gateCheck.ts';
+import { exitDetail, KEEL_ABORTED, KEEL_TIMED_OUT, parseJsonObject, unknownReading, type KeelRun } from './gateCheck.ts';
 
 const REPO_KEY = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const EVIDENCE_ID = /^[A-Za-z0-9._-]{1,128}$/;
@@ -9,6 +9,14 @@ export interface ShowResult {
   reading: Exclude<ShowReading, { kind: 'not_read' }>;
   chains: ChainReading[];
   droppedChainIds: string[];
+}
+
+const NAMED_FAILURES: readonly string[] = [KEEL_ABORTED, KEEL_TIMED_OUT];
+
+export function showFailureKind(run: KeelRun): string {
+  if (run.failure !== undefined) return NAMED_FAILURES.includes(run.failure) ? run.failure : 'keel could not run';
+  if (run.exitCode !== 0) return `exit ${String(run.exitCode)}`;
+  return 'exit 0 with output binnacle could not read';
 }
 
 export function readKeelShow(run: KeelRun, rootRunId: string | null): ShowResult {

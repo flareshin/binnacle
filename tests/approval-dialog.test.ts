@@ -16,7 +16,7 @@ test('the dialog text is exact: repos, verdicts, evidence ids, the check, the co
       { id: CHAIN, repo: 'flareshin/binnacle', verdict: 'PASS', headEvidenceId: 'review-20261207T110000Z-0000aaaa', approved: false },
       { id: CHAIN, repo: 'flareshin/keel', verdict: 'PASS', headEvidenceId: 'review-20261207T103906Z-04bdb856', approved: false },
     ],
-    unread: [{ root: '/repos/scratch', detail: 'exit 2: keel: /repos/scratch is not a git repository with an origin remote' }],
+    unread: [{ root: '/repos/scratch', failure: 'exit 2' }],
   });
   assert.equal(text.message, `Approve review chain ${CHAIN} in Terminal.app`);
   assert.equal(
@@ -33,7 +33,7 @@ test('the dialog text is exact: repos, verdicts, evidence ids, the check, the co
       `approve merging review chain ${CHAIN} in flareshin/binnacle, flareshin/keel`,
       '',
       'binnacle read only the repos open in it. If Touch ID names other repos, a chain with this id exists there too.',
-      'Not read: /repos/scratch (exit 2: keel: /repos/scratch is not a git repository with an origin remote)',
+      'Not read: /repos/scratch (exit 2)',
     ].join('\n'),
   );
   assert.deepEqual(APPROVAL_DIALOG_BUTTONS, ['Close']);

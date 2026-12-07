@@ -96,7 +96,10 @@ export const execKeel: KeelRunner = (keelPath, args, env, signal) =>
     });
   });
 
+export const KEEL_ABORTED = 'keel call aborted';
+export const KEEL_TIMED_OUT = 'keel call timed out';
+
 function keelFailure(error: Error & { killed?: boolean }): string {
-  if (error.name === 'AbortError') return 'keel call aborted';
-  return error.killed ? 'keel call timed out' : error.message;
+  if (error.name === 'AbortError') return KEEL_ABORTED;
+  return error.killed ? KEEL_TIMED_OUT : error.message;
 }

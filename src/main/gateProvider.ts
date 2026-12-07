@@ -14,7 +14,7 @@ import {
 import { readKeelCheck, unknownReading, type KeelRunner } from './gateCheck.ts';
 import { keelCheckArgs, keelShowArgs } from './keelArgs.ts';
 import { denyRows, FIRES_LOG, reviewScore, SCORES_LOG, type LogsDir, type LogTail } from './keelLogs.ts';
-import { readKeelShow, type ShowResult } from './keelShow.ts';
+import { readKeelShow, showFailureKind, type ShowResult } from './keelShow.ts';
 import type { Logger } from './log.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
@@ -47,7 +47,7 @@ export type ChainConfirmation =
 
 export interface UnreadRepo {
   root: string;
-  detail: string;
+  failure: string;
 }
 
 interface LogLines {
@@ -118,7 +118,10 @@ export class GateProvider {
     for (const root of new Set(this.#deps.worktrees().map((worktree) => worktree.projectRoot))) {
       const run = await this.#deps.runKeel(keelPath, keelShowArgs(root, chainId), this.#deps.env, this.#abort.signal);
       const reading = readKeelShow(run, chainId).reading;
-      if (reading.kind === 'unknown') unread.push({ root, detail: reading.detail });
+      if (reading.kind === 'unknown') {
+        unread.push({ root, failure: showFailureKind(run) });
+        this.#deps.log('approval.show_unread', { chainId, root, detail: reading.detail });
+      }
       else if (reading.chain && !heads.some((head) => head.repo === reading.repo)) heads.push(reading.chain);
     }
     if (!heads.some((head) => head.repo === entry.repo)) return refuse(`keel evidence show no longer lists chain ${chainId} in ${entry.repo}`);
