@@ -1,0 +1,15 @@
+# Overnight build status (2026-12-07)
+
+Owner asleep; decisions go to Fable (logged below). Branches stack locally; nothing is pushed or merged.
+
+| Stage | Branch | State | Tests | Review |
+|---|---|---|---|---|
+| 0 docs | docs/screens-v2 | done (c5ea14a + DESIGN §10) | — | PASS 93 |
+| 1 skeleton, PTY, package | app/s1-skeleton | pending | | |
+| 2 projects, worktrees, env scan, cap | app/s2-sessions | pending | | |
+| 3 gate panel, queue, dialog, hook probe | app/s3-gate | pending | | |
+| 4 diff, notifications | app/s4-diff | pending | | |
+| 5 chat (Agent SDK) | app/s5-chat | pending | | |
+
+## Fable decisions
+- F1 (build plan): usable checklist in order 1–11, reuse viewModel/layout only, chat via SDK `query()` last, PTY waiting state estimated and labeled, all 14 SCREENS draft items accepted into DESIGN §10, stop risks: hooks under Finder PATH, node-pty build, asar unpack, fuses read-back.

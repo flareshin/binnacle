@@ -184,3 +184,21 @@ M0 spike measures:
 - **herdr** (ogulcancelik/herdr): Apache-2.0, Rust.
 - **Cursor 3.x** Agents Window: changelog 3.0. Memory reports come from forum search snippets, not read in full.
 - **keel@fdf275d7:** `docs/DESIGN.md` §5.6, §5.6a, (c), (e), (f), (g); (i); `lib/evidence/{testrun,readiness,registry,cli,verify}.ts`; `lib/precheck/{select,testfile,consumers}.ts`; `tests/approver-preload.ts`; `hooks/config-guard`.
+
+## 10. Unreviewed draft (2026-12-07, overnight build)
+
+Accepted by a Fable decision while the owner was away; not part of the reviewed v0.5. Each line needs the owner's review.
+
+- An agent terminal's PTY runs `claude` directly, never a shell; when it exits the tab is read-only.
+- A worktree with uncommitted changes cannot be removed (the git allowlist has no force). Removing a project only drops it from binnacle's list.
+- The chat markdown renderer cannot draw badges, cards, buttons or trust marks.
+- The gate badge order and the activity mark order (● before ▲ before ◌) follow SCREENS.md.
+- Chat has `Stop`; Enter during IME composition never sends. Sessions show `starting…`.
+- Recent denies jump to their tab; a closed tab shows "(session closed)". A notification click only focuses.
+- The approval dialog shows `keel evidence show --root <id>` and the approve text, with only Close.
+- Unset data-directory variables stay unset and show as "keel default".
+- `keel` and `claude` are found from a fixed in-code candidate list; no settings override.
+- Last-seen data directories and registry rows go in a separate display-only `observed.json`, never used to spawn. §4's "no paths" becomes "no executable paths".
+- Until binnacle reads the registry, every PASS, unapproved chain joined to a live worktree stays in the approval queue (no auto_merge exclusion).
+- The approval queue lists each open worktree's `check` root chain joined to `show`, not every unapproved chain in the repo.
+- Terminal "waiting for input" is estimated from output silence and marked "(estimated)"; chat state is exact from the stream.
