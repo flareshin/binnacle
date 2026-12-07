@@ -2,7 +2,7 @@
 
 Branch `app/s8-fixes` from `app/s8-layout` (fa79506). Nothing pushed. Fixes for the independent review of stages 7 and 8 (NEEDS_FIXES, score 72).
 
-**State: done.** Code commit 69b9c47, docs 06cdd02, redaction delta-review fixes c482e78.
+**State: done.** Code commit 69b9c47, docs 06cdd02, redaction delta-review fixes c482e78, refuse-or-verbatim dialog 1d276cc (replaces all partial redaction).
 
 ## Web guidance
 
@@ -32,7 +32,7 @@ Frontend files (`src/renderer`, `src/preload`, `src/shared/auth.ts`) were writte
 - Logs name the key, the file, whether the dialog opened and the answer. They never contain the dialog text.
 - `smoke.ts` used to confirm plugin dirs directly. It now only logs `smoke.plugin_dirs_pending`, so the smoke path has no way to pin without the owner.
 
-**2. LOW: the raw helper command was shown.** (The rules below were replaced in the delta-review fixes; see that section.)
+**2. LOW: the raw helper command was shown.** (Superseded twice. The current design is in "Second delta review: refuse or verbatim" below.)
 The dialog runs `redactSecrets` on the value:
 - `sk-ant-…` becomes `sk-ant-[hidden]`;
 - `Bearer <token>` becomes `Bearer [hidden]`;
@@ -110,7 +110,7 @@ The first commit was blocked by the keel hook:
 
 The lines were fake `sk-ant-` keys used to test the redaction. I stopped and reported. The coordinator then directed the hook's own remedy: the fixtures are built at runtime by `fakeAnthropicKey` in `tests/helpers/fakeSecrets.ts`, and no literal matching the pattern remains in `tests` or `src`. No assertion changed. The commit then passed.
 
-## Delta review fixes (06cdd02 reviewed NEEDS_FIXES 84)
+## Delta review fixes (06cdd02 reviewed NEEDS_FIXES 84; superseded by the next section)
 
 All three findings were in `src/main/ownerConfirm.ts`. Each got a red test first; 6 tests failed before the fix (`# tests 18, # pass 12, # fail 6`).
 
@@ -140,6 +140,49 @@ Verification after these fixes:
 - `npx tsc --noEmit`: exit 0.
 - `npm run package`: rebuilt. Fuses read back the same as below. `codesign --verify --deep --strict`: exit 0.
 - Not relaunched: the change is in the dialog text only, and the dialog does not open at startup.
+
+## Second delta review: refuse or verbatim (c482e78 reviewed NEEDS_FIXES 88)
+
+Redaction went wrong twice:
+- the prefix rules still hid script paths, so `sh Bearer\t../../../../tmp/evil/agent-written-helper.sh` showed as `../.…[hidden]…r.sh`;
+- the `/` exemption showed base64 secrets in full.
+
+Partial hiding and owner verification cannot both hold. So the coordinator replaced the design, and all partial redaction (`redactSecrets`, the masks, the token-run rules) is removed.
+
+**New design (`src/main/ownerConfirm.ts`):**
+- `assessValue` first checks the 4096-character cap. A longer value is refused as "over 4096 characters" and is not shown; no pattern runs on it.
+- **Strong credential shape, so refuse.** The shapes, all case-insensitive: `sk-ant-`, `glpat-`, `xox?-`, `api_key_`/`apikey_` with 16 or more token characters, `Bearer <token>`, a URL with a password, or a JWT (`eyJ…` with two dots).
+  - The dialog has only "Close". Its body reads: "This value appears to contain a credential (<kinds>). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle."
+  - The value shows with only the matched spans replaced by `[<kind> hidden]`. Nothing can be pinned, so the hiding cannot mislead.
+  - The session stays refused.
+- **Otherwise, verbatim.** The value is shown in full; only control and bidi characters are escaped.
+  - A long hex run, or a 32-character or longer mixed-case base64 run with digits, adds "Contains a long encoded string that may be a secret." under the value, without hiding anything.
+  - The owner pins exactly what is shown.
+- The controller pins only when the dialog is pinnable and the confirm button came back. A fake dialog that returns the confirm button for a refused value still pins nothing.
+- Logs carry `refusedSecretShape`, and no longer the plugin dirs value.
+- The same assessment applies to `CLAUDE_CODE_PLUGIN_DIRS`.
+- The sheet text now says the command is shown in full only in the system dialog, and that a value with a credential is not pinned.
+
+**Tests, red first** (`owner-confirm.test.ts` would not import `assessValue`; the IPC-route controller test failed, 11/12):
+- Every probe from both reviews is either refused with only "Close", or shown verbatim in full. The probes: the Bearer path, the Bearer host, `api_key_/../`, `xoxb-/../`, the relative script path, a base64 key with `/`, a JWT outside Bearer, `$(…|sh)` behind Bearer, and `sh -c "$(curl …|sh)"`.
+- Each strong shape is refused, in upper and lower case, naming its kind and hiding only its span. A value with two kinds names both.
+- Plain commands, a host, and shell syntax (`$ ( ) | ; & ` + "`" + ` < >`, quotes) are shown verbatim with no warning. A base64 run with `/` and a 40-hex run are shown verbatim with the warning line.
+- The over-4096 value is refused before any pattern runs and is not shown.
+- Through `registerIpc` wired to a real controller, `credential-helper:confirm` (with and without extra arguments) and `plugin-dirs:confirm` cannot pin a refused value, even though the fake dialog answers "Use this value". The session stays refused.
+- Fixtures are built at runtime (`fakeAnthropicKey`, `fakeKey`, `urlWithPassword`, `fakeJwt` in `tests/helpers/fakeSecrets.ts`).
+
+Mutation checks, each applied, run, then restored (`cmp` equal):
+- the controller ignores `pinnable`: 1 fail;
+- no cap before the patterns: 1 fail;
+- the Bearer shape is dropped: 1 fail;
+- a refused dialog keeps the pin button: 5 fail.
+
+Verification:
+- `keel test -- node --test 'tests/**/*.test.ts'`: 347 tests, 346 pass, 1 skipped, 0 fail.
+  - `KEEL-TEST {"run_id":"tr-20261207T173230Z-436982","count":346,"exit":0,"evidence_id":"tests-20261207T173234Z-81d16667","submodule_evidence":{}}`
+- `npx tsc --noEmit`: exit 0.
+- `npm run package`: rebuilt. Fuses read back the same as below. `codesign --verify --deep --strict`: exit 0.
+- Not relaunched: the change is in the dialog only, and the dialog does not open at startup.
 
 ## Verification
 
