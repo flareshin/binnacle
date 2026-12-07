@@ -12,7 +12,7 @@ import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -64,6 +64,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 'orphan') await orphanScenario(request.repo, context);
     else if (request.step === 's3') await gateScenario(request.repo, context);
     else if (request.step === 's4') await diffNoticeLayoutScenario(request.repo, context);
+    else if (request.step === 's5') await chatEntryScenario(request.repo, context);
     else await persistedScenario(context);
   } catch (error) {
     log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
@@ -198,6 +199,24 @@ async function diffNoticeLayoutScenario(repo: string, context: SmokeContext): Pr
 
   log('smoke.metrics', { metrics: await context.metrics() });
   await layoutScenario(context);
+}
+
+async function chatEntryScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  const snapshot = controller.snapshot();
+  log('smoke.s5_start', { rendererUrl: window.webContents.getURL(), dataDirsConfirmed: snapshot.firstLaunch.dataDirsConfirmed, pluginDirsPending: snapshot.pluginDirs.pending !== null });
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  await clickByLabelPrefix(window, 'New session');
+  log('smoke.new_session_menu', { items: await pageEval(window, `[...document.querySelectorAll('.new-session-menu [role=menuitem]')].map((item) => item.getAttribute('aria-label'))`), open: await pageEval(window, `document.querySelector('.new-session-menu')?.matches(':popover-open') ?? null`) });
+  await captureWindow(window, 'smoke-s5-menu.png', log);
+  await clickByLabelPrefix(window, 'New Chat');
+  await sleep(SETTLE_MS);
+  log('smoke.chat_attempt', { inlineError: await pageText(window, '.inline-error'), sessions: sessions.views() });
+  await captureWindow(window, 'smoke-s5-chat-refused.png', log);
+  log('smoke.s5_done', {});
 }
 
 async function focusRingScenario({ log, window }: SmokeContext): Promise<void> {

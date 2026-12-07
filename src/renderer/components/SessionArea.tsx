@@ -35,7 +35,8 @@ export function SessionArea(props: SessionAreaProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const create = (kind: SessionKind) => {
     menuRef.current?.hidePopover?.();
-    props.onCreateSession(kind, spawnSize(measureRef.current ? measureTerminalSize(measureRef.current) : undefined));
+    const measured = kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current) : undefined;
+    props.onCreateSession(kind, spawnSize(measured));
   };
   const createAtFittedSize = () => create('terminal');
   const createFromShortcut = useRef(createAtFittedSize);
