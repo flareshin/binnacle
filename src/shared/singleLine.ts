@@ -1,7 +1,12 @@
-const CONTROL_OR_BREAK = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g;
-const BIDI_CONTROL = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const UNSHOWN = '\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u115f\\u1160\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2060-\\u2069\\u2800\\u3164\\ufeff\\uffa0\\u{e0000}-\\u{e007f}';
+export const UNSHOWN_CHARS = new RegExp(`[${UNSHOWN}]`, 'gu');
+const ONE_UNSHOWN_CHAR = new RegExp(`[${UNSHOWN}]`, 'u');
+
+export function hasUnshownChars(text: string): boolean {
+  return ONE_UNSHOWN_CHAR.test(text);
+}
 
 export function singleLine(text: string, maxChars: number = Number.POSITIVE_INFINITY): string {
-  const flat = text.replace(BIDI_CONTROL, '').replace(CONTROL_OR_BREAK, ' ').trim();
+  const flat = text.replace(UNSHOWN_CHARS, ' ').replace(/\s+/g, ' ').trim();
   return flat.length <= maxChars ? flat : `${flat.slice(0, maxChars - 1)}…`;
 }

@@ -27,6 +27,8 @@ interface Shot {
   pasteImageInto?: string;
   focus?: string;
   typed?: string;
+  keys?: string[];
+  expectText?: { selector: string; text: string };
   menuCommand?: MenuCommand;
   clip?: string[];
 }
@@ -58,6 +60,12 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'file-menu', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], focus: '.chat-pane:not([hidden]) .chat-input', typed: 'look at @src' },
   { name: 'find-in-chat', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], menuCommand: 'find-in-chat', typed: 'test' },
   { name: 'command-palette', scene: 'workspace', width: 1440, height: 900, menuCommand: 'command-palette', typed: 'go web' },
+  { name: 'slash-picked', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], focus: '.chat-pane:not([hidden]) .chat-input', typed: '/co', keys: ['Down', 'Enter'], expectText: { selector: '.chat-pane:not([hidden]) .chat-input', text: '/context ' } },
+  { name: 'slash-escaped-then-sent', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], focus: '.chat-pane:not([hidden]) .chat-input', typed: '/co', keys: ['Escape', 'Enter'], expectText: { selector: '.chat-pane:not([hidden]) .inline-error', text: 'Not sent: the chat did not take the message.' } },
+  { name: 'clear-refused', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], focus: '.chat-pane:not([hidden]) .chat-input', typed: '/clear', keys: ['Enter'], expectText: { selector: '.chat-pane:not([hidden]) .inline-error', text: 'Not sent: /clear, /reset and /new start a new claude conversation inside this tab, which binnacle cannot follow. Open a new chat instead.' } },
+  { name: 'file-picked', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], focus: '.chat-pane:not([hidden]) .chat-input', typed: 'look at @rate', keys: ['Tab'], expectText: { selector: '.chat-pane:not([hidden]) .chat-input', text: 'look at @src/auth/rateLimit.ts ' } },
+  { name: 'find-second-hit', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], menuCommand: 'find-in-chat', typed: 'test', keys: ['Enter'], expectText: { selector: '.chat-pane:not([hidden]) .chat-find .chat-box-note', text: '2 of 2' } },
+  { name: 'palette-ran-toggle-diff', scene: 'workspace', width: 1440, height: 900, menuCommand: 'command-palette', typed: 'toggle diff', keys: ['Enter'], expectText: { selector: '.diff-header span[aria-hidden]', text: '▴' } },
   { name: 'pasted-image', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], pasteImageInto: '.chat-pane:not([hidden]) .chat-input' },
 ];
 
@@ -122,6 +130,12 @@ async function capture(origin: string, shot: Shot, theme: Theme): Promise<void> 
       await window.webContents.insertText(shot.typed);
       await sleep(SETTLE_MS);
     }
+    for (const keyCode of shot.keys ?? []) {
+      window.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+      window.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+      await sleep(SETTLE_MS);
+    }
+    if (shot.expectText) await expectText(window, shot.expectText.selector, shot.expectText.text);
     const clip = shot.clip ? await unionRect(window, shot.clip) : undefined;
     const image = await window.webContents.capturePage(clip);
     const size = image.getSize();
@@ -145,6 +159,12 @@ async function focus(window: BrowserWindow, selector: string): Promise<void> {
   const script = `(() => { const target = document.querySelector(${JSON.stringify(selector)}); target?.focus(); return document.activeElement === target && target !== null; })()`;
   const focused: unknown = await window.webContents.executeJavaScript(script);
   if (focused !== true) throw new Error(`could not focus ${selector}`);
+}
+
+async function expectText(window: BrowserWindow, selector: string, text: string): Promise<void> {
+  const script = `(() => { const target = document.querySelector(${JSON.stringify(selector)}); return target === null ? null : 'value' in target ? target.value : target.textContent; })()`;
+  const found: unknown = await window.webContents.executeJavaScript(script);
+  if (found !== text) throw new Error(`${selector} holds ${JSON.stringify(found)}, expected ${JSON.stringify(text)}`);
 }
 
 async function pasteImage(window: BrowserWindow, selector: string): Promise<void> {

@@ -57,7 +57,8 @@ test('the file menu says when it is still listing, failed, found nothing or sear
   assert.equal(fileMenuNote({ kind: 'failed', error: 'git ls-files failed: not a repo' }, 0), 'Files not listed: git ls-files failed: not a repo');
   assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: false }, 0), 'No file matches');
   assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: false }, 1), null);
-  assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: true }, 1), 'Only the first 20,000 files of this worktree are searched');
+  assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: true }, 1), "Only 20,000 of this worktree's files are searched");
+  assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: true }, 0), "No file matches. Only 20,000 of this worktree's files are searched");
 });
 
 test('a command row shows its argument hint and description, skipping the empty one', () => {
@@ -68,16 +69,20 @@ test('a command row shows its argument hint and description, skipping the empty 
 
 test('with a menu open, arrows move, Enter and Tab pick and Escape closes; an IME key does none of it', () => {
   const key = (name: string, extra: Partial<{ shiftKey: boolean; isComposing: boolean; keyCode: number }> = {}) => ({ key: name, shiftKey: false, isComposing: false, keyCode: 0, ...extra });
-  assert.equal(composerKeyAction(key('ArrowDown'), true), 'menu-next');
-  assert.equal(composerKeyAction(key('ArrowUp'), true), 'menu-previous');
-  assert.equal(composerKeyAction(key('Enter'), true), 'menu-pick');
-  assert.equal(composerKeyAction(key('Tab'), true), 'menu-pick');
-  assert.equal(composerKeyAction(key('Escape'), true), 'menu-close');
-  assert.equal(composerKeyAction(key('Enter', { shiftKey: true }), true), 'newline');
-  assert.equal(composerKeyAction(key('Tab', { shiftKey: true }), true), 'none');
-  assert.equal(composerKeyAction(key('Enter', { isComposing: true }), true), 'none');
-  assert.equal(composerKeyAction(key('ArrowDown', { keyCode: 229 }), true), 'none');
-  assert.equal(composerKeyAction(key('ArrowDown'), false), 'none');
-  assert.equal(composerKeyAction(key('Escape'), false), 'none');
-  assert.equal(composerKeyAction(key('Enter'), false), 'send');
+  assert.equal(composerKeyAction(key('ArrowDown'), 'options'), 'menu-next');
+  assert.equal(composerKeyAction(key('ArrowUp'), 'options'), 'menu-previous');
+  assert.equal(composerKeyAction(key('Enter'), 'options'), 'menu-pick');
+  assert.equal(composerKeyAction(key('Tab'), 'options'), 'menu-pick');
+  assert.equal(composerKeyAction(key('Escape'), 'options'), 'menu-close');
+  assert.equal(composerKeyAction(key('Enter', { shiftKey: true }), 'options'), 'newline');
+  assert.equal(composerKeyAction(key('Tab', { shiftKey: true }), 'options'), 'none');
+  assert.equal(composerKeyAction(key('Enter', { isComposing: true }), 'options'), 'none');
+  assert.equal(composerKeyAction(key('ArrowDown', { keyCode: 229 }), 'options'), 'none');
+  assert.equal(composerKeyAction(key('ArrowDown'), 'closed'), 'none');
+  assert.equal(composerKeyAction(key('Escape'), 'closed'), 'none');
+  assert.equal(composerKeyAction(key('Enter'), 'closed'), 'send');
+  assert.equal(composerKeyAction(key('Escape'), 'note'), 'menu-close');
+  assert.equal(composerKeyAction(key('Enter'), 'note'), 'send');
+  assert.equal(composerKeyAction(key('ArrowDown'), 'note'), 'none');
+  assert.equal(composerKeyAction(key('Escape', { isComposing: true }), 'note'), 'none');
 });

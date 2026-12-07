@@ -3,10 +3,11 @@ import test from 'node:test';
 import type { ChatQueryRequest } from '../src/main/chat/chatQuery.ts';
 import { BACKGROUND_WAIT_CEILING_ENV, chatQueryOptions } from '../src/main/chat/chatQuery.ts';
 import { pinnedClaudeSpawner } from '../src/main/chat/chatProcess.ts';
-import { CANCELLED_BY_STOP, DENIED_BY_OWNER, QUESTIONS_OUT_OF_RANGE } from '../src/main/chat/chatSession.ts';
+import { CANCELLED_BY_STOP, DENIED_BY_OWNER, OTHER_CONVERSATION_STARTED, QUESTIONS_OUT_OF_RANGE } from '../src/main/chat/chatSession.ts';
 import { sessionDenies } from '../src/main/keelLogs.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import { COMPACTED_TEXT, NEW_CONVERSATION_REFUSED } from '../src/shared/chat.ts';
 import { chatHarness, CLAUDE, FakeChild, flush, SESSION_ID } from './helpers/fakeChat.ts';
 
 const ASSISTANT_TEXT = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Here are the files.' }] } };
@@ -542,4 +543,77 @@ test('a command list that cannot be read is logged and leaves the menu empty; th
   assert.deepEqual(logs.filter(([event]) => event === 'chat.commands_unread').map(([, fields]) => fields.message), ['control request timed out']);
   assert.deepEqual(controls.every((value) => value.commands.length === 0), true);
   assert.equal(session.send('hello'), true);
+});
+
+test('a late first read of the command list does not replace a newer list claude already pushed', async () => {
+  let releaseFirstRead = () => {};
+  const { controls, query } = chatHarness({ commands: LISTED_COMMANDS, commandsAfter: new Promise<void>((resolve) => (releaseFirstRead = resolve)) });
+  query.emit({ type: 'system', subtype: 'commands_changed', commands: [{ name: 'new-skill', description: '', argumentHint: '' }] });
+  await flush();
+  assert.deepEqual(controls.at(-1)!.commands.map((command) => command.name), ['new-skill']);
+  releaseFirstRead();
+  await flush();
+  assert.deepEqual(controls.at(-1)!.commands.map((command) => command.name), ['new-skill']);
+});
+
+test('the commands that start a new conversation are not listed and are not sent, with or without arguments', async () => {
+  const { controls, session, query, items } = chatHarness({ commands: [{ name: 'clear', description: '', argumentHint: '', aliases: ['reset', 'new'] }, { name: 'reset', description: '', argumentHint: '' }, { name: 'clearly', description: '', argumentHint: '' }] });
+  await flush();
+  assert.deepEqual(controls.at(-1)!.commands.map((command) => command.name), ['clearly']);
+  for (const text of ['/clear', '  /reset now', '/new\nplease']) assert.equal(session.send(text), false, text);
+  await flush();
+  assert.deepEqual(query.prompts, []);
+  assert.deepEqual(items.map((item) => item.kind === 'notice' && item.text), [NEW_CONVERSATION_REFUSED, NEW_CONVERSATION_REFUSED, NEW_CONVERSATION_REFUSED]);
+  assert.equal(session.send('/clearly this is fine'), true);
+  assert.equal(session.send('do not /clear anything'), true);
+});
+
+test('an init message under another claude session id closes the chat with a notice; the same id and a missing id do not', async () => {
+  const same = chatHarness();
+  same.query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-opus-x', session_id: SESSION_ID });
+  same.query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-opus-x' });
+  await flush();
+  assert.equal(same.query.closed, 0);
+
+  const { query, items, logs, session } = chatHarness();
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-opus-x', session_id: '7778e676-f34d-4fc1-97ff-0571911c374b' });
+  await flush();
+  assert.equal(query.closed, 1);
+  assert.equal(lastNotice(items), OTHER_CONVERSATION_STARTED);
+  assert.deepEqual(logs.filter(([event]) => event === 'chat.other_conversation').map(([, fields]) => fields.claudeSessionId), ['7778e676-f34d-4fc1-97ff-0571911c374b']);
+  assert.equal(session.send('still there?'), false);
+});
+
+test('a compaction is said in the chat', async () => {
+  const { query, items } = chatHarness();
+  query.emit({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 42882 } });
+  await flush();
+  assert.equal(lastNotice(items), COMPACTED_TEXT);
+});
+
+test('of two rows with one name the one marked builtin is shown, and the terminal-only names apply when init comes before the list', async () => {
+  let releaseFirstRead = () => {};
+  const commands = [
+    { name: 'review', description: 'from a repo skill', argumentHint: '' },
+    { name: 'review', description: "Claude Code's own", argumentHint: '', builtin: true },
+    { name: 'review', description: 'a third row', argumentHint: '' },
+    { name: 'doctor', description: '', argumentHint: '' },
+  ];
+  const { controls, query } = chatHarness({ commands, commandsAfter: new Promise<void>((resolve) => (releaseFirstRead = resolve)) });
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-opus-x', terminal_slash_commands: ['doctor'] });
+  await flush();
+  releaseFirstRead();
+  await flush();
+  assert.deepEqual(controls.at(-1)!.commands, [{ name: 'review', description: "Claude Code's own", argumentHint: '' }]);
+});
+
+test('the command list is cut at 500 rows, and a name with a slash, a zero-width character or over 100 characters is left out', async () => {
+  const many = Array.from({ length: 501 }, (_, index) => ({ name: `skill-${index}`, description: '', argumentHint: 'h'.repeat(150) }));
+  const { controls } = chatHarness({ commands: [{ name: 'a/b', description: '' }, { name: 'compact​', description: '' }, { name: 'n'.repeat(101), description: '' }, ...many] });
+  await flush();
+  const shown = controls.at(-1)!.commands;
+  assert.equal(shown.length, 500);
+  assert.equal(shown[0]!.name, 'skill-0');
+  assert.equal(shown.at(-1)!.name, 'skill-499');
+  assert.equal(shown[0]!.argumentHint.length, 100);
 });

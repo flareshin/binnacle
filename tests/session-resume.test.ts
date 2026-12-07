@@ -391,3 +391,22 @@ test('a resume writes the tab record again, and a resume that fails to spawn sta
   assert.equal(failed?.resumable, true);
   assert.equal(view(RESTORED_ID)?.resumable, undefined);
 });
+
+test('saved slash commands come back as what the owner typed, their printed output as a notice, and a compaction summary as the compaction notice', () => {
+  const user = (content: string) => ({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
+  const saved = [
+    user('This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion.\n\nSummary:\n1. pong1'),
+    user('<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>'),
+    user('<local-command-stdout>Compacted </local-command-stdout>'),
+    user('<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args>haiku</command-args>'),
+    user('<local-command-stdout></local-command-stdout>'),
+    user('I typed <command-name>/x</command-name> in the middle of a sentence'),
+  ];
+  assert.deepEqual(historyItems(saved), [
+    { kind: 'notice', id: 'h1', text: 'claude compacted the conversation: it now works from a summary of the messages above.' },
+    { kind: 'message', id: 'h2', author: 'You', text: '/compact' },
+    { kind: 'notice', id: 'h3', text: 'Compacted' },
+    { kind: 'message', id: 'h4', author: 'You', text: '/model haiku' },
+    { kind: 'message', id: 'h5', author: 'You', text: 'I typed <command-name>/x</command-name> in the middle of a sentence' },
+  ]);
+});

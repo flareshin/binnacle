@@ -1,6 +1,6 @@
 import type { AccountInfo, CanUseTool, ModelInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
-import { effortLevelsFor, isEffortLevel, MAX_QUESTIONS, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type ChatUsage, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import { COMPACTED_TEXT, effortLevelsFor, isEffortLevel, MAX_QUESTIONS, NEW_CONVERSATION_REFUSED, startsNewConversation, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type ChatUsage, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
@@ -13,6 +13,7 @@ import { InputQueue } from './inputQueue.ts';
 export { QUESTION_TOOL };
 export const DENIED_BY_OWNER = 'The owner denied this in binnacle.';
 export const CANCELLED_BY_STOP = 'The owner stopped the turn in binnacle.';
+export const OTHER_CONVERSATION_STARTED = 'Chat closed: claude started a new conversation inside this tab. binnacle matches keel denies and Resume to the conversation the tab began with, so it stopped here. Open a new chat.';
 export const QUESTIONS_OUT_OF_RANGE = `binnacle shows 1 to ${MAX_QUESTIONS} questions per card; this question request was denied.`;
 const STDERR_TAIL_CHARS = 4096;
 
@@ -73,6 +74,7 @@ export class ChatSession {
   #controls: ChatControls = { models: [], commands: [], model: null, effort: null, runningModel: null };
   #listedCommands: unknown = [];
   #terminalCommands: ReadonlySet<string> = new Set();
+  #commandsPushed = false;
   #controlChange: Promise<boolean> = Promise.resolve(true);
 
   constructor(deps: ChatSessionDeps, events: ChatSessionEvents, request: ChatSessionRequest) {
@@ -115,6 +117,10 @@ export class ChatSession {
 
   send(text: string, images: readonly ChatImage[] = []): boolean {
     if (this.#closed || this.#isOver()) return false;
+    if (startsNewConversation(text)) {
+      this.#notice(NEW_CONVERSATION_REFUSED);
+      return false;
+    }
     const message: ChatItem = { kind: 'message', id: this.#newId('u'), author: 'You', text };
     this.#upsert(images.length === 0 ? message : { ...message, imageCount: images.length });
     this.#inputs.push({ type: 'user', message: { role: 'user', content: userContent(text, images) }, parent_tool_use_id: null });
@@ -233,9 +239,13 @@ export class ChatSession {
       this.#onResult(message.subtype, 'errors' in message ? message.errors : [], message.is_error);
     }
     else if (message.type === 'system' && message.subtype === 'init') {
+      if (this.#closedForOtherConversation(message.session_id)) return;
       this.#showCommands(this.#listedCommands, commandNames(message.terminal_slash_commands));
       this.#onInit(message.permissionMode, message.apiKeySource ?? null, message.model);
-    } else if (message.type === 'system' && message.subtype === 'commands_changed') this.#showCommands(message.commands, this.#terminalCommands);
+    } else if (message.type === 'system' && message.subtype === 'commands_changed') {
+      this.#commandsPushed = true;
+      this.#showCommands(message.commands, this.#terminalCommands);
+    } else if (message.type === 'system' && message.subtype === 'compact_boundary') this.#notice(COMPACTED_TEXT);
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
 
@@ -294,6 +304,14 @@ export class ChatSession {
     this.#setControls({ ...this.#controls, models: models.map(modelOption) });
   }
 
+  #closedForOtherConversation(claudeSessionId: unknown): boolean {
+    if (typeof claudeSessionId !== 'string' || claudeSessionId === this.#request.sessionId) return false;
+    this.#deps.log('chat.other_conversation', { sessionId: this.#request.sessionId, claudeSessionId });
+    this.#notice(OTHER_CONVERSATION_STARTED);
+    this.close();
+    return true;
+  }
+
   async #readCommands(): Promise<void> {
     let listed: unknown;
     try {
@@ -302,7 +320,7 @@ export class ChatSession {
       if (!this.#closed) this.#deps.log('chat.commands_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
       return;
     }
-    if (this.#closed) return;
+    if (this.#closed || this.#commandsPushed) return;
     this.#showCommands(listed, this.#terminalCommands);
   }
 

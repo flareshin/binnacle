@@ -19,9 +19,12 @@ const MENU_KEY_ACTIONS: Partial<Record<string, ComposerKeyAction>> = {
   Escape: 'menu-close',
 };
 
-export function composerKeyAction(event: ComposerKey, menuOpen: boolean = false): ComposerKeyAction {
+export type ComposerMenuState = 'closed' | 'note' | 'options';
+
+export function composerKeyAction(event: ComposerKey, menu: ComposerMenuState = 'closed'): ComposerKeyAction {
   if (isImeKey(event)) return 'none';
-  const menuAction = menuOpen && !event.shiftKey ? MENU_KEY_ACTIONS[event.key] : undefined;
+  if (menu === 'note' && event.key === 'Escape') return 'menu-close';
+  const menuAction = menu === 'options' && !event.shiftKey ? MENU_KEY_ACTIONS[event.key] : undefined;
   if (menuAction) return menuAction;
   if (event.key !== 'Enter') return 'none';
   return event.shiftKey ? 'newline' : 'send';

@@ -1,10 +1,9 @@
 import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
-import type { GitResult, GitRunner } from './git.ts';
+import { GIT_OUTPUT_LIMIT_CODE as OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
 import { fullBaseRef, gitFailureLine, listBaseBranches } from './worktreeOps.ts';
 
 const DEFAULT_BRANCHES = ['main', 'master'] as const;
 const ORIGIN_PREFIX = 'origin/';
-const OUTPUT_LIMIT_CODE = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
 const NOT_LISTED = 'This file is not in the last diff list; refresh the diff';
 
 export interface DiffTarget {

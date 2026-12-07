@@ -63,6 +63,7 @@ export class GateProvider {
   readonly #inFlight = new Set<string>();
   readonly #gitReadings = new Map<string, GitReading>();
   readonly #gitInFlight = new Set<string>();
+  readonly #gitReadAgain = new Set<string>();
   readonly #abort = new AbortController();
   #roundRunning = false;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -110,7 +111,11 @@ export class GateProvider {
 
   async #readGit(worktree: GateWorktree): Promise<void> {
     const readGit = this.#deps.readGit;
-    if (!readGit || this.#gitInFlight.has(worktree.id)) return;
+    if (!readGit) return;
+    if (this.#gitInFlight.has(worktree.id)) {
+      this.#gitReadAgain.add(worktree.id);
+      return;
+    }
     this.#gitInFlight.add(worktree.id);
     try {
       this.#gitReadings.set(worktree.id, await readGit(worktree.path));
@@ -120,6 +125,7 @@ export class GateProvider {
       this.#gitInFlight.delete(worktree.id);
     }
     this.#deps.notifyChanged();
+    if (this.#gitReadAgain.delete(worktree.id)) void this.#readGit(worktree);
   }
 
   async confirmChain(chainId: string): Promise<ChainConfirmation> {

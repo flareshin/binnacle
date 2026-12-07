@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
-import { USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
+import { NEW_CONVERSATION_REFUSED, startsNewConversation, USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
@@ -74,9 +74,14 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
     if (!fileMenuOpen) return;
     let stale = false;
     setFiles(null);
-    void api.worktreeFiles(worktreeId).then((read) => {
-      if (!stale) setFiles(read);
-    });
+    void api.worktreeFiles(worktreeId).then(
+      (read) => {
+        if (!stale) setFiles(read);
+      },
+      () => {
+        if (!stale) setFiles({ kind: 'failed', error: 'the request did not complete' });
+      },
+    );
     return () => {
       stale = true;
     };
@@ -101,6 +106,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findPosition, setFindPosition] = useState(0);
+  const [findSteps, setFindSteps] = useState(0);
   const hits = useMemo(() => (findOpen ? matchingRowIndexes(rows, findQuery) : []), [findOpen, rows, findQuery]);
   const currentHit = hits[Math.min(findPosition, hits.length - 1)];
 
@@ -129,7 +135,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
     if (row?.kind === 'tool_group') setOpenGroups((current) => new Set(current).add(row.id));
     setAtBottom(false);
     virtualizer.scrollToIndex(currentHit, { align: 'center' });
-  }, [currentHit, findQuery]);
+  }, [currentHit, findQuery, findSteps]);
 
   const closeFind = () => {
     setFindOpen(false);
@@ -148,6 +154,10 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   const send = async () => {
     const text = draft;
     if (text.trim() === '' && images.length === 0) return;
+    if (startsNewConversation(text)) {
+      setSendError(NEW_CONVERSATION_REFUSED);
+      return;
+    }
     const accepted = await api.chatSend(sessionId, text, images);
     if (accepted) {
       setDraft('');
@@ -197,7 +207,10 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
             setFindQuery(query);
             setFindPosition(0);
           }}
-          onStep={(step) => setFindPosition((current) => steppedIndex(Math.min(current, hits.length - 1), hits.length, step))}
+          onStep={(step) => {
+            setFindPosition((current) => steppedIndex(Math.min(current, hits.length - 1), hits.length, step));
+            setFindSteps((count) => count + 1);
+          }}
           onClose={closeFind}
         />
       )}
@@ -248,9 +261,8 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
             <textarea
               ref={inputRef}
               className="chat-input"
-              role="combobox"
               aria-label="Message"
-              aria-expanded={menuOpen}
+              aria-autocomplete="list"
               aria-controls={menuOpen ? menuId : undefined}
               aria-activedescendant={menuOpen ? composerOptionId(menuId, Math.min(menuIndex, menuOptions.length - 1)) : undefined}
               placeholder="Message… (/ for commands, @ for files)"
@@ -259,6 +271,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
               onChange={(event) => {
                 setDraft(event.target.value);
                 setCaret(event.target.selectionStart);
+                setMenuClosedForDraft(null);
               }}
               onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
               onPaste={(event) => {
@@ -268,7 +281,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
                 void attachPasted(files);
               }}
               onKeyDown={(event) => {
-                const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode }, menuOpen);
+                const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode }, menuOpen ? 'options' : menuNote !== null ? 'note' : 'closed');
                 if (action === 'none' || action === 'newline') return;
                 event.preventDefault();
                 if (action === 'send') void send();

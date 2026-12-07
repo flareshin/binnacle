@@ -68,8 +68,9 @@ export function applyPick(draft: string, trigger: ComposerTrigger, insert: strin
 export function fileMenuNote(files: WorktreeFiles | null, shown: number): string | null {
   if (files === null) return 'Listing files…';
   if (files.kind === 'failed') return `Files not listed: ${files.error}`;
-  if (shown === 0) return 'No file matches';
-  return files.truncated ? `Only the first ${MAX_WORKTREE_FILES.toLocaleString('en-US')} files of this worktree are searched` : null;
+  const searched = `Only ${MAX_WORKTREE_FILES.toLocaleString('en-US')} of this worktree's files are searched`;
+  if (shown === 0) return files.truncated ? `No file matches. ${searched}` : 'No file matches';
+  return files.truncated ? searched : null;
 }
 
 export function commandDetail(command: ChatCommand): string {

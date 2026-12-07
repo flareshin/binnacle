@@ -1,6 +1,6 @@
 import { canonicalJson } from '../canonicalJson.ts';
-import { MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
-import { singleLine } from '../../shared/singleLine.ts';
+import { NEW_CONVERSATION_COMMANDS, MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_HINT_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
+import { hasUnshownChars, singleLine } from '../../shared/singleLine.ts';
 
 export type AssistantPart =
   | { kind: 'text'; text: string }
@@ -91,22 +91,25 @@ const SENDABLE_COMMAND_NAME = /^[^\s/]+$/;
 
 export function chatCommands(listed: unknown, terminalOnly: ReadonlySet<string>): ChatCommand[] {
   if (!Array.isArray(listed)) return [];
-  const commands: ChatCommand[] = [];
-  const seen = new Set<string>();
+  const byName = new Map<string, { command: ChatCommand; builtin: boolean }>();
   for (const entry of listed) {
-    if (commands.length === MAX_CHAT_COMMANDS) break;
-    if (!isRecord(entry) || typeof entry.name !== 'string') continue;
-    const name = entry.name;
-    if (!SENDABLE_COMMAND_NAME.test(name) || name.length > MAX_COMMAND_NAME_CHARS || singleLine(name) !== name) continue;
-    if (terminalOnly.has(name) || seen.has(name)) continue;
-    seen.add(name);
-    commands.push({
-      name,
+    if (!isRecord(entry) || !isListedCommandName(entry.name, terminalOnly)) continue;
+    const known = byName.get(entry.name);
+    const builtin = entry.builtin === true;
+    if (known ? known.builtin || !builtin : byName.size === MAX_CHAT_COMMANDS) continue;
+    const command = {
+      name: entry.name,
       description: singleLine(typeof entry.description === 'string' ? entry.description : '', MAX_COMMAND_DESCRIPTION_CHARS),
-      argumentHint: singleLine(typeof entry.argumentHint === 'string' ? entry.argumentHint : '', MAX_COMMAND_NAME_CHARS),
-    });
+      argumentHint: singleLine(typeof entry.argumentHint === 'string' ? entry.argumentHint : '', MAX_COMMAND_HINT_CHARS),
+    };
+    byName.set(entry.name, { command, builtin });
   }
-  return commands;
+  return [...byName.values()].map((row) => row.command);
+}
+
+function isListedCommandName(name: unknown, terminalOnly: ReadonlySet<string>): name is string {
+  if (typeof name !== 'string' || !SENDABLE_COMMAND_NAME.test(name) || name.length > MAX_COMMAND_NAME_CHARS || hasUnshownChars(name)) return false;
+  return !terminalOnly.has(name) && !(NEW_CONVERSATION_COMMANDS as readonly string[]).includes(name);
 }
 
 export function commandNames(value: unknown): ReadonlySet<string> {

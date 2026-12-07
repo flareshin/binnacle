@@ -69,8 +69,8 @@ export function CommandPalette({ entries, onRun, onClose }: CommandPaletteProps)
             {entry.hint !== '' && <kbd className="palette-hint">{entry.hint}</kbd>}
           </li>
         ))}
-        {shown.length === 0 && <li className="palette-empty">No command matches</li>}
       </ul>
+      {shown.length === 0 && <p className="palette-empty">No command matches</p>}
     </dialog>
   );
 }

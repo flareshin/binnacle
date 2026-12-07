@@ -1,5 +1,6 @@
 import type { GitCommit, GitReading } from '../shared/gate.ts';
 import type { GitRunner } from './git.ts';
+import { singleLine } from '../shared/singleLine.ts';
 
 export const RECENT_COMMIT_COUNT = 5;
 export const MAX_COMMIT_SUBJECT_CHARS = 120;
@@ -9,7 +10,7 @@ const UNSTAGED_COLUMN = 1;
 
 export async function readGitStatus(git: GitRunner, worktreePath: string): Promise<GitReading> {
   const status = await git('branchStatus', worktreePath);
-  if (!status.ok) return { kind: 'unknown', detail: status.code === null ? 'git status timed out' : `git status failed (${String(status.code)})` };
+  if (!status.ok) return { kind: 'unknown', detail: status.code === null ? 'git status timed out or was stopped' : `git status failed (${String(status.code)})` };
   const commits = await git('recentCommits', worktreePath);
   return { kind: 'read', ...branchStatus(status.stdout), commits: commits.ok ? recentCommits(commits.stdout) : [] };
 }
@@ -35,8 +36,8 @@ export function branchStatus(porcelain: string): BranchStatus {
 }
 
 function readHeader(status: BranchStatus, name: string, values: string[]): void {
-  if (name === 'branch.head') status.branch = values[0] === DETACHED_HEAD ? null : (values.join(' ') || null);
-  else if (name === 'branch.upstream') status.upstream = values.join(' ') || null;
+  if (name === 'branch.head') status.branch = values[0] === DETACHED_HEAD ? null : (singleLine(values.join(' ')) || null);
+  else if (name === 'branch.upstream') status.upstream = singleLine(values.join(' ')) || null;
   else if (name === 'branch.ab') {
     status.ahead = countAfter('+', values[0]);
     status.behind = countAfter('-', values[1]);
@@ -57,7 +58,7 @@ export function recentCommits(log: string): GitCommit[] {
       const hash = fields[0];
       const committedAt = fields.at(-1);
       if (fields.length < 3 || !hash || !committedAt) return [];
-      const subject = fields.slice(1, -1).join(' ');
+      const subject = singleLine(fields.slice(1, -1).join(' '));
       return [{ hash, subject: subject.length > MAX_COMMIT_SUBJECT_CHARS ? `${subject.slice(0, MAX_COMMIT_SUBJECT_CHARS)}…` : subject, committedAt }];
     })
     .slice(0, RECENT_COMMIT_COUNT);

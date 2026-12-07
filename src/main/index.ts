@@ -10,7 +10,7 @@ import type { ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate } from './appMenu.ts';
 import { DiffReader } from './diff.ts';
-import { readWorktreeFiles } from './worktreeFiles.ts';
+import { oneReadAtATime, readWorktreeFiles } from './worktreeFiles.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
@@ -284,7 +284,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     readsSessionConfigDir: readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv),
     log,
   });
-  const worktreeFiles = (worktreeId: string) => readWorktreeFiles(git, projects.locate(worktreeId)?.worktree.path ?? null);
+  const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
   return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput };
 }
 

@@ -28,15 +28,19 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['Add Project…', ''],
     ['Go to worktree: web-app / main', ''],
     ['Go to worktree: web-app / web-app-detached', ''],
-    ['Go to worktree: api / feat/login second line', ''],
+    ['Go to worktree: api / feat/ login second line', ''],
     ['Go to tab: Chat 1 in web-app / main', ''],
   ]);
   assert.deepEqual(entries.at(-1)!.action, { kind: 'session', worktreeId: 'w1', sessionId: 's1' });
   assert.deepEqual(entries[10]!.action, { kind: 'worktree', worktreeId: 'w1' });
 });
 
-test('no palette entry approves, pushes, merges, removes or closes anything', () => {
-  for (const entry of paletteEntries(PROJECTS, SESSIONS)) assert.doesNotMatch(entry.label, /approve|push|merge|remove|delete|close/i);
+test('no palette entry approves, pushes, merges, removes or closes anything: every action is a listed menu command, Add Project or a jump', () => {
+  const entries = paletteEntries(PROJECTS, SESSIONS);
+  for (const entry of entries) assert.doesNotMatch(entry.label, /approve|push|merge|remove|delete|close/i);
+  assert.deepEqual([...new Set(entries.map((entry) => entry.action.kind))].sort(), ['add-project', 'menu', 'session', 'worktree']);
+  const menuCommands = entries.flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
+  assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'focus-terminal', 'previous-worktree', 'next-worktree', 'open-keel-setup']);
 });
 
 test('every typed word must appear in the label, in any order and case', () => {

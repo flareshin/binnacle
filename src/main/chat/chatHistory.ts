@@ -1,8 +1,11 @@
-import type { ChatItem } from '../../shared/chat.ts';
+import { COMPACTED_TEXT, type ChatItem } from '../../shared/chat.ts';
 import { assistantParts, isRecord, QUESTION_TOOL, toolCallItem, toolResults } from './chatItems.ts';
 
 export const NO_SAVED_RESULT = 'No result was saved for this tool call.';
 const INTERRUPT_MARKER = /^\[Request interrupted by user[^\]]*\]$/;
+const COMPACT_SUMMARY_START = 'This session is being continued from a previous conversation that ran out of context.';
+const TYPED_COMMAND = /^<command-name>(\/[^<\s]+)<\/command-name>[\s\S]*?<command-args>([\s\S]*?)<\/command-args>\s*$/;
+const COMMAND_OUTPUT = /^<local-command-stdout>([\s\S]*)<\/local-command-stdout>$/;
 
 export interface SavedMessage {
   type: string;
@@ -52,8 +55,24 @@ class HistoryBuilder {
   #addMessage(author: 'Claude' | 'You', text: string, imageCount: number): void {
     if (text.trim() === '' && imageCount === 0) return;
     if (author === 'You' && INTERRUPT_MARKER.test(text.trim())) return;
+    const shown = author === 'You' && imageCount === 0 ? savedUserEntry(text.trim()) : null;
+    if (shown?.kind === 'hidden') return;
     this.#messages += 1;
     const id = `h${this.#messages}`;
-    this.#items.set(id, imageCount === 0 ? { kind: 'message', id, author, text } : { kind: 'message', id, author, text, imageCount });
+    if (shown?.kind === 'notice') this.#items.set(id, { kind: 'notice', id, text: shown.text });
+    else if (shown?.kind === 'typed') this.#items.set(id, { kind: 'message', id, author, text: shown.text });
+    else this.#items.set(id, imageCount === 0 ? { kind: 'message', id, author, text } : { kind: 'message', id, author, text, imageCount });
   }
+}
+
+type SavedUserEntry = { kind: 'typed'; text: string } | { kind: 'notice'; text: string } | { kind: 'hidden' } | null;
+
+function savedUserEntry(text: string): SavedUserEntry {
+  if (text.startsWith(COMPACT_SUMMARY_START)) return { kind: 'notice', text: COMPACTED_TEXT };
+  const command = TYPED_COMMAND.exec(text);
+  if (command) return { kind: 'typed', text: `${command[1]!} ${command[2]!.trim()}`.trim() };
+  const output = COMMAND_OUTPUT.exec(text);
+  if (!output) return null;
+  const printed = output[1]!.trim();
+  return printed === '' ? { kind: 'hidden' } : { kind: 'notice', text: printed };
 }

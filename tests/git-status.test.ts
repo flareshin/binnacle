@@ -129,6 +129,23 @@ test('the gate provider reads git only when one worktree is refreshed, never in 
   answer(CLEAN);
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(provider.snapshot().gates[0]?.git, CLEAN);
+  assert.deepEqual(read, ['/repos/scratch', '/repos/scratch']);
+  answer({ ...CLEAN, staged: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(provider.snapshot().gates[0]?.git, { ...CLEAN, staged: 1 });
+  assert.deepEqual(read, ['/repos/scratch', '/repos/scratch']);
+});
+
+test('a branch, an upstream and a subject lose direction marks and zero-width characters before they are shown', () => {
+  const status = branchStatus(['# branch.head feat/\u202elogin\u200b', '# branch.upstream origin/\u061cmain', ''].join('\0'));
+  assert.equal(status.branch, 'feat/ login');
+  assert.equal(status.upstream, 'origin/ main');
+  assert.deepEqual(recentCommits('abc1234\u001ffix\u202e the\u200b thing\u001f2026-12-07T10:00:00+09:00\0').map((commit) => commit.subject), ['fix the thing']);
+});
+
+test('a git status that ends with no exit code is not called a timeout only', async () => {
+  const stopped = () => Promise.resolve({ ok: false as const, code: null, stderr: '' });
+  assert.deepEqual(await readGitStatus(stopped, '/repos/x'), { kind: 'unknown', detail: 'git status timed out or was stopped' });
 });
 
 test('the gate panel draws a GIT group with branch, upstream, changes and commits as plain text, and nothing when there is no reading', async () => {

@@ -126,7 +126,9 @@ export function isWorktreeFolder(value: string): boolean {
   return path.isAbsolute(value) && path.normalize(value) === value && !value.includes('\0') && value !== '/' && !value.endsWith('/');
 }
 
-export type GitResult = { ok: true; stdout: string } | { ok: false; code: number | string | null; stderr: string };
+export const GIT_OUTPUT_LIMIT_CODE = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+
+export type GitResult = { ok: true; stdout: string } | { ok: false; code: number | string | null; stderr: string; stdoutSoFar?: string };
 
 export type GitRunner = (name: GitCommandName, cwd: string, params?: GitParams) => Promise<GitResult>;
 
@@ -139,7 +141,7 @@ export function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params:
   }
   return new Promise((resolve) => {
     execFile(GIT_BINARY, argv, { cwd, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error) resolve({ ok: false, code: error.code ?? null, stderr: String(stderr) });
+      if (error) resolve({ ok: false, code: error.code ?? null, stderr: String(stderr), stdoutSoFar: String(stdout) });
       else resolve({ ok: true, stdout: String(stdout) });
     });
   });
