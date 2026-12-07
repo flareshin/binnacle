@@ -25,8 +25,6 @@ class FakeClock {
   }
 }
 
-const TOOLTIP_BODY = 'tooltip-body';
-
 function tooltip() {
   const events: string[] = [];
   const clock = new FakeClock();
@@ -34,7 +32,7 @@ function tooltip() {
     triggerAt: (target) => (typeof target === 'object' && target !== null ? (target as FakeTrigger) : null),
     tipText: (trigger) => trigger.tip,
     isAttached: (trigger) => trigger.attached,
-    isInsideTipOrTrigger: (trigger, target) => target === trigger || target === TOOLTIP_BODY || trigger.children.includes(target),
+    isInsideTrigger: (trigger, target) => target === trigger || trigger.children.includes(target),
     open: (_trigger, text) => events.push(`open ${text}`),
     close: () => events.push('close'),
   };
@@ -64,14 +62,13 @@ test('leaving before the delay opens nothing', () => {
   assert.deepEqual(events, []);
 });
 
-test('an open tip stays while the pointer moves inside its trigger or onto the tip, and closes when it leaves both', () => {
+test('an open tip stays while the pointer moves inside its trigger, and closes when it leaves', () => {
   const { control, clock, events } = tooltip();
   const row = trigger('/repos/web-app', ['row-name']);
   control.pointerOver(row);
   clock.fire();
   control.pointerOut('row-name');
   control.pointerOver('row-name');
-  control.pointerOut(TOOLTIP_BODY);
   assert.deepEqual(events, ['open /repos/web-app']);
   control.pointerOut('elsewhere');
   assert.deepEqual(events, ['open /repos/web-app', 'close']);
