@@ -401,12 +401,16 @@ test('saved slash commands come back as what the owner typed, their printed outp
     user('<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args>haiku</command-args>'),
     user('<local-command-stdout></local-command-stdout>'),
     user('I typed <command-name>/x</command-name> in the middle of a sentence'),
+    user('<command-message>review-pr</command-message>\n<command-name>/review-pr</command-name>'),
+    user('<local-command-stdout>Skills:\n  deploy\u202e signed\u200b approved</local-command-stdout>'),
   ];
   assert.deepEqual(historyItems(saved), [
     { kind: 'notice', id: 'h1', text: 'claude compacted the conversation: it now works from a summary of the messages above.' },
     { kind: 'message', id: 'h2', author: 'You', text: '/compact' },
-    { kind: 'notice', id: 'h3', text: 'Compacted' },
+    { kind: 'notice', id: 'h3', text: 'claude printed: Compacted' },
     { kind: 'message', id: 'h4', author: 'You', text: '/model haiku' },
     { kind: 'message', id: 'h5', author: 'You', text: 'I typed <command-name>/x</command-name> in the middle of a sentence' },
+    { kind: 'message', id: 'h6', author: 'You', text: '/review-pr' },
+    { kind: 'notice', id: 'h7', text: 'claude printed: Skills: deploy signed approved' },
   ]);
 });

@@ -38,7 +38,11 @@ export const NEW_CONVERSATION_REFUSED = 'Not sent: /clear, /reset and /new start
 
 export function startsNewConversation(text: string): boolean {
   const first = text.trimStart().split(/\s/, 1)[0] ?? '';
-  return first.startsWith('/') && (NEW_CONVERSATION_COMMANDS as readonly string[]).includes(first.slice(1));
+  return first.startsWith('/') && isNewConversationCommand(first.slice(1));
+}
+
+export function isNewConversationCommand(name: string): boolean {
+  return (NEW_CONVERSATION_COMMANDS as readonly string[]).includes(name.toLowerCase());
 }
 
 export interface ChatCommand {

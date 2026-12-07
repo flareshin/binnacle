@@ -1,6 +1,6 @@
 import { canonicalJson } from '../canonicalJson.ts';
-import { NEW_CONVERSATION_COMMANDS, MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_HINT_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
-import { hasUnshownChars, singleLine } from '../../shared/singleLine.ts';
+import { isNewConversationCommand, MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_HINT_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
+import { hasUnseenNameChars, singleLine } from '../../shared/singleLine.ts';
 
 export type AssistantPart =
   | { kind: 'text'; text: string }
@@ -108,8 +108,8 @@ export function chatCommands(listed: unknown, terminalOnly: ReadonlySet<string>)
 }
 
 function isListedCommandName(name: unknown, terminalOnly: ReadonlySet<string>): name is string {
-  if (typeof name !== 'string' || !SENDABLE_COMMAND_NAME.test(name) || name.length > MAX_COMMAND_NAME_CHARS || hasUnshownChars(name)) return false;
-  return !terminalOnly.has(name) && !(NEW_CONVERSATION_COMMANDS as readonly string[]).includes(name);
+  if (typeof name !== 'string' || !SENDABLE_COMMAND_NAME.test(name) || name.length > MAX_COMMAND_NAME_CHARS || hasUnseenNameChars(name)) return false;
+  return !terminalOnly.has(name) && !isNewConversationCommand(name);
 }
 
 export function commandNames(value: unknown): ReadonlySet<string> {

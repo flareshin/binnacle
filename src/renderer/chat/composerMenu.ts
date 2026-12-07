@@ -1,5 +1,5 @@
 import type { ChatCommand } from '../../shared/chat.ts';
-import { MAX_WORKTREE_FILES, type WorktreeFiles } from '../../shared/worktreeFiles.ts';
+import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 
 export const MENU_ROWS = 8;
 
@@ -68,7 +68,7 @@ export function applyPick(draft: string, trigger: ComposerTrigger, insert: strin
 export function fileMenuNote(files: WorktreeFiles | null, shown: number): string | null {
   if (files === null) return 'Listing files…';
   if (files.kind === 'failed') return `Files not listed: ${files.error}`;
-  const searched = `Only ${MAX_WORKTREE_FILES.toLocaleString('en-US')} of this worktree's files are searched`;
+  const searched = `Only ${files.files.length.toLocaleString('en-US')} of this worktree's files are searched`;
   if (shown === 0) return files.truncated ? `No file matches. ${searched}` : 'No file matches';
   return files.truncated ? searched : null;
 }

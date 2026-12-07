@@ -57,8 +57,9 @@ test('the file menu says when it is still listing, failed, found nothing or sear
   assert.equal(fileMenuNote({ kind: 'failed', error: 'git ls-files failed: not a repo' }, 0), 'Files not listed: git ls-files failed: not a repo');
   assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: false }, 0), 'No file matches');
   assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: false }, 1), null);
-  assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: true }, 1), "Only 20,000 of this worktree's files are searched");
-  assert.equal(fileMenuNote({ kind: 'read', files: ['a'], truncated: true }, 0), "No file matches. Only 20,000 of this worktree's files are searched");
+  const cutList = { kind: 'read' as const, files: Array.from({ length: 1234 }, (_, index) => `f${index}`), truncated: true };
+  assert.equal(fileMenuNote(cutList, 1), "Only 1,234 of this worktree's files are searched");
+  assert.equal(fileMenuNote(cutList, 0), "No file matches. Only 1,234 of this worktree's files are searched");
 });
 
 test('a command row shows its argument hint and description, skipping the empty one', () => {

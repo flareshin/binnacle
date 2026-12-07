@@ -1,10 +1,15 @@
 import { COMPACTED_TEXT, type ChatItem } from '../../shared/chat.ts';
+import { singleLine } from '../../shared/singleLine.ts';
 import { assistantParts, isRecord, QUESTION_TOOL, toolCallItem, toolResults } from './chatItems.ts';
 
 export const NO_SAVED_RESULT = 'No result was saved for this tool call.';
+export const COMMAND_PRINTED_PREFIX = 'claude printed: ';
+const MAX_COMMAND_OUTPUT_CHARS = 2000;
 const INTERRUPT_MARKER = /^\[Request interrupted by user[^\]]*\]$/;
 const COMPACT_SUMMARY_START = 'This session is being continued from a previous conversation that ran out of context.';
-const TYPED_COMMAND = /^<command-name>(\/[^<\s]+)<\/command-name>[\s\S]*?<command-args>([\s\S]*?)<\/command-args>\s*$/;
+const COMMAND_NAME = /<command-name>(\/[^<\s]+)<\/command-name>/;
+const COMMAND_ARGS = /<command-args>([\s\S]*?)<\/command-args>/;
+const COMMAND_MARKUP = /^(?:\s*<command-(name|message|args)>[\s\S]*?<\/command-\1>)+\s*$/;
 const COMMAND_OUTPUT = /^<local-command-stdout>([\s\S]*)<\/local-command-stdout>$/;
 
 export interface SavedMessage {
@@ -69,10 +74,16 @@ type SavedUserEntry = { kind: 'typed'; text: string } | { kind: 'notice'; text: 
 
 function savedUserEntry(text: string): SavedUserEntry {
   if (text.startsWith(COMPACT_SUMMARY_START)) return { kind: 'notice', text: COMPACTED_TEXT };
-  const command = TYPED_COMMAND.exec(text);
-  if (command) return { kind: 'typed', text: `${command[1]!} ${command[2]!.trim()}`.trim() };
+  const typed = typedCommand(text);
+  if (typed !== null) return { kind: 'typed', text: typed };
   const output = COMMAND_OUTPUT.exec(text);
   if (!output) return null;
   const printed = output[1]!.trim();
-  return printed === '' ? { kind: 'hidden' } : { kind: 'notice', text: printed };
+  return printed === '' ? { kind: 'hidden' } : { kind: 'notice', text: `${COMMAND_PRINTED_PREFIX}${singleLine(printed, MAX_COMMAND_OUTPUT_CHARS)}` };
+}
+
+function typedCommand(text: string): string | null {
+  const name = COMMAND_MARKUP.test(text) ? COMMAND_NAME.exec(text) : null;
+  if (!name) return null;
+  return `${name[1]!} ${COMMAND_ARGS.exec(text)?.[1]?.trim() ?? ''}`.trim();
 }

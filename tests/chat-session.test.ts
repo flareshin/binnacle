@@ -560,10 +560,10 @@ test('the commands that start a new conversation are not listed and are not sent
   const { controls, session, query, items } = chatHarness({ commands: [{ name: 'clear', description: '', argumentHint: '', aliases: ['reset', 'new'] }, { name: 'reset', description: '', argumentHint: '' }, { name: 'clearly', description: '', argumentHint: '' }] });
   await flush();
   assert.deepEqual(controls.at(-1)!.commands.map((command) => command.name), ['clearly']);
-  for (const text of ['/clear', '  /reset now', '/new\nplease']) assert.equal(session.send(text), false, text);
+  for (const text of ['/clear', '  /reset now', '/new\nplease', '/CLEAR']) assert.equal(session.send(text), false, text);
   await flush();
   assert.deepEqual(query.prompts, []);
-  assert.deepEqual(items.map((item) => item.kind === 'notice' && item.text), [NEW_CONVERSATION_REFUSED, NEW_CONVERSATION_REFUSED, NEW_CONVERSATION_REFUSED]);
+  assert.deepEqual(items.map((item) => item.kind === 'notice' && item.text), [NEW_CONVERSATION_REFUSED, NEW_CONVERSATION_REFUSED, NEW_CONVERSATION_REFUSED, NEW_CONVERSATION_REFUSED]);
   assert.equal(session.send('/clearly this is fine'), true);
   assert.equal(session.send('do not /clear anything'), true);
 });
@@ -609,7 +609,7 @@ test('of two rows with one name the one marked builtin is shown, and the termina
 
 test('the command list is cut at 500 rows, and a name with a slash, a zero-width character or over 100 characters is left out', async () => {
   const many = Array.from({ length: 501 }, (_, index) => ({ name: `skill-${index}`, description: '', argumentHint: 'h'.repeat(150) }));
-  const { controls } = chatHarness({ commands: [{ name: 'a/b', description: '' }, { name: 'compact​', description: '' }, { name: 'n'.repeat(101), description: '' }, ...many] });
+  const { controls } = chatHarness({ commands: [{ name: 'a/b', description: '' }, { name: 'compact​', description: '' }, { name: 'com\u200dpact', description: '' }, { name: 'n'.repeat(101), description: '' }, ...many] });
   await flush();
   const shown = controls.at(-1)!.commands;
   assert.equal(shown.length, 500);

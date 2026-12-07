@@ -1,5 +1,5 @@
 import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
-import { GIT_OUTPUT_LIMIT_CODE as OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
+import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
 import { fullBaseRef, gitFailureLine, listBaseBranches } from './worktreeOps.ts';
 
 const DEFAULT_BRANCHES = ['main', 'master'] as const;
@@ -119,6 +119,6 @@ function patchLines(stdout: string): string[] {
 }
 
 function diffFailure(result: Extract<GitResult, { ok: false }>): string {
-  if (result.code === OUTPUT_LIMIT_CODE) return 'The diff is larger than the 8 MB git output limit';
+  if (result.code === GIT_OUTPUT_LIMIT_CODE) return 'The diff is larger than the 8 MB git output limit';
   return `git diff failed: ${gitFailureLine(result)}`;
 }

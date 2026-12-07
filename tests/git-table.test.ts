@@ -36,7 +36,8 @@ test('the command table is pinned', () => {
     headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
     branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
     recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
-    listedFiles: ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate'],
+    trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
+    untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
   });
 });
 
@@ -92,7 +93,8 @@ test('fetch runs plain ssh with no credential helper and no ext transport, and a
     diffFile: ['--literal-pathspecs'],
     changedFiles: ['--no-optional-locks'],
     branchStatus: ['--no-optional-locks'],
-    listedFiles: ['--no-optional-locks'],
+    trackedFiles: ['--no-optional-locks'],
+    untrackedFiles: ['--no-optional-locks'],
   });
   assert.deepEqual(gitArgv('fetchAll'), [
     '-c', 'core.fsmonitor=false',

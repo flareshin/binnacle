@@ -1,25 +1,30 @@
-import { hasUnshownChars } from '../shared/singleLine.ts';
+import { hasUnseenNameChars } from '../shared/singleLine.ts';
 import { MAX_WORKTREE_FILES, type WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
 import { gitFailureLine } from './worktreeOps.ts';
 
 export async function readWorktreeFiles(git: GitRunner, worktreePath: string | null): Promise<WorktreeFiles> {
   if (worktreePath === null) return { kind: 'failed', error: 'Unknown worktree' };
-  const listed = await git('listedFiles', worktreePath);
-  const output = listedOutput(listed);
-  if (output === null) return { kind: 'failed', error: listFailure(listed) };
-  const records = output.text.split('\0');
-  if (output.cutMidRecord) records.pop();
-  const named = records.filter((record) => record !== '');
-  const overCap = named.length > MAX_WORKTREE_FILES;
-  const files = (overCap ? named.slice(-MAX_WORKTREE_FILES) : named).filter(isOfferedPath).sort();
-  return { kind: 'read', files, truncated: overCap || output.cutMidRecord };
+  const [tracked, untracked] = await Promise.all([git('trackedFiles', worktreePath), git('untrackedFiles', worktreePath)]);
+  const trackedPaths = listedPaths(tracked);
+  if (trackedPaths === null) return { kind: 'failed', error: listFailure(tracked) };
+  const untrackedPaths = listedPaths(untracked);
+  if (untrackedPaths === null) return { kind: 'failed', error: listFailure(untracked) };
+  const trackedFirst = [...trackedPaths.paths, ...untrackedPaths.paths];
+  const overCap = trackedFirst.length > MAX_WORKTREE_FILES;
+  const files = trackedFirst.slice(0, MAX_WORKTREE_FILES).filter(isOfferedPath).sort();
+  return { kind: 'read', files, truncated: overCap || trackedPaths.cut || untrackedPaths.cut };
 }
 
-function listedOutput(listed: GitResult): { text: string; cutMidRecord: boolean } | null {
-  if (listed.ok) return { text: listed.stdout, cutMidRecord: false };
-  if (listed.code === GIT_OUTPUT_LIMIT_CODE && listed.stdoutSoFar !== undefined) return { text: listed.stdoutSoFar, cutMidRecord: true };
-  return null;
+function listedPaths(listed: GitResult): { paths: string[]; cut: boolean } | null {
+  if (listed.ok) return { paths: namedRecords(listed.stdout), cut: false };
+  if (listed.code !== GIT_OUTPUT_LIMIT_CODE || listed.stdoutSoFar === undefined) return null;
+  const wholeRecordsEnd = listed.stdoutSoFar.lastIndexOf('\0') + 1;
+  return { paths: namedRecords(listed.stdoutSoFar.slice(0, wholeRecordsEnd)), cut: true };
+}
+
+function namedRecords(output: string): string[] {
+  return output.split('\0').filter((record) => record !== '');
 }
 
 function listFailure(listed: GitResult): string {
@@ -28,7 +33,7 @@ function listFailure(listed: GitResult): string {
 }
 
 function isOfferedPath(path: string): boolean {
-  return !hasUnshownChars(path) && !path.includes('"') && !path.endsWith('/');
+  return !hasUnseenNameChars(path) && !path.includes('"') && !path.endsWith('/');
 }
 
 export type WorktreeFilesReader = (worktreeId: string) => Promise<WorktreeFiles>;
