@@ -1,4 +1,7 @@
 export const DIFF_LINE_CAP = 2000;
+export const DIFF_FULL_LINE_CEILING = 20000;
+
+export type DiffLineLimit = 'preview' | 'ceiling' | null;
 
 export interface DiffFile {
   path: string;
@@ -13,7 +16,7 @@ export type DiffSummary =
   | { kind: 'failed'; base: string | null; error: string };
 
 export type FileDiff =
-  | { kind: 'lines'; path: string; lines: string[]; totalLines: number; truncated: boolean }
+  | { kind: 'lines'; path: string; lines: string[]; totalLines: number; limit: DiffLineLimit }
   | { kind: 'binary'; path: string }
   | { kind: 'untracked'; path: string }
   | { kind: 'failed'; path: string; error: string };
@@ -39,6 +42,15 @@ export function diffHeaderText(summary: DiffSummary): string {
   if (summary.kind === 'failed') return summary.base === null ? 'DIFF' : `DIFF vs ${summary.base}`;
   const count = summary.files.length;
   return `DIFF vs ${summary.base} · ${count} ${count === 1 ? 'file' : 'files'} +${summary.added} −${summary.deleted}`;
+}
+
+export function diffLimitText(diff: Extract<FileDiff, { kind: 'lines' }>): string {
+  const shown = `Showing the first ${diff.lines.length} of ${diff.totalLines} lines`;
+  return diff.limit === 'ceiling' ? `${shown}; binnacle shows no more than ${DIFF_FULL_LINE_CEILING} lines of one file.` : `${shown}.`;
+}
+
+export function numstatChanged(previous: DiffFile | undefined, next: DiffFile): boolean {
+  return previous === undefined || previous.added !== next.added || previous.deleted !== next.deleted || previous.binary !== next.binary || previous.change !== next.change;
 }
 
 export function emptyDiffText(base: string): string {

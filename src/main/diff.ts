@@ -1,4 +1,4 @@
-import { DIFF_LINE_CAP, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
+import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
 import type { GitResult, GitRunner } from './git.ts';
 import { gitFailureLine, listBaseBranches } from './worktreeOps.ts';
 
@@ -62,8 +62,9 @@ export class DiffReader {
     const patch = await this.#git('diffFile', target.worktreePath, { base: listed.base, file: path });
     if (!patch.ok) return { kind: 'failed', path, error: diffFailure(patch) };
     const lines = patchLines(patch.stdout);
-    const truncated = !full && lines.length > DIFF_LINE_CAP;
-    return { kind: 'lines', path, lines: truncated ? lines.slice(0, DIFF_LINE_CAP) : lines, totalLines: lines.length, truncated };
+    const cap = full ? DIFF_FULL_LINE_CEILING : DIFF_LINE_CAP;
+    if (lines.length <= cap) return { kind: 'lines', path, lines, totalLines: lines.length, limit: null };
+    return { kind: 'lines', path, lines: lines.slice(0, cap), totalLines: lines.length, limit: full ? 'ceiling' : 'preview' };
   }
 }
 

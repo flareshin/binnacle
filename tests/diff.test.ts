@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { DiffReader, integrationBase, parseNumstatZ, untrackedPaths } from '../src/main/diff.ts';
-import { DIFF_LINE_CAP, diffHeaderText, emptyDiffText, patchLineKinds } from '../src/shared/diff.ts';
+import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, diffHeaderText, diffLimitText, emptyDiffText, numstatChanged, patchLineKinds } from '../src/shared/diff.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 
 function readerFor(box: GitSandbox, worktreePath: string, projectRoot = worktreePath, mainBranch: string | null = 'main') {
@@ -144,12 +144,12 @@ test('a file diff longer than the cap shows the first 2000 lines until the full 
   assert.ok(capped.kind === 'lines');
   assert.equal(DIFF_LINE_CAP, 2000);
   assert.equal(capped.lines.length, 2000);
-  assert.equal(capped.truncated, true);
+  assert.equal(capped.limit, 'preview');
   assert.ok(capped.totalLines > 2500);
 
   const full = await reader.file('w1', 'big.txt', true);
   assert.ok(full.kind === 'lines');
-  assert.equal(full.truncated, false);
+  assert.equal(full.limit, null);
   assert.equal(full.lines.length, capped.totalLines);
 });
 
@@ -188,4 +188,31 @@ test('a worktree with a recorded base diffs against that base, not the default b
     added: 1,
     deleted: 0,
   });
+});
+
+test('the full file diff stops at a hard ceiling of 20000 lines and says so', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('huge');
+  writeFileSync(path.join(repo, 'huge.txt'), Array.from({ length: 25000 }, (_, index) => `line ${index}`).join('\n') + '\n');
+  box.fixtureGit(repo, 'add', 'huge.txt');
+  const reader = readerFor(box, repo);
+  await reader.summary('w1');
+  const full = await reader.file('w1', 'huge.txt', true);
+  assert.ok(full.kind === 'lines');
+  assert.equal(DIFF_FULL_LINE_CEILING, 20000);
+  assert.equal(full.lines.length, 20000);
+  assert.equal(full.limit, 'ceiling');
+  assert.ok(full.totalLines > 25000);
+  assert.equal(diffLimitText(full), `Showing the first 20000 of ${full.totalLines} lines; binnacle shows no more than 20000 lines of one file.`);
+  assert.equal(diffLimitText({ ...full, lines: full.lines.slice(0, 2000), limit: 'preview' }), `Showing the first 2000 of ${full.totalLines} lines.`);
+});
+
+test('a refresh re-reads an open file diff only when its numstat changed', () => {
+  const file = { path: 'a.ts', change: 'diffed' as const, added: 3, deleted: 1, binary: false };
+  assert.equal(numstatChanged(file, { ...file }), false);
+  assert.equal(numstatChanged(file, { ...file, added: 4 }), true);
+  assert.equal(numstatChanged(file, { ...file, deleted: 0 }), true);
+  assert.equal(numstatChanged(file, { ...file, binary: true }), true);
+  assert.equal(numstatChanged(undefined, file), true);
 });

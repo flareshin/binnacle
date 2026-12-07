@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { diffHeaderText, emptyDiffText, patchLineKinds, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
+import { diffHeaderText, diffLimitText, emptyDiffText, numstatChanged, patchLineKinds, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, DRAWER_MIN_PX } from '../state/layout.ts';
 
@@ -26,8 +26,10 @@ export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: D
   const [height, setHeight] = useState(DRAWER_MIN_PX);
   const latestRequest = useRef(0);
   const expandedRef = useRef<ExpandedFile | null>(null);
+  const summaryRef = useRef<DiffSummary | null>(null);
   const drawerRef = useRef<HTMLElement>(null);
   expandedRef.current = expanded;
+  summaryRef.current = summary;
 
   const readFile = useCallback(
     async (path: string, full: boolean, request: number) => {
@@ -43,11 +45,18 @@ export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: D
     const request = ++latestRequest.current;
     const read = await api.diffSummary(worktreeId);
     if (latestRequest.current !== request) return;
+    const previous = summaryRef.current;
     setSummary(read);
     const current = expandedRef.current;
     if (current === null) return;
-    if (read.kind === 'read' && read.files.some((file) => file.path === current.path)) await readFile(current.path, current.full, request);
-    else setExpanded(null);
+    const listed = read.kind === 'read' ? read.files.find((file) => file.path === current.path) : undefined;
+    if (listed === undefined) {
+      setExpanded(null);
+      return;
+    }
+    const before = previous?.kind === 'read' ? previous.files.find((file) => file.path === current.path) : undefined;
+    if (current.full && current.diff !== null && !numstatChanged(before, listed)) return;
+    await readFile(current.path, current.full, request);
   }, [api, worktreeId, readFile]);
 
   useEffect(() => {
@@ -186,14 +195,17 @@ function FileLines({ expanded, onShowFull }: { expanded: ExpandedFile; onShowFul
           {line}
         </div>
       ))}
-      {diff.truncated && (
+      {diff.limit !== null && (
         <div className="diff-truncated">
-          <span>
-            Showing the first {diff.lines.length} of {diff.totalLines} lines.
-          </span>{' '}
-          <button type="button" className="link-btn" onClick={() => onShowFull(diff.path)}>
-            Show full file diff
-          </button>
+          <span>{diffLimitText(diff)}</span>
+          {diff.limit === 'preview' && (
+            <>
+              {' '}
+              <button type="button" className="link-btn" onClick={() => onShowFull(diff.path)}>
+                Show full file diff
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
