@@ -1,36 +1,104 @@
-# binnacle
+<h1 align="center">
+  <img src="docs/images/icon.png" alt="binnacle icon: a lowercase b with a compass needle in its bowl" width="112" /><br />
+  binnacle
+</h1>
 
-binnacle is a desktop agent development environment (ADE) for macOS. It runs several Claude Code sessions side by side, each in its own git worktree, and shows next to each one what [keel](https://github.com/flareshin/keel) knows about it: whether it can ship, why not, which review chains passed and which wait for the owner's approval.
+<p align="center">
+  <img src="https://img.shields.io/badge/license-Apache--2.0-38BDF8?style=flat" alt="License: Apache 2.0" />
+  <img src="https://img.shields.io/badge/macOS-Apple%20silicon-A9B4C2?style=flat&logo=apple&logoColor=white" alt="Platform: macOS on Apple silicon" />
+  <img src="https://img.shields.io/badge/version-0.1.0%20pre--release-F59E0B?style=flat" alt="Version 0.1.0, pre-release" />
+</p>
+
+<h3 align="center">Run Claude Code sessions in parallel, with the gate in view.</h3>
+
+<p align="center">
+  binnacle is a desktop agent development environment (ADE) for macOS. It runs several Claude Code sessions side by side, each in its own git worktree, and shows next to each one what <a href="https://github.com/flareshin/keel">keel</a> knows about it: whether it can ship, why not, which review chains passed and which wait for the owner's approval.
+</p>
+
+<p align="center">
+  <a href="#getting-started"><b>Getting started</b></a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#safety-and-trust-model">Safety model</a> &nbsp;·&nbsp; <a href="#documentation">Documentation</a>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-workspace-light.png">
   <img src="docs/images/hero-workspace.png" alt="binnacle workspace: projects and worktrees on the left, a chat session with a blocked card and a permission request in the centre, the gate panel on the right, the diff drawer below">
 </picture>
 
-The screenshots on this page show the real renderer filled with sample data by `scripts/showcase`. No live session is in them.
+<p align="center"><sub>The screenshots on this page show the real renderer filled with sample data by <code>scripts/showcase</code>. No live session is in them.</sub></p>
 
-## Key features
+## Why binnacle
 
-- **Worktrees first.** Projects, their worktrees and one or more sessions per worktree. A session is either an agent terminal (a real PTY running `claude`) or a chat built on the Claude Agent SDK.
-- **A gate panel per worktree**, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies.
-- **An approval queue** of passed review chains that wait for the owner. binnacle shows the chain and opens a Close-only dialog with the `keel approve` command; the owner types it in a terminal.
-- **A read-only diff drawer** against the integration base, next to the session that produced it.
+Other agent workspaces show what an agent is doing. binnacle also shows what it is allowed to do next. On a ship the binnacle is the stand that holds the compass beside the helm; here it holds the readings from keel beside each session.
+
+- **The gate sits next to the work.** Risk, review verdict, tests and the reasons a branch is not ready are on screen while the session runs.
+- **Reading is all it does with the gate.** binnacle never runs `push`, `merge` or `keel approve`. The owner types those in a terminal.
+- **Passed review is not owner approval.** The two never look alike, and gate data carries no success green and no check mark.
+
+## Features
+
+<table>
+<tr>
+<td width="42%" valign="middle">
+
+### Gate panel and approval queue
+
+A gate panel per worktree, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies.
+
+The approval queue lists passed review chains that wait for the owner. binnacle shows the chain and opens a Close-only dialog with the `keel approve` command; the owner types it in a terminal.
+
+</td>
+<td width="58%" align="center">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/feature-gate-light.png">
+  <img src="docs/images/feature-gate.png" alt="The gate panel for one worktree: risk, review verdict, chain, tests, why the branch is not ready and the recent denies" width="300">
+</picture>
+</td>
+</tr>
+<tr>
+<td width="42%" valign="middle">
+
+### Terminal or chat, with the diff below
+
+A session is either an agent terminal (a real PTY running `claude`) or a chat built on the Claude Agent SDK.
+
+A read-only diff drawer against the integration base sits next to the session that produced it.
+
+</td>
+<td width="58%">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/feature-session-light.png">
+  <img src="docs/images/feature-session.png" alt="An agent terminal session above the diff drawer with one file expanded" width="100%">
+</picture>
+</td>
+</tr>
+<tr>
+<td width="42%" valign="middle">
+
+### Cards that say what happened
+
+When a keel hook denies a tool call, a blocked card shows the guard, the rule and the command, and has no buttons.
+
+A permission request offers Allow once, Allow for this session and Deny. There is no "Always allow".
+
+</td>
+<td width="58%">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/feature-cards-light.png">
+  <img src="docs/images/feature-cards.png" alt="Chat cards: a blocked card with a striped header and no buttons, a permission request with three equal buttons, and a question card with answer chips" width="100%">
+</picture>
+</td>
+</tr>
+</table>
+
+And also:
+
+- **Worktrees first.** Projects, their worktrees and one or more sessions per worktree.
 - **Notices** when a session waits for input or a review verdict lands, with an in-app banner when a system notification cannot be shown.
 - **Dark and light themes**, resizable side panes, and rails below 1100 px and 900 px of window width.
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/diff-and-terminal-light.png">
-  <img src="docs/images/diff-and-terminal.png" alt="An agent terminal session above the diff drawer with one file expanded">
-</picture>
 
 ## Safety and trust model
 
 binnacle shows gate state. It never runs `push`, `merge` or `keel approve`, never writes keel evidence, and its own process never edits settings or hooks. The optional Install keel button opens Terminal.app and runs the bundled install script, which installs the keel plugin and links its hooks.
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/safety-cards-light.png">
-  <img src="docs/images/safety-cards.png" alt="Chat cards: a blocked card with a striped header and no buttons, a permission request with three equal buttons, and a question card with answer chips">
-</picture>
 
 - **A blocked card has no buttons.** When a keel hook denies a tool call the card shows the guard, the rule and the command. Nothing in the app can override it.
 - **A permission request offers Allow once, Allow for this session and Deny**, drawn as three equal buttons. There is no "Always allow".
@@ -69,7 +137,7 @@ Other commands:
 | Command | What it does |
 |---|---|
 | `npm run build` | Builds main, preload and renderer into `dist/` |
-| `npm run package` | Builds and packages an ad-hoc signed arm64 `.app` directory |
+| `npm run package` | Builds and packages an ad-hoc signed arm64 `.app` directory, with the icon from `build-resources/` |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | `node --test` over `tests/` |
 | `npx electron scripts/showcase/capture.ts --out docs/images` | Re-renders the screenshots on this page from sample data |
