@@ -259,3 +259,14 @@ test('stop aborts in-flight keel calls', async (t) => {
   await round;
   assert.notEqual(view().check?.kind, 'read');
 });
+
+test('every finished worktree read is handed to the viewRead listener with its show reading', async (t) => {
+  const read: GateView[] = [];
+  const { keel, provider } = harness(t, { viewRead: (view) => read.push(view) });
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({ verdict: 'NEEDS_FIXES' })]) });
+  await provider.refreshAll('test');
+  assert.equal(read.length, 1);
+  assert.equal(read[0]!.worktreeId, 'w1');
+  assert.equal(read[0]!.show.kind === 'read' ? read[0]!.show.chain?.verdict : null, 'NEEDS_FIXES');
+});

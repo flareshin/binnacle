@@ -37,6 +37,7 @@ export interface GateProviderDeps {
   now: () => Date;
   log: Logger;
   notifyChanged: () => void;
+  viewRead?: (view: GateView) => void;
 }
 
 export type ChainConfirmation =
@@ -144,6 +145,7 @@ export class GateProvider {
         this.#views.set(worktree.id, view);
         this.#inFlight.delete(worktree.id);
         this.#deps.notifyChanged();
+        this.#deps.viewRead?.(view);
       }
     } finally {
       for (const worktree of targets) this.#inFlight.delete(worktree.id);
