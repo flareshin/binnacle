@@ -37,7 +37,7 @@ function fakeStarted(calls: string[]): StartedApp {
 function shell() {
   return {
     isPackaged: true,
-    metrics: async () => ({ totalMb: 1, budgetMb: 1536, overBudget: false, app: [], agents: { kind: 'read' as const, mb: 0, processes: [] } }),
+    metrics: async () => ({ totalMb: 1, budgetMb: 1536, level: 'normal' as const, app: [], agents: { kind: 'read' as const, mb: 0, processes: [] } }),
     pickFolder: async () => null,
     quit: () => undefined,
     openApproval: async () => ({ ok: true as const }),

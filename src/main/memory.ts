@@ -1,7 +1,8 @@
 import path from 'node:path';
-import type { AgentMemory, AppMetrics, ProcessMemory } from '../shared/ipc.ts';
+import type { AgentMemory, AppMetrics, MemoryLevel, ProcessMemory } from '../shared/ipc.ts';
 
 export const MEMORY_BUDGET_MB = 1536;
+const MEMORY_WARNING_SHARE = 0.9;
 const KB_PER_MB = 1024;
 const PROCESS_TYPE_LABELS: Record<string, string> = { Browser: 'main process', Tab: 'renderer' };
 
@@ -30,7 +31,7 @@ export function memoryReport(metrics: readonly AppProcessMetric[], agents: Agent
   return {
     totalMb,
     budgetMb: MEMORY_BUDGET_MB,
-    overBudget: totalMb > MEMORY_BUDGET_MB,
+    level: memoryLevel(totalMb),
     app: metrics.map((metric) => ({ pid: metric.pid, label: processLabel(metric), mb: toMb(metric.workingSetKb) })),
     agents,
   };
@@ -59,6 +60,11 @@ export function parsePsMemoryRows(stdout: string): PsMemoryRow[] {
     if (!match) return [];
     return [{ pid: Number(match[1]), ppid: Number(match[2]), rssKb: Number(match[3]), command: match[4]!.trim() }];
   });
+}
+
+function memoryLevel(totalMb: number): MemoryLevel {
+  if (totalMb > MEMORY_BUDGET_MB) return 'over';
+  return totalMb >= MEMORY_BUDGET_MB * MEMORY_WARNING_SHARE ? 'warning' : 'normal';
 }
 
 function processLabel(metric: AppProcessMetric): string {

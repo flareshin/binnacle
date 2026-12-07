@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { memoryBannerText } from '../src/renderer/state/memory.ts';
 import { agentMemory, MEMORY_BUDGET_MB, memoryReport, parsePsMemoryRows } from '../src/main/memory.ts';
 
 const PS = [
@@ -47,7 +48,19 @@ test('the total and the budget cover binnacle\'s Electron processes only; above 
   );
   assert.equal(MEMORY_BUDGET_MB, 1536);
   assert.equal(under.totalMb, 1536);
-  assert.equal(under.overBudget, false);
+  assert.equal(under.level, 'warning');
   assert.deepEqual(under.app.map((entry) => entry.label), ['main process', 'renderer', 'Utility · Network Service']);
-  assert.equal(memoryReport([{ pid: 500, type: 'Browser', workingSetKb: 1537 * 1024 }], agents).overBudget, true);
+  assert.equal(memoryReport([{ pid: 500, type: 'Browser', workingSetKb: 1537 * 1024 }], agents).level, 'over');
+});
+
+test('memory warns from 90% of the budget and is over above it, and the banner says which', () => {
+  const agents = { kind: 'read' as const, mb: 0, processes: [] };
+  const at = (mb: number) => memoryReport([{ pid: 500, type: 'Browser', workingSetKb: mb * 1024 }], agents);
+  assert.equal(at(1382).level, 'normal');
+  assert.equal(at(1383).level, 'warning');
+  assert.equal(at(1536).level, 'warning');
+  assert.equal(at(1537).level, 'over');
+  assert.equal(memoryBannerText(at(1382)), null);
+  assert.equal(memoryBannerText(at(1400)), 'Memory high: 1.37 GB of the 1.50 GB budget');
+  assert.equal(memoryBannerText(at(1600)), 'Memory over budget: 1.56 GB of the 1.50 GB budget');
 });

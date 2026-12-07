@@ -163,10 +163,12 @@ export interface ProcessMemory {
 
 export type AgentMemory = { kind: 'read'; mb: number; processes: ProcessMemory[] } | { kind: 'unread'; error: string };
 
+export type MemoryLevel = 'normal' | 'warning' | 'over';
+
 export interface AppMetrics {
   totalMb: number;
   budgetMb: number;
-  overBudget: boolean;
+  level: MemoryLevel;
   app: ProcessMemory[];
   agents: AgentMemory;
 }

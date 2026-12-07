@@ -218,3 +218,7 @@ Accepted by a Fable decision while the owner was away; not part of the reviewed 
   - The window opens before the runtime is ready and the title bar shows "reading login shell…"; session start and project actions wait for orphan reaping, the login shell and project restore.
   - A new terminal is measured in the pane before spawning (same xterm options and renderer as the real one), spawned at that size, and attached to its output only after its first fit.
   - A recorded orphan is killed only when its pid and start time match the spawn record and its parent is launchd; records survive a failed process scan. After quit closes the sessions the app exits at once.
+- Stage 4 additions and review fixes (overnight build, same review status):
+  - Memory: the title bar chip and a banner warn from 90% of the 1.5 GB budget and say "over budget" above it. The renderer reload that §6 describes for an exceeded budget is deferred: binnacle only warns.
+  - `state.json` also records, per worktree path, the full base ref binnacle created the worktree from; the diff drawer diffs against it, and only worktrees binnacle did not create fall back to origin/HEAD (or local main/master). Git receives full refs (`refs/remotes/<x>`, `refs/heads/<x>`); the drawer shows the short name.
+  - The full file diff stops at 20000 lines with a notice. The waiting notification names the worktree folder in printable ASCII, at most 40 characters.

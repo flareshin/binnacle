@@ -13,7 +13,8 @@ import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.t
 import { DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
-import { memoryWarningText, TitleBar } from './components/TitleBar.tsx';
+import { TitleBar } from './components/TitleBar.tsx';
+import { memoryBannerText } from './state/memory.ts';
 import { GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode } from './state/layout.ts';
 import { withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { isLiveSession } from './state/viewModel.ts';
@@ -269,7 +270,7 @@ export function App({ api }: { api: BinnacleApi }) {
         />
       )}
       <div className="banners" role="status">
-        {metrics?.overBudget && <div className="global-banner">{memoryWarningText(metrics)}</div>}
+        {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {noticeBanners.map((notice) => (
           <div className="global-banner notice-banner" key={notice.text}>
             <span>{notice.text}</span>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { DATA_DIR_NAMES, type AppMetrics, type DataDirChange, type LoginShellState, type LoginShellView } from '../../shared/ipc.ts';
+import { DATA_DIR_NAMES, type AppMetrics, type DataDirChange, type LoginShellState, type LoginShellView, type MemoryLevel } from '../../shared/ipc.ts';
+import { formatGb } from '../state/memory.ts';
 
 export const KEEL_DEFAULT = 'keel default';
 const READING_LOGIN_SHELL = 'reading login shell…';
@@ -46,9 +47,9 @@ export function TitleBar({ isDevBuild, loginShell, dataDirChanges, metrics }: Ti
         {metrics !== null && (
           <button
             type="button"
-            className={`tb-chip ${metrics.overBudget ? 'warn' : ''}`}
+            className={`tb-chip ${metrics.level === 'normal' ? '' : 'warn'}`}
             aria-expanded={memoryOpen}
-            aria-label={`binnacle memory ${metrics.totalMb} MB${metrics.overBudget ? ', over budget' : ''}`}
+            aria-label={`binnacle memory ${metrics.totalMb} MB${MEMORY_LEVEL_LABEL[metrics.level]}`}
             onClick={() => setMemoryOpen(!memoryOpen)}
           >
             {metrics.totalMb} MB
@@ -157,10 +158,4 @@ function MemoryPopover({ metrics, onClose }: { metrics: AppMetrics; onClose: () 
   );
 }
 
-export function formatGb(mb: number): string {
-  return `${(mb / 1024).toFixed(2)} GB`;
-}
-
-export function memoryWarningText(metrics: AppMetrics): string {
-  return `Memory high: ${formatGb(metrics.totalMb)} / ${formatGb(metrics.budgetMb)} budget`;
-}
+const MEMORY_LEVEL_LABEL: Record<MemoryLevel, string> = { normal: '', warning: ', near the budget', over: ', over budget' };
