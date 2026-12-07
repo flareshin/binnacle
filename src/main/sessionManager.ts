@@ -124,7 +124,7 @@ export class SessionManager {
 
     const session = this.#addSession(request.worktreeId, 'terminal', { phase: 'starting' });
     this.#spawnTerminal(session, request, ['--session-id', session.view.id]);
-    if (session.pty) this.#deps.openTabs?.opened({ sessionId: session.view.id, cwd: request.cwd, kind: 'terminal', label: session.view.label });
+    this.#recordOpenTab(session, request.cwd);
     return { ok: true, session: { ...session.view } };
   }
 
@@ -136,7 +136,7 @@ export class SessionManager {
 
     const session = this.#addSession(request.worktreeId, 'chat', { phase: 'starting' });
     this.#startChat(session, request, this.#deps.startChat, null);
-    this.#deps.openTabs?.opened({ sessionId: session.view.id, cwd: request.cwd, kind: 'chat', label: session.view.label });
+    this.#recordOpenTab(session, request.cwd);
     this.#deps.log('chat.created', { sessionId: session.view.id, cwd: request.cwd });
     return { ok: true, session: { ...session.view } };
   }
@@ -155,7 +155,11 @@ export class SessionManager {
     if (typeof session === 'string') return { ok: false, error: session };
     this.#setState(request.sessionId, session, { phase: 'starting' });
     this.#spawnTerminal(session, request, ['--resume', request.sessionId]);
-    if (!session.pty) this.#events.state(request.sessionId, session.view.state);
+    if (!session.pty) {
+      session.mayHaveConversation = true;
+      this.#events.state(request.sessionId, session.view.state);
+    }
+    this.#recordOpenTab(session, request.cwd);
     this.#deps.log('session.resumed', { sessionId: request.sessionId, cwd: request.cwd, started: session.pty !== null });
     return { ok: true, session: { ...session.view } };
   }
@@ -167,8 +171,14 @@ export class SessionManager {
     const history = this.chatItems(request.sessionId);
     this.#setState(request.sessionId, session, { phase: 'starting' });
     this.#startChat(session, request, this.#deps.startChat, { history });
+    this.#recordOpenTab(session, request.cwd);
     this.#deps.log('chat.resumed', { sessionId: request.sessionId, cwd: request.cwd, historyItems: history.length });
     return { ok: true, session: { ...session.view } };
+  }
+
+  #recordOpenTab(session: Session, cwd: string): void {
+    if (!isLive(session)) return;
+    this.#deps.openTabs?.opened({ sessionId: session.view.id, cwd, kind: session.view.kind, label: session.view.label });
   }
 
   #resumableSession(sessionId: string, kind: SessionKind): Session | string {

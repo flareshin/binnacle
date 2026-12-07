@@ -55,6 +55,7 @@ export class ChatSession {
   readonly #toolStartedAt = new Map<string, number>();
   readonly #allowedThisSession = new Set<string>();
   readonly #shownDenies = new Set<string>();
+  readonly #earlierDenies: Promise<void>;
   readonly #query: ChatQuery;
   #state: SessionState = { phase: 'starting' };
   #turnRunning = false;
@@ -78,6 +79,7 @@ export class ChatSession {
     this.#request = request;
     for (const item of request.resume?.history ?? []) this.#items.set(item.id, item);
     this.#nextId = highestItemNumber(this.#items.keys());
+    this.#earlierDenies = request.resume ? this.#rememberEarlierDenies() : Promise.resolve();
     const spawn = pinnedClaudeSpawner(
       request.claudePath,
       {
@@ -231,16 +233,25 @@ export class ChatSession {
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
 
-  async #showNewDenies(): Promise<void> {
-    let denies: SessionDeny[];
+  async #rememberEarlierDenies(): Promise<void> {
+    for (const deny of await this.#readDenies()) this.#shownDenies.add(denyKey(deny));
+  }
+
+  async #readDenies(): Promise<SessionDeny[]> {
     try {
-      denies = await this.#deps.readDenies(this.#request.sessionId);
+      return await this.#deps.readDenies(this.#request.sessionId);
     } catch (error) {
       this.#deps.log('chat.denies_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
-      return;
+      return [];
     }
+  }
+
+  async #showNewDenies(): Promise<void> {
+    await this.#earlierDenies;
+    const denies = await this.#readDenies();
+    if (this.#closed) return;
     for (const deny of denies) {
-      const key = JSON.stringify([deny.at, deny.hook, deny.ruleId, deny.detail]);
+      const key = denyKey(deny);
       if (this.#shownDenies.has(key)) continue;
       this.#shownDenies.add(key);
       this.#upsert({ kind: 'blocked', id: this.#newId('b'), hook: deny.hook, ruleId: deny.ruleId, command: deny.detail });
@@ -494,6 +505,10 @@ function errorText(error: unknown): string {
 }
 
 const NUMBERED_ITEM_ID = /^[a-z](\d{1,15})$/;
+
+function denyKey(deny: SessionDeny): string {
+  return JSON.stringify([deny.at, deny.hook, deny.ruleId, deny.detail]);
+}
 
 function highestItemNumber(ids: Iterable<string>): number {
   let highest = 0;

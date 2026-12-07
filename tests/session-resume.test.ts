@@ -353,3 +353,41 @@ test('an interrupt marker claude saved is not shown as an owner message, a huge 
 
   assert.equal(usageText({ costUsd: 0, inputTokens: 999_949, outputTokens: 999_950 }), '$0.00 est. · 999.9k in · 1.00M out');
 });
+
+test('a resumed chat does not show the earlier run\'s keel denies again, only the ones after the resume', async () => {
+  const denies = [{ at: '2026-12-07T10:00:00Z', hook: 'git-guard', ruleId: 'F-irreversible', detail: 'git push' }];
+  const items: ChatItem[] = [];
+  let query: FakeQuery | null = null;
+  const session = new ChatSession(
+    { startQuery: (prompt, request) => (query = new FakeQuery(prompt, request)), now: () => 0, log: () => {}, readDenies: () => Promise.resolve([...denies]) },
+    { item: (item) => items.push(item), state: () => {}, started: () => {}, auth: () => {} },
+    { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' }, resume: { history: HISTORY } },
+  );
+  query!.emit({ type: 'result', subtype: 'success', is_error: false });
+  await flush();
+  assert.deepEqual(items.filter((item) => item.kind === 'blocked'), []);
+
+  denies.push({ at: '2026-12-07T11:00:00Z', hook: 'git-guard', ruleId: 'F-force-push', detail: 'git push --force' });
+  query!.emit({ type: 'result', subtype: 'success', is_error: false });
+  await flush();
+  assert.deepEqual(items.flatMap((item) => (item.kind === 'blocked' ? [item.ruleId] : [])), ['F-force-push']);
+  session.close();
+});
+
+test('a resume writes the tab record again, and a resume that fails to spawn stays resumable', () => {
+  const { manager, opened, terminal, view } = harness();
+  manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 1', history: [] });
+  assert.ok(manager.resume({ ...terminal, sessionId: RESTORED_ID }).ok);
+  assert.deepEqual(opened, [{ sessionId: RESTORED_ID, cwd: '/repos/scratch', kind: 'terminal', label: 'Agent terminal 1' }]);
+
+  const failing = new SessionManager(
+    { spawnPty: () => { throw new Error('spawn failed'); }, killTree: async (pid) => ({ targets: [pid], escalated: false, survivors: [] }), now: () => 0, newSessionId: () => RESTORED_ID, log: () => {} },
+    { data: () => {}, state: () => {} },
+  );
+  failing.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 1', history: [] });
+  assert.ok(failing.resume({ ...terminal, sessionId: RESTORED_ID }).ok);
+  const failed = failing.views()[0];
+  assert.deepEqual(failed?.state, { phase: 'error', message: 'spawn failed' });
+  assert.equal(failed?.resumable, true);
+  assert.equal(view(RESTORED_ID)?.resumable, undefined);
+});

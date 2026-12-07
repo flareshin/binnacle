@@ -702,6 +702,19 @@ test('a record whose worktree is gone or whose conversation was never saved is d
   assert.equal(appState.state().openSessions.length, 1);
 });
 
+test('a project whose worktree list cannot be read keeps the records of unlisted worktrees', async (t) => {
+  const { controller, appState, dataDir } = controllerFor(t);
+  const notARepo = path.join(dataDir, 'not-a-repo');
+  mkdirSync(notARepo);
+  new ProjectStore(dataDir).save([notARepo]);
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: path.join(notARepo, 'feature'), kind: 'chat', label: 'Chat 1' });
+
+  await controller.restoreProjects();
+  assert.notEqual(controller.snapshot().projects[0]?.problem, null);
+  await controller.restoreSessions();
+  assert.equal(appState.state().openSessions.length, 1);
+});
+
 test('nothing is restored when binnacle and its sessions read different Claude config dirs', async (t) => {
   const { box, controller, appState } = controllerFor(t, {}, true, true, { savedSessionsOff: true });
   const added = await controller.addProjectFrom(box.initRepo('web-app'));
