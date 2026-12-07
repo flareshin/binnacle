@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { ChatQueryRequest } from '../src/main/chat/chatQuery.ts';
+import { BACKGROUND_WAIT_CEILING_ENV, chatQueryOptions } from '../src/main/chat/chatQuery.ts';
+import { pinnedClaudeSpawner } from '../src/main/chat/chatProcess.ts';
+import { CANCELLED_BY_STOP, DENIED_BY_OWNER } from '../src/main/chat/chatSession.ts';
+import { sessionDenies } from '../src/main/keelLogs.ts';
+import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import { chatHarness, CLAUDE, FakeChild, flush, SESSION_ID } from './helpers/fakeChat.ts';
+
+const ASSISTANT_TEXT = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Here are the files.' }] } };
+const BASH_CALL = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls -la\nsecond line', description: 'List files' } }] } };
+const BASH_RESULT = { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'README.md\nlogo.bin', is_error: false }] } };
+const RESULT_SUCCESS = { type: 'result', subtype: 'success' };
+
+function request(overrides: Partial<ChatQueryRequest> = {}): ChatQueryRequest {
+  return {
+    sessionId: SESSION_ID,
+    cwd: '/repos/scratch',
+    claudePath: CLAUDE,
+    env: buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []),
+    canUseTool: async () => ({ behavior: 'deny', message: 'test' }),
+    spawn: () => {
+      throw new Error('not spawned in this test');
+    },
+    ...overrides,
+  };
+}
+
+test('query options pin claude, pass only the allowlist plus the background ceiling, load user, project and local settings, and keep manual permissions', () => {
+  const base = request();
+  const options = chatQueryOptions(base);
+  assert.equal(options.pathToClaudeCodeExecutable, CLAUDE);
+  assert.deepEqual(options.env, { ...base.env, [BACKGROUND_WAIT_CEILING_ENV]: '0' });
+  assert.equal(BACKGROUND_WAIT_CEILING_ENV, 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS');
+  assert.deepEqual(options.settingSources, ['user', 'project', 'local']);
+  assert.equal(options.permissionMode, 'default');
+  assert.equal(options.sessionId, SESSION_ID);
+  assert.equal(options.cwd, '/repos/scratch');
+  assert.equal(options.includeHookEvents, true);
+  assert.equal(options.canUseTool, base.canUseTool);
+  assert.equal(options.spawnClaudeCodeProcess, base.spawn);
+  assert.equal(options.allowDangerouslySkipPermissions, undefined);
+});
+
+test('the spawner starts only the pinned claude, in its own process group, without undefined env values', () => {
+  const spawned: Array<{ command: string; options: Record<string, unknown> }> = [];
+  const started: Array<[number, string[]]> = [];
+  let open = true;
+  const spawn = pinnedClaudeSpawner(
+    CLAUDE,
+    { mayStart: () => open, started: (pid, names) => started.push([pid, names]), stderr: () => undefined, exited: () => undefined },
+    (command, _args, options) => {
+      spawned.push({ command, options: options as Record<string, unknown> });
+      return new FakeChild(77, command, [], options) as never;
+    },
+  );
+  const signal = new AbortController().signal;
+  assert.throws(() => spawn({ command: '/usr/bin/env', args: ['node'], env: {}, signal }), /chat runs only the pinned claude/);
+  spawn({ command: CLAUDE, args: ['--print'], cwd: '/repos/scratch', env: { HOME: '/Users/owner', GONE: undefined }, signal });
+  assert.equal(spawned.length, 1);
+  assert.equal(spawned[0]!.options.detached, true);
+  assert.deepEqual(spawned[0]!.options.env, { HOME: '/Users/owner' });
+  assert.deepEqual(started, [[77, ['HOME']]]);
+  open = false;
+  assert.throws(() => spawn({ command: CLAUDE, args: [], env: {}, signal }), /closed before claude started/);
+  assert.equal(spawned.length, 1);
+});
+
+test('state is starting until claude spawns, then waiting; a sent message is working until result', async () => {
+  const unspawned = chatHarness({ spawn: false });
+  assert.deepEqual(unspawned.states, []);
+  assert.equal(unspawned.session.send('hello'), true);
+  assert.deepEqual(unspawned.states, []);
+
+  const { session, states, query } = chatHarness();
+  assert.deepEqual(states, [{ phase: 'waiting', estimated: false }]);
+  session.send('list the files');
+  assert.deepEqual(states.at(-1), { phase: 'working' });
+  await flush();
+  assert.deepEqual(query.prompts, [{ type: 'user', message: { role: 'user', content: 'list the files' }, parent_tool_use_id: null }]);
+  query.emit(RESULT_SUCCESS);
+  await flush();
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+});
+
+test('assistant text becomes a Claude message and a tool call card fills in its result and duration', async () => {
+  const { session, items, query, latest, advance } = chatHarness();
+  session.send('list the files');
+  query.emit(BASH_CALL);
+  await flush();
+  assert.deepEqual(latest('toolu_1'), {
+    kind: 'tool_call',
+    id: 'toolu_1',
+    tool: 'Bash',
+    summary: 'ls -la',
+    input: JSON.stringify({ command: 'ls -la\nsecond line', description: 'List files' }, null, 2),
+    status: 'running',
+    durationMs: null,
+    output: null,
+  });
+  advance(1400);
+  query.emit(BASH_RESULT);
+  query.emit(ASSISTANT_TEXT);
+  await flush();
+  assert.deepEqual({ ...latest('toolu_1'), input: undefined }, { kind: 'tool_call', id: 'toolu_1', tool: 'Bash', summary: 'ls -la', input: undefined, status: 'ok', durationMs: 1400, output: 'README.md\nlogo.bin' });
+  assert.deepEqual(
+    items.filter((item) => item.kind === 'message').map((item) => item.kind === 'message' && [item.author, item.text]),
+    [
+      ['You', 'list the files'],
+      ['Claude', 'Here are the files.'],
+    ],
+  );
+});
+
+test('subagent text is not shown as a Claude message', async () => {
+  const { items, query } = chatHarness();
+  query.emit({ ...ASSISTANT_TEXT, parent_tool_use_id: 'toolu_parent' });
+  await flush();
+  assert.equal(items.some((item) => item.kind === 'message'), false);
+});
+
+test('a permission request is a card, the session waits, and Deny returns a deny with the owner message', async () => {
+  const { session, states, query, latest } = chatHarness();
+  session.send('commit');
+  const { result } = query.ask('Bash', { command: 'git commit -m x' }, 'Claude wants to run git commit');
+  await flush();
+  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', resolution: null });
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+  assert.equal(session.answerPermission('p2', 'deny'), true);
+  assert.deepEqual(await result, { behavior: 'deny', message: DENIED_BY_OWNER });
+  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', resolution: 'deny' });
+  assert.deepEqual(states.at(-1), { phase: 'working' });
+  assert.equal(session.answerPermission('p2', 'allow_once'), false);
+  assert.equal(session.answerPermission('p99', 'allow_once'), false);
+});
+
+test('Allow once asks again next time; Allow for this session allows the same tool and target without a card, and only that', async () => {
+  const { session, items, query } = chatHarness();
+  session.send('edit');
+  const first = query.ask('Edit', { file_path: 'src/a.ts' });
+  await flush();
+  session.answerPermission('p2', 'allow_once');
+  assert.deepEqual(await first.result, { behavior: 'allow' });
+  const second = query.ask('Edit', { file_path: 'src/a.ts' });
+  await flush();
+  session.answerPermission('p3', 'allow_session');
+  assert.deepEqual(await second.result, { behavior: 'allow' });
+  const cardsBefore = items.filter((item) => item.kind === 'permission' && item.resolution === null).length;
+  assert.deepEqual(await query.ask('Edit', { file_path: 'src/a.ts' }).result, { behavior: 'allow' });
+  assert.equal(items.filter((item) => item.kind === 'permission' && item.resolution === null).length, cardsBefore);
+  query.ask('Edit', { file_path: 'src/b.ts' });
+  await flush();
+  assert.deepEqual(items.at(-1), { kind: 'permission', id: 'p4', tool: 'Edit', target: 'src/b.ts', detail: null, resolution: null });
+});
+
+test('a question card answers through updatedInput.answers keyed by question text', async () => {
+  const { session, query, latest, states } = chatHarness();
+  session.send('ask me');
+  const input = { questions: [{ question: 'Which base?', header: 'Base', multiSelect: false, options: [{ label: 'main', description: '' }, { label: 'develop', description: '' }] }] };
+  const { result } = query.ask('AskUserQuestion', input);
+  await flush();
+  assert.deepEqual(latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main', 'develop'] }], answer: null });
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+  assert.equal(session.answerQuestion('q2', ['a', 'b']), false);
+  assert.equal(session.answerQuestion('q2', ['develop']), true);
+  assert.deepEqual(await result, { behavior: 'allow', updatedInput: { ...input, answers: { 'Which base?': 'develop' } } });
+  assert.deepEqual(latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main', 'develop'] }], answer: 'develop' });
+  assert.equal(session.answerQuestion('q2', ['main']), false);
+});
+
+test('Stop interrupts the running turn and cancels a pending permission with interrupt', async () => {
+  const { session, query, latest } = chatHarness();
+  await session.stop();
+  assert.equal(query.interrupts, 0);
+  session.send('long task');
+  const { result } = query.ask('Bash', { command: 'sleep 100' });
+  await flush();
+  await session.stop();
+  assert.equal(query.interrupts, 1);
+  assert.deepEqual(await result, { behavior: 'deny', message: CANCELLED_BY_STOP, interrupt: true });
+  assert.equal((latest('p2') as { resolution: string }).resolution, 'cancelled');
+});
+
+test('the SDK abort signal cancels its pending card', async () => {
+  const { session, query, latest } = chatHarness();
+  session.send('x');
+  const { result, abort } = query.ask('Write', { file_path: 'a.txt' });
+  await flush();
+  abort.abort();
+  assert.equal((await result)?.behavior, 'deny');
+  assert.equal((latest('p2') as { resolution: string }).resolution, 'cancelled');
+});
+
+test('close closes the query, cancels pending cards, and refuses further input', async () => {
+  const { session, query, states } = chatHarness();
+  session.send('x');
+  const { result } = query.ask('Write', { file_path: 'a.txt' });
+  await flush();
+  session.close();
+  assert.equal(query.closed, 1);
+  assert.equal((await result)?.behavior, 'deny');
+  assert.equal(session.send('more'), false);
+  await flush();
+  assert.deepEqual(states.at(-1), { phase: 'ended', exitCode: 0 });
+  session.close();
+  assert.equal(query.closed, 1);
+});
+
+test('a stream that ends is ended; a stream that throws is an error with its message', async () => {
+  const ended = chatHarness();
+  ended.query.stream.end();
+  await flush();
+  assert.deepEqual(ended.states.at(-1), { phase: 'ended', exitCode: 0 });
+
+  const failed = chatHarness();
+  failed.query.fail(new Error('Claude Code process exited with code 1'));
+  await flush();
+  assert.deepEqual(failed.states.at(-1), { phase: 'error', message: 'Claude Code process exited with code 1' });
+});
+
+test('claude that starts in another permission mode is closed with a notice', async () => {
+  const { query, items } = chatHarness();
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'auto' });
+  await flush();
+  assert.equal(query.closed, 1);
+  assert.deepEqual(items.at(-1), { kind: 'notice', id: 'n1', text: 'Chat closed: claude started in permission mode "auto", not "default".' });
+});
+
+test('a failed turn leaves a notice and returns to waiting', async () => {
+  const { session, query, items, states } = chatHarness();
+  session.send('x');
+  query.emit({ type: 'result', subtype: 'error_during_execution', errors: ['boom'] });
+  await flush();
+  assert.deepEqual(items.at(-1), { kind: 'notice', id: 'n2', text: 'Turn ended: error_during_execution (boom)' });
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+});
+
+test('keel deny rows for this session become blocked cards once, after tool results, hook responses and results', async () => {
+  const deny = { at: '2026-12-07T10:42:00Z', hook: 'git-guard', ruleId: 'F-force-push', detail: 'git push --force origin main' };
+  const { query, items } = chatHarness({ denies: [deny] });
+  query.emit({ type: 'system', subtype: 'hook_response', hook_event: 'PreToolUse' });
+  await flush();
+  query.emit({ type: 'result', subtype: 'success' });
+  await flush();
+  assert.deepEqual(
+    items.filter((item) => item.kind === 'blocked'),
+    [{ kind: 'blocked', id: 'b1', hook: 'git-guard', ruleId: 'F-force-push', command: 'git push --force origin main' }],
+  );
+});
+
+test('sessionDenies keeps only deny rows of that session with their detail', () => {
+  const lines = [
+    JSON.stringify({ ts: 't1', rule_id: 'F-hookskip', hook: 'git-guard', outcome: 'deny', session: SESSION_ID, detail: 'git commit --no-verify' }),
+    JSON.stringify({ ts: 't2', rule_id: 'F-hookskip', hook: 'git-guard', outcome: 'allow', session: SESSION_ID }),
+    JSON.stringify({ ts: 't3', rule_id: 'F-hookskip', hook: 'git-guard', outcome: 'deny', session: 'other' }),
+    JSON.stringify({ ts: 't4', rule_id: 'K5.14', hook: 'comment-guard', outcome: 'deny', session: SESSION_ID }),
+    'not json',
+  ];
+  assert.deepEqual(sessionDenies(lines, SESSION_ID), [
+    { at: 't1', hook: 'git-guard', ruleId: 'F-hookskip', detail: 'git commit --no-verify' },
+    { at: 't4', hook: 'comment-guard', ruleId: 'K5.14', detail: '' },
+  ]);
+});

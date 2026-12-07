@@ -101,7 +101,7 @@ export type StartRefusal =
 export type SessionState =
   | { phase: 'starting' }
   | { phase: 'working' }
-  | { phase: 'waiting'; estimated: true }
+  | { phase: 'waiting'; estimated: boolean }
   | { phase: 'ended'; exitCode: number }
   | { phase: 'error'; message: string }
   | { phase: 'refused'; refusal: StartRefusal }

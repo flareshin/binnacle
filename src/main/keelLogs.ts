@@ -49,6 +49,23 @@ export function denyRows(lines: readonly string[], sessionIds: ReadonlySet<strin
   return rows.reverse().slice(0, MAX_DENY_ROWS);
 }
 
+export interface SessionDeny {
+  at: string;
+  hook: string;
+  ruleId: string;
+  detail: string;
+}
+
+export function sessionDenies(lines: readonly string[], sessionId: string): SessionDeny[] {
+  return lines.flatMap((line): SessionDeny[] => {
+    const record = parseRecord(line);
+    if (record === null || record.outcome !== DENY_OUTCOME || record.session !== sessionId) return [];
+    const { ts, rule_id: ruleId, hook, detail } = record;
+    if (typeof ts !== 'string' || typeof ruleId !== 'string' || typeof hook !== 'string') return [];
+    return [{ at: ts, hook, ruleId, detail: typeof detail === 'string' ? detail : '' }];
+  });
+}
+
 export function reviewScore(lines: readonly string[], evidenceId: string): number | null {
   for (let index = lines.length - 1; index >= 0; index--) {
     const record = parseRecord(lines[index]!);
