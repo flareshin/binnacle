@@ -8,18 +8,11 @@ export const SCORES_LOG = 'keel-review-scores.jsonl';
 export const LOG_TAIL_BYTES = 512 * 1024;
 export const MAX_DENY_ROWS = 20;
 const DENY_OUTCOME = 'deny';
-const DEFAULT_DATA_DIR = '.claude';
 
 export type LogTail = { kind: 'missing' } | { kind: 'read'; lines: string[] };
 
-export type LogsDir = { kind: 'dir'; path: string } | { kind: 'unusable'; reason: string };
-
-export function keelLogsDir(env: SpawnEnv, home: string): LogsDir {
-  const configured = env.KEEL_DATA_DIR;
-  if (configured === undefined || configured === '') return { kind: 'dir', path: path.join(home, DEFAULT_DATA_DIR, 'logs') };
-  const expanded = configured === '~' || configured.startsWith('~/') ? path.join(home, configured.slice(1)) : configured;
-  if (!path.isAbsolute(expanded)) return { kind: 'unusable', reason: `KEEL_DATA_DIR is not an absolute path: ${configured}` };
-  return { kind: 'dir', path: path.join(expanded, 'logs') };
+export function keelLogsDir(env: SpawnEnv): string {
+  return path.join(env.KEEL_DATA_DIR!, 'logs');
 }
 
 export async function readLogTail(file: string, maxBytes: number = LOG_TAIL_BYTES): Promise<LogTail> {

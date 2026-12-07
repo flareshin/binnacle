@@ -185,7 +185,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     runKeel: execKeel,
     keelPath: binaryPath(runtime.binaries, 'keel'),
     env: runtime.spawnEnv,
-    logsDir: keelLogsDir(runtime.spawnEnv, runtime.host.home),
+    logsDir: keelLogsDir(runtime.spawnEnv),
     worktrees: () =>
       projects.views().flatMap((project) => project.worktrees.map((worktree) => ({ id: worktree.id, path: worktree.path, projectRoot: project.root }))),
     sessionIdsIn: (worktreeId) => sessions.sessionIdsEverIn(worktreeId),

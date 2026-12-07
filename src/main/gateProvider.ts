@@ -13,7 +13,7 @@ import {
 } from '../shared/gate.ts';
 import { readKeelCheck, unknownReading, type KeelRunner } from './gateCheck.ts';
 import { keelCheckArgs, keelShowArgs } from './keelArgs.ts';
-import { denyRows, FIRES_LOG, reviewScore, SCORES_LOG, type LogsDir, type LogTail } from './keelLogs.ts';
+import { denyRows, FIRES_LOG, reviewScore, SCORES_LOG, type LogTail } from './keelLogs.ts';
 import { readKeelShow, showFailureKind, type ShowResult } from './keelShow.ts';
 import type { Logger } from './log.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
@@ -31,7 +31,7 @@ export interface GateProviderDeps {
   runKeel: KeelRunner;
   keelPath: string | null;
   env: SpawnEnv;
-  logsDir: LogsDir;
+  logsDir: string;
   worktrees: () => GateWorktree[];
   sessionIdsIn: (worktreeId: string) => string[];
   readLogTail: (file: string) => Promise<LogTail>;
@@ -204,8 +204,7 @@ export class GateProvider {
 
   async #readLogs(): Promise<LogLines> {
     const dir = this.#deps.logsDir;
-    if (dir.kind === 'unusable') return { fires: { kind: 'unavailable', reason: dir.reason }, scores: [] };
-    const [fires, scores] = await Promise.all([this.#tail(path.join(dir.path, FIRES_LOG)), this.#tail(path.join(dir.path, SCORES_LOG))]);
+    const [fires, scores] = await Promise.all([this.#tail(path.join(dir, FIRES_LOG)), this.#tail(path.join(dir, SCORES_LOG))]);
     return { fires, scores: scores.kind === 'read' ? scores.lines : [] };
   }
 

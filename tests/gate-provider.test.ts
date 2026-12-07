@@ -7,7 +7,7 @@ import { gateBadge, type GateView } from '../src/shared/gate.ts';
 import { approvalDialogText } from '../src/main/approvalDialog.ts';
 import { execKeel, type KeelRunner } from '../src/main/gateCheck.ts';
 import { GateProvider, type GateProviderDeps } from '../src/main/gateProvider.ts';
-import { readLogTail, type LogsDir } from '../src/main/keelLogs.ts';
+import { keelLogsDir, readLogTail } from '../src/main/keelLogs.ts';
 import { ALLOWED_ENV_NAMES, buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { chainJson, checkJson, FakeKeel, showJson } from './helpers/fakeKeel.ts';
 
@@ -32,7 +32,7 @@ function harness(t: test.TestContext, overrides: Partial<GateProviderDeps> = {})
     runKeel: execKeel,
     keelPath: keel.path,
     env: SPAWN_ENV,
-    logsDir: { kind: 'unusable', reason: 'no logs in this test' },
+    logsDir: path.join(os.tmpdir(), 'binnacle-no-keel-logs-here'),
     worktrees: () => [WORKTREE],
     sessionIdsIn: () => [SESSION_MINE],
     readLogTail: (file) => readLogTail(file),
@@ -186,7 +186,7 @@ test('denies come from the fires log, only for this worktree sessions, newest fi
     path.join(data, 'logs', 'keel-review-scores.jsonl'),
     `${JSON.stringify({ evidence_id: 'review-20261207T103906Z-04bdb856', score: 91 })}\n`,
   );
-  const logsDir: LogsDir = { kind: 'dir', path: path.join(data, 'logs') };
+  const logsDir = path.join(data, 'logs');
   const { keel, provider, view } = harness(t, { logsDir });
   keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
   keel.replyToShow({ exit: 0, stdout: showJson([chainJson({})]) }, ROOT);
@@ -201,11 +201,10 @@ test('denies come from the fires log, only for this worktree sessions, newest fi
   assert.equal(view().score, 91);
 });
 
-test('an unusable data directory makes denies unavailable with the reason', async (t) => {
-  const { keel, provider, view } = harness(t, { logsDir: { kind: 'unusable', reason: 'KEEL_DATA_DIR is not an absolute path: data' } });
-  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) });
-  await provider.refreshAll('test');
-  assert.deepEqual(view().denies, { kind: 'unavailable', reason: 'KEEL_DATA_DIR is not an absolute path: data' });
+test('the keel logs directory is the spawn env KEEL_DATA_DIR, already expanded and absolute, plus logs', () => {
+  const host = { home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' };
+  assert.equal(keelLogsDir(buildSpawnEnv(host, { KEEL_DATA_DIR: '~/kd' }, [])), '/Users/owner/kd/logs');
+  assert.equal(keelLogsDir(buildSpawnEnv(host, { KEEL_DATA_DIR: 'relative' }, [])), '/Users/owner/.claude/logs');
 });
 
 test('a missing keel reads unknown without running anything', async (t) => {
