@@ -14,11 +14,14 @@ import type {
   SessionKind,
   WorktreeRemovalPlan,
 } from '../shared/ipc.ts';
+import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import { changedFilesMessage } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
+import { readOriginKey } from './gatedRegistry.ts';
 import type { GitRunner } from './git.ts';
+import type { KeelSetup } from './keelSetup.ts';
 import type { AppStateStore } from './appStateStore.ts';
 import type { ProjectRegistry } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
@@ -51,6 +54,7 @@ export interface ControllerDeps {
   git: GitRunner;
   pathExists: PathExists;
   detectGate: (cwd: string) => Promise<GateDetection>;
+  keelSetup: Pick<KeelSetup, 'check' | 'missing' | 'registry' | 'view' | 'dismiss' | 'install' | 'copyCommands'>;
   log: (event: string, fields?: Record<string, unknown>) => void;
   notifyChanged: () => void;
   now: () => Date;
@@ -79,6 +83,7 @@ export class AppController {
       sessions: sessions.views(),
       sessionCap: SESSION_CAP,
       paneWidths: this.#deps.appState.state().paneWidths,
+      keelSetup: this.#deps.keelSetup.view(),
     };
   }
 
@@ -175,7 +180,7 @@ export class AppController {
   }
 
   async #startSession(worktreeId: string, kind: SessionKind, cols: number, rows: number): Promise<CreateSessionResult> {
-    const { runtime, projects, sessions, isPackaged, detectGate, log, firstLaunch } = this.#deps;
+    const { runtime, projects, sessions, isPackaged, detectGate, keelSetup, git, log, firstLaunch } = this.#deps;
     if (!firstLaunch.dataDirsConfirmed) {
       log('session.refused_data_dirs_unconfirmed', { worktreeId, kind });
       return { ok: false, error: 'Confirm the data directories first' };
@@ -187,6 +192,9 @@ export class AppController {
     const result = await startSession(
       {
         isPackaged,
+        keelMissing: () => keelSetup.missing(),
+        readRegistry: () => keelSetup.registry(),
+        originKey: (cwd) => readOriginKey(git, cwd),
         detectGate,
         settingsFiles: (cwd) => settingsSources(this.#userConfigDirs(), cwd),
         scanSettings: (files) => scanSettings(files, this.settingsPolicy()),
@@ -202,6 +210,23 @@ export class AppController {
   async closeSession(sessionId: string): Promise<void> {
     await this.#deps.sessions.close(sessionId);
     this.#deps.notifyChanged();
+  }
+
+  async checkKeel(): Promise<KeelSetupView> {
+    await this.#deps.keelSetup.check();
+    return this.#deps.keelSetup.view();
+  }
+
+  dismissKeelSetup(): void {
+    this.#deps.keelSetup.dismiss();
+  }
+
+  installKeel(): Promise<KeelInstallResult> {
+    return this.#deps.keelSetup.install();
+  }
+
+  copyKeelCommands(): boolean {
+    return this.#deps.keelSetup.copyCommands();
   }
 
   confirmDataDirs(): void {

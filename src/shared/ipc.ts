@@ -2,6 +2,7 @@ import type { ChatAuth } from './auth.ts';
 import type { ChatItem, PermissionChoice } from './chat.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
+import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
 import type { MenuCommand } from './menu.ts';
 import type { PaneSide, StoredPaneWidths } from './paneWidths.ts';
 import type { Notice, NoticeTarget } from './notice.ts';
@@ -21,6 +22,10 @@ export const INVOKE_CHANNELS = {
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
   setPaneWidth: 'ui:pane-width',
+  checkKeel: 'keel-setup:check',
+  installKeel: 'keel-setup:install',
+  copyKeelCommands: 'keel-setup:copy',
+  dismissKeelSetup: 'keel-setup:dismiss',
   quit: 'app:quit',
   gateSnapshot: 'gate:snapshot',
   focusWorktree: 'gate:focus',
@@ -111,7 +116,10 @@ export type GateKind = 'gated' | 'ungated' | 'unknown';
 export type StartRefusal =
   | { kind: 'settings'; finding: SettingsFinding }
   | { kind: 'dev_build'; gate: Exclude<GateKind, 'ungated'>; detail: string }
-  | { kind: 'chat_gated'; gate: Exclude<GateKind, 'ungated'>; detail: string };
+  | { kind: 'chat_gated'; gate: Exclude<GateKind, 'ungated'>; detail: string }
+  | { kind: 'keel_missing'; reason: KeelLessReason; detail: string };
+
+export type KeelLessReason = 'listed' | 'origin_unknown' | 'registry_broken';
 
 export type SessionState =
   | { phase: 'starting' }
@@ -166,6 +174,7 @@ export interface AppSnapshot {
   sessions: SessionView[];
   sessionCap: number;
   paneWidths: StoredPaneWidths;
+  keelSetup: KeelSetupView;
 }
 
 export interface ProcessMemory {
@@ -221,6 +230,10 @@ export interface BinnacleApi {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
+  checkKeel(): Promise<KeelSetupView>;
+  installKeel(): Promise<KeelInstallResult>;
+  copyKeelCommands(): Promise<boolean>;
+  dismissKeelSetup(): Promise<void>;
   quit(): void;
   gateSnapshot(): Promise<GateSnapshot>;
   focusWorktree(worktreeId: string): Promise<void>;

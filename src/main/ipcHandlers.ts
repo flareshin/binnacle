@@ -1,6 +1,7 @@
 import { isChatMessageText, isChatRequestId, isPermissionChoice, isQuestionAnswers, type ChatItem, type PermissionChoice } from '../shared/chat.ts';
 import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
+import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import { isPaneSide, isStoredPaneWidth, type PaneSide } from '../shared/paneWidths.ts';
 import {
   INVOKE_CHANNELS,
@@ -50,6 +51,10 @@ export interface AppServices {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
+  checkKeel(): Promise<KeelSetupView>;
+  installKeel(): Promise<KeelInstallResult>;
+  copyKeelCommands(): boolean;
+  dismissKeelSetup(): void;
   quit(): void;
   gateSnapshot(): GateSnapshot;
   focusWorktree(worktreeId: string): void;
@@ -124,6 +129,10 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.confirmPluginDirs, () => services.confirmPluginDirs());
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
+  handle(INVOKE_CHANNELS.checkKeel, () => services.checkKeel());
+  handle(INVOKE_CHANNELS.installKeel, () => services.installKeel());
+  handle(INVOKE_CHANNELS.copyKeelCommands, () => services.copyKeelCommands());
+  handle(INVOKE_CHANNELS.dismissKeelSetup, () => services.dismissKeelSetup());
   handle(INVOKE_CHANNELS.quit, () => services.quit());
   handle(INVOKE_CHANNELS.gateSnapshot, () => services.gateSnapshot());
   handle(INVOKE_CHANNELS.focusWorktree, (worktreeId) => {

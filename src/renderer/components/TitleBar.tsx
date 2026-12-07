@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
 import type { AppMetrics, DataDirChange, DataDirUse, LoginShellState, MemoryLevel } from '../../shared/ipc.ts';
+import { KEEL_NOT_INSTALLED_CHIP, type KeelSetupView } from '../../shared/keelSetup.ts';
 import { AuthChip } from './AuthChip.tsx';
 import { formatGb } from '../state/memory.ts';
 import { dataChipText, KEEL_DEFAULT } from '../state/dataDirs.ts';
@@ -14,9 +15,11 @@ interface TitleBarProps {
   dataDirChanges: DataDirChange[];
   metrics: AppMetrics | null;
   auth: ChatAuth | null;
+  keelSetup: KeelSetupView | null;
+  onOpenKeelSetup: () => void;
 }
 
-export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, metrics, auth }: TitleBarProps) {
+export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, metrics, auth, keelSetup, onOpenKeelSetup }: TitleBarProps) {
   const [dataOpen, setDataOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -28,6 +31,11 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
         {isDevBuild && <span className="dev-pill">DEV BUILD</span>}
       </div>
       <div className="titlebar-right">
+        {keelSetup?.state === 'read' && keelSetup.missing && (
+          <button type="button" className="tb-chip warn" aria-haspopup="dialog" onClick={onOpenKeelSetup}>
+            {KEEL_NOT_INSTALLED_CHIP}
+          </button>
+        )}
         {auth !== null && <AuthChip auth={auth} />}
         {loginShell?.status === 'reading' && (
           <span className="tb-chip static" role="status">

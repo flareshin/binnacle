@@ -1,0 +1,211 @@
+import { execFile } from 'node:child_process';
+import path from 'node:path';
+import { isKeelMissing, type KeelCheckView, type KeelInstallResult, type KeelRegistryView, type KeelSetupView } from '../shared/keelSetup.ts';
+import { binaryCandidates } from './binaries.ts';
+import type { GatedRegistry } from './gatedRegistry.ts';
+import type { SpawnEnv } from './spawnEnv.ts';
+
+export const KEEL_CHECKOUT = 'git/keel';
+export const JQ_CANDIDATES = ['/opt/homebrew/bin/jq', '/usr/local/bin/jq', '/usr/bin/jq'] as const;
+export const MIN_NODE_MAJOR = 24;
+export const OPEN_BINARY = '/usr/bin/open';
+export const INSTALL_SCRIPT_NAME = 'keel-install.command';
+const SETUP_COMMAND_TIMEOUT_MS = 30_000;
+const SETUP_COMMAND_MAX_OUTPUT_BYTES = 1024 * 1024;
+
+export const KEEL_SETUP_COMMANDS = {
+  linkCheck: ['<home>/git/keel/bin/link', '--check'],
+  nodeVersion: ['<pinned node>', '--version'],
+  openTerminal: [OPEN_BINARY, '-a', 'Terminal', `<bundled ${INSTALL_SCRIPT_NAME}>`],
+} as const;
+
+export const LINK_CHECK_EXIT_MEANINGS: Readonly<Record<number, string>> = { 0: 'no drift', 1: 'drift', 2: 'usage error', 3: 'refused', 70: 'internal error' };
+
+export function keelCheckoutDir(home: string): string {
+  return path.join(home, KEEL_CHECKOUT);
+}
+
+export function linkCheckArgv(home: string): string[] {
+  return [path.join(keelCheckoutDir(home), 'bin', 'link'), '--check'];
+}
+
+export function nodeVersionArgv(nodePath: string): string[] {
+  return [nodePath, '--version'];
+}
+
+export function openTerminalArgv(scriptPath: string): string[] {
+  return [OPEN_BINARY, '-a', 'Terminal', scriptPath];
+}
+
+export interface CommandRun {
+  exitCode: number | null;
+  stdout: string;
+  failure?: string;
+}
+
+export type CommandRunner = (file: string, args: readonly string[], env: SpawnEnv) => Promise<CommandRun>;
+
+export const execSetupCommand: CommandRunner = (file, args, env) =>
+  new Promise((resolve) => {
+    execFile(file, [...args], { env, timeout: SETUP_COMMAND_TIMEOUT_MS, maxBuffer: SETUP_COMMAND_MAX_OUTPUT_BYTES }, (error, stdout) => {
+      const out = String(stdout);
+      if (!error) return resolve({ exitCode: 0, stdout: out });
+      if (typeof error.code === 'number') return resolve({ exitCode: error.code, stdout: out });
+      resolve({ exitCode: null, stdout: out, failure: error.killed ? 'timed out' : String(error.code ?? error.message) });
+    });
+  });
+
+export interface KeelProbeDeps {
+  home: string;
+  env: SpawnEnv;
+  nodePath: string | null;
+  isExecutable: (file: string) => Promise<boolean>;
+  pathExists: (file: string) => boolean;
+  pluginEnabled: (settingsFile: string) => boolean;
+  run: CommandRunner;
+}
+
+export interface KeelDetection {
+  checks: KeelCheckView[];
+  missing: boolean;
+  cliPath: string | null;
+}
+
+export async function detectKeel(deps: KeelProbeDeps): Promise<KeelDetection> {
+  const checkout = keelCheckoutDir(deps.home);
+  const settingsFile = path.join(deps.env.KEEL_DATA_DIR ?? path.join(deps.home, '.claude'), 'settings.json');
+  const [cliPath, link, node, jqPath] = await Promise.all([
+    firstExecutable(binaryCandidates(deps.home).keel, deps.isExecutable),
+    linkCheck(deps),
+    nodeCheck(deps),
+    firstExecutable(JQ_CANDIDATES, deps.isExecutable),
+  ]);
+  const checkoutFound = deps.pathExists(path.join(checkout, '.git'));
+  const pluginOn = deps.pluginEnabled(settingsFile);
+  const checks: KeelCheckView[] = [
+    { id: 'checkout', label: 'keel checkout at ~/git/keel', ok: checkoutFound, detail: checkoutFound ? checkout : `not found at ${checkout}` },
+    { id: 'cli', label: 'keel CLI', ok: cliPath !== null, detail: cliPath ?? `not found in ${binaryCandidates(deps.home).keel.join(', ')}` },
+    { id: 'plugin', label: 'plugin keel@keel enabled', ok: pluginOn, detail: pluginOn ? `enabled in ${settingsFile}` : `not enabled in ${settingsFile}` },
+    { id: 'link', label: 'bin/link --check', ok: link.ok, detail: link.detail },
+    { id: 'node', label: `node ${MIN_NODE_MAJOR} or newer`, ok: node.ok, detail: node.detail },
+    { id: 'jq', label: 'jq', ok: jqPath !== null, detail: jqPath ?? `not found in ${JQ_CANDIDATES.join(', ')}` },
+  ];
+  return { checks, missing: isKeelMissing(checks), cliPath };
+}
+
+async function firstExecutable(candidates: readonly string[], isExecutable: (file: string) => Promise<boolean>): Promise<string | null> {
+  for (const candidate of candidates) if (await isExecutable(candidate)) return candidate;
+  return null;
+}
+
+async function linkCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: string }> {
+  const [file, ...args] = linkCheckArgv(deps.home) as [string, ...string[]];
+  if (!(await deps.isExecutable(file))) return { ok: false, detail: `not run: ${file} not found` };
+  const run = await deps.run(file, args, deps.env);
+  if (run.exitCode === null) return { ok: false, detail: `did not finish: ${run.failure ?? 'unknown failure'}` };
+  const meaning = LINK_CHECK_EXIT_MEANINGS[run.exitCode] ?? 'unexpected';
+  return { ok: run.exitCode === 0, detail: `exit ${run.exitCode} (${meaning})` };
+}
+
+async function nodeCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: string }> {
+  if (deps.nodePath === null) return { ok: false, detail: 'node not found' };
+  const [file, ...args] = nodeVersionArgv(deps.nodePath) as [string, ...string[]];
+  const run = await deps.run(file, args, deps.env);
+  const version = run.stdout.trim();
+  const major = /^v(\d+)\./.exec(version)?.[1];
+  if (run.exitCode !== 0 || major === undefined) return { ok: false, detail: `node --version failed: ${run.failure ?? `exit ${String(run.exitCode)}`}` };
+  return Number(major) >= MIN_NODE_MAJOR ? { ok: true, detail: version } : { ok: false, detail: `${version} (needs ${MIN_NODE_MAJOR} or newer)` };
+}
+
+export interface KeelSetupDeps {
+  isPackaged: boolean;
+  probe: () => Promise<KeelDetection>;
+  readRegistry: () => GatedRegistry;
+  installScript: () => string | null;
+  openTerminal: (argv: readonly string[]) => Promise<CommandRun>;
+  copyCommands: () => void;
+  seen: () => boolean;
+  markSeen: () => void;
+  log: (event: string, fields: Record<string, unknown>) => void;
+  notifyChanged: () => void;
+}
+
+export class KeelSetup {
+  readonly #deps: KeelSetupDeps;
+  #last: KeelDetection | null = null;
+  #registry: KeelRegistryView = { kind: 'none' };
+  #dismissed = false;
+
+  constructor(deps: KeelSetupDeps) {
+    this.#deps = deps;
+  }
+
+  async check(): Promise<KeelDetection> {
+    const detection = await this.#deps.probe();
+    this.#last = detection;
+    this.#registry = registryView(this.#deps.readRegistry());
+    this.#deps.log('keel.setup', {
+      missing: detection.missing,
+      checks: Object.fromEntries(detection.checks.map((check) => [check.id, check.ok])),
+      node: detection.checks.find((check) => check.id === 'node')?.detail ?? null,
+      link: detection.checks.find((check) => check.id === 'link')?.detail ?? null,
+      registry: this.#registry.kind,
+    });
+    this.#deps.notifyChanged();
+    return detection;
+  }
+
+  async missing(): Promise<boolean> {
+    return (await this.check()).missing;
+  }
+
+  registry(): GatedRegistry {
+    return this.#deps.readRegistry();
+  }
+
+  view(): KeelSetupView {
+    if (this.#last === null) return { state: 'checking' };
+    return {
+      state: 'read',
+      checks: this.#last.checks,
+      missing: this.#last.missing,
+      registry: this.#registry,
+      firstRun: !this.#deps.seen(),
+      dismissed: this.#dismissed,
+      installAvailable: this.#deps.isPackaged && this.#deps.installScript() !== null,
+    };
+  }
+
+  dismiss(): void {
+    this.#dismissed = true;
+    this.#deps.markSeen();
+    this.#deps.log('keel.setup_dismissed', { missing: this.#last?.missing ?? null });
+    this.#deps.notifyChanged();
+  }
+
+  copyCommands(): boolean {
+    this.#deps.copyCommands();
+    this.#deps.log('keel.commands_copied', {});
+    return true;
+  }
+
+  async install(): Promise<KeelInstallResult> {
+    if (!this.#deps.isPackaged) {
+      this.#deps.log('keel.install_refused', { reason: 'dev_build' });
+      return { ok: false, error: 'Install runs only from the packaged app. Use Copy commands and run them in Terminal.' };
+    }
+    const script = this.#deps.installScript();
+    if (script === null) {
+      this.#deps.log('keel.install_refused', { reason: 'script_missing' });
+      return { ok: false, error: 'The install script is missing from the app bundle.' };
+    }
+    const run = await this.#deps.openTerminal(openTerminalArgv(script));
+    this.#deps.log('keel.install_opened', { script, exitCode: run.exitCode, failure: run.failure ?? null });
+    return run.exitCode === 0 ? { ok: true } : { ok: false, error: `Terminal could not be opened (${run.failure ?? `exit ${String(run.exitCode)}`})` };
+  }
+}
+
+function registryView(registry: GatedRegistry): KeelRegistryView {
+  if (registry.kind === 'rows') return { kind: 'rows', count: registry.keys.length };
+  return registry;
+}

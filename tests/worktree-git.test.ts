@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createWorktree, fetchBaseBranches, parseStatusEntries, removeWorktree } from '../src/main/worktreeOps.ts';
 import { worktreeFolder } from '../src/shared/worktreeFolder.ts';
+import { readOriginKey } from '../src/main/gatedRegistry.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
 
 test('a repo without a remote offers its local branches as bases', async (t) => {
@@ -110,4 +111,14 @@ test('a worktree is created from the full ref of the base, so a local branch tha
   assert.ok(created.ok, JSON.stringify(created));
   assert.equal(created.baseRef, 'refs/remotes/origin/main');
   assert.equal(existsSync(path.join(created.path, 'shadow.txt')), false);
+});
+
+test('the origin key of a worktree is read with remote get-url origin and normalized like keel; no origin gives null', async (t) => {
+  const sandbox = gitSandbox();
+  t.after(() => sandbox.cleanup());
+  const repo = sandbox.initRepo('keyed');
+  assert.equal(await readOriginKey(sandbox.git, repo), null);
+  sandbox.fixtureGit(repo, 'remote', 'add', 'origin', 'git@github.com:Acme/App.git');
+  assert.equal(await readOriginKey(sandbox.git, repo), 'acme/app');
+  assert.equal(await readOriginKey(sandbox.git, path.join(sandbox.dir, 'missing')), null);
 });

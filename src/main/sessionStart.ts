@@ -1,5 +1,6 @@
 import type { CreateSessionResult, SessionKind, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import type { GateDetection } from './gateCheck.ts';
+import { keelLessDecision, type GatedRegistry } from './gatedRegistry.ts';
 import type { CreateSessionRequest, SessionManager } from './sessionManager.ts';
 
 const GATED_DETAIL = "this repo is in keel's registry";
@@ -8,6 +9,9 @@ export const CHAT_HOOKS_UNPROVEN =
 
 export interface SessionStartDeps {
   isPackaged: boolean;
+  keelMissing: () => Promise<boolean>;
+  readRegistry: () => GatedRegistry;
+  originKey: (cwd: string) => Promise<string | null>;
   detectGate: (cwd: string) => Promise<GateDetection>;
   settingsFiles: (cwd: string) => string[];
   scanSettings: (files: readonly string[]) => SettingsFinding | null;
@@ -19,16 +23,28 @@ export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles'> & 
 
 export async function startSession(deps: SessionStartDeps, request: SessionStartRequest): Promise<CreateSessionResult> {
   const { worktreeId, cwd, kind } = request;
-  const gate = await deps.detectGate(cwd);
-  deps.log('session.gate', { worktreeId, cwd, kind, packaged: deps.isPackaged, gate });
-  const gateRefusal = refusalFor(gate, kind, deps.isPackaged);
-  if (gateRefusal) return deps.sessions.createRefused(worktreeId, kind, gateRefusal);
+  const refusal = (await deps.keelMissing()) ? await keelLessRefusal(deps, request) : await gateRefusal(deps, request);
+  if (refusal) return deps.sessions.createRefused(worktreeId, kind, refusal);
 
   const settingsFiles = deps.settingsFiles(cwd);
   const finding = deps.scanSettings(settingsFiles);
   if (finding) return deps.sessions.createRefused(worktreeId, kind, { kind: 'settings', finding });
   if (kind === 'chat') return deps.sessions.createChat({ worktreeId, cwd, claudePath: request.claudePath, env: request.env, settingsFiles });
   return deps.sessions.create({ ...request, settingsFiles });
+}
+
+async function keelLessRefusal(deps: SessionStartDeps, { worktreeId, cwd, kind }: SessionStartRequest): Promise<StartRefusal | null> {
+  const registry = deps.readRegistry();
+  const originKey = registry.kind === 'rows' ? await deps.originKey(cwd) : null;
+  const decision = keelLessDecision(registry, originKey);
+  deps.log('session.keel_missing', { worktreeId, cwd, kind, packaged: deps.isPackaged, registry: registry.kind, originKey, decision });
+  return decision.run ? null : { kind: 'keel_missing', reason: decision.reason, detail: decision.detail };
+}
+
+async function gateRefusal(deps: SessionStartDeps, { worktreeId, cwd, kind }: SessionStartRequest): Promise<StartRefusal | null> {
+  const gate = await deps.detectGate(cwd);
+  deps.log('session.gate', { worktreeId, cwd, kind, packaged: deps.isPackaged, gate });
+  return refusalFor(gate, kind, deps.isPackaged);
 }
 
 function refusalFor(gate: GateDetection, kind: SessionKind, isPackaged: boolean): StartRefusal | null {

@@ -131,3 +131,20 @@ test('a stored credential helper pin with a bad digest, an unknown key or no fil
   store.load();
   assert.deepEqual(store.state().confirmedCredentialHelpers, [good]);
 });
+
+test('the keel setup sheet is marked seen once and survives a reload; only a stored true counts', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.equal(store.state().keelSetupSeen, false);
+  store.markKeelSetupSeen();
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.equal(reloaded.state().keelSetupSeen, true);
+
+  const stored = JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8'));
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ ...stored, keelSetupSeen: 'yes' }));
+  const tampered = new AppStateStore(dir);
+  tampered.load();
+  assert.equal(tampered.state().keelSetupSeen, false);
+});

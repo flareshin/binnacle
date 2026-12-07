@@ -1,6 +1,6 @@
 import type { BinaryView } from '../../shared/ipc.ts';
 
-export const REQUIRED_BINARIES = ['claude', 'keel'] as const;
+export const REQUIRED_BINARIES = ['claude'] as const;
 
 export function missingRequiredBinaries(binaries: readonly BinaryView[]): BinaryView[] {
   return binaries.filter((binary) => (REQUIRED_BINARIES as readonly string[]).includes(binary.name) && binary.path === null);

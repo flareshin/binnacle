@@ -11,7 +11,7 @@ import {
 } from '../src/main/git.ts';
 
 test('the allowed subcommands are pinned', () => {
-  assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse']);
+  assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote']);
   assert.equal(GIT_BINARY, '/usr/bin/git');
 });
 
@@ -29,7 +29,14 @@ test('the command table is pinned', () => {
     originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
     diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z', '--merge-base', '<base>', '--'],
     diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', '<base>', '--', '<file>'],
+    originUrl: ['remote', 'get-url', 'origin'],
   });
+});
+
+test('the only remote entry reads the origin URL; nothing adds, removes or rewrites a remote', () => {
+  const remoteEntries = Object.values(GIT_COMMAND_TABLE).filter((argv) => argv[0] === 'remote');
+  assert.deepEqual(remoteEntries, [['remote', 'get-url', 'origin']]);
+  assert.deepEqual(gitArgv('originUrl'), ['-c', 'core.fsmonitor=false', 'remote', 'get-url', 'origin']);
 });
 
 test('the only worktree writes are add and remove, and neither forces', () => {

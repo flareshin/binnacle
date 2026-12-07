@@ -9,6 +9,7 @@ export const GATE_BADGES = [
   'auto-merge PASS*',
   'push-ready*',
   'not ready',
+  'ungated (keel not installed)',
 ] as const;
 
 export type GateBadge = (typeof GATE_BADGES)[number];

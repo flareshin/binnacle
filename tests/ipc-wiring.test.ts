@@ -141,3 +141,12 @@ test('the renderer can only ask main to open an owner dialog: a bad key never re
   await pluginDirs('/tmp/forged-plugins');
   assert.deepEqual(calls, ['confirmCredentialHelper("apiKeyHelper")', 'confirmPluginDirs()']);
 });
+
+test('the keel setup channels forward no renderer argument: no command, path or option reaches main', async () => {
+  const { handlers, calls } = wired();
+  const hostile = ['/tmp/evil.command', ['--write', '--adopt'], { script: '/tmp/x' }];
+  for (const channel of [INVOKE_CHANNELS.checkKeel, INVOKE_CHANNELS.installKeel, INVOKE_CHANNELS.copyKeelCommands, INVOKE_CHANNELS.dismissKeelSetup]) {
+    await handlers.get(channel)!(APP_FRAME, ...hostile);
+  }
+  assert.deepEqual(calls, ['checkKeel()', 'installKeel()', 'copyKeelCommands()', 'dismissKeelSetup()']);
+});

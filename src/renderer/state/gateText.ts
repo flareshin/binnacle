@@ -42,4 +42,5 @@ const BADGE_STYLES: Record<GateBadge, BadgeStyle> = {
   'auto-merge PASS*': 'outline',
   'push-ready*': 'outline',
   'not ready': 'plain',
+  'ungated (keel not installed)': 'dim',
 };

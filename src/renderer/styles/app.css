@@ -822,6 +822,61 @@ dialog.sheet::backdrop {
   margin-top: 14px;
 }
 
+.keel-checks {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+}
+
+.keel-check {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.keel-check[data-state='pass'] {
+  color: var(--text-secondary);
+}
+
+.keel-check[data-state='missing'] {
+  color: var(--amber);
+}
+
+.keel-check-state {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.keel-check-detail {
+  grid-column: 2 / -1;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.keel-commands {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-app);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.keel-status {
+  min-block-size: 1.4em;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 .setup-screen {
   padding: 40px;
   max-width: none;

@@ -1,4 +1,4 @@
-import { gateBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
+import { worktreeBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
 import type { ProjectView, SessionView } from '../../shared/ipc.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
 import { gateBadgeLabel } from '../state/gateText.ts';
@@ -8,13 +8,14 @@ interface SidebarRailProps {
   projects: ProjectView[];
   sessions: SessionView[];
   gates: ReadonlyMap<string, GateView>;
+  keelLess: boolean;
   queue: QueueEntry[];
   selectedWorktreeId: string | null;
   onSelectWorktree: (worktreeId: string) => void;
   onAddProject: () => void;
 }
 
-export function SidebarRail({ projects, sessions, gates, queue, selectedWorktreeId, onSelectWorktree, onAddProject }: SidebarRailProps) {
+export function SidebarRail({ projects, sessions, gates, keelLess, queue, selectedWorktreeId, onSelectWorktree, onAddProject }: SidebarRailProps) {
   const queueText = `Needs your approval in Terminal.app (${queue.length})`;
   return (
     <aside className="sidebar-rail" aria-label="Projects">
@@ -26,8 +27,7 @@ export function SidebarRail({ projects, sessions, gates, queue, selectedWorktree
           project.worktrees.map((worktree) => {
             const name = worktreeName(worktree);
             const activity = worktreeActivityMark(sessions.filter((session) => session.worktreeId === worktree.id).map((session) => session.state));
-            const view = gates.get(worktree.id) ?? null;
-            const badge = view === null ? null : gateBadge(view);
+            const badge = worktreeBadge(gates.get(worktree.id) ?? null, keelLess);
             const label = `${name}, ${activity.label}, ${gateBadgeLabel(badge)}`;
             return (
               <li key={worktree.id}>
@@ -61,12 +61,13 @@ export function SidebarRail({ projects, sessions, gates, queue, selectedWorktree
 
 interface GateRailProps {
   view: GateView | null;
+  keelLess: boolean;
   expanded: boolean;
   onToggle: () => void;
 }
 
-export function GateRail({ view, expanded, onToggle }: GateRailProps) {
-  const badge = view === null ? null : gateBadge(view);
+export function GateRail({ view, keelLess, expanded, onToggle }: GateRailProps) {
+  const badge = worktreeBadge(view, keelLess);
   const label = gateBadgeLabel(badge);
   return (
     <aside className="gate-rail" aria-label="Gate">

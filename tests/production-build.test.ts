@@ -40,3 +40,8 @@ test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privi
     grantFileProtocolExtraPrivileges: false,
   });
 });
+
+test('the keel install script ships outside the asar as Contents/Resources/keel-install.command, the only extra resource', () => {
+  const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { extraResources: unknown };
+  assert.deepEqual(builder.extraResources, [{ from: 'resources/keel-install.command', to: 'keel-install.command' }]);
+});

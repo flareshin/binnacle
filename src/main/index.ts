@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { accessSync, existsSync } from 'node:fs';
 import { access, constants, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, protocol, session as electronSession } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, protocol, session as electronSession } from 'electron';
 import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
@@ -19,6 +19,9 @@ import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
 import { GateProvider } from './gateProvider.ts';
+import { gatedReposFile, readGatedRegistry } from './gatedRegistry.ts';
+import { detectKeel, execSetupCommand, INSTALL_SCRIPT_NAME, KeelSetup } from './keelSetup.ts';
+import { KEEL_README_COMMANDS } from '../shared/keelSetup.ts';
 import { gitRunnerFor } from './git.ts';
 import { registerIpc, type IpcMainLike } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
@@ -38,9 +41,9 @@ import { ProjectStore } from './projectStore.ts';
 import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
 import { servicesWhileStarting, type StartedApp } from './startup.ts';
-import { watchSettings, type SettingsPolicy } from './settingsEnv.ts';
+import { keelPluginEnabled, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
-import { buildSpawnEnv, hostIdentityFrom } from './spawnEnv.ts';
+import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
 
 const RENDERER_ROOT = path.join(import.meta.dirname, '../renderer');
 const PRELOAD_SCRIPT = path.join(import.meta.dirname, '../preload/index.cjs');
@@ -98,6 +101,7 @@ async function main(): Promise<void> {
   }
   const { runtime, sessions, gate, controller, smokeOutput } = started;
   log('app.services_ready', {});
+  await controller.checkKeel();
   window?.webContents.send(EVENT_CHANNELS.appChanged);
   window?.webContents.send(EVENT_CHANNELS.gateChanged);
   setInterval(() => sessions.refreshEstimates(), ESTIMATE_REFRESH_MS);
@@ -183,6 +187,28 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
   );
 
   const git = gitRunnerFor(runtime.spawnEnv);
+  const notifyChanged = () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
+  const keelSetup = new KeelSetup({
+    isPackaged: app.isPackaged,
+    probe: () =>
+      detectKeel({
+        home: runtime.host.home,
+        env: runtime.spawnEnv,
+        nodePath: binaryPath(runtime.binaries, 'node'),
+        isExecutable,
+        pathExists: existsSync,
+        pluginEnabled: (file) => keelPluginEnabled(file),
+        run: execSetupCommand,
+      }),
+    readRegistry: () => readGatedRegistry(gatedReposFile(runtime.spawnEnv.KEEL_OVERLAY_DIR ?? path.join(runtime.host.home, KEEL_OVERLAY_DIR_DEFAULT))),
+    installScript: bundledInstallScript,
+    openTerminal: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),
+    copyCommands: () => clipboard.writeText(KEEL_README_COMMANDS),
+    seen: () => appState.state().keelSetupSeen,
+    markSeen: () => appState.markKeelSetupSeen(),
+    log,
+    notifyChanged,
+  });
   const controller: AppController = new AppController({
     isPackaged: app.isPackaged,
     runtime,
@@ -194,8 +220,9 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     git,
     pathExists: existsSync,
     detectGate: (cwd) => detectGate(execKeel, binaryPath(runtime.binaries, 'keel'), cwd, runtime.spawnEnv),
+    keelSetup,
     log,
-    notifyChanged: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
+    notifyChanged,
     now: () => new Date(),
     askOwner: (options) => askOwner(currentWindow(), options),
   });
@@ -407,6 +434,17 @@ function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
     now: () => performance.now(),
   });
   app.on('before-quit', handler);
+}
+
+function bundledInstallScript(): string | null {
+  if (!app.isPackaged) return null;
+  const script = path.join(process.resourcesPath, INSTALL_SCRIPT_NAME);
+  try {
+    accessSync(script, constants.X_OK);
+    return script;
+  } catch {
+    return null;
+  }
 }
 
 async function isExecutable(file: string): Promise<boolean> {

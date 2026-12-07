@@ -4,7 +4,7 @@ import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
 export const GIT_GLOBAL_ARGS = ['-c', 'core.fsmonitor=false'] as const;
-export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse'] as const;
+export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote'] as const;
 
 export const GIT_COMMAND_TABLE = {
   worktreeList: ['worktree', 'list', '--porcelain'],
@@ -19,6 +19,7 @@ export const GIT_COMMAND_TABLE = {
   originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
   diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z', '--merge-base', '<base>', '--'],
   diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', '<base>', '--', '<file>'],
+  originUrl: ['remote', 'get-url', 'origin'],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
 export type GitCommandName = keyof typeof GIT_COMMAND_TABLE;

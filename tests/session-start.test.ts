@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type { SessionState } from '../src/shared/ipc.ts';
 import type { GateDetection } from '../src/main/gateCheck.ts';
+import type { GatedRegistry } from '../src/main/gatedRegistry.ts';
 import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
 import { CHAT_HOOKS_UNPROVEN, startSession, type SessionStartDeps } from '../src/main/sessionStart.ts';
 import { scanSettings, settingsSources, watchSettings } from '../src/main/settingsEnv.ts';
@@ -29,7 +30,12 @@ function worktreeDir(t: test.TestContext) {
   return { userDir, worktree, local, writeLocal };
 }
 
-function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: string; watchMs?: number }) {
+interface KeelLess {
+  registry: GatedRegistry;
+  origin: string | null;
+}
+
+function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: string; watchMs?: number; keelLess?: KeelLess }) {
   const policy = () => ({ userFiles: [path.join(options.userDir, 'settings.json')], confirmedPluginDirs: null, confirmedCredentialHelpers: [] });
   const ptys: FakePty[] = [];
   const chats = fakeChatStarter(6000);
@@ -60,6 +66,18 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
   );
   const deps: SessionStartDeps = {
     isPackaged: options.isPackaged,
+    keelMissing: async () => {
+      events.push('keel');
+      return options.keelLess !== undefined;
+    },
+    readRegistry: () => {
+      events.push('registry');
+      return options.keelLess?.registry ?? { kind: 'none' };
+    },
+    originKey: async () => {
+      events.push('origin');
+      return options.keelLess?.origin ?? null;
+    },
     detectGate: async () => {
       events.push('gate');
       return options.gate;
@@ -120,14 +138,14 @@ test('a forbidden env in settings.local.json refuses the start with its file and
     refusal: { kind: 'settings', finding: { kind: 'forbidden_env', file: dir.local, variable: 'NODE_OPTIONS' } },
   });
   assert.equal(ptys.length, 0);
-  assert.deepEqual(events, ['gate', 'scan']);
+  assert.deepEqual(events, ['keel', 'gate', 'scan']);
 });
 
 test('the gate check runs before the scan, and the spawn follows the scan', async (t) => {
   const dir = worktreeDir(t);
   const { sessions, events, deps } = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir: dir.userDir });
   await startSession(deps, request(dir.worktree));
-  assert.deepEqual(events, ['gate', 'scan', 'spawn']);
+  assert.deepEqual(events, ['keel', 'gate', 'scan', 'spawn']);
   await sessions.closeAll();
 });
 
@@ -160,7 +178,7 @@ test('a packaged chat is refused on a gated or unknown repo before any settings 
     assert.ok(result.ok);
     assert.equal(result.session.kind, 'chat');
     assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'chat_gated', gate: gate.kind, detail: CHAT_HOOKS_UNPROVEN } });
-    assert.deepEqual(events, ['gate']);
+    assert.deepEqual(events, ['keel', 'gate']);
     assert.equal(chats.started.length, 0);
   }
 });
@@ -174,7 +192,7 @@ test('a packaged terminal on a gated repo still starts; a chat on an ungated rep
   const result = await startSession(ungated.deps, request(worktree, 'chat'));
   assert.ok(result.ok);
   assert.deepEqual({ kind: result.session.kind, label: result.session.label }, { kind: 'chat', label: 'Chat 1' });
-  assert.deepEqual(ungated.events, ['gate', 'scan']);
+  assert.deepEqual(ungated.events, ['keel', 'gate', 'scan']);
   assert.equal(ungated.chats.started.length, 1);
   assert.equal(ungated.chats.started[0]!.request.cwd, worktree);
 });
@@ -243,4 +261,100 @@ test('a permissions or hooks change in local settings flags a running terminal a
   writeLocal({ permissions: { allow: ['Read', 'Bash'] }, env: { NODE_OPTIONS: '--require x' } });
   await waitUntil(() => run.killed.length === 2);
   assert.equal(run.sessions.runningCount(), 0);
+});
+
+const LISTED: KeelLess = { registry: { kind: 'rows', keys: ['acme/app'] }, origin: 'acme/app' };
+const BUILDS_AND_KINDS: Array<[boolean, 'terminal' | 'chat']> = [
+  [true, 'terminal'],
+  [true, 'chat'],
+  [false, 'terminal'],
+  [false, 'chat'],
+];
+
+test('hole: with the keel CLI present but the plugin absent, a packaged terminal in a gated repo is refused, not started without hooks', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  const { deps, ptys, events, sessions } = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir, keelLess: LISTED });
+  t.after(() => sessions.closeAll());
+  const result = await startSession(deps, request(worktree));
+  assert.ok(result.ok);
+  assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'keel_missing', reason: 'listed', detail: 'acme/app' } });
+  assert.equal(ptys.length, 0);
+  assert.deepEqual(events, ['keel', 'registry', 'origin']);
+});
+
+test('keel missing with a listed repo: no terminal or chat starts, packaged or dev, and nothing is scanned or spawned', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  for (const [isPackaged, kind] of BUILDS_AND_KINDS) {
+    const { deps, ptys, chats, events, sessions } = harness({ isPackaged, gate: { kind: 'ungated' }, userDir, keelLess: LISTED });
+    t.after(() => sessions.closeAll());
+    const result = await startSession(deps, request(worktree, kind));
+    assert.ok(result.ok);
+    assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'keel_missing', reason: 'listed', detail: 'acme/app' } }, `${kind} packaged=${isPackaged}`);
+    assert.equal(ptys.length + chats.started.length, 0);
+    assert.deepEqual(events, ['keel', 'registry', 'origin']);
+  }
+});
+
+test('keel missing with no registry: every repo runs, terminal or chat, packaged or dev, without reading the origin or the keel gate', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  for (const [isPackaged, kind] of BUILDS_AND_KINDS) {
+    const run = harness({ isPackaged, gate: { kind: 'unknown', detail: 'keel not found' }, userDir, keelLess: { registry: { kind: 'none' }, origin: null } });
+    t.after(() => run.sessions.closeAll());
+    const result = await startSession(run.deps, request(worktree, kind));
+    assert.ok(result.ok);
+    assert.notEqual(result.session.state.phase, 'refused', `${kind} packaged=${isPackaged}`);
+    assert.equal(run.ptys.length + run.chats.started.length, 1);
+    assert.deepEqual(run.events.filter((event) => event !== 'spawn'), ['keel', 'registry', 'scan']);
+  }
+});
+
+test('keel missing with a registry that does not list the repo: it runs, packaged or dev', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  for (const [isPackaged, kind] of BUILDS_AND_KINDS) {
+    const run = harness({ isPackaged, gate: { kind: 'gated' }, userDir, keelLess: { registry: LISTED.registry, origin: 'team/tool' } });
+    t.after(() => run.sessions.closeAll());
+    const result = await startSession(run.deps, request(worktree, kind));
+    assert.ok(result.ok);
+    assert.notEqual(result.session.state.phase, 'refused', `${kind} packaged=${isPackaged}`);
+    assert.equal(run.ptys.length + run.chats.started.length, 1);
+  }
+});
+
+test('keel missing with a broken registry refuses every repo, listed or not', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  for (const [isPackaged, kind] of BUILDS_AND_KINDS) {
+    const run = harness({ isPackaged, gate: { kind: 'ungated' }, userDir, keelLess: { registry: { kind: 'broken', detail: 'the first line does not start with origin' }, origin: 'team/tool' } });
+    t.after(() => run.sessions.closeAll());
+    const result = await startSession(run.deps, request(worktree, kind));
+    assert.ok(result.ok);
+    assert.deepEqual(result.session.state, {
+      phase: 'refused',
+      refusal: { kind: 'keel_missing', reason: 'registry_broken', detail: 'the first line does not start with origin' },
+    });
+    assert.equal(run.ptys.length + run.chats.started.length, 0);
+    assert.deepEqual(run.events, ['keel', 'registry']);
+  }
+});
+
+test('keel missing with registry rows and an origin that cannot be read refuses that worktree', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  const run = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir, keelLess: { registry: LISTED.registry, origin: null } });
+  t.after(() => run.sessions.closeAll());
+  const result = await startSession(run.deps, request(worktree));
+  assert.ok(result.ok);
+  assert.deepEqual(result.session.state, {
+    phase: 'refused',
+    refusal: { kind: 'keel_missing', reason: 'origin_unknown', detail: 'the origin remote could not be read' },
+  });
+  assert.equal(run.ptys.length, 0);
+});
+
+test('keel present: the registry and origin are not read and the keel gate decides as before', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  const dev = harness({ isPackaged: false, gate: { kind: 'gated' }, userDir });
+  t.after(() => dev.sessions.closeAll());
+  const result = await startSession(dev.deps, request(worktree));
+  assert.ok(result.ok);
+  assert.equal(result.session.state.phase === 'refused' && result.session.state.refusal.kind, 'dev_build');
+  assert.deepEqual(dev.events, ['keel', 'gate']);
 });

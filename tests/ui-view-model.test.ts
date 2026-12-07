@@ -22,6 +22,7 @@ test('the badge list is exactly the SCREENS list in its order', () => {
     'auto-merge PASS*',
     'push-ready*',
     'not ready',
+    'ungated (keel not installed)',
   ]);
   assert.deepEqual(Object.keys(GATE_BADGE_CODES), [...GATE_BADGES]);
 });

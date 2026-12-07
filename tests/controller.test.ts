@@ -7,6 +7,8 @@ import { fakeAnthropicKey, fakeJwt } from './helpers/fakeSecrets.ts';
 import { registerIpc, type AppServices, type IpcSender } from '../src/main/ipcHandlers.ts';
 import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import { AppController } from '../src/main/controller.ts';
+import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
+import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keelSetup.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
 import { AppStateStore } from '../src/main/appStateStore.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
@@ -21,7 +23,18 @@ interface FakeDialog {
   answer: (options: OwnerDialogOptions) => Promise<number>;
 }
 
-function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: string } = {}, dataDirsConfirmed = true) {
+interface KeelWorld {
+  missing: boolean;
+  isPackaged: boolean;
+  script: string | null;
+  opened: Array<readonly string[]>;
+  copied: number;
+  logged: string[];
+}
+
+const KEEL_PRESENT: KeelDetection = { checks: [], missing: false, cliPath: '/Users/owner/.claude/bin/keel' };
+
+function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {}, dataDirsConfirmed = true, isPackaged = true) {
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
   const box = gitSandbox();
   t.after(box.cleanup);
@@ -44,13 +57,30 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
     { data: () => {}, state: () => {} },
   );
   const host = { home: path.join(box.dir, 'home'), user: 'owner', shell: '/bin/zsh', tmpdir: os.tmpdir() };
+  const spawnEnv = buildSpawnEnv(host, dataDirs, []);
+  const keel: KeelWorld = { missing: false, isPackaged, script: '/Applications/binnacle.app/Contents/Resources/keel-install.command', opened: [], copied: 0, logged: [] };
+  const keelSetup = new KeelSetup({
+    isPackaged,
+    probe: async () => ({ ...KEEL_PRESENT, missing: keel.missing }),
+    readRegistry: () => readGatedRegistry(gatedReposFile(spawnEnv.KEEL_OVERLAY_DIR!)),
+    installScript: () => keel.script,
+    openTerminal: async (argv): Promise<CommandRun> => {
+      keel.opened.push(argv);
+      return { exitCode: 0, stdout: '' };
+    },
+    copyCommands: () => void keel.copied++,
+    seen: () => appState.state().keelSetupSeen,
+    markSeen: () => appState.markKeelSetupSeen(),
+    log: (event) => keel.logged.push(event),
+    notifyChanged: () => {},
+  });
   const controller = new AppController({
-    isPackaged: true,
+    isPackaged,
     runtime: {
       host,
       binaries: [{ name: 'claude', path: '/bin/claude', searched: ['/bin/claude'] }],
       loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} },
-      spawnEnv: buildSpawnEnv(host, dataDirs, []),
+      spawnEnv,
     },
     projects: new ProjectRegistry(),
     projectStore: new ProjectStore(dataDir),
@@ -60,6 +90,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
     git: box.git,
     pathExists: existsSync,
     detectGate: async () => ({ kind: 'ungated' }),
+    keelSetup,
     log: () => {},
     notifyChanged: () => {},
     now: () => new Date('2026-12-07T00:00:00Z'),
@@ -68,7 +99,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
       return dialog.answer(options);
     },
   });
-  return { box, dataDir, controller, sessions, killed, appState, dialog };
+  return { box, dataDir, controller, sessions, killed, appState, dialog, keel };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -322,4 +353,69 @@ test('creating a worktree records the base it was created from, and removing it 
   const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
   assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: true });
   assert.equal(appState.worktreeBase(created.path), null);
+});
+
+test('keel missing: a repo whose real origin is listed in the overlay registry is refused, an unlisted one starts', async (t) => {
+  const overlay = mkdtempSync(path.join(os.tmpdir(), 'binnacle-overlay-'));
+  t.after(() => rmSync(overlay, { recursive: true, force: true }));
+  writeFileSync(path.join(overlay, 'gated-repos.tsv'), 'origin\tgate\tintegration_base\trisk_rules\ttests\nacme/app\tcode\tmain\tacme\trequired\n');
+  const { box, controller, sessions, keel } = controllerFor(t, { KEEL_OVERLAY_DIR: overlay });
+  t.after(() => sessions.closeAll());
+  keel.missing = true;
+  const listed = box.initRepo('app');
+  box.fixtureGit(listed, 'remote', 'add', 'origin', 'git@github.com:Acme/App.git');
+  const unlisted = box.initRepo('tool');
+  box.fixtureGit(unlisted, 'remote', 'add', 'origin', 'https://github.com/team/tool.git');
+  const noOrigin = box.initRepo('scratch');
+
+  const startIn = async (repo: string) => {
+    const added = await controller.addProjectFrom(repo);
+    assert.ok(added.ok);
+    const result = await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
+    assert.ok(result.ok);
+    return result.session.state;
+  };
+  assert.deepEqual(await startIn(listed), { phase: 'refused', refusal: { kind: 'keel_missing', reason: 'listed', detail: 'acme/app' } });
+  assert.equal((await startIn(noOrigin)).phase, 'refused');
+  assert.equal((await startIn(unlisted)).phase, 'starting');
+  assert.deepEqual(controller.snapshot().keelSetup, {
+    state: 'read',
+    checks: [],
+    missing: true,
+    registry: { kind: 'rows', count: 1 },
+    firstRun: true,
+    dismissed: false,
+    installAvailable: true,
+  });
+});
+
+test('install opens only the bundled script with a fixed open -a Terminal argv, and never from a dev build', async (t) => {
+  const packaged = controllerFor(t);
+  assert.deepEqual(await packaged.controller.installKeel(), { ok: true });
+  assert.deepEqual(packaged.keel.opened, [['/usr/bin/open', '-a', 'Terminal', '/Applications/binnacle.app/Contents/Resources/keel-install.command']]);
+
+  packaged.keel.script = null;
+  assert.equal((await packaged.controller.installKeel()).ok, false);
+  assert.equal(packaged.keel.opened.length, 1);
+
+  const dev = controllerFor(t, {}, true, false);
+  const refused = await dev.controller.installKeel();
+  assert.equal(refused.ok, false);
+  assert.deepEqual(dev.keel.opened, []);
+  const devView = await dev.controller.checkKeel();
+  assert.equal(devView.state === 'read' && devView.installAvailable, false);
+});
+
+test('dismissing the keel sheet marks it seen for later launches and copy goes through main', async (t) => {
+  const { controller, appState, keel } = controllerFor(t);
+  assert.deepEqual(controller.snapshot().keelSetup, { state: 'checking' });
+  const view = await controller.checkKeel();
+  assert.equal(view.state === 'read' && view.firstRun, true);
+  controller.dismissKeelSetup();
+  const after = controller.snapshot().keelSetup;
+  assert.equal(after.state === 'read' && after.dismissed && !after.firstRun, true);
+  assert.equal(appState.state().keelSetupSeen, true);
+  assert.equal(controller.copyKeelCommands(), true);
+  assert.equal(keel.copied, 1);
+  assert.ok(keel.logged.includes('keel.setup') && keel.logged.includes('keel.commands_copied'));
 });

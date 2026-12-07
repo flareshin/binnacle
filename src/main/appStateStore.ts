@@ -22,6 +22,7 @@ export interface AppState {
   spawned: SpawnRecord[];
   worktreeBases: Record<string, string>;
   paneWidths: StoredPaneWidths;
+  keelSetupSeen: boolean;
 }
 
 const EMPTY_STATE: AppState = {
@@ -32,6 +33,7 @@ const EMPTY_STATE: AppState = {
   spawned: [],
   worktreeBases: {},
   paneWidths: { ...DEFAULT_PANE_WIDTHS },
+  keelSetupSeen: false,
 };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -126,6 +128,12 @@ export class AppStateStore {
     this.#save();
   }
 
+  markKeelSetupSeen(): void {
+    if (this.#state.keelSetupSeen) return;
+    this.#state.keelSetupSeen = true;
+    this.#save();
+  }
+
   clearSpawns(): void {
     this.#state.spawned = [];
     this.#save();
@@ -157,6 +165,7 @@ function parseState(stored: unknown): AppState {
     spawned: Array.isArray(raw.spawned) ? raw.spawned.filter(isSpawnRecord) : [],
     worktreeBases: parseWorktreeBases(raw.worktreeBases),
     paneWidths: parsePaneWidths(raw.paneWidths),
+    keelSetupSeen: raw.keelSetupSeen === true,
   };
 }
 

@@ -37,10 +37,20 @@ function counted(text: string, pattern: RegExp): Record<string, number> {
   return counts;
 }
 
-test('no source file mentions the clipboard', () => {
+test('only main mentions the clipboard: its import and one write of the fixed README commands', () => {
   const files = sourceFiles();
   assert.ok(files.length > 30);
-  for (const file of files) assert.doesNotMatch(readFileSync(file, 'utf8'), CLIPBOARD, path.relative(REPO, file));
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    if (path.relative(SRC, file) !== 'main/index.ts') {
+      assert.doesNotMatch(text, CLIPBOARD, path.relative(REPO, file));
+      continue;
+    }
+    const lines = text.split("\n").filter((line) => /clipboard/i.test(line));
+    assert.equal(lines.length, 2);
+    assert.match(lines[0]!, /^import \{ app, BrowserWindow, clipboard, dialog,/);
+    assert.equal(lines[1]!.trim(), 'copyCommands: () => clipboard.writeText(KEEL_README_COMMANDS),');
+  }
 });
 
 test('the keel argv table builds only evidence check and evidence show', () => {
@@ -53,7 +63,21 @@ test('the keel argv table builds only evidence check and evidence show', () => {
 
 test('only the known modules spawn processes, and every keel call takes its argv from the table', () => {
   const spawners = sourceFiles().filter((file) => PROCESS_SPAWNERS.test(readFileSync(file, 'utf8'))).map((file) => path.relative(SRC, file)).sort();
-  assert.deepEqual(spawners, ['main/chat/chatProcess.ts', 'main/gateCheck.ts', 'main/git.ts', 'main/loginShell.ts', 'main/nodePty.ts', 'main/orphans.ts', 'main/processControl.ts']);
+  assert.deepEqual(spawners, [
+    'main/chat/chatProcess.ts',
+    'main/gateCheck.ts',
+    'main/git.ts',
+    'main/keelSetup.ts',
+    'main/loginShell.ts',
+    'main/nodePty.ts',
+    'main/orphans.ts',
+    'main/processControl.ts',
+  ]);
+  const keelSetup = readFileSync(path.join(SRC, 'main/keelSetup.ts'), 'utf8');
+  assert.equal((keelSetup.match(/execFile\(/g) ?? []).length, 1);
+  for (const line of keelSetup.split('\n').filter((candidate) => /deps\.(run|openTerminal)\(/.test(candidate))) {
+    assert.match(line, /deps\.run\(file, args, deps\.env\)|deps\.openTerminal\(openTerminalArgv\(script\)\)/, line.trim());
+  }
   for (const file of sourceFiles()) {
     const text = readFileSync(file, 'utf8');
     for (const line of text.split('\n').filter((candidate) => /\b(runKeel|run)\(keelPath/.test(candidate))) {
@@ -70,7 +94,7 @@ test('push, merge and approve never appear as a quoted argv word, and the approv
   }
 });
 
-test('the built app: main and preload have no clipboard and no push, merge or approve argv; the renderer holds only the pinned xterm clipboard code', (t) => {
+test('the built app: main writes the clipboard once and preload never; neither has a push, merge or approve argv; the renderer holds only the pinned xterm clipboard code', (t) => {
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-grep-build-'));
   t.after(() => rmSync(outDir, { recursive: true, force: true }));
   execFileSync('npm', ['run', 'build', '--silent', '--', '--outDir', outDir, '--logLevel', 'error'], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -79,7 +103,8 @@ test('the built app: main and preload have no clipboard and no push, merge or ap
   assert.equal(mainAndPreload.length, 2);
   for (const file of mainAndPreload) {
     const text = readFileSync(file, 'utf8');
-    assert.deepEqual(counted(text, CLIPBOARD), {}, file);
+    const expected = file.endsWith('.cjs') ? {} : { clipboard: 1, 'clipboard.writeText': 1 };
+    assert.deepEqual(counted(text, /clipboard(?:\.writeText)?/g), expected, file);
     assert.deepEqual(counted(text, QUOTED_PUSH_MERGE_APPROVE), {}, file);
   }
 

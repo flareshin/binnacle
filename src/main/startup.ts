@@ -25,6 +25,10 @@ export interface StartedApp {
     | 'confirmPluginDirs'
     | 'confirmCredentialHelper'
     | 'setPaneWidth'
+    | 'checkKeel'
+    | 'installKeel'
+    | 'copyKeelCommands'
+    | 'dismissKeelSetup'
   >;
   sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
@@ -70,6 +74,10 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
+    checkKeel: async () => (await ready()).controller.checkKeel(),
+    installKeel: async () => (await ready()).controller.installKeel(),
+    copyKeelCommands: () => started?.controller.copyKeelCommands() ?? false,
+    dismissKeelSetup: () => started?.controller.dismissKeelSetup(),
     quit: () => window.quit(),
     gateSnapshot: () => started?.gate.snapshot() ?? NO_GATE_READINGS,
     focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),
@@ -100,5 +108,6 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     sessions: [],
     sessionCap: SESSION_CAP,
     paneWidths: { ...DEFAULT_PANE_WIDTHS },
+    keelSetup: { state: 'checking' },
   };
 }

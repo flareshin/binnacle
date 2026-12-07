@@ -92,7 +92,16 @@ export function pendingCredentialHelper(userFiles: readonly string[], policy: Se
   return null;
 }
 
-type ParsedSettings = { kind: 'absent' } | { kind: 'parsed'; settings: Record<string, unknown> } | { kind: 'unreadable'; detail: string };
+export const KEEL_PLUGIN_ID = 'keel@keel';
+
+export function keelPluginEnabled(file: string, read: ReadSettingsText = readSettingsText): boolean {
+  const parsed = parsedSettings(file, read);
+  if (parsed.kind !== 'parsed') return false;
+  const plugins = parsed.settings.enabledPlugins;
+  return isPlainObject(plugins) && Object.hasOwn(plugins, KEEL_PLUGIN_ID) && plugins[KEEL_PLUGIN_ID] === true;
+}
+
+type ParsedSettings ={ kind: 'absent' } | { kind: 'parsed'; settings: Record<string, unknown> } | { kind: 'unreadable'; detail: string };
 
 function parsedSettings(file: string, read: ReadSettingsText): ParsedSettings {
   let text: string | null;

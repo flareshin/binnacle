@@ -22,6 +22,12 @@
     "node_modules/node-pty/prebuilds/darwin-*/*.node",
     "node_modules/node-pty/prebuilds/darwin-*/spawn-helper"
   ],
+  "extraResources": [
+    {
+      "from": "resources/keel-install.command",
+      "to": "keel-install.command"
+    }
+  ],
   "npmRebuild": false,
   "electronFuses": {
     "runAsNode": false,

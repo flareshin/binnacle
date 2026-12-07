@@ -10,6 +10,8 @@ import { GatePanel } from './components/GatePanel.tsx';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
+import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
+import { showsKeelLessBadge } from '../shared/keelSetup.ts';
 import { CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
@@ -55,6 +57,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
   const [credentialHelperDismissed, setCredentialHelperDismissed] = useState<string | null>(null);
+  const [keelSheetRequested, setKeelSheetRequested] = useState(false);
   const [ownPaneWidths, setOwnPaneWidths] = useState<StoredPaneWidths | null>(null);
   const [workspaceRef, workspaceWidth] = useElementWidth();
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -223,6 +226,23 @@ export function App({ api }: { api: BinnacleApi }) {
   const pendingCredentialHelper = snapshot?.credentialHelpers.pending ?? null;
   const pendingCredentialHelperId = pendingCredentialHelper && `${pendingCredentialHelper.file}\0${pendingCredentialHelper.key}\0${pendingCredentialHelper.digestPrefix}`;
   const pluginDirsSheetOpen = Boolean(snapshot?.firstLaunch.dataDirsConfirmed && pendingPluginDirs && pluginDirsDismissed !== pendingPluginDirs.value);
+  const credentialHelperSheetOpen = Boolean(
+    snapshot?.firstLaunch.dataDirsConfirmed && !pluginDirsSheetOpen && pendingCredentialHelper && credentialHelperDismissed !== pendingCredentialHelperId,
+  );
+  const keelSetup = snapshot?.keelSetup ?? null;
+  const keelLess = showsKeelLessBadge(keelSetup ?? undefined);
+  const keelSheetView =
+    snapshot?.firstLaunch.dataDirsConfirmed &&
+    !pluginDirsSheetOpen &&
+    !credentialHelperSheetOpen &&
+    keelSetup?.state === 'read' &&
+    (keelSheetRequested || (!keelSetup.dismissed && (keelSetup.firstRun || keelSetup.missing)))
+      ? keelSetup
+      : null;
+  const dismissKeelSheet = () => {
+    setKeelSheetRequested(false);
+    void api.dismissKeelSetup();
+  };
   const gateInColumn = mode === 'full' && gateExpanded;
   const storedPaneWidths = ownPaneWidths ?? snapshot?.paneWidths ?? DEFAULT_PANE_WIDTHS;
   const resizable: Record<PaneSide, boolean> = { sidebar: mode !== 'compact', gate: gateInColumn };
@@ -254,6 +274,8 @@ export function App({ api }: { api: BinnacleApi }) {
       dataDirChanges={snapshot?.firstLaunch.dataDirChanges ?? []}
       metrics={metrics}
       auth={latestChatAuth(sessions)}
+      keelSetup={keelSetup}
+      onOpenKeelSetup={() => setKeelSheetRequested(true)}
     />
   );
 
@@ -290,7 +312,16 @@ export function App({ api }: { api: BinnacleApi }) {
           onClose={() => setPluginDirsDismissed(pendingPluginDirs.value)}
         />
       )}
-      {snapshot?.firstLaunch.dataDirsConfirmed && !pluginDirsSheetOpen && pendingCredentialHelper && credentialHelperDismissed !== pendingCredentialHelperId && (
+      {keelSheetView && (
+        <KeelSetupSheet
+          view={keelSheetView}
+          onInstall={() => api.installKeel()}
+          onCopy={() => api.copyKeelCommands()}
+          onCheckAgain={() => api.checkKeel().then((view) => setSnapshot((current) => (current ? { ...current, keelSetup: view } : current)))}
+          onDismiss={dismissKeelSheet}
+        />
+      )}
+      {credentialHelperSheetOpen && pendingCredentialHelper && (
         <CredentialHelperSheet
           file={pendingCredentialHelper.file}
           settingKey={pendingCredentialHelper.key}
@@ -338,6 +369,7 @@ export function App({ api }: { api: BinnacleApi }) {
             projects={projects}
             sessions={sessions}
             gates={gatesByWorktree}
+            keelLess={keelLess}
             queue={gate.queue}
             selectedWorktreeId={selectedWorktreeId}
             onSelectWorktree={selectWorktree}
@@ -350,6 +382,7 @@ export function App({ api }: { api: BinnacleApi }) {
             selectedWorktreeId={selectedWorktreeId}
             addProjectError={addProjectError}
             gates={gatesByWorktree}
+            keelLess={keelLess}
             queue={gate.queue}
             showUnread={gate.showUnread}
             approvalError={approvalError}
@@ -384,7 +417,7 @@ export function App({ api }: { api: BinnacleApi }) {
         {gateInColumn ? (
           gatePanel
         ) : (
-          <GateRail view={selectedGate} expanded={gateExpanded} onToggle={() => setGateExpanded((expanded) => !expanded)} />
+          <GateRail view={selectedGate} keelLess={keelLess} expanded={gateExpanded} onToggle={() => setGateExpanded((expanded) => !expanded)} />
         )}
         {!gateInColumn && gateExpanded && <div className="gate-overlay">{gatePanel}</div>}
       </div>

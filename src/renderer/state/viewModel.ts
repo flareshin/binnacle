@@ -16,6 +16,7 @@ export const GATE_BADGE_CODES: Record<GateBadge, string> = {
   'auto-merge PASS*': 'AM*',
   'push-ready*': 'PR*',
   'not ready': 'NR',
+  'ungated (keel not installed)': 'NK',
 };
 
 export type ActivityMark = { mark: '●'; label: 'waiting for your input' }
@@ -76,6 +77,19 @@ export function settingsFindingText(finding: SettingsFinding): string {
   }
 }
 
+const KEEL_MISSING_TITLE = 'keel is not installed, so this session would run without keel hooks.';
+
+function keelMissingRefusalText(refusal: Extract<StartRefusal, { kind: 'keel_missing' }>): { title: string; detail: string } {
+  switch (refusal.reason) {
+    case 'listed':
+      return { title: KEEL_MISSING_TITLE, detail: `This repo (${refusal.detail}) is listed in gated-repos.tsv. Install keel, then start the session again.` };
+    case 'origin_unknown':
+      return { title: KEEL_MISSING_TITLE, detail: `gated-repos.tsv lists repos, and ${refusal.detail}, so this worktree cannot be checked against it.` };
+    case 'registry_broken':
+      return { title: KEEL_MISSING_TITLE, detail: `gated-repos.tsv cannot be used (${refusal.detail}), so every repo is refused.` };
+  }
+}
+
 export function refusalText(refusal: StartRefusal): { title: string; detail: string } {
   if (refusal.kind === 'dev_build') {
     const gate = refusal.gate === 'gated' ? 'a gated repo' : `a repo whose gate is unknown (${refusal.detail})`;
@@ -85,6 +99,7 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
     const gate = refusal.gate === 'gated' ? 'a gated repo' : 'a repo whose gate is unknown';
     return { title: 'Chat is refused on gated repos.', detail: `This worktree is in ${gate}: ${refusal.detail}.` };
   }
+  if (refusal.kind === 'keel_missing') return keelMissingRefusalText(refusal);
   const finding = refusal.finding;
   switch (finding.kind) {
     case 'forbidden_env':
