@@ -21,6 +21,7 @@ function worktreeDir(t: test.TestContext) {
   const userDir = path.join(dir, 'home', '.claude');
   const worktree = path.join(dir, 'wt');
   mkdirSync(userDir, { recursive: true });
+  writeFileSync(path.join(userDir, 'settings.json'), JSON.stringify({ enabledPlugins: { 'keel@keel': true } }));
   mkdirSync(worktree);
   const local = path.join(worktree, '.claude', 'settings.local.json');
   const writeLocal = (settings: unknown) => {
@@ -444,4 +445,57 @@ test('a user settings change that keeps keel@keel true, or any change for a sess
   writeFileSync(userFile, JSON.stringify({ enabledPlugins: { 'keel@keel': false } }));
   await new Promise((resolve) => setTimeout(resolve, 120));
   assert.equal(keelLess.states.some(([, state]) => state.phase === 'stopped'), false);
+});
+
+test('the user keel watch has no baseline: a session admitted with keel present stops on the first tick when user keel@keel is already not true', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  const userFile = path.join(userDir, 'settings.json');
+  writeFileSync(userFile, JSON.stringify({ enabledPlugins: { 'keel@keel': false } }));
+  const run = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir, watchMs: 60_000 });
+  t.after(() => run.sessions.closeAll());
+  const result = await startSession(run.deps, request(worktree));
+  assert.ok(result.ok);
+  await waitUntil(() => run.states.some(([, state]) => state.phase === 'stopped'));
+  assert.deepEqual(run.states.find(([, state]) => state.phase === 'stopped')![1], { phase: 'stopped', finding: { kind: 'keel_plugin_disabled', file: userFile } });
+});
+
+function scriptedUserFileWatch(t: test.TestContext, script: Array<string | null>) {
+  const userFile = '/cfg/settings.json';
+  let tick = -1;
+  const findings: unknown[] = [];
+  const stop = watchSettings(
+    [userFile],
+    () => ({ userFiles: [userFile], confirmedPluginDirs: null, confirmedCredentialHelpers: [] }),
+    { finding: (finding) => findings.push(finding), permissionsOrHooksChanged: () => {} },
+    {
+      intervalMs: 5,
+      keelUserSettingsFile: userFile,
+      signature: () => String(++tick),
+      read: () => script[Math.min(tick, script.length - 1)] ?? null,
+    },
+  );
+  t.after(stop);
+  return { userFile, findings, ticks: () => tick };
+}
+
+const KEEL_ON = JSON.stringify({ enabledPlugins: { 'keel@keel': true } });
+
+test('a user settings.json that is briefly empty or missing and then recovers keeps the session running', async (t) => {
+  for (const blank of ['', null, '  \n']) {
+    const watch = scriptedUserFileWatch(t, [KEEL_ON, blank, KEEL_ON]);
+    await waitUntil(() => watch.ticks() >= 6);
+    assert.deepEqual(watch.findings, [], JSON.stringify(blank));
+  }
+});
+
+test('a user settings.json that stays empty or missing stops the session after the same grace as an unreadable file', async (t) => {
+  for (const blank of ['', null]) {
+    const watch = scriptedUserFileWatch(t, [KEEL_ON, blank]);
+    await waitUntil(() => watch.findings.length > 0);
+    assert.deepEqual(watch.findings, [{ kind: 'keel_plugin_disabled', file: watch.userFile }], JSON.stringify(blank));
+    assert.equal(watch.ticks(), 2, 'stops on the second blank tick');
+  }
+  const off = scriptedUserFileWatch(t, [KEEL_ON, JSON.stringify({ enabledPlugins: { 'keel@keel': false } })]);
+  await waitUntil(() => off.findings.length > 0);
+  assert.equal(off.ticks(), 1, 'an explicit non-true value stops at once');
 });

@@ -202,7 +202,6 @@ export function watchSettings(
   const read = options.read ?? readSettingsText;
   const signature = options.signature ?? fileSignature;
   const keelUserFile = options.keelUserSettingsFile ?? null;
-  const keelOnInUserFileAtStart = keelUserFile !== null && keelPluginEnabled(keelUserFile, read);
   const seen = new Map<string, string>();
   const accessRulesAtLastTick = new Map<string, string>();
   let unreadableTicks = 0;
@@ -226,16 +225,18 @@ export function watchSettings(
     for (const [file, sig] of current) seen.set(file, sig);
 
     const currentPolicy = policy();
+    const keelUser = keelUserFile === null ? 'on' : keelUserState(keelUserFile, read);
     const finding =
       scanSettings(files, currentPolicy, read) ??
       keelPluginFinding(options.keelPluginFiles ?? [], read) ??
-      (keelOnInUserFileAtStart && keelUserFile !== null && !keelPluginEnabled(keelUserFile, read) ? { kind: 'keel_plugin_disabled', file: keelUserFile } : null);
+      (keelUser === 'on' || keelUserFile === null ? null : { kind: 'keel_plugin_disabled', file: keelUserFile });
     if (finding === null) {
       unreadableTicks = 0;
       flagAccessRuleChanges(files.filter((file) => !currentPolicy.userFiles.includes(file)));
       return;
     }
-    if (finding.kind === 'unreadable' && ++unreadableTicks < UNREADABLE_TICKS_BEFORE_STOP) return;
+    const mayBeMidWrite = finding.kind === 'unreadable' || (finding.kind === 'keel_plugin_disabled' && finding.file === keelUserFile && keelUser === 'blank');
+    if (mayBeMidWrite && ++unreadableTicks < UNREADABLE_TICKS_BEFORE_STOP) return;
     dispose();
     handlers.finding(finding);
   };
@@ -247,6 +248,17 @@ export function watchSettings(
   };
   tick();
   return dispose;
+}
+
+function keelUserState(file: string, read: ReadSettingsText): 'on' | 'off' | 'blank' {
+  let text: string | null;
+  try {
+    text = read(file);
+  } catch {
+    return 'blank';
+  }
+  if (text === null || text.trim() === '') return 'blank';
+  return keelPluginEnabled(file, () => text) ? 'on' : 'off';
 }
 
 function keelPluginFinding(files: readonly string[], read: ReadSettingsText): SettingsFinding | null {
