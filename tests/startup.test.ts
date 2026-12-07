@@ -150,7 +150,7 @@ test('a theme picked in the menu is saved through the controller once the app ha
   const saveThemeChoice = themeChoiceSaver(starting.promise, (choice) => void appliedDirectly.push(choice));
   saveThemeChoice('dark');
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(saved, []);
+  assert.equal(saved.length, 0);
 
   starting.resolve({ controller: { setTheme: (choice) => void saved.push(choice) } });
   await new Promise((resolve) => setImmediate(resolve));
