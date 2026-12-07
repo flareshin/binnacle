@@ -1,10 +1,11 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
-import type { ChatItem } from '../../shared/chat.ts';
+import type { ChatControls, ChatItem } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
+import { ChatControlsBar } from './ChatControlsBar.tsx';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import { chatRows, composerKeyAction } from './chatView.ts';
 
@@ -16,6 +17,7 @@ interface ChatViewProps {
   sessionId: string;
   state: SessionState;
   auth: ChatAuth | undefined;
+  controls: ChatControls | undefined;
   items: ChatItem[];
   visible: boolean;
   focusSignal: number;
@@ -23,7 +25,7 @@ interface ChatViewProps {
 
 export const AUTH_NOT_READ_TEXT = 'claude: sign-in not read yet';
 
-export function ChatView({ api, sessionId, state, auth, items, visible, focusSignal }: ChatViewProps) {
+export function ChatView({ api, sessionId, state, auth, controls, items, visible, focusSignal }: ChatViewProps) {
   const live = state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -88,7 +90,10 @@ export function ChatView({ api, sessionId, state, auth, items, visible, focusSig
 
   return (
     <div className="chat-pane" hidden={!visible}>
-      <div className="chat-header">{auth ? <AuthChip auth={auth} /> : <span className="chat-header-note">{AUTH_NOT_READ_TEXT}</span>}</div>
+      <div className="chat-header">
+        <ChatControlsBar api={api} sessionId={sessionId} controls={controls} live={live} />
+        {auth ? <AuthChip auth={auth} /> : <span className="chat-header-note">{AUTH_NOT_READ_TEXT}</span>}
+      </div>
       <div className="chat-scroll" ref={scrollRef} onScroll={onScroll} role="log" aria-label="Chat messages" aria-live="polite">
         {items.length === 0 && <p className="chat-empty">{state.phase === 'starting' ? 'starting…' : 'Send a message to start.'}</p>}
         <div className="chat-rows" style={{ height: virtualizer.getTotalSize() }}>

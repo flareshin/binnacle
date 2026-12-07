@@ -50,6 +50,9 @@ const tapped: ChatQueryStarter = (prompt, request) => {
     interrupt: () => query.interrupt(),
     close: () => query.close(),
     accountInfo: () => query.accountInfo(),
+    supportedModels: () => query.supportedModels(),
+    setModel: (model) => query.setModel(model),
+    applyFlagSettings: (settings) => query.applyFlagSettings(settings),
     async *[Symbol.asyncIterator]() {
       for await (const message of query) {
         appendFileSync(options.out, `${JSON.stringify(message)}\n`);

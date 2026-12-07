@@ -14,7 +14,7 @@ export interface ChatQueryRequest {
   spawn: (options: SpawnOptions) => SpawnedProcess;
 }
 
-export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'close' | 'accountInfo'>;
+export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'close' | 'accountInfo' | 'supportedModels' | 'setModel' | 'applyFlagSettings'>;
 
 export type ChatQueryStarter = (prompt: AsyncIterable<SDKUserMessage>, request: ChatQueryRequest) => ChatQuery;
 

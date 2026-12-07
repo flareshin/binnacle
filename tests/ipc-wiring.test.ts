@@ -101,18 +101,30 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', []), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', ['a', 'b', 'c', 'd', 'e']), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', 'yes'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSetModel, session, ''), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSetModel, session, 'm'.repeat(201)), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSetModel, session, { model: 'opus' }), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSetModel, 'not-a-uuid', 'opus'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSetEffort, session, 'ultra'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSetEffort, session, { effortLevel: 'high', permissions: {} }), false);
   await invoke(INVOKE_CHANNELS.chatStop, 42);
   assert.deepEqual(calls, []);
   await invoke(INVOKE_CHANNELS.createChat, 'w1');
   await invoke(INVOKE_CHANNELS.chatSend, session, 'list the files');
   await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'deny');
   await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q2', ['main']);
+  await invoke(INVOKE_CHANNELS.chatSetModel, session, 'opus');
+  await invoke(INVOKE_CHANNELS.chatSetModel, session, null);
+  await invoke(INVOKE_CHANNELS.chatSetEffort, session, 'high');
   await invoke(INVOKE_CHANNELS.chatStop, session);
   assert.deepEqual(calls, [
     'createChat("w1")',
     `chatSend("${session}","list the files")`,
     `chatPermission("${session}","p1","deny")`,
     `chatAnswer("${session}","q2",["main"])`,
+    `chatSetModel("${session}","opus")`,
+    `chatSetModel("${session}",null)`,
+    `chatSetEffort("${session}","high")`,
     `chatStop("${session}")`,
   ]);
 });

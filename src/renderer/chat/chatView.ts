@@ -1,4 +1,4 @@
-import { PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatItem, type PermissionResolution } from '../../shared/chat.ts';
+import { PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatItem, type PermissionResolution } from '../../shared/chat.ts';
 
 const IME_PROCESS_KEY_CODE = 229;
 
@@ -21,6 +21,12 @@ export function upsertItem(items: readonly ChatItem[], item: ChatItem): ChatItem
   const index = items.findIndex((existing) => existing.id === item.id);
   if (index === -1) return [...items, item];
   return items.map((existing, position) => (position === index ? item : existing));
+}
+
+export const DEFAULT_CHOICE = '';
+
+export function defaultModelLabel(controls: ChatControls): string {
+  return controls.model === null && controls.runningModel !== null ? `default · ${controls.runningModel}` : 'default';
 }
 
 export const MIN_TOOL_GROUP_CALLS = 3;

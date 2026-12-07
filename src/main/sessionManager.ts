@@ -1,5 +1,5 @@
 import type { ChatAuth } from '../shared/auth.ts';
-import type { ChatItem } from '../shared/chat.ts';
+import type { ChatControls, ChatItem } from '../shared/chat.ts';
 import type { CreateSessionResult, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
@@ -42,6 +42,7 @@ export interface SessionEvents {
   state(sessionId: string, state: SessionState): void;
   chatItem?(sessionId: string, item: ChatItem): void;
   chatAuth?(sessionId: string): void;
+  chatControls?(sessionId: string): void;
   permissionsOrHooksChanged?(sessionId: string, file: string): void;
 }
 
@@ -133,6 +134,7 @@ export class SessionManager {
         state: (state) => this.#handleChatState(id, state),
         started: (pid) => this.#handleChatStarted(id, pid),
         auth: (auth) => this.#handleChatAuth(id, auth),
+        controls: (controls) => this.#handleChatControls(id, controls),
       },
     );
     this.#watchSettings(id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });
@@ -297,6 +299,13 @@ export class SessionManager {
     if (!session) return;
     session.view.auth = auth;
     this.#events.chatAuth?.(sessionId);
+  }
+
+  #handleChatControls(sessionId: string, controls: ChatControls): void {
+    const session = this.#sessions.get(sessionId);
+    if (!session) return;
+    session.view.controls = controls;
+    this.#events.chatControls?.(sessionId);
   }
 
   #handleChatState(sessionId: string, state: SessionState): void {

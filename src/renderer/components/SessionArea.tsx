@@ -94,7 +94,7 @@ export function SessionArea(props: SessionAreaProps) {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;
           if (session.state.phase === 'refused') return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} />;
           if (session.kind === 'chat') {
-            return <ChatView key={session.id} api={api} sessionId={session.id} state={session.state} auth={session.auth} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} />;
+            return <ChatView key={session.id} api={api} sessionId={session.id} state={session.state} auth={session.auth} controls={session.controls} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} />;
           }
           return (
             <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} visible={visible} focusSignal={props.focusSignal} />

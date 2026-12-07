@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ChatItem } from '../src/shared/chat.ts';
-import { answeredLine, composerKeyAction, isAwaitingOwner, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
+import { effortLevelsFor, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
+import { answeredLine, defaultModelLabel, composerKeyAction, isAwaitingOwner, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -80,4 +80,26 @@ test('the group line counts calls and failures, sums the durations and says runn
   assert.equal(toolGroupSummary([call('a'), call('b'), call('c')]), '3 tool calls · 300 ms');
   assert.equal(toolGroupSummary([call('a'), call('b', 'error'), call('c', 'running', null)]), '3 tool calls · 1 failed · running…');
   assert.equal(toolGroupNames([call('a'), call('b', 'ok', 1, 'Read'), call('c'), call('d', 'ok', 1, 'ToolSearch')]), 'Bash ×2, Read, ToolSearch');
+});
+
+test('effort choices follow the chosen model; with the default model they follow the running one, and every level is offered while it is unknown', () => {
+  const models = [
+    { value: 'opus', label: 'Opus', resolvedModel: 'claude-opus-x', effortLevels: ['low', 'high'] as EffortLevel[] },
+    { value: 'haiku', label: 'Haiku', resolvedModel: null, effortLevels: [] },
+  ];
+  const base = { models, model: null, effort: null, runningModel: null };
+  assert.deepEqual(effortLevelsFor({ ...base, model: 'opus' }), ['low', 'high']);
+  assert.deepEqual(effortLevelsFor({ ...base, model: 'haiku' }), []);
+  assert.deepEqual(effortLevelsFor({ ...base, model: 'gone' }), []);
+  assert.deepEqual(effortLevelsFor({ ...base, runningModel: 'claude-opus-x' }), ['low', 'high']);
+  assert.deepEqual(effortLevelsFor({ ...base, runningModel: 'haiku' }), []);
+  assert.deepEqual(effortLevelsFor(base), ['low', 'medium', 'high', 'xhigh', 'max']);
+  assert.deepEqual(effortLevelsFor({ ...base, runningModel: 'claude-unlisted' }), ['low', 'medium', 'high', 'xhigh', 'max']);
+});
+
+test('the default model option names the running model only while the default is the choice', () => {
+  const base = { models: [], model: null, effort: null, runningModel: 'claude-opus-x' };
+  assert.equal(defaultModelLabel(base), 'default · claude-opus-x');
+  assert.equal(defaultModelLabel({ ...base, runningModel: null }), 'default');
+  assert.equal(defaultModelLabel({ ...base, model: 'haiku' }), 'default');
 });

@@ -1,4 +1,4 @@
-import { isChatMessageText, isChatRequestId, isPermissionChoice, isQuestionAnswers, type ChatItem, type PermissionChoice } from '../shared/chat.ts';
+import { isChatMessageText, isChatRequestId, isEffortLevel, isModelValue, isPermissionChoice, isQuestionAnswers, type ChatItem, type EffortLevel, type PermissionChoice } from '../shared/chat.ts';
 import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
@@ -68,6 +68,8 @@ export interface AppServices {
   chatItems(sessionId: string): ChatItem[];
   chatSend(sessionId: string, text: string): boolean;
   chatStop(sessionId: string): Promise<void>;
+  chatSetModel(sessionId: string, model: string | null): Promise<boolean>;
+  chatSetEffort(sessionId: string, effort: EffortLevel | null): Promise<boolean>;
   chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): boolean;
   chatAnswer(sessionId: string, itemId: string, answers: string[]): boolean;
   writeInput(sessionId: string, data: string): void;
@@ -170,6 +172,8 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.chatStop, async (sessionId) => {
     if (isSessionId(sessionId)) await services.chatStop(sessionId);
   });
+  handle(INVOKE_CHANNELS.chatSetModel, (sessionId, model) => isSessionId(sessionId) && (model === null || isModelValue(model)) && services.chatSetModel(sessionId, model));
+  handle(INVOKE_CHANNELS.chatSetEffort, (sessionId, effort) => isSessionId(sessionId) && (effort === null || isEffortLevel(effort)) && services.chatSetEffort(sessionId, effort));
   handle(
     INVOKE_CHANNELS.chatPermission,
     (sessionId, itemId, choice) => isSessionId(sessionId) && isChatRequestId(itemId) && isPermissionChoice(choice) && services.chatPermission(sessionId, itemId, choice),

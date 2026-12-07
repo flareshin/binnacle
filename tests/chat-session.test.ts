@@ -350,3 +350,91 @@ test('sessionDenies keeps only deny rows of that session with their detail', () 
     { at: 't4', hook: 'comment-guard', ruleId: 'K5.14', detail: '' },
   ]);
 });
+
+function lastNotice(items: readonly ChatItem[]): string | null {
+  const last = items.at(-1);
+  return last?.kind === 'notice' ? last.text : null;
+}
+
+const MODELS = [
+  { value: 'opus', displayName: 'Opus', description: 'most capable', resolvedModel: 'claude-opus-x', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'max'] },
+  { value: 'haiku', displayName: 'Haiku', description: 'fastest', supportsEffort: false },
+] as never;
+
+test('the model list is read when claude starts, before any turn, and the running model comes from each init', async () => {
+  const { controls, query } = chatHarness({ models: MODELS });
+  await flush();
+  assert.deepEqual(controls.at(-1), {
+    models: [
+      { value: 'opus', label: 'Opus', resolvedModel: 'claude-opus-x', effortLevels: ['low', 'medium', 'high', 'max'] },
+      { value: 'haiku', label: 'Haiku', resolvedModel: null, effortLevels: [] },
+    ],
+    model: null,
+    effort: null,
+    runningModel: null,
+  });
+  assert.deepEqual(query.prompts, []);
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-opus-x' });
+  await flush();
+  assert.equal(controls.at(-1)!.runningModel, 'claude-opus-x');
+  assert.equal(controls.at(-1)!.model, null);
+});
+
+test('a model the list does not hold never reaches claude; a listed one is set by its value alone and noted in the chat', async () => {
+  const { session, controls, query, items } = chatHarness({ models: MODELS });
+  await flush();
+  assert.equal(await session.setModel('claude-secret-internal'), false);
+  assert.deepEqual(query.modelCalls, []);
+  assert.equal(await session.setModel('opus'), true);
+  assert.deepEqual(query.modelCalls, ['opus']);
+  assert.equal(controls.at(-1)!.model, 'opus');
+  assert.equal(lastNotice(items), 'Model for the next response: Opus');
+  assert.equal(await session.setModel(null), true);
+  assert.deepEqual(query.modelCalls, ['opus', undefined]);
+  assert.equal(controls.at(-1)!.model, null);
+});
+
+test('effort reaches claude as an object holding effortLevel and nothing else, and only at a level the chosen model lists', async () => {
+  const { session, controls, query } = chatHarness({ models: MODELS });
+  await flush();
+  await session.setModel('opus');
+  assert.equal(await session.setEffort('xhigh'), false);
+  assert.deepEqual(query.flagCalls, []);
+  assert.equal(await session.setEffort('high'), true);
+  assert.deepEqual(query.flagCalls, [{ effortLevel: 'high' }]);
+  assert.equal(controls.at(-1)!.effort, 'high');
+  assert.equal(await session.setEffort(null), true);
+  assert.deepEqual(query.flagCalls, [{ effortLevel: 'high' }, { effortLevel: null }]);
+});
+
+test('moving to a model without the chosen effort level clears the effort, at claude and in the controls', async () => {
+  const { session, controls, query } = chatHarness({ models: MODELS });
+  await flush();
+  await session.setModel('opus');
+  await session.setEffort('max');
+  await session.setModel('haiku');
+  assert.deepEqual(query.flagCalls, [{ effortLevel: 'max' }, { effortLevel: null }]);
+  assert.deepEqual([controls.at(-1)!.model, controls.at(-1)!.effort], ['haiku', null]);
+  assert.equal(await session.setEffort('low'), false);
+});
+
+test('a change claude rejects keeps the shown value and says so in the chat', async () => {
+  const { session, controls, query, items } = chatHarness({ models: MODELS });
+  await flush();
+  query.rejectControl = new Error('model not available on this plan');
+  assert.equal(await session.setModel('opus'), false);
+  assert.equal(controls.at(-1)!.model, null);
+  assert.equal(lastNotice(items), 'Model not changed: model not available on this plan');
+  assert.equal(await session.setEffort('low'), false);
+  assert.equal(controls.at(-1)!.effort, null);
+  assert.equal(lastNotice(items), 'Effort not changed: model not available on this plan');
+});
+
+test('a closed chat changes neither model nor effort', async () => {
+  const { session, query } = chatHarness({ models: MODELS });
+  await flush();
+  session.close();
+  assert.equal(await session.setModel('opus'), false);
+  assert.equal(await session.setEffort('low'), false);
+  assert.deepEqual([query.modelCalls, query.flagCalls], [[], []]);
+});

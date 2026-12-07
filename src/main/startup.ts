@@ -93,6 +93,8 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     chatItems: (sessionId) => started?.sessions.chat(sessionId)?.items() ?? [],
     chatSend: (sessionId, text) => started?.sessions.chat(sessionId)?.send(text) ?? false,
     chatStop: async (sessionId) => started?.sessions.chat(sessionId)?.stop(),
+    chatSetModel: async (sessionId, model) => (await started?.sessions.chat(sessionId)?.setModel(model)) ?? false,
+    chatSetEffort: async (sessionId, effort) => (await started?.sessions.chat(sessionId)?.setEffort(effort)) ?? false,
     chatPermission: (sessionId, itemId, choice) => started?.sessions.chat(sessionId)?.answerPermission(itemId, choice) ?? false,
     chatAnswer: (sessionId, itemId, answers) => started?.sessions.chat(sessionId)?.answerQuestion(itemId, answers) ?? false,
     writeInput: (sessionId, data) => started?.sessions.write(sessionId, data),

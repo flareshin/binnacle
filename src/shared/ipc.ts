@@ -1,5 +1,5 @@
 import type { ChatAuth } from './auth.ts';
-import type { ChatItem, PermissionChoice } from './chat.ts';
+import type { ChatControls, ChatItem, EffortLevel, PermissionChoice } from './chat.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
@@ -38,6 +38,8 @@ export const INVOKE_CHANNELS = {
   chatItems: 'chat:items',
   chatSend: 'chat:send',
   chatStop: 'chat:stop',
+  chatSetModel: 'chat:set-model',
+  chatSetEffort: 'chat:set-effort',
   chatPermission: 'chat:permission',
   chatAnswer: 'chat:answer',
 } as const;
@@ -146,6 +148,7 @@ export interface SessionView {
   label: string;
   state: SessionState;
   auth?: ChatAuth;
+  controls?: ChatControls;
 }
 
 export interface DataDirChange {
@@ -253,6 +256,8 @@ export interface BinnacleApi {
   chatItems(sessionId: string): Promise<ChatItem[]>;
   chatSend(sessionId: string, text: string): Promise<boolean>;
   chatStop(sessionId: string): Promise<void>;
+  chatSetModel(sessionId: string, model: string | null): Promise<boolean>;
+  chatSetEffort(sessionId: string, effort: EffortLevel | null): Promise<boolean>;
   chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): Promise<boolean>;
   chatAnswer(sessionId: string, itemId: string, answers: string[]): Promise<boolean>;
   onChatItem(listener: (sessionId: string, item: ChatItem) => void): () => void;

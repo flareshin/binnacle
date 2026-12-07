@@ -36,6 +36,8 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'chat:items',
     'chat:send',
     'chat:stop',
+    'chat:set-model',
+    'chat:set-effort',
     'chat:permission',
     'chat:answer',
     'session:input',

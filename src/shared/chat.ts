@@ -16,6 +16,41 @@ export const MAX_TOOL_TEXT_CHARS = 512 * 1024;
 export const PERMISSION_INPUT_PREVIEW_CHARS = 2000;
 export const MAX_CHAT_MESSAGE_CHARS = 64 * 1024;
 
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+export const MAX_MODEL_VALUE_CHARS = 200;
+
+export interface ChatModelOption {
+  value: string;
+  label: string;
+  resolvedModel: string | null;
+  effortLevels: EffortLevel[];
+}
+
+export interface ChatControls {
+  models: ChatModelOption[];
+  model: string | null;
+  effort: EffortLevel | null;
+  runningModel: string | null;
+}
+
+export function isEffortLevel(value: unknown): value is EffortLevel {
+  return typeof value === 'string' && (EFFORT_LEVELS as readonly string[]).includes(value);
+}
+
+export function isModelValue(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_MODEL_VALUE_CHARS;
+}
+
+export function effortLevelsFor(controls: ChatControls): EffortLevel[] {
+  const chosen = controls.models.find((option) => option.value === controls.model);
+  if (chosen) return chosen.effortLevels;
+  if (controls.model !== null) return [];
+  const runningModel = controls.runningModel;
+  const running = runningModel === null ? undefined : controls.models.find((option) => option.value === runningModel || option.resolvedModel === runningModel);
+  return running ? running.effortLevels : [...EFFORT_LEVELS];
+}
+
 export type ToolCallStatus = 'running' | 'ok' | 'error';
 
 export interface ChatQuestion {

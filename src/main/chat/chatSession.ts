@@ -1,6 +1,6 @@
-import type { AccountInfo, CanUseTool, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { AccountInfo, CanUseTool, ModelInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
-import { MAX_QUESTIONS, type ChatItem, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import { effortLevelsFor, isEffortLevel, MAX_QUESTIONS, type ChatControls, type ChatItem, type ChatModelOption, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
@@ -28,6 +28,7 @@ export interface ChatSessionEvents {
   state(state: SessionState): void;
   started(pid: number): void;
   auth(auth: ChatAuth): void;
+  controls?(controls: ChatControls): void;
 }
 
 export interface ChatSessionDeps {
@@ -66,6 +67,7 @@ export class ChatSession {
   #authFailed = false;
   #turnAuthFailed = false;
   #notSignedInShown = false;
+  #controls: ChatControls = { models: [], model: null, effort: null, runningModel: null };
 
   constructor(deps: ChatSessionDeps, events: ChatSessionEvents, request: ChatSessionRequest) {
     this.#deps = deps;
@@ -89,6 +91,7 @@ export class ChatSession {
     const canUseTool: CanUseTool = (tool, input, options) => this.#canUseTool(tool, input, options.signal, options.title ?? null);
     this.#query = deps.startQuery(this.#inputs, { ...request, canUseTool, spawn });
     void this.#consume();
+    void this.#readModels();
   }
 
   get pid(): number | null {
@@ -105,6 +108,37 @@ export class ChatSession {
     this.#inputs.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null });
     this.#turnRunning = true;
     this.#refreshState();
+    return true;
+  }
+
+  async setModel(value: string | null): Promise<boolean> {
+    if (this.#closed || this.#isOver()) return false;
+    const option = value === null ? null : this.#controls.models.find((model) => model.value === value);
+    if (option === undefined) return false;
+    try {
+      await this.#query.setModel(value ?? undefined);
+    } catch (error) {
+      this.#notice(`Model not changed: ${errorText(error)}`);
+      return false;
+    }
+    this.#setControls({ ...this.#controls, model: value });
+    this.#notice(`Model for the next response: ${option?.label ?? 'claude default'}`);
+    const effort = this.#controls.effort;
+    if (effort !== null && !effortLevelsFor(this.#controls).includes(effort)) await this.setEffort(null);
+    return true;
+  }
+
+  async setEffort(level: EffortLevel | null): Promise<boolean> {
+    if (this.#closed || this.#isOver()) return false;
+    if (level !== null && !effortLevelsFor(this.#controls).includes(level)) return false;
+    try {
+      await this.#query.applyFlagSettings({ effortLevel: level });
+    } catch (error) {
+      this.#notice(`Effort not changed: ${errorText(error)}`);
+      return false;
+    }
+    this.#setControls({ ...this.#controls, effort: level });
+    this.#notice(`Effort for the next response: ${level ?? 'model default'}`);
     return true;
   }
 
@@ -164,7 +198,7 @@ export class ChatSession {
     if (message.type === 'assistant' && message.parent_tool_use_id === null) this.#onAssistant(message.message.content);
     else if (message.type === 'user') this.#onToolResults(message.message.content);
     else if (message.type === 'result') this.#onResult(message.subtype, 'errors' in message ? message.errors : [], message.is_error);
-    else if (message.type === 'system' && message.subtype === 'init') this.#onInit(message.permissionMode, message.apiKeySource ?? null);
+    else if (message.type === 'system' && message.subtype === 'init') this.#onInit(message.permissionMode, message.apiKeySource ?? null, message.model);
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
 
@@ -184,17 +218,36 @@ export class ChatSession {
     }
   }
 
-  #onInit(permissionMode: string, apiKeySource: string | null): void {
+  #onInit(permissionMode: string, apiKeySource: string | null, model: unknown): void {
     this.#deps.log('chat.init', { sessionId: this.#request.sessionId, permissionMode });
     if (permissionMode !== CHAT_PERMISSION_MODE) {
       this.#notice(`Chat closed: claude started in permission mode "${permissionMode}", not "${CHAT_PERMISSION_MODE}".`);
       this.close();
       return;
     }
+    if (typeof model === 'string' && model !== '') this.#setControls({ ...this.#controls, runningModel: model });
     if (this.#accountRequested) return;
     this.#accountRequested = true;
     this.#initKeySource = apiKeySource;
     void this.#readAccount(apiKeySource);
+  }
+
+  async #readModels(): Promise<void> {
+    let models: ModelInfo[];
+    try {
+      models = await this.#query.supportedModels();
+    } catch (error) {
+      if (!this.#closed) this.#deps.log('chat.models_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
+      return;
+    }
+    if (this.#closed) return;
+    this.#deps.log('chat.models', { sessionId: this.#request.sessionId, count: models.length });
+    this.#setControls({ ...this.#controls, models: models.map(modelOption) });
+  }
+
+  #setControls(controls: ChatControls): void {
+    this.#controls = controls;
+    this.#events.controls?.(controls);
   }
 
   async #readAccount(apiKeySource: string | null): Promise<void> {
@@ -375,6 +428,15 @@ export class ChatSession {
     this.#nextId += 1;
     return `${prefix}${this.#nextId}`;
   }
+}
+
+function modelOption(model: ModelInfo): ChatModelOption {
+  return {
+    value: model.value,
+    label: model.displayName,
+    resolvedModel: model.resolvedModel ?? null,
+    effortLevels: model.supportsEffort === false ? [] : (model.supportedEffortLevels ?? []).filter(isEffortLevel),
+  };
 }
 
 function mayFollowKeelDeny(message: SDKMessage): boolean {

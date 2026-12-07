@@ -48,6 +48,8 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     confirmCredentialHelper: async () => false,
     copyKeelCommands: async () => false,
     chatSend: async () => false,
+    chatSetModel: async () => false,
+    chatSetEffort: async () => false,
     chatPermission: async () => false,
     chatAnswer: async () => false,
     setPaneWidth: async () => true,

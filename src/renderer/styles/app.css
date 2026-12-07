@@ -1022,6 +1022,48 @@ button.tb-chip.warn[aria-expanded='true'] {
   border-bottom: 1px solid var(--border);
 }
 
+.chat-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  min-width: 0;
+}
+
+.chat-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-control-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.chat-control-select {
+  height: 22px;
+  min-width: 0;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chat-control-select:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.chat-control-select:disabled {
+  color: var(--text-muted);
+}
+
 .chat-header-note {
   font-family: var(--font-mono);
   font-size: 11px;
