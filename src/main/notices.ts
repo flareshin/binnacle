@@ -35,7 +35,7 @@ export class WaitingNotices {
 
 export class VerdictNotices {
   readonly #primedWorktrees = new Set<string>();
-  readonly #verdictByChain = new Map<string, Verdict>();
+  readonly #verdictByRepoChain = new Map<string, Verdict>();
 
   onGateView(view: GateView): Notice | null {
     if (view.show.kind !== 'read') return null;
@@ -43,8 +43,9 @@ export class VerdictNotices {
     this.#primedWorktrees.add(view.worktreeId);
     const chain = view.show.chain;
     if (chain === null) return null;
-    const previous = this.#verdictByChain.get(chain.id);
-    this.#verdictByChain.set(chain.id, chain.verdict);
+    const key = `${chain.repo}\u0000${chain.id}`;
+    const previous = this.#verdictByRepoChain.get(key);
+    this.#verdictByRepoChain.set(key, chain.verdict);
     if (firstRead || previous === chain.verdict) return null;
 
     const target = { kind: 'gate' as const, worktreeId: view.worktreeId };

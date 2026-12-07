@@ -163,3 +163,18 @@ test('unsupported, failed and silent notifications fall back to the in-app banne
     assert.equal(noticeCenter.liveCount, 0);
   }
 });
+
+test('one chain id in two repos keeps a verdict per repo, so a change in one repo is not hidden by the other', () => {
+  const notices = new VerdictNotices();
+  const inRepo = (worktreeId: string, repo: string, verdict: ChainReading['verdict']): GateView => {
+    const base = view(worktreeId, { ...chain('rv-20261207T101712Z-f58ac8', verdict), repo });
+    return { ...base, show: { kind: 'read', repo, chain: { ...chain('rv-20261207T101712Z-f58ac8', verdict), repo }, testsRecorded: true } };
+  };
+  assert.equal(notices.onGateView(inRepo('w1', 'flareshin/web-app', 'NEEDS_FIXES')), null);
+  assert.equal(notices.onGateView(inRepo('w2', 'flareshin/api', 'PASS')), null);
+  assert.deepEqual(notices.onGateView(inRepo('w1', 'flareshin/web-app', 'PASS')), {
+    text: 'flareshin/web-app rv-20261207T101712Z-f58ac8: review PASS. Still needs your approval in Terminal.app.',
+    target: { kind: 'gate', worktreeId: 'w1' },
+  });
+  assert.equal(notices.onGateView(inRepo('w2', 'flareshin/api', 'PASS')), null);
+});
