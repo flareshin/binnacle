@@ -202,3 +202,9 @@ Accepted by a Fable decision while the owner was away; not part of the reviewed 
 - Until binnacle reads the registry, every PASS, unapproved chain joined to a live worktree stays in the approval queue (no auto_merge exclusion).
 - The approval queue lists each open worktree's `check` root chain joined to `show`, not every unapproved chain in the repo.
 - Terminal "waiting for input" is estimated from output silence and marked "(estimated)"; chat state is exact from the stream.
+- Stage 2 additions (overnight build, same review status):
+  - The settings env scan refuses `NODE_OPTIONS`, `PATH`, `KEEL_*`, `KEEL_TEST_*` and `DYLD_*`, matched case-insensitively. A settings file that exists but does not parse also refuses the start (fail closed). The watcher polls every 250 ms.
+  - The git table is fixed per entry: `worktree list --porcelain`, `rev-parse --show-toplevel`, `fetch --all --quiet` (with `-c core.sshCommand=ssh -c credential.helper= -c protocol.ext.allow=never`), `rev-parse --symbolic-full-name --remotes|--branches`, `rev-parse --verify --quiet refs/heads/<branch>`, `status --porcelain=v1 -z --untracked-files=all`, `worktree add -b <branch> -- <path> <base>` and `worktree remove -- <path>`. Any future `diff` or `log` entry must carry `--no-ext-diff --no-textconv`. A test pins every entry and asserts that push, merge, `--force` and approve cannot be built.
+  - A new worktree goes in a sibling folder `<repo>-<branch>`, with `/` in the branch replaced by `-`.
+  - The login shell is read with `-l -i -c` (stdin closed, 10 s timeout), so `.zshrc` exports count; when that fails it falls back to `-l -c` (`.zprofile` only). The title bar popover says which startup files were read.
+  - A dev build refuses gated and `unknown` repos; `unknown` means `keel evidence check` exited with anything other than 0 or 1, or its exit code disagreed with its `ok` field.
