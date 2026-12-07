@@ -16,7 +16,7 @@ import { changedFilesMessage } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
 import type { GitRunner } from './git.ts';
-import type { ObservedStore } from './observedStore.ts';
+import type { AppStateStore } from './appStateStore.ts';
 import type { ProjectRegistry } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
@@ -37,7 +37,7 @@ export interface ControllerDeps {
   runtime: Runtime;
   projects: ProjectRegistry;
   projectStore: ProjectStore;
-  observed: ObservedStore;
+  appState: AppStateStore;
   sessions: SessionManager;
   firstLaunch: FirstLaunchView;
   git: GitRunner;
@@ -179,9 +179,10 @@ export class AppController {
   }
 
   confirmDataDirs(): void {
-    this.#deps.observed.confirmDataDirs(this.#deps.now());
+    const { runtime, appState } = this.#deps;
+    appState.confirmDataDirs(runtime.loginShell.status === 'read' ? runtime.loginShell.values : {});
     this.#deps.firstLaunch.dataDirsConfirmed = true;
-    this.#deps.log('first_launch.data_dirs_confirmed', { file: this.#deps.observed.file });
+    this.#deps.log('first_launch.data_dirs_confirmed', { file: appState.file });
     this.#deps.notifyChanged();
   }
 
@@ -190,13 +191,13 @@ export class AppController {
     const confirmed = pending !== null && pending.value === value;
     this.#deps.log('plugin_dirs.confirm', { value, pending, confirmed });
     if (!confirmed) return false;
-    this.#deps.observed.confirmPluginDirs(value);
+    this.#deps.appState.confirmPluginDirs(value);
     this.#deps.notifyChanged();
     return true;
   }
 
   settingsPolicy(): SettingsPolicy {
-    return { userFiles: this.#userSettingsFiles(), confirmedPluginDirs: this.#deps.observed.state().confirmedPluginDirs };
+    return { userFiles: this.#userSettingsFiles(), confirmedPluginDirs: this.#deps.appState.state().confirmedPluginDirs };
   }
 
   #pluginDirs(): PluginDirsView {

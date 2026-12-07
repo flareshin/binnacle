@@ -2,7 +2,8 @@ import path from 'node:path';
 import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues } from '../shared/ipc.ts';
 import { readJsonFile, writeJsonFileAtomic } from './jsonFile.ts';
 
-export const OBSERVED_FILE = 'observed.json';
+export const STATE_FILE = 'state.json';
+export const LEGACY_STATE_FILE = 'observed.json';
 const FORMAT_VERSION = 1;
 
 export interface SpawnRecord {
@@ -11,21 +12,23 @@ export interface SpawnRecord {
   sessionId: string;
 }
 
-export interface ObservedState {
-  dataDirsConfirmedAt: string | null;
+export interface AppState {
+  confirmedDataDirs: DataDirValues | null;
   lastSeenDataDirs: DataDirValues | null;
   confirmedPluginDirs: string | null;
   spawned: SpawnRecord[];
 }
 
-const EMPTY_STATE: ObservedState = { dataDirsConfirmedAt: null, lastSeenDataDirs: null, confirmedPluginDirs: null, spawned: [] };
+const EMPTY_STATE: AppState = { confirmedDataDirs: null, lastSeenDataDirs: null, confirmedPluginDirs: null, spawned: [] };
 
-export class ObservedStore {
+export class AppStateStore {
   readonly #file: string;
-  #state: ObservedState = structuredClone(EMPTY_STATE);
+  readonly #legacyFile: string;
+  #state: AppState = structuredClone(EMPTY_STATE);
 
   constructor(dataDir: string) {
-    this.#file = path.join(dataDir, OBSERVED_FILE);
+    this.#file = path.join(dataDir, STATE_FILE);
+    this.#legacyFile = path.join(dataDir, LEGACY_STATE_FILE);
   }
 
   get file(): string {
@@ -34,8 +37,8 @@ export class ObservedStore {
 
   load(): { ok: true } | { ok: false; error: string } {
     try {
-      const stored = readJsonFile(this.#file);
-      this.#state = stored === undefined ? structuredClone(EMPTY_STATE) : parseObserved(stored);
+      const stored = readJsonFile(this.#file) ?? readJsonFile(this.#legacyFile);
+      this.#state = stored === undefined ? structuredClone(EMPTY_STATE) : parseState(stored);
       return { ok: true };
     } catch (error) {
       this.#state = structuredClone(EMPTY_STATE);
@@ -43,7 +46,7 @@ export class ObservedStore {
     }
   }
 
-  state(): ObservedState {
+  state(): AppState {
     return structuredClone(this.#state);
   }
 
@@ -56,9 +59,14 @@ export class ObservedStore {
     return changes;
   }
 
-  confirmDataDirs(at: Date): void {
-    this.#state.dataDirsConfirmedAt = at.toISOString();
+  confirmDataDirs(values: DataDirValues): void {
+    this.#state.confirmedDataDirs = { ...values };
     this.#save();
+  }
+
+  dataDirsConfirmedFor(values: DataDirValues): boolean {
+    const confirmed = this.#state.confirmedDataDirs;
+    return confirmed !== null && DATA_DIR_NAMES.every((name) => (confirmed[name] ?? null) === (values[name] ?? null));
   }
 
   confirmPluginDirs(value: string): void {
@@ -96,12 +104,12 @@ export function dataDirChanges(previous: DataDirValues | null, current: DataDirV
   }));
 }
 
-function parseObserved(stored: unknown): ObservedState {
-  if (typeof stored !== 'object' || stored === null) throw new Error(`${OBSERVED_FILE} is not an object`);
+function parseState(stored: unknown): AppState {
+  if (typeof stored !== 'object' || stored === null) throw new Error(`${STATE_FILE} is not an object`);
   const raw = stored as Record<string, unknown>;
-  if (raw.version !== FORMAT_VERSION) throw new Error(`${OBSERVED_FILE} has version ${String(raw.version)}`);
+  if (raw.version !== FORMAT_VERSION) throw new Error(`${STATE_FILE} has version ${String(raw.version)}`);
   return {
-    dataDirsConfirmedAt: typeof raw.dataDirsConfirmedAt === 'string' ? raw.dataDirsConfirmedAt : null,
+    confirmedDataDirs: parseDataDirs(raw.confirmedDataDirs),
     lastSeenDataDirs: parseDataDirs(raw.lastSeenDataDirs),
     confirmedPluginDirs: typeof raw.confirmedPluginDirs === 'string' ? raw.confirmedPluginDirs : null,
     spawned: Array.isArray(raw.spawned) ? raw.spawned.filter(isSpawnRecord) : [],

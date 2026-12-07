@@ -1,41 +1,57 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { dataDirChanges, ObservedStore } from '../src/main/observedStore.ts';
+import { AppStateStore, dataDirChanges, LEGACY_STATE_FILE, STATE_FILE } from '../src/main/appStateStore.ts';
 
 function tempDir(t: test.TestContext): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-observed-'));
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-state-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
 
-test('the first launch is unconfirmed until Use these, and the choice persists', (t) => {
+test('the data directories are confirmed for the exact values the owner saw, and the choice persists', (t) => {
   const dir = tempDir(t);
-  const store = new ObservedStore(dir);
+  const store = new AppStateStore(dir);
   assert.deepEqual(store.load(), { ok: true });
-  assert.equal(store.state().dataDirsConfirmedAt, null);
-  store.confirmDataDirs(new Date('2026-12-07T10:00:00Z'));
-  const reloaded = new ObservedStore(dir);
+  assert.equal(store.dataDirsConfirmedFor({}), false);
+  store.confirmDataDirs({ KEEL_DATA_DIR: '/a' });
+  assert.equal(store.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/a' }), true);
+
+  const reloaded = new AppStateStore(dir);
   reloaded.load();
-  assert.equal(reloaded.state().dataDirsConfirmedAt, '2026-12-07T10:00:00.000Z');
+  assert.equal(reloaded.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/a' }), true);
+  assert.equal(reloaded.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/b' }), false);
+  assert.equal(reloaded.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/a', CLAUDE_CONFIG_DIR: '/c' }), false);
+  assert.equal(reloaded.dataDirsConfirmedFor({}), false);
+  assert.equal(path.basename(reloaded.file), STATE_FILE);
+});
+
+test('spawn records in the stage 2 observed.json are still read, so earlier sessions can be reaped', (t) => {
+  const dir = tempDir(t);
+  const record = { pid: 4242, startedAt: 'Mon Dec 7 05:24:01 2026', sessionId: 's1' };
+  writeFileSync(path.join(dir, LEGACY_STATE_FILE), JSON.stringify({ version: 1, dataDirsConfirmedAt: '2026-12-07T10:00:00.000Z', lastSeenDataDirs: {}, spawned: [record] }));
+  const store = new AppStateStore(dir);
+  assert.deepEqual(store.load(), { ok: true });
+  assert.deepEqual(store.state().spawned, [record]);
+  assert.equal(store.dataDirsConfirmedFor({}), false);
 });
 
 test('a changed data directory is reported once against the last seen values', (t) => {
   const dir = tempDir(t);
-  const first = new ObservedStore(dir);
+  const first = new AppStateStore(dir);
   first.load();
   assert.deepEqual(first.seeDataDirs({ KEEL_DATA_DIR: '/a' }), []);
 
-  const second = new ObservedStore(dir);
+  const second = new AppStateStore(dir);
   second.load();
   assert.deepEqual(second.seeDataDirs({ KEEL_DATA_DIR: '/b', CLAUDE_CONFIG_DIR: '/c' }), [
     { name: 'KEEL_DATA_DIR', previous: '/a', current: '/b' },
     { name: 'CLAUDE_CONFIG_DIR', previous: null, current: '/c' },
   ]);
 
-  const third = new ObservedStore(dir);
+  const third = new AppStateStore(dir);
   third.load();
   assert.deepEqual(third.seeDataDirs({ KEEL_DATA_DIR: '/b', CLAUDE_CONFIG_DIR: '/c' }), []);
   assert.deepEqual(third.seeDataDirs(null), []);
@@ -48,7 +64,7 @@ test('unset and unread values never count as a change', () => {
 });
 
 test('spawn records are added, replaced by pid and removed', (t) => {
-  const store = new ObservedStore(tempDir(t));
+  const store = new AppStateStore(tempDir(t));
   store.load();
   store.addSpawn({ pid: 10, startedAt: 'Mon Dec 7 05:24:01 2026', sessionId: 's1' });
   store.addSpawn({ pid: 11, startedAt: 'Mon Dec 7 05:24:02 2026', sessionId: 's2' });

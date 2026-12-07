@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { AppController } from '../src/main/controller.ts';
-import { ObservedStore } from '../src/main/observedStore.ts';
+import { AppStateStore } from '../src/main/appStateStore.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { SessionManager } from '../src/main/sessionManager.ts';
@@ -43,7 +43,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
     },
     projects: new ProjectRegistry(),
     projectStore: new ProjectStore(dataDir),
-    observed: new ObservedStore(dataDir),
+    appState: new AppStateStore(dataDir),
     sessions,
     firstLaunch: { dataDirsConfirmed: false, dataDirChanges: [] },
     git: box.git,
@@ -141,7 +141,7 @@ test('the user plugin dirs refuse a session until the owner confirms that exact 
   assert.ok(started.ok);
   assert.equal(started.session.state.phase, 'starting');
 
-  const reloaded = new ObservedStore(dataDir);
+  const reloaded = new AppStateStore(dataDir);
   reloaded.load();
   assert.equal(reloaded.state().confirmedPluginDirs, '/Users/owner/plugins');
 });

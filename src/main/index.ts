@@ -17,7 +17,7 @@ import { createFileLogger, type Logger } from './log.ts';
 import { keelLogsDir, readLogTail } from './keelLogs.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
-import { ObservedStore } from './observedStore.ts';
+import { AppStateStore } from './appStateStore.ts';
 import { processStartTime, psProcessLookup, reapOrphans } from './orphans.ts';
 import { osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
@@ -48,15 +48,16 @@ async function main(): Promise<void> {
   const dataDir = app.getPath('userData');
   log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid, dataDir });
 
-  const observed = new ObservedStore(dataDir);
-  const observedLoad = observed.load();
-  if (!observedLoad.ok) log('observed.load_failed', { file: observed.file, error: observedLoad.error });
-  await reapEarlierSessions(observed, log);
+  const appState = new AppStateStore(dataDir);
+  const stateLoad = appState.load();
+  if (!stateLoad.ok) log('state.load_failed', { file: appState.file, error: stateLoad.error });
+  await reapEarlierSessions(appState, log);
 
   const runtime = await prepareRuntime(log);
-  const dataDirChanges = observed.seeDataDirs(runtime.loginShell.status === 'read' ? runtime.loginShell.values : null);
-  const firstLaunch = { dataDirsConfirmed: observed.state().dataDirsConfirmedAt !== null, dataDirChanges };
-  log('first_launch.state', { ...firstLaunch, observedFile: observed.file });
+  const loginShellValues = runtime.loginShell.status === 'read' ? runtime.loginShell.values : null;
+  const dataDirChanges = appState.seeDataDirs(loginShellValues);
+  const firstLaunch = { dataDirsConfirmed: appState.dataDirsConfirmedFor(loginShellValues ?? {}), dataDirChanges };
+  log('first_launch.state', { ...firstLaunch, stateFile: appState.file });
 
   let window: BrowserWindow | null = null;
   let gate: GateProvider | null = null;
@@ -70,8 +71,8 @@ async function main(): Promise<void> {
       log,
       watchSettings: (files, onFinding): (() => void) => watchSettings(files, (): SettingsPolicy => controller.settingsPolicy(), onFinding),
       records: {
-        spawned: (pid, sessionId) => void recordSpawn(observed, sessions, pid, sessionId, log),
-        released: (pid) => observed.removeSpawn(pid),
+        spawned: (pid, sessionId) => void recordSpawn(appState, sessions, pid, sessionId, log),
+        released: (pid) => appState.removeSpawn(pid),
       },
     },
     {
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
     runtime,
     projects,
     projectStore: new ProjectStore(dataDir),
-    observed,
+    appState,
     sessions,
     firstLaunch,
     git,
@@ -174,24 +175,24 @@ async function openApprovalDialog(gate: GateProvider, chainId: string, window: B
   return { ok: true };
 }
 
-async function reapEarlierSessions(observed: ObservedStore, log: Logger): Promise<void> {
-  const records = observed.state().spawned;
+async function reapEarlierSessions(appState: AppStateStore, log: Logger): Promise<void> {
+  const records = appState.state().spawned;
   try {
     const entries = await reapOrphans(records, psProcessLookup, killTree);
     for (const entry of entries) log(entry.outcome === 'reaped' ? 'orphan.reaped' : 'orphan.left_alone', { ...entry });
   } catch (error) {
     log('orphan.scan_failed', { records: records.length, message: error instanceof Error ? error.message : String(error) });
   }
-  if (records.length > 0) observed.clearSpawns();
+  if (records.length > 0) appState.clearSpawns();
 }
 
-async function recordSpawn(observed: ObservedStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {
+async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {
   try {
     const startedAt = await processStartTime(pid);
     if (startedAt === null || !sessions.isRunning(sessionId)) return;
-    observed.addSpawn({ pid, startedAt, sessionId });
+    appState.addSpawn({ pid, startedAt, sessionId });
   } catch (error) {
-    log('observed.record_failed', { pid, message: error instanceof Error ? error.message : String(error) });
+    log('state.record_failed', { pid, message: error instanceof Error ? error.message : String(error) });
   }
 }
 

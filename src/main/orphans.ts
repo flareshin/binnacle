@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import type { KillReport } from './processTree.ts';
-import type { SpawnRecord } from './observedStore.ts';
+import type { SpawnRecord } from './appStateStore.ts';
 
 const PS_BINARY = '/bin/ps';
 const LAUNCHD_PID = 1;
