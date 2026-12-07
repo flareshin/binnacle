@@ -55,6 +55,7 @@ export interface AppServices {
   setPaneWidth(side: PaneSide, px: number | null): boolean;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
+  updateKeel(): Promise<KeelInstallResult>;
   copyKeelCommands(): boolean;
   dismissKeelSetup(): void;
   quit(): void;
@@ -134,6 +135,7 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
   handle(INVOKE_CHANNELS.checkKeel, () => services.checkKeel());
   handle(INVOKE_CHANNELS.installKeel, () => services.installKeel());
+  handle(INVOKE_CHANNELS.updateKeel, () => services.updateKeel());
   handle(INVOKE_CHANNELS.copyKeelCommands, () => services.copyKeelCommands());
   handle(INVOKE_CHANNELS.dismissKeelSetup, () => services.dismissKeelSetup());
   handle(INVOKE_CHANNELS.quit, () => services.quit());

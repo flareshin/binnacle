@@ -7,6 +7,7 @@ export const MENU_COMMANDS = [
   'focus-terminal',
   'previous-worktree',
   'next-worktree',
+  'open-keel-setup',
   ...Array.from({ length: TAB_SHORTCUT_COUNT }, (_, index) => `select-tab-${index + 1}` as const),
 ] as const;
 

@@ -3,12 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setImmediate as setImmediatePromise } from 'node:timers/promises';
+import type { KeelCheckView, KeelSetupView, KeelUpdateResult } from '../src/shared/keelSetup.ts';
 import { fakeAnthropicKey, fakeJwt } from './helpers/fakeSecrets.ts';
 import { registerIpc, type AppServices, type IpcSender } from '../src/main/ipcHandlers.ts';
 import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import { AppController } from '../src/main/controller.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
 import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keelSetup.ts';
+import { KEEL_UPDATE_RECHECK_MS } from '../src/main/keelUpdate.ts';
 import { installKeelFixture, type KeelInstall } from './helpers/keelFixture.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
 import { AppStateStore } from '../src/main/appStateStore.ts';
@@ -29,12 +32,19 @@ interface KeelWorld {
   missing: boolean;
   isPackaged: boolean;
   script: string | null;
+  updateScript: string | null;
+  update: KeelUpdateResult;
+  slowUpdates: Array<Promise<KeelUpdateResult>>;
+  updatesRead: KeelUpdateResult[];
+  updateReads: number;
   opened: Array<readonly string[]>;
   copied: number;
   logged: string[];
 }
 
-const KEEL_PRESENT: KeelDetection = { checks: [], missing: false, status: 'installed', cliPath: '/Users/owner/.claude/bin/keel' };
+const KEEL_CHECKOUT_FOUND: KeelCheckView = { id: 'checkout', label: 'keel checkout at ~/git/keel', ok: true, detail: '/Users/owner/git/keel' };
+const KEEL_PRESENT: KeelDetection = { checks: [KEEL_CHECKOUT_FOUND], missing: false, status: 'installed', cliPath: '/Users/owner/.claude/bin/keel' };
+const KEEL_UPDATE_AVAILABLE: KeelUpdateResult = { kind: 'available', head: 'a'.repeat(40), latest: 'b'.repeat(40) };
 
 function controllerFor(
   t: test.TestContext,
@@ -66,7 +76,19 @@ function controllerFor(
   );
   const host = { home: path.join(box.dir, 'home'), user: 'owner', shell: '/bin/zsh', tmpdir: os.tmpdir() };
   const spawnEnv = buildSpawnEnv(host, dataDirs, []);
-  const keel: KeelWorld = { missing: false, isPackaged, script: '/Applications/binnacle.app/Contents/Resources/keel-install.command', opened: [], copied: 0, logged: [] };
+  const keel: KeelWorld = {
+    missing: false,
+    isPackaged,
+    script: '/Applications/binnacle.app/Contents/Resources/keel-install.command',
+    updateScript: '/Applications/binnacle.app/Contents/Resources/keel-update.command',
+    update: { kind: 'current', head: 'a'.repeat(40) },
+    slowUpdates: [],
+    updatesRead: [],
+    updateReads: 0,
+    opened: [],
+    copied: 0,
+    logged: [],
+  };
   const install: KeelInstall | null = options.realKeel ? installKeelFixture(host.home) : null;
   const keelSetup = new KeelSetup({
     isPackaged,
@@ -74,6 +96,12 @@ function controllerFor(
     projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
     readRegistry: () => readGatedRegistry(gatedReposFile(spawnEnv.KEEL_OVERLAY_DIR!)),
     installScript: () => keel.script,
+    updateScript: () => keel.updateScript,
+    readUpdate: () => {
+      keel.updateReads++;
+      return keel.slowUpdates.shift() ?? Promise.resolve(keel.update);
+    },
+    onUpdateRead: (update) => void keel.updatesRead.push(update),
     openTerminal: async (argv): Promise<CommandRun> => {
       keel.opened.push(argv);
       return { exitCode: 0, stdout: '' };
@@ -393,13 +421,15 @@ test('keel missing: a repo whose real origin is listed in the overlay registry i
   assert.equal((await startIn(unlisted)).phase, 'starting');
   assert.deepEqual(controller.snapshot().keelSetup, {
     state: 'read',
-    checks: [],
+    checks: [KEEL_CHECKOUT_FOUND],
     missing: true,
     status: 'not_installed',
     registry: { kind: 'rows', count: 1 },
+    update: { kind: 'not_checked' },
     firstRun: true,
     dismissed: false,
     installAvailable: true,
+    updateScriptAvailable: true,
   });
 });
 
@@ -503,6 +533,92 @@ test('install opens only the bundled script with a fixed open -a Terminal argv, 
   assert.deepEqual(dev.keel.opened, []);
   const devView = await dev.controller.checkKeel();
   assert.equal(devView.state === 'read' && devView.installAvailable, false);
+});
+
+const updateOf = (view: KeelSetupView) => (view.state === 'read' ? view.update : null);
+
+test('checking keel also looks for a newer keel without holding up the answer, and a session start does not', async (t) => {
+  const { controller, keel, box } = controllerFor(t);
+  keel.update = KEEL_UPDATE_AVAILABLE;
+  assert.deepEqual(updateOf(await controller.checkKeel()), { kind: 'checking' });
+  await setImmediatePromise();
+  assert.deepEqual(updateOf(controller.snapshot().keelSetup), KEEL_UPDATE_AVAILABLE);
+  assert.ok(keel.logged.includes('keel.update_check'));
+  assert.equal(keel.updateReads, 1);
+
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const started = await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
+  assert.ok(started.ok);
+  assert.equal(keel.updateReads, 1);
+});
+
+test('the six-hourly recheck asks origin again, so a binnacle left open sees a keel released later', async (t) => {
+  const { controller, keel } = controllerFor(t);
+  await controller.checkKeel();
+  await setImmediatePromise();
+  assert.deepEqual(updateOf(controller.snapshot().keelSetup), { kind: 'current', head: 'a'.repeat(40) });
+
+  keel.update = KEEL_UPDATE_AVAILABLE;
+  controller.startKeelUpdateCheck();
+  await setImmediatePromise();
+  assert.deepEqual(updateOf(controller.snapshot().keelSetup), KEEL_UPDATE_AVAILABLE);
+  assert.equal(KEEL_UPDATE_RECHECK_MS, 21_600_000);
+  const main = readFileSync(path.join(import.meta.dirname, '../src/main/index.ts'), 'utf8');
+  assert.ok(main.includes('setInterval(() => controller.startKeelUpdateCheck(), KEEL_UPDATE_RECHECK_MS);'));
+});
+
+test('a slow earlier update check never replaces the answer of a later one, and Check again drops the old answer at once', async (t) => {
+  const { controller, keel } = controllerFor(t);
+  let finishStartupCheck: (result: KeelUpdateResult) => void = () => {};
+  keel.slowUpdates.push(new Promise((resolve) => (finishStartupCheck = resolve)));
+  await controller.checkKeel();
+
+  keel.update = { kind: 'current', head: 'c'.repeat(40) };
+  assert.deepEqual(updateOf(await controller.checkKeel()), { kind: 'checking' });
+  await setImmediatePromise();
+  assert.deepEqual(updateOf(controller.snapshot().keelSetup), { kind: 'current', head: 'c'.repeat(40) });
+
+  finishStartupCheck({ kind: 'unknown', detail: 'origin not reached: git exit null' });
+  await setImmediatePromise();
+  assert.deepEqual(updateOf(controller.snapshot().keelSetup), { kind: 'current', head: 'c'.repeat(40) });
+  assert.deepEqual(keel.updatesRead, [{ kind: 'current', head: 'c'.repeat(40) }]);
+});
+
+test('an update check that throws ends as could-not-check, not as checking forever', async (t) => {
+  const { controller, keel } = controllerFor(t);
+  keel.slowUpdates.push(Promise.reject(new Error('spawn EAGAIN')));
+  await controller.checkKeel();
+  await setImmediatePromise();
+  assert.deepEqual(updateOf(controller.snapshot().keelSetup), { kind: 'unknown', detail: 'the check itself failed: spawn EAGAIN' });
+});
+
+test('with no keel checkout at ~/git/keel no update is looked for', async (t) => {
+  const { controller, keel, install } = controllerFor(t, {}, true, true, { realKeel: true });
+  rmSync(path.join(install!.home, 'git', 'keel'), { recursive: true });
+  await controller.checkKeel();
+  await setImmediatePromise();
+  assert.deepEqual(updateOf(controller.snapshot().keelSetup), { kind: 'not_checked' });
+  assert.equal(keel.updateReads, 0);
+});
+
+test('update opens only the bundled update script with the fixed open -a Terminal argv, and never from a dev build', async (t) => {
+  const packaged = controllerFor(t);
+  assert.deepEqual(await packaged.controller.updateKeel(), { ok: true });
+  assert.deepEqual(packaged.keel.opened, [['/usr/bin/open', '-a', 'Terminal', '/Applications/binnacle.app/Contents/Resources/keel-update.command']]);
+  assert.ok(packaged.keel.logged.includes('keel.update_opened'));
+
+  packaged.keel.updateScript = null;
+  assert.deepEqual(await packaged.controller.updateKeel(), { ok: false, error: 'The update script is missing from the app bundle.' });
+  assert.equal(packaged.keel.opened.length, 1);
+
+  const dev = controllerFor(t, {}, true, false);
+  const refused = await dev.controller.updateKeel();
+  assert.equal(refused.ok, false);
+  assert.match(refused.ok ? '' : refused.error, /~\/git\/keel\/bin\/keel update/);
+  assert.deepEqual(dev.keel.opened, []);
+  const devView = await dev.controller.checkKeel();
+  assert.equal(devView.state === 'read' && devView.updateScriptAvailable, false);
 });
 
 test('dismissing the keel sheet marks it seen for later launches and copy goes through main', async (t) => {

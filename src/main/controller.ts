@@ -54,7 +54,7 @@ export interface ControllerDeps {
   git: GitRunner;
   pathExists: PathExists;
   detectGate: (cwd: string) => Promise<GateDetection>;
-  keelSetup: Pick<KeelSetup, 'check' | 'absence' | 'registry' | 'view' | 'dismiss' | 'install' | 'copyCommands'>;
+  keelSetup: Pick<KeelSetup, 'check' | 'checkUpdate' | 'absence' | 'registry' | 'view' | 'dismiss' | 'install' | 'update' | 'copyCommands'>;
   log: (event: string, fields?: Record<string, unknown>) => void;
   notifyChanged: () => void;
   now: () => Date;
@@ -215,7 +215,12 @@ export class AppController {
 
   async checkKeel(): Promise<KeelSetupView> {
     await this.#deps.keelSetup.check();
+    this.startKeelUpdateCheck();
     return this.#deps.keelSetup.view();
+  }
+
+  startKeelUpdateCheck(): void {
+    void this.#deps.keelSetup.checkUpdate();
   }
 
   dismissKeelSetup(): void {
@@ -224,6 +229,10 @@ export class AppController {
 
   installKeel(): Promise<KeelInstallResult> {
     return this.#deps.keelSetup.install();
+  }
+
+  updateKeel(): Promise<KeelInstallResult> {
+    return this.#deps.keelSetup.update();
   }
 
   copyKeelCommands(): boolean {

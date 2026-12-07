@@ -38,6 +38,11 @@ export class NoticeCenter {
     return this.#live.size;
   }
 
+  sendWhereTheOwnerLooks(notice: Notice, windowFocused: boolean): Promise<NoticePath> {
+    if (windowFocused) return Promise.resolve(this.#fallBack(notice, 'the window is focused'));
+    return this.send(notice);
+  }
+
   async send(notice: Notice): Promise<NoticePath> {
     const { log } = this.#deps;
     if (!this.#deps.supported()) return this.#fallBack(notice, 'notifications are not supported');

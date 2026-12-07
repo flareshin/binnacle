@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { isKeelMissing, keelChipText, keelLessBadge, KEEL_README_COMMANDS, type KeelCheckView, type KeelSetupView } from '../src/shared/keelSetup.ts';
+import { isKeelMissing, keelChipText, keelLessBadge, KEEL_README_COMMANDS, type KeelCheckView, type KeelSetupView, type KeelUpdateView } from '../src/shared/keelSetup.ts';
 import {
   detectKeel,
   JQ_CANDIDATES,
@@ -68,7 +68,7 @@ test('the setup command table is pinned: link --check from the fixed checkout, n
   assert.deepEqual(KEEL_SETUP_COMMANDS, {
     linkCheck: ['<home>/git/keel/bin/link', '--check'],
     nodeVersion: ['<pinned node>', '--version'],
-    openTerminal: ['/usr/bin/open', '-a', 'Terminal', '<bundled keel-install.command>'],
+    openTerminal: ['/usr/bin/open', '-a', 'Terminal', '<bundled keel-install.command or keel-update.command>'],
   });
   assert.deepEqual(linkCheckArgv(HOME), ['/Users/owner/git/keel/bin/link', '--check']);
   assert.deepEqual(nodeVersionArgv('/opt/homebrew/bin/node'), ['/opt/homebrew/bin/node', '--version']);
@@ -278,9 +278,21 @@ const readView = (status: 'installed' | 'not_installed' | 'link_drift', registry
   missing: status !== 'installed',
   status,
   registry,
+  update: { kind: 'not_checked' },
   firstRun: false,
   dismissed: false,
   installAvailable: true,
+  updateScriptAvailable: true,
+});
+
+test('an available update has its own chip, shown only when no missing-keel chip takes the place', () => {
+  const withUpdate = (status: 'installed' | 'not_installed' | 'link_drift', update: KeelUpdateView) => ({ ...readView(status, { kind: 'none' }), update });
+  const available: KeelUpdateView = { kind: 'available', head: 'a'.repeat(40), latest: 'b'.repeat(40) };
+  assert.equal(keelChipText(withUpdate('installed', available)), 'keel: update available');
+  assert.equal(keelChipText(withUpdate('not_installed', available)), 'keel: not installed');
+  assert.equal(keelChipText(withUpdate('link_drift', available)), 'keel: link drift (run ~/git/keel/bin/link --check)');
+  assert.equal(keelChipText(withUpdate('installed', { kind: 'current', head: 'a'.repeat(40) })), null);
+  assert.equal(keelChipText(withUpdate('installed', { kind: 'unknown', detail: 'origin not reached' })), null);
 });
 
 test('link drift has its own chip and badge, distinct from not installed', () => {

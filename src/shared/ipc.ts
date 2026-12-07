@@ -25,6 +25,7 @@ export const INVOKE_CHANNELS = {
   setPaneWidth: 'ui:pane-width',
   checkKeel: 'keel-setup:check',
   installKeel: 'keel-setup:install',
+  updateKeel: 'keel-setup:update',
   copyKeelCommands: 'keel-setup:copy',
   dismissKeelSetup: 'keel-setup:dismiss',
   quit: 'app:quit',
@@ -239,6 +240,7 @@ export interface BinnacleApi {
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
+  updateKeel(): Promise<KeelInstallResult>;
   copyKeelCommands(): Promise<boolean>;
   dismissKeelSetup(): Promise<void>;
   quit(): void;

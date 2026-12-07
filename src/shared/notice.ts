@@ -1,4 +1,4 @@
-export type NoticeTarget = { kind: 'session'; worktreeId: string; sessionId: string } | { kind: 'gate'; worktreeId: string };
+export type NoticeTarget = { kind: 'session'; worktreeId: string; sessionId: string } | { kind: 'gate'; worktreeId: string } | { kind: 'keel_setup' };
 
 export interface Notice {
   text: string;
@@ -25,6 +25,13 @@ export function passNoticeText(repo: string, chainId: string): string {
 
 export function needsFixesNoticeText(repo: string, chainId: string): string {
   return `${repo} ${chainId}: review NEEDS_FIXES`;
+}
+
+const NOTICE_COMMIT_LENGTH = 10;
+
+export function keelUpdateNoticeText(installedCommit: string, originCommit: string): string {
+  const shown = (commit: string) => commit.slice(0, NOTICE_COMMIT_LENGTH);
+  return `keel was updated: origin is at ${shown(originCommit)}, installed is ${shown(installedCommit)}. Open the keel sheet and press Update keel.`;
 }
 
 export function settingsChangedNoticeText(worktreeName: string, sessionLabel: string, file: string): string {

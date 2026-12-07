@@ -4,7 +4,7 @@ import type { ChainReading, GateView } from '../src/shared/gate.ts';
 import type { SessionState } from '../src/shared/ipc.ts';
 import { settingsChangedNoticeText, waitingNoticeName, waitingNoticeText, type Notice, type NoticeTarget } from '../src/shared/notice.ts';
 import { NoticeCenter, type NativeNotice } from '../src/main/noticeCenter.ts';
-import { VerdictNotices, WAITING_NOTICE_COOLDOWN_MS, WaitingNotices } from '../src/main/notices.ts';
+import { KeelUpdateNotices, VerdictNotices, WAITING_NOTICE_COOLDOWN_MS, WaitingNotices } from '../src/main/notices.ts';
 
 const SESSION = '00000000-0000-4000-8000-000000000001';
 const WAITING: SessionState = { phase: 'waiting', estimated: true };
@@ -21,6 +21,24 @@ test('a session that starts waiting while the window is not focused gives one no
     target: { kind: 'session', worktreeId: 'w2', sessionId: SESSION },
   });
   assert.equal(notices.onState(waitingEvent(WAITING, 500)), null);
+});
+
+test('a keel whose origin commit differs from the installed one gives one notice per origin commit, pointing at the keel sheet', () => {
+  const notices = new KeelUpdateNotices();
+  const installed = '1111111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const released = '2222222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const releasedLater = '3333333333cccccccccccccccccccccccccccccc';
+
+  assert.equal(notices.onUpdateRead({ kind: 'current', head: installed }), null);
+  assert.equal(notices.onUpdateRead({ kind: 'unknown', detail: 'origin not reached' }), null);
+  assert.deepEqual(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }), {
+    text: 'keel was updated: origin is at 2222222222, installed is 1111111111. Open the keel sheet and press Update keel.',
+    target: { kind: 'keel_setup' },
+  });
+  assert.equal(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }), null);
+  assert.equal(notices.onUpdateRead({ kind: 'unknown', detail: 'origin not reached' }), null);
+  assert.equal(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }), null);
+  assert.equal(notices.onUpdateRead({ kind: 'available', head: installed, latest: releasedLater })?.target.kind, 'keel_setup');
 });
 
 test('no waiting notice while the window is focused', () => {
@@ -114,6 +132,19 @@ class FakeNative implements NativeNotice {
     if (this.behaviour === 'fail') queueMicrotask(() => this.listeners.failed?.('not authorized'));
   }
 }
+
+test('a notice sent where the owner looks is the in-app banner while the window is focused, and a notification otherwise', async () => {
+  const notice: Notice = { text: 'keel was updated', target: { kind: 'keel_setup' } };
+  const focusedWindow = center(true, 'show');
+  assert.equal(await focusedWindow.noticeCenter.sendWhereTheOwnerLooks(notice, true), 'banner');
+  assert.deepEqual(focusedWindow.banners, [notice]);
+  assert.equal(focusedWindow.created.length, 0);
+
+  const elsewhere = center(true, 'show');
+  assert.equal(await elsewhere.noticeCenter.sendWhereTheOwnerLooks(notice, false), 'notification');
+  assert.deepEqual(elsewhere.banners, []);
+  assert.equal(elsewhere.created.length, 1);
+});
 
 function center(supported: boolean, behaviour: 'show' | 'fail' | 'silent') {
   const banners: Notice[] = [];

@@ -14,6 +14,13 @@ export type KeelRegistryView = { kind: 'none' } | { kind: 'rows'; count: number 
 
 export type KeelStatus = 'installed' | 'not_installed' | 'link_drift';
 
+export type KeelUpdateResult =
+  | { kind: 'current'; head: string }
+  | { kind: 'available'; head: string; latest: string }
+  | { kind: 'unknown'; detail: string };
+
+export type KeelUpdateView = { kind: 'not_checked' } | { kind: 'checking' } | KeelUpdateResult;
+
 export type KeelSetupView =
   | { state: 'checking' }
   | {
@@ -22,15 +29,19 @@ export type KeelSetupView =
       missing: boolean;
       status: KeelStatus;
       registry: KeelRegistryView;
+      update: KeelUpdateView;
       firstRun: boolean;
       dismissed: boolean;
       installAvailable: boolean;
+      updateScriptAvailable: boolean;
     };
 
 export type KeelInstallResult = { ok: true } | { ok: false; error: string };
 
 export const KEEL_NOT_INSTALLED_CHIP = 'keel: not installed';
 export const KEEL_LINK_DRIFT_CHIP = 'keel: link drift (run ~/git/keel/bin/link --check)';
+export const KEEL_UPDATE_CHIP = 'keel: update available';
+export const KEEL_UPDATE_COMMAND = '~/git/keel/bin/keel update';
 export const KEEL_LESS_BADGE = 'ungated (keel not installed)';
 export const KEEL_DRIFT_BADGE = 'ungated (keel link drift)';
 
@@ -51,7 +62,8 @@ export function isKeelMissing(checks: readonly KeelCheckView[]): boolean {
 export function keelChipText(view: KeelSetupView | undefined): string | null {
   if (view?.state !== 'read') return null;
   if (view.status === 'link_drift') return KEEL_LINK_DRIFT_CHIP;
-  return view.status === 'not_installed' ? KEEL_NOT_INSTALLED_CHIP : null;
+  if (view.status === 'not_installed') return KEEL_NOT_INSTALLED_CHIP;
+  return view.update.kind === 'available' ? KEEL_UPDATE_CHIP : null;
 }
 
 export function keelLessBadge(view: KeelSetupView | undefined): typeof KEEL_LESS_BADGE | typeof KEEL_DRIFT_BADGE | null {

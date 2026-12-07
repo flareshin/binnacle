@@ -28,6 +28,7 @@ export interface StartedApp {
     | 'setPaneWidth'
     | 'checkKeel'
     | 'installKeel'
+    | 'updateKeel'
     | 'copyKeelCommands'
     | 'dismissKeelSetup'
   >;
@@ -79,6 +80,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
     checkKeel: async () => (await ready()).controller.checkKeel(),
     installKeel: async () => (await ready()).controller.installKeel(),
+    updateKeel: async () => (await ready()).controller.updateKeel(),
     copyKeelCommands: () => started?.controller.copyKeelCommands() ?? false,
     dismissKeelSetup: () => started?.controller.dismissKeelSetup(),
     quit: () => window.quit(),
