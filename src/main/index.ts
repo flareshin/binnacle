@@ -66,6 +66,8 @@ async function main(): Promise<void> {
   });
   registerIpc(ipcMain as unknown as IpcMainLike, (event) => isAppFrame(event, RENDERER_INDEX), services, log);
   app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => log('app.will_quit'));
+  app.on('quit', (_event, exitCode) => log('app.quit', { exitCode }));
 
   let started: Services;
   try {
