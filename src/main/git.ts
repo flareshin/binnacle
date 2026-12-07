@@ -24,6 +24,8 @@ export const GIT_COMMAND_TABLE = {
   originHeadCommit: ['ls-remote', '--exit-code', 'origin', 'HEAD'],
   commitPresent: ['rev-parse', '--verify', '--quiet', '<commit>^{commit}'],
   headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
+  branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
+  recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
 export type GitCommandName = keyof typeof GIT_COMMAND_TABLE;

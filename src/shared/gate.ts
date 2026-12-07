@@ -39,8 +39,48 @@ export interface DenyRow {
 
 export type DenyReading = { kind: 'unavailable'; reason: string } | { kind: 'read'; rows: DenyRow[] };
 
+export interface GitCommit {
+  hash: string;
+  subject: string;
+  committedAt: string;
+}
+
+export type GitReading =
+  | { kind: 'unknown'; detail: string }
+  | {
+      kind: 'read';
+      branch: string | null;
+      upstream: string | null;
+      ahead: number | null;
+      behind: number | null;
+      staged: number;
+      unstaged: number;
+      untracked: number;
+      conflicted: number;
+      commits: GitCommit[];
+    };
+
+export function gitChangesText(git: Extract<GitReading, { kind: 'read' }>): string {
+  const counts: Array<[number, string]> = [
+    [git.conflicted, 'conflicted'],
+    [git.staged, 'staged'],
+    [git.unstaged, 'unstaged'],
+    [git.untracked, 'untracked'],
+  ];
+  const parts = counts.filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`);
+  return parts.length === 0 ? 'clean' : parts.join(' · ');
+}
+
+export function gitUpstreamText(git: Extract<GitReading, { kind: 'read' }>): string {
+  if (git.upstream === null) return 'none';
+  if (git.ahead === null || git.behind === null) return `${git.upstream} · gone`;
+  const parts = [git.ahead > 0 ? `${git.ahead} ahead` : '', git.behind > 0 ? `${git.behind} behind` : ''].filter((part) => part !== '');
+  return [git.upstream, ...(parts.length === 0 ? ['up to date'] : parts)].join(' · ');
+}
+
 export interface GateView {
   worktreeId: string;
+  git: GitReading | null;
   checking: boolean;
   checkedAt: string | null;
   check: CheckReading | null;

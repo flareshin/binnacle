@@ -12,6 +12,7 @@ function chain(overrides: Partial<ChainReading> = {}): ChainReading {
 function view(check: CheckReading | null, chainReading: ChainReading | null = null, worktreeId = 'w1'): GateView {
   return {
     worktreeId,
+    git: null,
     checking: false,
     checkedAt: null,
     check,

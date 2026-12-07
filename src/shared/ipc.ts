@@ -123,7 +123,6 @@ export type GateKind = 'gated' | 'ungated' | 'unknown';
 export type StartRefusal =
   | { kind: 'settings'; finding: SettingsFinding }
   | { kind: 'dev_build'; gate: Exclude<GateKind, 'ungated'>; detail: string }
-  | { kind: 'chat_gated'; gate: Exclude<GateKind, 'ungated'>; detail: string }
   | { kind: 'keel_missing'; cause: KeelAbsenceCause; causeDetail: string; reason: KeelLessReason; detail: string };
 
 export type KeelLessReason = 'listed' | 'origin_unknown' | 'registry_broken';

@@ -108,10 +108,6 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
     const gate = refusal.gate === 'gated' ? 'a gated repo' : `a repo whose gate is unknown (${refusal.detail})`;
     return { title: 'Dev build cannot host sessions on gated repos. Use the packaged build.', detail: `This worktree is in ${gate}.` };
   }
-  if (refusal.kind === 'chat_gated') {
-    const gate = refusal.gate === 'gated' ? 'a gated repo' : 'a repo whose gate is unknown';
-    return { title: 'Chat is refused on gated repos.', detail: `This worktree is in ${gate}: ${refusal.detail}.` };
-  }
   if (refusal.kind === 'keel_missing') return keelMissingRefusalText(refusal);
   const finding = refusal.finding;
   switch (finding.kind) {

@@ -10,6 +10,7 @@ const { GatePanel } = await importTsx<{ GatePanel: FunctionComponent<Record<stri
 function gatedView(checking: boolean): GateView {
   return {
     worktreeId: 'w1',
+    git: null,
     checking,
     checkedAt: '2026-12-07T10:00:00.000Z',
     check: { kind: 'read', ok: true, gated: true, risk: 'standard', rootRunId: 'rv-20261207T101712Z-f58ac8', reasons: [] },

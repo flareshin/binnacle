@@ -613,6 +613,16 @@ button.tb-chip.warn[aria-expanded='true'] {
   list-style: none;
 }
 
+.gp-commits {
+  margin-top: 6px;
+}
+
+.gp-commits li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .text-row {
   display: block;
   width: 100%;

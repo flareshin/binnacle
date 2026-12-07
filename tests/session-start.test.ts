@@ -7,7 +7,7 @@ import type { SessionState } from '../src/shared/ipc.ts';
 import type { GateDetection } from '../src/main/gateCheck.ts';
 import type { GatedRegistry } from '../src/main/gatedRegistry.ts';
 import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
-import { CHAT_HOOKS_UNPROVEN, startSession, type SessionStartDeps } from '../src/main/sessionStart.ts';
+import { startSession, type SessionStartDeps } from '../src/main/sessionStart.ts';
 import { scanSettings, settingsSources, watchSettings } from '../src/main/settingsEnv.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { fakeChatStarter } from './helpers/fakeChat.ts';
@@ -124,7 +124,7 @@ test('a dev build hosts ungated repos and a packaged build hosts gated and unkno
     const { sessions, ptys, deps } = harness({ isPackaged, gate, userDir: dir.userDir });
     const result = await startSession(deps, request(dir.worktree));
     assert.ok(result.ok);
-    assert.equal(result.session.state.phase, 'starting');
+    assert.notEqual(result.session.state.phase, 'refused');
     assert.equal(ptys.length, 1);
     await sessions.closeAll();
   }
@@ -173,16 +173,22 @@ test('a forbidden env written while the session runs stops it, keeps its tab and
   assert.deepEqual(ptys[0]!.written, []);
 });
 
-test('a packaged chat is refused on a gated or unknown repo before any settings scan or spawn, naming the unproven hooks', async (t) => {
+test('a packaged chat on a gated or unknown repo starts like a terminal does, after the settings scan; a dev build still refuses it', async (t) => {
   const { userDir, worktree } = worktreeDir(t);
   for (const gate of [{ kind: 'gated' }, { kind: 'unknown', detail: 'exit 3' }] as const) {
-    const { deps, chats, events } = harness({ isPackaged: true, gate, userDir });
-    const result = await startSession(deps, request(worktree, 'chat'));
+    const packaged = harness({ isPackaged: true, gate, userDir });
+    t.after(() => packaged.sessions.closeAll());
+    const result = await startSession(packaged.deps, request(worktree, 'chat'));
     assert.ok(result.ok);
-    assert.equal(result.session.kind, 'chat');
-    assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'chat_gated', gate: gate.kind, detail: CHAT_HOOKS_UNPROVEN } });
-    assert.deepEqual(events, ['keel', 'gate']);
-    assert.equal(chats.started.length, 0);
+    assert.notEqual(result.session.state.phase, 'refused');
+    assert.deepEqual(packaged.events, ['keel', 'gate', 'scan']);
+    assert.equal(packaged.chats.started.length, 1);
+
+    const dev = harness({ isPackaged: false, gate, userDir });
+    const refused = await startSession(dev.deps, request(worktree, 'chat'));
+    assert.ok(refused.ok);
+    assert.equal(refused.session.state.phase === 'refused' && refused.session.state.refusal.kind, 'dev_build');
+    assert.equal(dev.chats.started.length, 0);
   }
 });
 

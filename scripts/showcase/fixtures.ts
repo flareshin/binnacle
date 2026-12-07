@@ -1,7 +1,7 @@
 import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
 import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
-import type { GateSnapshot, GateView } from '../../src/shared/gate.ts';
+import type { GateSnapshot, GateView, GitReading } from '../../src/shared/gate.ts';
 import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionView } from '../../src/shared/ipc.ts';
 
 const HOME = '/Users/dev';
@@ -156,9 +156,27 @@ const DEPS_CHAIN = 'rv-20261206T163040Z-11c0a9';
 const CART_CHAIN = 'rv-20261207T094455Z-7be2d1';
 const CHECKED_AT = '2026-12-07T10:43:00';
 
+const SHOWCASE_GIT: GitReading = {
+  kind: 'read',
+  branch: 'docs/readme-refresh',
+  upstream: 'origin/docs/readme-refresh',
+  ahead: 2,
+  behind: 0,
+  staged: 1,
+  unstaged: 3,
+  untracked: 1,
+  conflicted: 0,
+  commits: [
+    { hash: '4c1e9ab', subject: 'README: install steps for a direct download', committedAt: '2026-12-07T10:31:00+09:00' },
+    { hash: 'a07d3f2', subject: 'docs: screenshots recaptured at 1440 px', committedAt: '2026-12-07T09:58:00+09:00' },
+    { hash: '9be2210', subject: 'README: key features table', committedAt: '2026-12-06T18:12:00+09:00' },
+  ],
+};
+
 function gated(worktreeId: string, view: Partial<GateView>): GateView {
   return {
     worktreeId,
+    git: null,
     checking: false,
     checkedAt: CHECKED_AT,
     check: { kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: null, reasons: [] },
@@ -172,6 +190,7 @@ function gated(worktreeId: string, view: Partial<GateView>): GateView {
 function ungated(worktreeId: string): GateView {
   return {
     worktreeId,
+    git: SHOWCASE_GIT,
     checking: false,
     checkedAt: CHECKED_AT,
     check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] },

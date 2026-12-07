@@ -24,6 +24,7 @@ import { detectKeel, execSetupCommand, INSTALL_SCRIPT_NAME, keelCheckoutDir, Kee
 import { checkKeelUpdate, KEEL_UPDATE_RECHECK_MS } from './keelUpdate.ts';
 import { KEEL_README_COMMANDS } from '../shared/keelSetup.ts';
 import { gitRunnerFor } from './git.ts';
+import { readGitStatus } from './gitStatus.ts';
 import { registerIpc, type IpcMainLike } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
 import { FIRES_LOG, keelLogsDir, readLogTail, sessionDenies, type SessionDeny } from './keelLogs.ts';
@@ -250,6 +251,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
   await controller.restoreSessions();
   gate = new GateProvider({
     runKeel: execKeel,
+    readGit: (worktreePath) => readGitStatus(git, worktreePath),
     keelPath: binaryPath(runtime.binaries, 'keel'),
     env: runtime.spawnEnv,
     logsDir: keelLogsDir(runtime.spawnEnv),

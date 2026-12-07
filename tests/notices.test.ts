@@ -66,6 +66,7 @@ function chain(id: string, verdict: ChainReading['verdict'], approved = false): 
 function view(worktreeId: string, readChain: ChainReading | null): GateView {
   return {
     worktreeId,
+    git: null,
     checking: false,
     checkedAt: '2026-12-07T10:00:00.000Z',
     check: { kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: readChain?.id ?? null, reasons: [] },

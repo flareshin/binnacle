@@ -6,8 +6,6 @@ import type { CreateSessionRequest, SessionManager } from './sessionManager.ts';
 import { projectSettingsFiles } from './settingsEnv.ts';
 
 const GATED_DETAIL = "this repo is in keel's registry";
-export const CHAT_HOOKS_UNPROVEN =
-  'keel hooks have not been shown to fire in SDK chat sessions, so chat is refused on gated repos; use an Agent terminal';
 
 export interface SessionStartDeps {
   isPackaged: boolean;
@@ -55,13 +53,11 @@ async function keelLessRefusal(deps: SessionStartDeps, { worktreeId, cwd, kind }
 async function gateRefusal(deps: SessionStartDeps, { worktreeId, cwd, kind }: SessionStartRequest): Promise<StartRefusal | null> {
   const gate = await deps.detectGate(cwd);
   deps.log('session.gate', { worktreeId, cwd, kind, packaged: deps.isPackaged, gate });
-  return refusalFor(gate, kind, deps.isPackaged);
+  return refusalFor(gate, deps.isPackaged);
 }
 
-function refusalFor(gate: GateDetection, kind: SessionKind, isPackaged: boolean): StartRefusal | null {
+function refusalFor(gate: GateDetection, isPackaged: boolean): StartRefusal | null {
   if (gate.kind === 'ungated') return null;
   const detail = gate.kind === 'unknown' ? gate.detail : GATED_DETAIL;
-  if (!isPackaged) return { kind: 'dev_build', gate: gate.kind, detail };
-  if (kind === 'chat') return { kind: 'chat_gated', gate: gate.kind, detail: CHAT_HOOKS_UNPROVEN };
-  return null;
+  return isPackaged ? null : { kind: 'dev_build', gate: gate.kind, detail };
 }

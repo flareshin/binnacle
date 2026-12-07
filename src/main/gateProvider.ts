@@ -9,6 +9,7 @@ import {
   type DenyReading,
   type GateSnapshot,
   type GateView,
+  type GitReading,
   type ShowReading,
 } from '../shared/gate.ts';
 import { readKeelCheck, unknownReading, type KeelRunner } from './gateCheck.ts';
@@ -39,6 +40,7 @@ export interface GateProviderDeps {
   log: Logger;
   notifyChanged: () => void;
   viewRead?: (view: GateView) => void;
+  readGit?: (worktreePath: string) => Promise<GitReading>;
 }
 
 export type ChainConfirmation =
@@ -163,6 +165,7 @@ export class GateProvider {
     const chain = show.kind === 'read' ? show.chain : null;
     return {
       worktreeId: worktree.id,
+      git: this.#deps.readGit ? await this.#deps.readGit(worktree.path) : null,
       checking: false,
       checkedAt: this.#deps.now().toISOString(),
       check,
@@ -234,5 +237,5 @@ export class GateProvider {
 }
 
 function unreadView(worktreeId: string): GateView {
-  return { worktreeId, checking: false, checkedAt: null, check: null, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
+  return { worktreeId, git: null, checking: false, checkedAt: null, check: null, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
 }

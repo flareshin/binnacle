@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { ChainReading, CheckReading, DenyReading, GateView, ReadinessReason } from '../../shared/gate.ts';
+import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
 import { CHECKING_TEXT, clockTime, gateRowValue, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
 
@@ -65,12 +65,41 @@ function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps)
           {check.reasons.length > 0 && <WhyNotReady reasons={check.reasons} />}
         </>
       )}
+      {view.git && <GitRows git={view.git} />}
       <Denies denies={view.denies} openSessions={openSessions} onJumpToSession={onJumpToSession} />
       <div className="gp-group gp-footer">
         <div>registry not tracked yet</div>
         <div>{view.checking || view.checkedAt === null ? CHECKING_TEXT : `checked ${clockTime(view.checkedAt)}`}</div>
       </div>
     </>
+  );
+}
+
+function GitRows({ git }: { git: GitReading }) {
+  if (git.kind === 'unknown') {
+    return (
+      <div className="gp-group" aria-label="Git">
+        <div className="gp-section-title">GIT</div>
+        <div className="gp-detail">{git.detail}</div>
+      </div>
+    );
+  }
+  return (
+    <div className="gp-group" aria-label="Git">
+      <div className="gp-section-title">GIT</div>
+      <Row label="branch" value={git.branch ?? 'detached HEAD'} mono />
+      <Row label="upstream" value={gitUpstreamText(git)} />
+      <Row label="changes" value={gitChangesText(git)} />
+      {git.commits.length > 0 && (
+        <ul className="gp-list gp-commits" aria-label="Recent commits">
+          {git.commits.map((commit) => (
+            <li key={commit.hash} title={commit.committedAt}>
+              <span className="mono">{commit.hash}</span> {commit.subject}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

@@ -111,6 +111,7 @@ Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **keel's judgment:** the review verdict, chain id and number of links; whether tests evidence exists (`tests recorded` or `tests none`).
 - **Unverified:** the review score, finding counts and test counts, with the "unverified" mark.
 - **Why not ready:** the reasons from `keel evidence check`.
+- **Git:** for every worktree, gated or not: branch, upstream with ahead and behind (`origin/main · 2 ahead`, `none`, `gone`), changes (`1 staged · 3 unstaged · 1 untracked` or `clean`) and the last five commits as short hash and subject. Plain text, no buttons, no colour.
 - **Recent denies:** each with its time, rule id and the session tab it came from. Clicking one jumps to that tab. If the tab is closed, the row says "(session closed)" and does nothing.
 - **Registry:** `registry unchanged`, or a warning when the repo's registry row changed.
 - **Last read:** when keel was last read ("checked 10:43"). While reading, rows show "checking…".
