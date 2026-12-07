@@ -11,17 +11,17 @@ export async function fetchBaseBranches(git: GitRunner, root: string): Promise<B
   const fetched = await git('fetchAll', root);
   const listed = await listBaseBranches(git, root);
   if (!listed.ok) return listed;
-  return { ...listed, fetchFailed: fetched.ok ? null : firstLine(fetched) };
+  return { ...listed, fetchFailed: fetched.ok ? null : gitFailureLine(fetched) };
 }
 
 export async function listBaseBranches(git: GitRunner, root: string): Promise<BaseBranches> {
   const remote = await git('remoteBranches', root);
-  if (!remote.ok) return { ok: false, error: `Git failed: ${firstLine(remote)}` };
+  if (!remote.ok) return { ok: false, error: `Git failed: ${gitFailureLine(remote)}` };
   const remoteBases = refNames(remote.stdout, REMOTE_PREFIX);
   if (remoteBases.length > 0) return { ok: true, source: 'remote', bases: remoteBases };
 
   const local = await git('localBranches', root);
-  if (!local.ok) return { ok: false, error: `Git failed: ${firstLine(local)}` };
+  if (!local.ok) return { ok: false, error: `Git failed: ${gitFailureLine(local)}` };
   return { ok: true, source: 'local', bases: refNames(local.stdout, LOCAL_PREFIX) };
 }
 
@@ -44,7 +44,7 @@ export async function createWorktree(git: GitRunner, exists: PathExists, request
   if (exists(folder)) return { ok: false, error: 'Folder exists' };
 
   const added = await git('worktreeAdd', root, { branch, path: folder, base });
-  if (!added.ok) return { ok: false, error: `git worktree add failed: ${firstLine(added)}` };
+  if (!added.ok) return { ok: false, error: `git worktree add failed: ${gitFailureLine(added)}` };
   return { ok: true, path: folder };
 }
 
@@ -70,7 +70,7 @@ export async function removeWorktree(git: GitRunner, root: string, worktreePath:
   if (changed === null) return { ok: false, error: 'Could not read the worktree status' };
   if (changed > 0) return { ok: false, error: changedFilesMessage(changed), changedFiles: changed };
   const removed = await git('worktreeRemove', root, { path: worktreePath });
-  if (!removed.ok) return { ok: false, error: `git worktree remove failed: ${firstLine(removed)}` };
+  if (!removed.ok) return { ok: false, error: `git worktree remove failed: ${gitFailureLine(removed)}` };
   return { ok: true };
 }
 
@@ -83,7 +83,7 @@ function refNames(stdout: string, prefix: string): string[] {
     .filter((name, index, names) => names.indexOf(name) === index);
 }
 
-function firstLine(result: Extract<GitResult, { ok: false }>): string {
+export function gitFailureLine(result: Extract<GitResult, { ok: false }>): string {
   const line = result.stderr.split('\n').find((candidate) => candidate.trim().length > 0)?.trim();
   return line ?? `exit ${String(result.code)}`;
 }

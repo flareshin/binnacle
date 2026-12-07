@@ -16,12 +16,16 @@ export const GIT_COMMAND_TABLE = {
   changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
   worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
   worktreeRemove: ['worktree', 'remove', '--', '<path>'],
+  originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
+  diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z', '--merge-base', '<base>', '--'],
+  diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', '<base>', '--', '<file>'],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
 export type GitCommandName = keyof typeof GIT_COMMAND_TABLE;
 
 export const GIT_COMMAND_CONFIG = {
   fetchAll: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
+  diffFile: ['--literal-pathspecs'],
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 
 const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {
@@ -38,11 +42,13 @@ export interface GitParams {
   branch?: string;
   path?: string;
   base?: string;
+  file?: string;
 }
 
 type ParamName = keyof GitParams;
 
-const PLACEHOLDER = /<(branch|path|base)>/g;
+const PLACEHOLDER = /<(branch|path|base|file)>/g;
+const MAX_FILE_PATH_LENGTH = 4096;
 const REF_CHARACTERS = /^[A-Za-z0-9._\/-]+$/;
 const MAX_REF_LENGTH = 200;
 
@@ -58,9 +64,20 @@ export function gitArgv(name: GitCommandName, params: GitParams = {}): string[] 
 
 function checkedParam(name: ParamName, value: string | undefined): string {
   if (value === undefined) throw new Error(`git parameter missing: ${name}`);
-  const valid = name === 'path' ? isWorktreeFolder(value) : name === 'branch' ? isBranchName(value) : isRefName(value);
+  const valid = PARAM_CHECKS[name](value);
   if (!valid) throw new Error(`git parameter refused: ${name}`);
   return value;
+}
+
+const PARAM_CHECKS: Record<ParamName, (value: string) => boolean> = {
+  branch: (value) => isBranchName(value),
+  path: (value) => isWorktreeFolder(value),
+  base: (value) => isRefName(value),
+  file: (value) => isRepoFilePath(value),
+};
+
+export function isRepoFilePath(value: string): boolean {
+  return value.length > 0 && value.length <= MAX_FILE_PATH_LENGTH && !value.includes('\0') && !value.startsWith('/');
 }
 
 export function isBranchName(value: string): boolean {

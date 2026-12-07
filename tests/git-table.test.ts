@@ -26,6 +26,9 @@ test('the command table is pinned', () => {
     changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
     worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
     worktreeRemove: ['worktree', 'remove', '--', '<path>'],
+    originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
+    diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z', '--merge-base', '<base>', '--'],
+    diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', '<base>', '--', '<file>'],
   });
 });
 
@@ -38,7 +41,7 @@ test('the only worktree writes are add and remove, and neither forces', () => {
   }
 });
 
-const PARAMS = { branch: 'feat/login', path: '/repos/web-app-feat-login', base: 'origin/main' };
+const PARAMS = { branch: 'feat/login', path: '/repos/web-app-feat-login', base: 'origin/main', file: 'src/app.ts' };
 
 test('every built argv disables fsmonitor first and uses an allowed subcommand after its config', () => {
   for (const name of Object.keys(GIT_COMMAND_TABLE) as GitCommandName[]) {
@@ -50,9 +53,10 @@ test('every built argv disables fsmonitor first and uses an allowed subcommand a
   }
 });
 
-test('fetch runs plain ssh with no credential helper and no ext transport', () => {
+test('fetch runs plain ssh with no credential helper and no ext transport, and a file diff reads its path literally', () => {
   assert.deepEqual(GIT_COMMAND_CONFIG, {
     fetchAll: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
+    diffFile: ['--literal-pathspecs'],
   });
   assert.deepEqual(gitArgv('fetchAll'), [
     '-c', 'core.fsmonitor=false',
@@ -88,6 +92,9 @@ test('hostile parameter values cannot add an option or force', () => {
   for (const branch of hostileBranches) {
     assert.throws(() => gitArgv('worktreeAdd', { ...PARAMS, branch }), /refused/, branch);
   }
+  for (const file of ['', '/etc/passwd', 'a\0b', 'x'.repeat(4097)]) {
+    assert.throws(() => gitArgv('diffFile', { ...PARAMS, file }), /refused/, file);
+  }
   for (const base of ['--force', '-f', '--upload-pack=x', 'origin/../x']) {
     assert.throws(() => gitArgv('worktreeAdd', { ...PARAMS, base }), /refused/, base);
   }
@@ -102,4 +109,11 @@ test('no table entry carries a forcing, hook-skipping or command-running argumen
   for (const argv of Object.values(GIT_COMMAND_TABLE)) {
     for (const token of argv) assert.doesNotMatch(token, forbidden);
   }
+});
+
+test('a file diff puts the file after the end of options and its pathspec magic is off', () => {
+  assert.deepEqual(gitArgv('diffFile', { base: 'main', file: ':(glob)**' }), [
+    '-c', 'core.fsmonitor=false', '--literal-pathspecs',
+    'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', 'main', '--', ':(glob)**',
+  ]);
 });
