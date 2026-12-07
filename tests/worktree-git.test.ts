@@ -42,7 +42,7 @@ test('a worktree is created next to the repo on a new branch from the chosen bas
   t.after(box.cleanup);
   const repo = box.initRepo('web-app');
   const result = await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'feat/login' });
-  assert.deepEqual(result, { ok: true, path: path.join(box.dir, 'web-app-feat-login') });
+  assert.deepEqual(result, { ok: true, path: path.join(box.dir, 'web-app-feat-login'), baseRef: 'refs/heads/main' });
   assert.equal(box.fixtureGit(path.join(box.dir, 'web-app-feat-login'), 'rev-parse', '--abbrev-ref', 'HEAD').trim(), 'feat/login');
 });
 

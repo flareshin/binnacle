@@ -11,6 +11,7 @@ export interface DiffTarget {
   worktreePath: string;
   projectRoot: string;
   mainBranch: string | null;
+  recordedBase: string | null;
 }
 
 export type IntegrationBase = { ok: true; base: string } | { ok: false; error: string };
@@ -34,7 +35,7 @@ export class DiffReader {
     this.#listed.delete(worktreeId);
     const target = this.#target(worktreeId);
     if (target === null) return { kind: 'failed', base: null, error: 'Unknown worktree' };
-    const resolved = await integrationBase(this.#git, target.projectRoot, target.mainBranch);
+    const resolved = target.recordedBase === null ? await integrationBase(this.#git, target.projectRoot, target.mainBranch) : { ok: true as const, base: target.recordedBase };
     if (!resolved.ok) return { kind: 'failed', base: null, error: resolved.error };
     const base = resolved.base;
 

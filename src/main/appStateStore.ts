@@ -17,9 +17,10 @@ export interface AppState {
   lastSeenDataDirs: DataDirValues | null;
   confirmedPluginDirs: string | null;
   spawned: SpawnRecord[];
+  worktreeBases: Record<string, string>;
 }
 
-const EMPTY_STATE: AppState = { confirmedDataDirs: null, lastSeenDataDirs: null, confirmedPluginDirs: null, spawned: [] };
+const EMPTY_STATE: AppState = { confirmedDataDirs: null, lastSeenDataDirs: null, confirmedPluginDirs: null, spawned: [], worktreeBases: {} };
 
 export class AppStateStore {
   readonly #file: string;
@@ -85,6 +86,22 @@ export class AppStateStore {
     this.#save();
   }
 
+  recordWorktreeBase(worktreePath: string, baseRef: string): void {
+    this.#state.worktreeBases = { ...this.#state.worktreeBases, [worktreePath]: baseRef };
+    this.#save();
+  }
+
+  worktreeBase(worktreePath: string): string | null {
+    return Object.hasOwn(this.#state.worktreeBases, worktreePath) ? this.#state.worktreeBases[worktreePath]! : null;
+  }
+
+  forgetWorktreeBase(worktreePath: string): void {
+    if (!Object.hasOwn(this.#state.worktreeBases, worktreePath)) return;
+    const { [worktreePath]: _forgotten, ...rest } = this.#state.worktreeBases;
+    this.#state.worktreeBases = rest;
+    this.#save();
+  }
+
   clearSpawns(): void {
     this.#state.spawned = [];
     this.#save();
@@ -113,6 +130,7 @@ function parseState(stored: unknown): AppState {
     lastSeenDataDirs: parseDataDirs(raw.lastSeenDataDirs),
     confirmedPluginDirs: typeof raw.confirmedPluginDirs === 'string' ? raw.confirmedPluginDirs : null,
     spawned: Array.isArray(raw.spawned) ? raw.spawned.filter(isSpawnRecord) : [],
+    worktreeBases: parseWorktreeBases(raw.worktreeBases),
   };
 }
 
@@ -124,6 +142,11 @@ function parseDataDirs(value: unknown): DataDirValues | null {
     if (typeof entry === 'string') values[name] = entry;
   }
   return values;
+}
+
+function parseWorktreeBases(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].startsWith('refs/')));
 }
 
 function isSpawnRecord(value: unknown): value is SpawnRecord {

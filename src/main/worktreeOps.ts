@@ -1,4 +1,4 @@
-import type { BaseBranchList, BaseBranches, CreateWorktreeResult, RemoveWorktreeResult } from '../shared/ipc.ts';
+import type { BaseBranchList, BaseBranches, RemoveWorktreeResult } from '../shared/ipc.ts';
 import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts';
 import { isBranchName, isWorktreeFolder, type GitResult, type GitRunner } from './git.ts';
 
@@ -25,13 +25,15 @@ export async function listBaseBranches(git: GitRunner, root: string): Promise<Ba
   return { ok: true, source: 'local', bases: refNames(local.stdout, LOCAL_PREFIX) };
 }
 
+export type CreatedWorktree = { ok: true; path: string; baseRef: string } | { ok: false; error: string };
+
 export interface CreateWorktreeRequest {
   root: string;
   base: string;
   branch: string;
 }
 
-export async function createWorktree(git: GitRunner, exists: PathExists, request: CreateWorktreeRequest): Promise<CreateWorktreeResult> {
+export async function createWorktree(git: GitRunner, exists: PathExists, request: CreateWorktreeRequest): Promise<CreatedWorktree> {
   const { root, base, branch } = request;
   if (!isBranchName(branch)) return { ok: false, error: 'Invalid branch name' };
   const folder = worktreeFolder(root, branch);
@@ -45,7 +47,7 @@ export async function createWorktree(git: GitRunner, exists: PathExists, request
 
   const added = await git('worktreeAdd', root, { branch, path: folder, base });
   if (!added.ok) return { ok: false, error: `git worktree add failed: ${gitFailureLine(added)}` };
-  return { ok: true, path: folder };
+  return { ok: true, path: folder, baseRef: `${listed.source === 'remote' ? REMOTE_PREFIX : LOCAL_PREFIX}${base}` };
 }
 
 export async function countChangedFiles(git: GitRunner, worktreePath: string): Promise<number | null> {

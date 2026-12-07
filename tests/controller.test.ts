@@ -18,6 +18,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   const killed: number[] = [];
+  const appState = new AppStateStore(dataDir);
   let nextId = 0;
   const sessions = new SessionManager(
     {
@@ -43,7 +44,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
     },
     projects: new ProjectRegistry(),
     projectStore: new ProjectStore(dataDir),
-    appState: new AppStateStore(dataDir),
+    appState,
     sessions,
     firstLaunch: { dataDirsConfirmed, dataDirChanges: [] },
     git: box.git,
@@ -53,7 +54,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
     notifyChanged: () => {},
     now: () => new Date('2026-12-07T00:00:00Z'),
   });
-  return { box, dataDir, controller, sessions, killed };
+  return { box, dataDir, controller, sessions, killed, appState };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -163,4 +164,17 @@ test('the user plugin dirs refuse a session until the owner confirms that exact 
   const reloaded = new AppStateStore(dataDir);
   reloaded.load();
   assert.equal(reloaded.state().confirmedPluginDirs, '/Users/owner/plugins');
+});
+
+test('creating a worktree records the base it was created from, and removing it forgets the base', async (t) => {
+  const { box, controller, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  assert.equal(appState.worktreeBase(created.path), 'refs/heads/main');
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: true });
+  assert.equal(appState.worktreeBase(created.path), null);
 });

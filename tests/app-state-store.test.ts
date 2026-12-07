@@ -74,3 +74,16 @@ test('spawn records are added, replaced by pid and removed', (t) => {
   store.clearSpawns();
   assert.deepEqual(store.state().spawned, []);
 });
+
+test('the base a worktree was created from persists by worktree path and can be forgotten', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.equal(store.worktreeBase('/repos/web-app-feat'), null);
+  store.recordWorktreeBase('/repos/web-app-feat', 'refs/remotes/origin/release');
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.equal(reloaded.worktreeBase('/repos/web-app-feat'), 'refs/remotes/origin/release');
+  reloaded.forgetWorktreeBase('/repos/web-app-feat');
+  assert.equal(reloaded.worktreeBase('/repos/web-app-feat'), null);
+});

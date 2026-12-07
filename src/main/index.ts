@@ -211,7 +211,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     const location = projects.locate(worktreeId);
     if (!location) return null;
     const mainWorktree = location.project.worktrees.find((worktree) => worktree.path === location.project.root);
-    return { worktreePath: location.worktree.path, projectRoot: location.project.root, mainBranch: mainWorktree?.branch ?? null };
+    return { worktreePath: location.worktree.path, projectRoot: location.project.root, mainBranch: mainWorktree?.branch ?? null, recordedBase: appState.worktreeBase(location.worktree.path) };
   });
   return { runtime, controller, sessions, gate, diff, smokeOutput };
 }

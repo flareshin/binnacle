@@ -7,7 +7,7 @@ import { DIFF_LINE_CAP, diffHeaderText, emptyDiffText, patchLineKinds } from '..
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 
 function readerFor(box: GitSandbox, worktreePath: string, projectRoot = worktreePath, mainBranch: string | null = 'main') {
-  return new DiffReader(box.git, (worktreeId) => (worktreeId === 'w1' ? { worktreePath, projectRoot, mainBranch } : null));
+  return new DiffReader(box.git, (worktreeId) => (worktreeId === 'w1' ? { worktreePath, projectRoot, mainBranch, recordedBase: null } : null));
 }
 
 test('a repo without a remote diffs against its local main, listing tracked changes with counts and untracked files by name', async (t) => {
@@ -171,4 +171,21 @@ test('numstat and status parsing: binary dashes, tabs in names, renames skip the
 test('patch lines: header lines are meta, and + and - count only inside hunks', () => {
   const lines = ['diff --git a/x b/x', '--- a/x', '+++ b/x', '@@ -1 +1,2 @@', ' same', '-old', '+new', '++plus'];
   assert.deepEqual(patchLineKinds(lines), ['meta', 'meta', 'meta', 'hunk', 'context', 'deleted', 'added', 'added']);
+});
+
+test('a worktree with a recorded base diffs against that base, not the default branch', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('recorded');
+  box.fixtureGit(repo, 'branch', 'release');
+  box.commitFile(repo, 'later.txt', 'on main only\n');
+  const reader = new DiffReader(box.git, (worktreeId) => (worktreeId === 'w1' ? { worktreePath: repo, projectRoot: repo, mainBranch: 'main', recordedBase: 'refs/heads/release' } : null));
+  const summary = await reader.summary('w1');
+  assert.deepEqual(summary, {
+    kind: 'read',
+    base: 'refs/heads/release',
+    files: [{ path: 'later.txt', change: 'diffed', added: 1, deleted: 0, binary: false }],
+    added: 1,
+    deleted: 0,
+  });
 });

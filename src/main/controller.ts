@@ -120,11 +120,11 @@ export class AppController {
     if (!project) return { ok: false, error: 'Unknown project' };
     const result = await createWorktree(git, pathExists, { root: project.root, base, branch });
     log('worktree.create', { root: project.root, base, branch, ...result });
-    if (result.ok) {
-      await projects.refresh(projectId, git);
-      this.#deps.notifyChanged();
-    }
-    return result;
+    if (!result.ok) return result;
+    this.#deps.appState.recordWorktreeBase(result.path, result.baseRef);
+    await projects.refresh(projectId, git);
+    this.#deps.notifyChanged();
+    return { ok: true, path: result.path };
   }
 
   async removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan> {
@@ -152,6 +152,7 @@ export class AppController {
     await this.#closeSessionsIn([worktreeId]);
     const result = await removeWorktree(git, location.project.root, location.worktree.path);
     log('worktree.remove', { path: location.worktree.path, ...result });
+    if (result.ok) this.#deps.appState.forgetWorktreeBase(location.worktree.path);
     await projects.refresh(location.project.id, git);
     this.#deps.notifyChanged();
     return result;
