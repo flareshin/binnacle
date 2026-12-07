@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createElement, type FunctionComponent } from 'react';
+import { createElement, type FunctionComponent, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BinaryView } from '../src/shared/ipc.ts';
-import { DEFAULT_PREFERENCES, isPreferencesPatch, terminalFontStack, type Preferences } from '../src/shared/preferences.ts';
+import { readFileSync } from 'node:fs';
+import { DEFAULT_PREFERENCES, isPreferencesPatch, terminalFontStack, type Preferences, type PreferencesPatch } from '../src/shared/preferences.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { PreferencesSheet, scrollbackChoices } = await importTsx<{
-  PreferencesSheet: FunctionComponent<Record<string, unknown>>;
+  PreferencesSheet: FunctionComponent<Record<string, unknown>> & ((props: Record<string, unknown>) => ReactElement);
   scrollbackChoices: (current: number) => number[];
 }>('src/renderer/components/PreferencesSheet.tsx');
 
@@ -67,4 +68,58 @@ test('a font name is quoted into the stack with fixed fallbacks, and a name that
   for (const terminalFontFamily of ['SF Mono', 'Menlo', 'JetBrainsMono Nerd Font', 'Fira_Code-Retina', 'M. 1m']) {
     assert.equal(isPreferencesPatch({ terminalFontFamily }), true, terminalFontFamily);
   }
+});
+
+type ElementProps = Record<string, unknown> & { children?: unknown };
+
+function elementsIn(node: unknown): Array<ReactElement<ElementProps>> {
+  if (Array.isArray(node)) return node.flatMap(elementsIn);
+  if (typeof node !== 'object' || node === null || !('props' in node)) return [];
+  const element = node as ReactElement<ElementProps>;
+  return [element, ...elementsIn(element.props.children)];
+}
+
+function sheetElements(preferences: Preferences, onChange: (patch: PreferencesPatch) => void): Array<ReactElement<ElementProps>> {
+  return elementsIn(PreferencesSheet({ preferences, binaries: BINARIES, onChange, onDismiss: () => {} }));
+}
+
+test('picking a theme, a font size or a scrollback sends that one field, in the order of the selects', () => {
+  const sent: PreferencesPatch[] = [];
+  const selects = sheetElements(DEFAULT_PREFERENCES, (patch) => sent.push(patch)).filter((element) => element.type === 'select');
+  assert.equal(selects.length, 3);
+  const picks = ['dark', '18', '10000'];
+  selects.forEach((select, index) => (select.props.onChange as (event: unknown) => void)({ target: { value: picks[index] } }));
+  assert.deepEqual(sent, [{ theme: 'dark' }, { terminalFontSize: 18 }, { terminalScrollback: 10_000 }]);
+});
+
+test('a committed font name sends only the font, and Reset to defaults sends every default', () => {
+  const sent: PreferencesPatch[] = [];
+  const elements = sheetElements({ ...DEFAULT_PREFERENCES, terminalFontSize: 20 }, (patch) => sent.push(patch));
+  const fontField = elements.find((element) => typeof element.props.onCommit === 'function');
+  (fontField!.props.onCommit as (family: string) => void)('JetBrains Mono');
+  const reset = elements.find((element) => element.type === 'button' && element.props.children === 'Reset to defaults');
+  (reset!.props.onClick as () => void)();
+  assert.deepEqual(sent, [
+    { terminalFontFamily: 'JetBrains Mono' },
+    { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000 },
+  ]);
+});
+
+test('the font field commits on Enter and on leaving the field, and passes a saved name to the sheet', () => {
+  const sheet = readFileSync(new URL('../src/renderer/components/PreferencesSheet.tsx', import.meta.url), 'utf8');
+  assert.match(sheet, /<form className="field" onSubmit=\{commitOnEnter\}>/);
+  assert.match(sheet, /\n        onBlur=\{commit\}\n/);
+  assert.match(sheet, /const commitOnEnter = \(event: FormEvent\) => \{\n    event\.preventDefault\(\);\n    commit\(\);\n  \};/);
+  assert.match(sheet, /if \(decision\.kind === 'save'\) onCommit\(decision\.family\);/);
+});
+
+test('the app opens the sheet on the open-preferences command and sends each change to main', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /const requestedSheet = sheetRequestedBy\(command\);/);
+  assert.match(app, /else if \(requestedSheet === 'preferences'\) setPreferencesRequested\(true\);/);
+  assert.match(app, /const showPreferencesSheet = preferencesSheetOpen\(\{\n    requested: preferencesRequested,/);
+  assert.match(
+    app,
+    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n        \/>/,
+  );
 });

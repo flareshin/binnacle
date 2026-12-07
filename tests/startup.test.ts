@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { AppSnapshot } from '../src/shared/ipc.ts';
 import type { ThemeChoice } from '../src/shared/menu.ts';
@@ -166,4 +167,13 @@ test('when the app failed to start, a theme picked in the menu is applied withou
   saveThemeChoice('dark');
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(appliedDirectly, ['dark']);
+});
+
+test('main applies the stored theme while the state loads and saves a theme picked from the menu', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.ok(main.includes('const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice));'));
+  assert.ok(main.includes('const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme);'));
+  assert.ok(main.includes('const saveThemeChoice = themeChoiceSaver(starting, applyTheme);'));
+  assert.ok(main.includes('  const appState = new AppStateStore(dataDir);\n  loadAppState(appState, applyTheme, log);\n'));
+  assert.ok(main.includes('        setTheme: onThemeChosen,'));
 });

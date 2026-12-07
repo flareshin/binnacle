@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { MENU_COMMANDS } from '../src/shared/menu.ts';
 import { fontFamilyCommit, preferencesSheetOpen, selectPatch, sheetRequestedBy } from '../src/renderer/state/preferencesSheet.ts';
@@ -53,4 +54,32 @@ test('an open terminal takes the new font, size and scrollback, and is refitted 
   applyTerminalAppearance(hidden, appearance, 0, () => void refits++);
   assert.deepEqual(hidden.options, appearance);
   assert.equal(refits, 1);
+});
+
+function rendererSource(file: string): string {
+  return readFileSync(new URL(`../src/renderer/${file}`, import.meta.url), 'utf8');
+}
+
+test('an open terminal view re-applies its appearance whenever the stored font, size or scrollback changes', () => {
+  const view = rendererSource('terminal/TerminalView.tsx');
+  assert.ok(view.includes('  const { fontFamily, fontSize, scrollback } = terminalAppearance(preferences);'));
+  assert.ok(
+    view.includes(
+      [
+        '  useEffect(() => {',
+        '    const terminal = terminalRef.current;',
+        '    if (!terminal) return;',
+        '    applyTerminalAppearance(terminal, { fontFamily, fontSize, scrollback }, hostRef.current?.offsetWidth ?? 0, () => fitRef.current?.());',
+        '  }, [fontFamily, fontSize, scrollback]);',
+      ].join('\n'),
+    ),
+  );
+});
+
+test('the stored preferences reach every terminal view and the size measured for a new terminal', () => {
+  assert.ok(rendererSource('App.tsx').includes('  const preferences = snapshot?.preferences ?? DEFAULT_PREFERENCES;'));
+  assert.match(rendererSource('App.tsx'), /<SessionArea\n(?: {12}[^\n]*\n)*? {12}preferences=\{preferences\}\n/);
+  const area = rendererSource('components/SessionArea.tsx');
+  assert.match(area, /<TerminalView [^\n]* preferences=\{props\.preferences\} /);
+  assert.ok(area.includes('measureTerminalSize(measureRef.current, terminalAppearance(props.preferences))'));
 });
