@@ -231,7 +231,7 @@ Accepted by a Fable decision while the owner was away; not part of the reviewed 
   - The renderer loads from `app://binnacle/index.html`; the `GrantFileProtocolExtraPrivileges` fuse is off.
   - Switching to a terminal tab no longer focuses it; ⌘L does.
 - Stage 6 review fixes (overnight build, same review status):
-  - Accepted limit: allow rules and hooks in agent-writable settings (the worktree's `.claude/settings.json` and `.claude/settings.local.json`) bypass the permission cards. While a terminal or chat runs, the settings watcher compares their `permissions` and `hooks` with the values it saw at the first tick and shows a banner "settings changed: permissions/hooks" on each change. It does not stop the session. Changes in user settings are not flagged.
+  - Accepted limit: allow rules and hooks in agent-writable settings (the worktree's `.claude/settings.json` and `.claude/settings.local.json`) bypass the permission cards. While a terminal or chat runs, the settings watcher compares their `permissions` and `hooks` with the values it last saw (first read at the first tick) and shows a banner "settings changed: permissions/hooks" on each change. It does not stop the session. Changes in user settings are not flagged.
   - "Allow for this session" is keyed on the tool plus the canonical JSON (sorted keys) of the whole input, so only an identical call is allowed without a card. A call with no target field to show (command, file path, path, pattern, URL, query, description) gets only Allow once and Deny.
   - The permission card shows the tool input as JSON, cut to its first 2000 characters, as plain wrapped text below the target.
   - A question request with no readable question or more than four is denied at once with a notice card.
