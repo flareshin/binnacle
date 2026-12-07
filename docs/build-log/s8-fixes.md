@@ -28,7 +28,7 @@ Frontend files (`src/renderer`, `src/preload`, `src/shared/auth.ts`) were writte
 - The digest that gets pinned is the one of the value the dialog showed, read before it opened. A settings change while the dialog is open stays pending (tested).
 - Only one owner dialog can be open at a time. An empty value, or one over 4096 characters, opens no dialog. These are the old IPC "empty value" and "over-long value" guards, moved to the value main reads, because the IPC no longer carries a value.
 - The snapshot's `credentialHelpers.pending` is now `{ file, key, digestPrefix }` (12 hex characters). The renderer never receives the helper value.
-- The sheet shows the key, the file and `SHA-256 <prefix>…`, with a "Review in system dialog…" button.
+- The sheet shows the key, the file and `SHA-256 <prefix>…`, with a "Review in confirmation window…" button.
 - Logs name the key, the file, whether the dialog opened and the answer. They never contain the dialog text.
 - `smoke.ts` used to confirm plugin dirs directly. It now only logs `smoke.plugin_dirs_pending`, so the smoke path has no way to pin without the owner.
 
@@ -161,7 +161,7 @@ Partial hiding and owner verification cannot both hold. So the coordinator repla
 - The controller pins only when the dialog is pinnable and the confirm button came back. A fake dialog that returns the confirm button for a refused value still pins nothing.
 - Logs carry `refusedSecretShape`, and no longer the plugin dirs value.
 - The same assessment applies to `CLAUDE_CODE_PLUGIN_DIRS`.
-- The sheet text now says the command is shown in full only in the system dialog, and that a value with a credential is not pinned.
+- The sheet text now says the command is shown in full only in the confirmation window, and that a value with a credential is not pinned.
 
 **Tests, red first** (`owner-confirm.test.ts` would not import `assessValue`; the IPC-route controller test failed, 11/12):
 - Every probe from both reviews is either refused with only "Close", or shown verbatim in full. The probes: the Bearer path, the Bearer host, `api_key_/../`, `xoxb-/../`, the relative script path, a base64 key with `/`, a JWT outside Bearer, `$(…|sh)` behind Bearer, and `sh -c "$(curl …|sh)"`.

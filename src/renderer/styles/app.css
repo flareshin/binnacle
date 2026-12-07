@@ -2118,6 +2118,7 @@ dialog.sheet .inline-error {
   font-size: 12px;
   overflow-wrap: anywhere;
   box-shadow: var(--shadow-overlay);
+  pointer-events: none;
 }
 
 body.owner-window {
