@@ -7,6 +7,7 @@ import type { GateProvider } from './gateProvider.ts';
 import type { SessionRoot } from './memory.ts';
 import type { AppServices } from './ipcHandlers.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
+import type { WorktreeTitleReader } from './worktreeTitles.ts';
 
 export interface StartedApp {
   controller: Pick<
@@ -34,6 +35,7 @@ export interface StartedApp {
   sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
   diff: Pick<DiffReader, 'summary' | 'file'>;
+  titles: Pick<WorktreeTitleReader, 'read'>;
 }
 
 export interface WindowServices {
@@ -71,6 +73,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     createWorktree: async (projectId, base, branch) => (await ready()).controller.createWorktree(projectId, base, branch),
     removalPlan: async (worktreeId) => (await ready()).controller.removalPlan(worktreeId),
     removeWorktree: async (worktreeId) => (await ready()).controller.removeWorktree(worktreeId),
+    worktreeTitles: async () => (await started?.titles.read()) ?? {},
     confirmDataDirs: () => started?.controller.confirmDataDirs(),
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,

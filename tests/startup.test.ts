@@ -32,6 +32,7 @@ function fakeStarted(calls: string[]): StartedApp {
     },
     sessions: { write: () => undefined, resize: () => undefined, liveRoots: () => [{ sessionId: 's1', label: 'Agent terminal 1', pid: 4242 }] },
     gate: { snapshot: () => ({ gates: [], queue: [{ chainId: 'rv-1234567890', repo: 'o/r', worktreeIds: [] }] }), refresh: async () => undefined },
+    titles: { read: async () => ({ w1: 'keel 업데이트 연동' }) },
   } as unknown as StartedApp;
 }
 
@@ -56,6 +57,7 @@ test('before the runtime is ready the window gets a reading-login-shell snapshot
   assert.deepEqual(early.projects, []);
   assert.deepEqual(early.binaries, []);
   assert.deepEqual(services.gateSnapshot(), { gates: [], queue: [], showUnread: [] });
+  assert.deepEqual(await services.worktreeTitles(), {});
   assert.equal(await services.confirmPluginDirs(), false);
   assert.equal(await services.confirmCredentialHelper('apiKeyHelper'), false);
   services.confirmDataDirs();
@@ -74,6 +76,7 @@ test('before the runtime is ready the window gets a reading-login-shell snapshot
   assert.deepEqual(calls, ['createSession w1']);
   assert.equal(services.snapshot(), READY_SNAPSHOT);
   assert.equal(services.gateSnapshot().queue.length, 1);
+  assert.deepEqual(await services.worktreeTitles(), { w1: 'keel 업데이트 연동' });
 });
 
 test('memory is read with no session roots while starting and with the live session roots once ready', async () => {

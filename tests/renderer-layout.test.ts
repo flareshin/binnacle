@@ -61,6 +61,17 @@ test('a modal sheet is centred: the global margin reset would pin it to the top-
   assert.match(sheetRule, /\n  margin: auto;/);
 });
 
+test('a sheet select opts its button and its option list out of the system menu, so the list is drawn in the app theme', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.field select,\n\.field select::picker\(select\) \{\n  appearance: base-select;/);
+  const start = css.indexOf('\n\n.field select::picker(select) {');
+  assert.notEqual(start, -1, 'the option list has a rule');
+  const listRule = css.slice(start, css.indexOf('}', start));
+  assert.match(listRule, /\n  background: var\(--bg-elevated\);/);
+  assert.match(listRule, /\n  width: anchor-size\(width\);\n  max-height: 240px;\n  overflow-y: auto;/);
+});
+
 test('question text, answer chips and chat notices wrap an unbroken string instead of running past the chat column', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');

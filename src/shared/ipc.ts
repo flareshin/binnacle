@@ -18,6 +18,7 @@ export const INVOKE_CHANNELS = {
   createWorktree: 'worktree:create',
   removalPlan: 'worktree:removal-plan',
   removeWorktree: 'worktree:remove',
+  worktreeTitles: 'worktree:titles',
   confirmDataDirs: 'first-launch:confirm',
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
@@ -217,6 +218,8 @@ export type WorktreeRemovalPlan =
 
 export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number };
 
+export type WorktreeTitles = Record<string, string>;
+
 export type OpenApprovalResult = { ok: true } | { ok: false; error: string };
 
 export interface BinnacleApi {
@@ -230,6 +233,7 @@ export interface BinnacleApi {
   createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult>;
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
+  worktreeTitles(): Promise<WorktreeTitles>;
   confirmDataDirs(): Promise<void>;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;
