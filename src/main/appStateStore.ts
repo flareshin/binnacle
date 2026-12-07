@@ -10,7 +10,6 @@ export interface SpawnRecord {
   pid: number;
   startedAt: string;
   sessionId: string;
-  command?: string;
 }
 
 export interface AppState {
@@ -129,8 +128,6 @@ function parseDataDirs(value: unknown): DataDirValues | null {
 
 function isSpawnRecord(value: unknown): value is SpawnRecord {
   if (typeof value !== 'object' || value === null) return false;
-  const { pid, startedAt, sessionId, command } = value as Record<string, unknown>;
-  return (
-    Number.isInteger(pid) && (pid as number) > 1 && typeof startedAt === 'string' && typeof sessionId === 'string' && (command === undefined || typeof command === 'string')
-  );
+  const { pid, startedAt, sessionId } = value as Record<string, unknown>;
+  return Number.isInteger(pid) && (pid as number) > 1 && typeof startedAt === 'string' && typeof sessionId === 'string';
 }

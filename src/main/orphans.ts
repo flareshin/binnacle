@@ -15,7 +15,7 @@ export interface ProcessIdentity {
 
 export type ProcessLookup = () => Promise<ProcessIdentity[]>;
 
-export type ReapOutcome = 'reaped' | 'gone' | 'pid_reused' | 'parent_alive' | 'command_changed';
+export type ReapOutcome = 'reaped' | 'gone' | 'pid_reused' | 'parent_alive';
 
 export interface ReapEntry {
   record: SpawnRecord;
@@ -37,7 +37,6 @@ export async function reapOrphans(
     if (!live) entries.push({ record, outcome: 'gone' });
     else if (live.startedAt !== record.startedAt) entries.push({ record, outcome: 'pid_reused', command: live.command });
     else if (live.ppid !== LAUNCHD_PID) entries.push({ record, outcome: 'parent_alive', command: live.command });
-    else if (live.command !== record.command) entries.push({ record, outcome: 'command_changed', command: live.command });
     else entries.push({ record, outcome: 'reaped', command: live.command, kill: await killTree(record.pid) });
   }
   return entries;
@@ -63,9 +62,8 @@ export const psProcessLookup: ProcessLookup = () =>
     });
   });
 
-export async function processIdentity(pid: number, lookup: ProcessLookup = psProcessLookup): Promise<{ startedAt: string; command: string } | null> {
-  const found = (await lookup()).find((candidate) => candidate.pid === pid);
-  return found ? { startedAt: found.startedAt, command: found.command } : null;
+export async function processStartTime(pid: number, lookup: ProcessLookup = psProcessLookup): Promise<string | null> {
+  return (await lookup()).find((candidate) => candidate.pid === pid)?.startedAt ?? null;
 }
 
 export interface SpawnRecords {
