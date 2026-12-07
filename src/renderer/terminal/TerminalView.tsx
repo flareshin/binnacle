@@ -1,10 +1,12 @@
 import type { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
+import type { Preferences } from '../../shared/preferences.ts';
 import { chunkInput, FitThenAttach } from '../state/sessionList.ts';
 import { isLiveSession, NO_RETRY_TEXT, settingsFindingText } from '../state/viewModel.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
+import { applyTerminalAppearance, terminalAppearance } from './appearance.ts';
 import { openTerminal } from './openTerminal.ts';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
 
@@ -13,21 +15,24 @@ interface TerminalViewProps {
   router: TerminalOutputRouter;
   sessionId: string;
   state: SessionState;
+  preferences: Preferences;
   visible: boolean;
   focusSignal: number;
 }
 
-export function TerminalView({ api, router, sessionId, state, visible, focusSignal }: TerminalViewProps) {
+export function TerminalView({ api, router, sessionId, state, preferences, visible, focusSignal }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
   const ended = !isLiveSession(state);
+  const { fontFamily, fontSize, scrollback } = terminalAppearance(preferences);
+  const appearanceAtOpen = useRef({ fontFamily, fontSize, scrollback });
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const darkScheme = window.matchMedia(DARK_SCHEME_QUERY);
-    const { terminal, fit } = openTerminal(host, terminalTheme(darkScheme.matches));
+    const { terminal, fit } = openTerminal(host, appearanceAtOpen.current, terminalTheme(darkScheme.matches));
     const wiring = new FitThenAttach({
       resize: (cols, rows) => api.resize(sessionId, cols, rows),
       attach: () => router.attach(sessionId, (data) => terminal.write(data)),
@@ -70,6 +75,12 @@ export function TerminalView({ api, router, sessionId, state, visible, focusSign
     terminal.options.disableStdin = ended;
     if (visible && hostRef.current && hostRef.current.offsetWidth > 0) fitRef.current?.();
   }, [ended, visible]);
+
+  useEffect(() => {
+    const terminal = terminalRef.current;
+    if (!terminal) return;
+    applyTerminalAppearance(terminal, { fontFamily, fontSize, scrollback }, hostRef.current?.offsetWidth ?? 0, () => fitRef.current?.());
+  }, [fontFamily, fontSize, scrollback]);
 
   useFocusOnSignal(focusSignal, visible, () => terminalRef.current?.focus());
 

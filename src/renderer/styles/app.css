@@ -1879,6 +1879,13 @@ dialog.sheet::backdrop {
   color: var(--text-secondary);
 }
 
+.sheet-section {
+  margin: 18px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .sheet-form {
   display: flex;
   flex-direction: column;

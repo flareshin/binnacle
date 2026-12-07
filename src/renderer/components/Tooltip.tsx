@@ -22,7 +22,7 @@ export function TooltipLayer() {
         triggerAt: (target) => (target instanceof Element ? target.closest<HTMLElement>(TIP_SELECTOR) : null),
         tipText: (trigger) => trigger.dataset.tip ?? '',
         isAttached: (trigger) => trigger.isConnected,
-        isInsideTipOrTrigger: (trigger, target) => target instanceof Node && (tooltip.contains(target) || trigger.contains(target)),
+        isInsideTrigger: (trigger, target) => target instanceof Node && trigger.contains(target),
         open: (trigger, text) => {
           tooltip.textContent = text;
           (tooltip.showPopover as (options: { source: HTMLElement }) => void)({ source: trigger });

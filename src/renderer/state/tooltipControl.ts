@@ -4,7 +4,7 @@ export interface TooltipSurface<Trigger> {
   triggerAt(target: unknown): Trigger | null;
   tipText(trigger: Trigger): string;
   isAttached(trigger: Trigger): boolean;
-  isInsideTipOrTrigger(trigger: Trigger, target: unknown): boolean;
+  isInsideTrigger(trigger: Trigger, target: unknown): boolean;
   open(trigger: Trigger, text: string): void;
   close(): void;
 }
@@ -59,7 +59,7 @@ export class TooltipControl<Trigger> {
   }
 
   #stillOver(trigger: Trigger, target: unknown): boolean {
-    return this.#surface.isAttached(trigger) && this.#surface.isInsideTipOrTrigger(trigger, target);
+    return this.#surface.isAttached(trigger) && this.#surface.isInsideTrigger(trigger, target);
   }
 
   #cancelHover(): void {

@@ -3,6 +3,7 @@ import type { ChatItem } from '../../src/shared/chat.ts';
 import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
 import type { GateSnapshot, GateView } from '../../src/shared/gate.ts';
 import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionView } from '../../src/shared/ipc.ts';
+import { DEFAULT_PREFERENCES } from '../../src/shared/preferences.ts';
 
 const HOME = '/Users/dev';
 const WEB_APP_ROOT = `${HOME}/code/web-app`;
@@ -101,6 +102,7 @@ export const SNAPSHOT: AppSnapshot = {
   sessions: SESSIONS,
   sessionCap: 8,
   paneWidths: { sidebar: null, gate: null },
+  preferences: { ...DEFAULT_PREFERENCES },
   keelSetup: {
     state: 'read',
     checks: [],
