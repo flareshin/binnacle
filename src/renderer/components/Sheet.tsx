@@ -29,9 +29,9 @@ export function Sheet({ title, onDismiss, dismissible = true, children }: SheetP
 
   return (
     <dialog ref={ref} className="sheet" aria-labelledby={titleId} {...({ closedby: dismissible ? 'closerequest' : 'none' } as Record<string, string>)}>
-      <h2 id={titleId} className="sheet-title">
+      <h1 id={titleId} className="sheet-title">
         {title}
-      </h2>
+      </h1>
       {children}
     </dialog>
   );

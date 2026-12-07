@@ -53,6 +53,20 @@ test('the approval queue names each gated worktree whose show could not be read 
   assert.equal(queueUnreadText({ worktreeId: 'w1', rootRunId: null, detail: 'timed out' }, 'feat-login'), 'feat-login: keel evidence show could not be read (timed out)');
 });
 
+test('a modal sheet is centred: the global margin reset would pin it to the top-left corner', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\* \{\n  box-sizing: border-box;\n  margin: 0;/);
+  const sheetRule = css.slice(css.indexOf('\ndialog.sheet {'), css.indexOf('}', css.indexOf('\ndialog.sheet {')));
+  assert.match(sheetRule, /\n  margin: auto;/);
+});
+
+test('a sheet names itself with a level-1 heading, the first heading in a modal', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sheet = readFileSync(new URL('../src/renderer/components/Sheet.tsx', import.meta.url), 'utf8');
+  assert.match(sheet, /<h1 id=\{titleId\} className="sheet-title">/);
+});
+
 test('while keel is being read, a gate panel row shows checking… instead of the last value', () => {
   assert.equal(gateRowValue('PASS', true), 'checking…');
   assert.equal(gateRowValue('PASS', false), 'PASS');
