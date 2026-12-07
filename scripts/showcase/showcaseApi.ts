@@ -14,6 +14,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     diffSummary: async () => DIFF_SUMMARY,
     diffFile: async (_worktreeId, path) => fileDiff(path),
     listBases: async () => BASES,
+    worktreeTitles: async () => ({}),
     removalPlan: async () => ({ ok: true, changedFiles: 0, runningSessions: [] }),
     onNoticeFocus: (listener) => {
       const timer = setTimeout(() => listener({ kind: 'session', ...focus }), AFTER_FIRST_SNAPSHOT_MS);

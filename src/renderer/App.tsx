@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { ChatItem } from '../shared/chat.ts';
-import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeView } from '../shared/ipc.ts';
+import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
@@ -27,6 +27,7 @@ import { isLiveSession, latestChatAuth } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
+const WORKTREE_TITLES_POLL_MS = 10000;
 const MAX_NOTICE_BANNERS = 3;
 
 type OpenSheet =
@@ -54,6 +55,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [noticeBanners, setNoticeBanners] = useState<Notice[]>([]);
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [], showUnread: [] });
+  const [worktreeTitles, setWorktreeTitles] = useState<WorktreeTitles>({});
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
   const [credentialHelperDismissed, setCredentialHelperDismissed] = useState<string | null>(null);
@@ -129,6 +131,21 @@ export function App({ api }: { api: BinnacleApi }) {
     const timer = setInterval(read, METRICS_POLL_MS);
     return () => clearInterval(timer);
   }, [api]);
+
+  useEffect(() => {
+    let current = true;
+    const read = () =>
+      void api.worktreeTitles().then(
+        (titles) => current && setWorktreeTitles(titles),
+        (error: unknown) => console.warn(`worktree titles unread: ${error instanceof Error ? error.message : String(error)}`),
+      );
+    read();
+    const timer = setInterval(read, WORKTREE_TITLES_POLL_MS);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [api, projects]);
 
   const addProject = useCallback(async () => {
     const result = await api.addProject();
@@ -382,6 +399,7 @@ export function App({ api }: { api: BinnacleApi }) {
           <Sidebar
             projects={projects}
             sessions={sessions}
+            worktreeTitles={worktreeTitles}
             selectedWorktreeId={selectedWorktreeId}
             addProjectError={addProjectError}
             gates={gatesByWorktree}

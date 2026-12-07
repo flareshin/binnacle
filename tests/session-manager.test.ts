@@ -298,6 +298,23 @@ function chatManager(pid: number) {
   return { manager, killed, id: result.session.id, query: () => chats.started[0]!.query };
 }
 
+test('a worktree lists a Chat for its title only once a prompt was sent in it, keeps it after the tab closes, and never lists a terminal', async () => {
+  const { manager, id } = chatManager(7100);
+  await flush();
+  assert.deepEqual(manager.promptedChatIdsEverIn('w1'), []);
+  assert.equal(manager.chat(id)!.send('hello'), true);
+  assert.deepEqual(manager.promptedChatIdsEverIn('w1'), [id]);
+  assert.deepEqual(manager.promptedChatIdsEverIn('w2'), []);
+  await manager.close(id);
+  assert.deepEqual(manager.promptedChatIdsEverIn('w1'), [id]);
+
+  const terminals = harness();
+  assert.ok(terminals.create('w1').ok);
+  terminals.ptys[0]!.emit('output');
+  assert.equal(terminals.manager.sessionIdsEverIn('w1').length, 1);
+  assert.deepEqual(terminals.manager.promptedChatIdsEverIn('w1'), []);
+});
+
 test('a chat\'s claude process group is killed when the tab closes, when the app quits and when its stream ends', async () => {
   const closed = chatManager(7101);
   assert.deepEqual(closed.manager.liveRoots().map((root) => root.pid), [7101]);

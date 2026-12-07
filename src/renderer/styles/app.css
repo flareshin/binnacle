@@ -537,6 +537,17 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--gray);
 }
 
+.wt-title {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
 .wt-badge-line {
   flex-basis: 100%;
   display: flex;
@@ -1876,6 +1887,52 @@ dialog.sheet::backdrop {
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+.field select,
+.field select::picker(select) {
+  appearance: base-select;
+}
+
+.field select {
+  align-items: center;
+  min-width: 0;
+}
+
+.field select::picker-icon {
+  color: var(--text-muted);
+}
+
+.field select::picker(select) {
+  margin-top: 4px;
+  padding: 4px;
+  width: anchor-size(width);
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.field select option {
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.field select option:hover,
+.field select option:focus-visible {
+  background: var(--bg-hover);
+}
+
+.field select option:checked {
+  background: var(--bg-selected);
+}
+
+.field select option::checkmark {
+  color: var(--sky);
 }
 
 .folder-preview {
