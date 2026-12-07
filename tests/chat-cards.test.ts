@@ -2,10 +2,16 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { createElement, type FunctionComponent } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ChatItem } from '../src/shared/chat.ts';
+import { importTsx } from './helpers/renderTsx.ts';
 
 const RENDERER = path.resolve(import.meta.dirname, '../src/renderer');
 const CSS = readFileSync(path.join(RENDERER, 'styles/app.css'), 'utf8');
 const CARDS = readFileSync(path.join(RENDERER, 'chat/ChatCards.tsx'), 'utf8');
+const { ChatCard } = await importTsx<{ ChatCard: FunctionComponent<Record<string, unknown>> }>('src/renderer/chat/ChatCards.tsx');
+const NO_ACTIONS = { permission: () => {}, answer: () => {}, showFull: () => {} };
 
 function rule(selector: string): string {
   const start = CSS.indexOf(`\n${selector} {`);
@@ -20,18 +26,34 @@ function component(name: string): string {
   return CARDS.slice(start, next === -1 ? undefined : next);
 }
 
+function renderCard(item: ChatItem): string {
+  return renderToStaticMarkup(createElement(ChatCard, { item, actions: NO_ACTIONS, readOnly: false }));
+}
+
+function buttons(markup: string): Array<{ className: string; label: string }> {
+  return [...markup.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([^<]*)<\/button>/g)].map((match) => ({ className: match[1]!, label: match[2]! }));
+}
+
+const PERMISSION: ChatItem = { kind: 'permission', id: 'p1', tool: 'Bash', target: 'git commit -m x', detail: null, resolution: null };
+const BLOCKED: ChatItem = { kind: 'blocked', id: 'b1', hook: 'git-guard', ruleId: 'F-force-push', command: 'git push --force origin main' };
+
 test('blocked and permission cards differ without color: heavy versus light border, striped versus plain header, no buttons versus three', () => {
   assert.match(rule('.blocked-card'), /border: 2px solid var\(--crimson\)/);
   assert.match(rule('.permission-card'), /border: 1px solid var\(--sky\)/);
   assert.match(rule('.question-card'), /border: 1px solid var\(--indigo\)/);
   assert.match(rule('.blocked-header'), /repeating-linear-gradient/);
   assert.doesNotMatch(rule('.permission-header,\n.question-header'), /gradient/);
-  assert.doesNotMatch(component('BlockedCard'), /<button|onClick/);
-  assert.match(component('BlockedCard'), /🛡/);
-  assert.match(component('PermissionCard'), /🔓/);
-  assert.match(CARDS, /\['allow_once', 'Allow once'\],\n  \['allow_session', 'Allow for this session'\],\n  \['deny', 'Deny'\],/);
-  assert.match(component('PermissionCard'), /className="btn-ui equal"/);
-  assert.doesNotMatch(component('PermissionCard'), /primary|danger|Always/i);
+  const blocked = renderCard(BLOCKED);
+  assert.doesNotMatch(blocked, /<button/);
+  assert.match(blocked, /🛡/);
+  const permission = renderCard(PERMISSION);
+  assert.match(permission, /🔓/);
+  assert.deepEqual(buttons(permission), [
+    { className: 'btn-ui equal', label: 'Allow once' },
+    { className: 'btn-ui equal', label: 'Allow for this session' },
+    { className: 'btn-ui equal', label: 'Deny' },
+  ]);
+  assert.doesNotMatch(permission, /primary|danger|Always/i);
 });
 
 test('question options are answer chips, not primary buttons, and resolved cards are neutral lines', () => {

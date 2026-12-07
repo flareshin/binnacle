@@ -1,28 +1,24 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import test from 'node:test';
+import { FocusSignalTracker } from '../src/renderer/state/focusSignal.ts';
 
-const RENDERER = path.resolve(import.meta.dirname, '../src/renderer');
-
-function focusEffects(file: string): string[] {
-  const source = readFileSync(path.join(RENDERER, file), 'utf8');
-  return [...source.matchAll(/useEffect\(\(\) => \{\n(?:(?!\n {2}\}, \[).)*?focusSignal[\s\S]*?\n {2}\}, (\[[^\]]*\])\);/gs)].map((match) => match[1]!);
-}
-
-test('the composer and the terminal take focus only when the focus shortcut fires, not when a tab becomes visible', () => {
-  for (const file of ['terminal/TerminalView.tsx', 'chat/ChatView.tsx']) {
-    const deps = focusEffects(file);
-    assert.deepEqual(deps, ['[focusSignal]'], file);
-    const source = readFileSync(path.join(RENDERER, file), 'utf8');
-    assert.equal(source.match(/\.focus\(\)/g)?.length, 1, `${file} calls focus() outside the focus-signal effect`);
-  }
+test('a view mounted after an earlier shortcut does not take focus until the shortcut fires again', () => {
+  const tracker = new FocusSignalTracker(3);
+  assert.equal(tracker.shouldFocus(3, true), false);
+  assert.equal(tracker.shouldFocus(4, true), true);
 });
 
-test('a view mounted after an earlier shortcut does not take focus: it focuses only when the signal moves past its mount-time value', () => {
-  for (const file of ['terminal/TerminalView.tsx', 'chat/ChatView.tsx']) {
-    const source = readFileSync(path.join(RENDERER, file), 'utf8');
-    assert.match(source, /const handledFocusSignal = useRef\(focusSignal\);/, file);
-    assert.match(source, /if \(focusSignal === handledFocusSignal\.current\) return;\n\s+handledFocusSignal\.current = focusSignal;/, file);
-  }
+test('a visible view takes focus once per shortcut', () => {
+  const tracker = new FocusSignalTracker(0);
+  assert.equal(tracker.shouldFocus(1, true), true);
+  assert.equal(tracker.shouldFocus(1, true), false);
+  assert.equal(tracker.shouldFocus(2, true), true);
+});
+
+test('becoming visible does not take focus: a shortcut fired while hidden is spent', () => {
+  const tracker = new FocusSignalTracker(0);
+  assert.equal(tracker.shouldFocus(0, false), false);
+  assert.equal(tracker.shouldFocus(0, true), false);
+  assert.equal(tracker.shouldFocus(1, false), false);
+  assert.equal(tracker.shouldFocus(1, true), false);
 });

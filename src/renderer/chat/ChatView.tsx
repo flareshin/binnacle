@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { ChatItem } from '../../shared/chat.ts';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, type ChatCardActions } from './ChatCards.tsx';
+import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import { composerKeyAction } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
@@ -43,12 +44,7 @@ export function ChatView({ api, sessionId, state, items, visible, focusSignal }:
     if (atBottom && visible) jumpToLatest();
   }, [items, atBottom, visible, jumpToLatest]);
 
-  const handledFocusSignal = useRef(focusSignal);
-  useEffect(() => {
-    if (focusSignal === handledFocusSignal.current) return;
-    handledFocusSignal.current = focusSignal;
-    if (visible) inputRef.current?.focus();
-  }, [focusSignal]);
+  useFocusOnSignal(focusSignal, visible, () => inputRef.current?.focus());
 
   useEffect(() => {
     if (full) fullRef.current?.showModal();

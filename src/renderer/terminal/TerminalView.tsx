@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { chunkInput, FitThenAttach } from '../state/sessionList.ts';
 import { isLiveSession, NO_RETRY_TEXT, settingsFindingText } from '../state/viewModel.ts';
+import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
 import { openTerminal } from './openTerminal.ts';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
@@ -70,12 +71,7 @@ export function TerminalView({ api, router, sessionId, state, visible, focusSign
     if (visible && hostRef.current && hostRef.current.offsetWidth > 0) fitRef.current?.();
   }, [ended, visible]);
 
-  const handledFocusSignal = useRef(focusSignal);
-  useEffect(() => {
-    if (focusSignal === handledFocusSignal.current) return;
-    handledFocusSignal.current = focusSignal;
-    if (visible) terminalRef.current?.focus();
-  }, [focusSignal]);
+  useFocusOnSignal(focusSignal, visible, () => terminalRef.current?.focus());
 
   return (
     <div className="terminal-pane" hidden={!visible}>
