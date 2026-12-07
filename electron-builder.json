@@ -28,7 +28,8 @@
     "enableNodeOptionsEnvironmentVariable": false,
     "enableNodeCliInspectArguments": false,
     "enableEmbeddedAsarIntegrityValidation": true,
-    "onlyLoadAppFromAsar": true
+    "onlyLoadAppFromAsar": true,
+    "grantFileProtocolExtraPrivileges": false
   },
   "mac": {
     "target": "dir",

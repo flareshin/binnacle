@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { access, constants } from 'node:fs/promises';
+import { access, constants, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session as electronSession } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, protocol, session as electronSession } from 'electron';
+import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AgentMemory, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { NoticeTarget } from '../shared/notice.ts';
@@ -41,11 +42,13 @@ import { watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
 import { buildSpawnEnv, hostIdentityFrom } from './spawnEnv.ts';
 
-const RENDERER_INDEX = path.join(import.meta.dirname, '../renderer/index.html');
+const RENDERER_ROOT = path.join(import.meta.dirname, '../renderer');
 const PRELOAD_SCRIPT = path.join(import.meta.dirname, '../preload/index.cjs');
 const ESTIMATE_REFRESH_MS = 500;
 
 const killTree = (pid: number) => killSessionTree(pid, osProcessControl);
+
+protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true } }]);
 
 const smoke = smokeRequest(process.env);
 if (smoke?.userData) app.setPath('userData', smoke.userData);
@@ -60,6 +63,7 @@ async function main(): Promise<void> {
   log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid, dataDir });
 
   denyAllPermissionRequests();
+  serveRenderer(log);
   let window: BrowserWindow | null = createWindow(log);
   window.on('closed', () => {
     window = null;
@@ -80,7 +84,7 @@ async function main(): Promise<void> {
     quit: () => app.quit(),
     openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showMessageBox: (options) => showMessageBox(window, options), log }, chainId),
   });
-  registerIpc(ipcMain as unknown as IpcMainLike, (event) => isAppFrame(event, RENDERER_INDEX), services, log);
+  registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, services, log);
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => log('app.will_quit'));
   app.on('quit', (_event, exitCode) => log('app.quit', { exitCode }));
@@ -356,8 +360,24 @@ function createWindow(log: Logger): BrowserWindow {
   contents.on('did-fail-load', (_event, code, description) => log('renderer.load_failed', { code, description }));
   contents.on('render-process-gone', (_event, details) => log('renderer.gone', { ...details }));
   contents.on('did-finish-load', () => log('renderer.loaded', { url: contents.getURL() }));
-  void window.loadFile(RENDERER_INDEX);
+  void window.loadURL(APP_INDEX_URL);
   return window;
+}
+
+function serveRenderer(log: Logger): void {
+  protocol.handle(APP_SCHEME, async (request) => {
+    const asset = resolveAppAsset(RENDERER_ROOT, request.url);
+    if (asset === null) {
+      log('protocol.refused', { url: request.url });
+      return new Response(null, { status: 404 });
+    }
+    try {
+      return new Response(await readFile(asset.file), { headers: { 'content-type': asset.contentType } });
+    } catch (error) {
+      log('protocol.read_failed', { url: request.url, message: error instanceof Error ? error.message : String(error) });
+      return new Response(null, { status: 404 });
+    }
+  });
 }
 
 function denyAllPermissionRequests(): void {

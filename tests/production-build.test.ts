@@ -28,3 +28,15 @@ test('the Agent SDK is an exact-pinned runtime dependency loaded from node_modul
   const config = readFileSync(path.join(REPO, 'electron.vite.config.ts'), 'utf8');
   assert.match(config, /external: \['node-pty', '@anthropic-ai\/claude-agent-sdk'\]/);
 });
+
+test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privileges are off; asar integrity and asar-only loading are on', () => {
+  const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { electronFuses: Record<string, boolean> };
+  assert.deepEqual(builder.electronFuses, {
+    runAsNode: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+    grantFileProtocolExtraPrivileges: false,
+  });
+});
