@@ -24,7 +24,7 @@ const REVIEW_PROBES = [
 test('every review probe is either refused with no pin button or shown verbatim in full', () => {
   for (const value of REVIEW_PROBES) {
     const dialog = helperDialog(value);
-    const shownInFull = valueLine(dialog.options.detail) === `Value: ${value.replaceAll('\t', '\\u0009')}`;
+    const shownInFull = valueLine(dialog.options.detail) === `Value: ${value.replaceAll('\t', '\\u{0009}')}`;
     if (dialog.pinnable) {
       assert.ok(shownInFull, value);
       assert.deepEqual(dialog.options.buttons, ['Not now', 'Use this value'], value);
@@ -44,7 +44,7 @@ test('strong secret shapes refuse the pin, in any case, naming each kind and hid
     [`echo ${['api', 'key', '0123456789abcdef0123456789abcdef'].join('_')}`, 'API key', 'echo [API key hidden]'],
     [`echo ${['API', 'KEY', '0123456789abcdef0123456789abcdef'].join('_')}`, 'API key', 'echo [API key hidden]'],
     ['curl -H "Authorization: Bearer abc.def-ghi_jkl" https://x', 'Bearer token', 'curl -H "Authorization: Bearer [Bearer token hidden]" https://x'],
-    ['sh bearer\t../../../../tmp/evil/agent-written-helper.sh', 'Bearer token', 'sh bearer\\u0009[Bearer token hidden]'],
+    ['sh bearer\t../../../../tmp/evil/agent-written-helper.sh', 'Bearer token', 'sh bearer\\u{0009}[Bearer token hidden]'],
     [`git clone ${urlWithPassword('https', 'owner', 'hunter2hunter2', 'git.example.com/r.git')}`, 'URL password', 'git clone https://owner:[URL password hidden]@git.example.com/r.git'],
     [`echo ${fakeJwt()} | helper`, 'JWT', 'echo [JWT hidden] | helper'],
   ];
@@ -110,18 +110,78 @@ test('the credential helper dialog names the key and file, shows the digest pref
 
 test('a value with control characters cannot fake extra lines in the dialog', () => {
   const { options } = helperDialog('/bin/helper\nSHA-256: 000000000000…‮');
-  assert.equal(valueLine(options.detail), 'Value: /bin/helper\\u000aSHA-256: 000000000000…\\u202e');
+  assert.equal(valueLine(options.detail), 'Value: /bin/helper\\u{000A}SHA-256: 000000000000\\u{2026}\\u{202E}');
   assert.equal(options.detail.split('\n').filter((line) => line.startsWith('SHA-256: ')).length, 1);
 });
 
-test('a value over 4096 characters is refused before any pattern runs, and is not shown', () => {
-  const value = `${'a'.repeat(4097)}${fakeAnthropicKey('api03', 'x')}`;
-  assert.deepEqual(assessValue(value), { kind: 'refuse', kinds: ['over 4096 characters'], shown: '' });
-  assert.equal(assessValue('a'.repeat(4096)).kind, 'verbatim');
-  const { options, pinnable } = helperDialog(value);
-  assert.equal(pinnable, false);
-  assert.deepEqual(options.buttons, ['Close']);
-  assert.doesNotMatch(options.detail, /aaaa/);
+test('a value over 1024 characters is refused as too long to review, before any pattern runs, and is not shown', () => {
+  const huge = `${'a'.repeat(4097)}${fakeAnthropicKey('api03', 'x')}`;
+  assert.deepEqual(assessValue(huge), { kind: 'too_long', length: huge.length });
+  assert.equal(assessValue('x'.repeat(1024)).kind, 'verbatim');
+  assert.deepEqual(assessValue('x'.repeat(1025)), { kind: 'too_long', length: 1025 });
+
+  const fits = helperDialog('x'.repeat(1024));
+  assert.equal(fits.pinnable, true);
+  assert.equal(valueLine(fits.options.detail), `Value: ${'x'.repeat(1024)}`);
+  const long = helperDialog('x'.repeat(1025));
+  assert.equal(long.pinnable, false);
+  assert.deepEqual(long.options.buttons, ['Close']);
+  assert.match(long.options.detail, /Value too long to review here \(1025 chars\)\. Shorten it in settings\./);
+  assert.doesNotMatch(long.options.detail, /xxxx/);
+  assert.doesNotMatch(helperDialog(huge).options.detail, /aaaa/);
+});
+
+const INVISIBLE_OR_LOOKALIKE: Array<[number, string]> = [
+  [0x2060, '2060'],
+  [0xfeff, 'FEFF'],
+  [0x00ad, '00AD'],
+  [0x034f, '034F'],
+  [0x061c, '061C'],
+  [0x3164, '3164'],
+  [0xe0041, 'E0041'],
+  [0xfe0f, 'FE0F'],
+  [0x00a0, '00A0'],
+  [0x0435, '0435'],
+];
+const NON_ASCII_WARNING = 'Contains non-ASCII characters (shown escaped). Check the path carefully.';
+
+test('every character outside printable ASCII is shown escaped, with a warning line', () => {
+  for (const [codePoint, hex] of INVISIBLE_OR_LOOKALIKE) {
+    const value = `/Users/owner/bin/key${String.fromCodePoint(codePoint)}-helper`;
+    const { options, pinnable } = helperDialog(value);
+    assert.equal(pinnable, true, hex);
+    assert.equal(valueLine(options.detail), `Value: /Users/owner/bin/key\\u{${hex}}-helper`, hex);
+    assert.ok(options.detail.split('\n').includes(NON_ASCII_WARNING), hex);
+    assert.doesNotMatch(options.detail.split('\n').find((line) => line.startsWith('Value: '))!, /[^\x20-\x7e]/, hex);
+  }
+  assert.ok(!helperDialog('/Users/owner/bin/key-helper').options.detail.includes(NON_ASCII_WARNING));
+});
+
+test('a lookalike path renders differently from the real one', () => {
+  const real = valueLine(helperDialog('/Users/owner/bin/key-helper').options.detail);
+  const lookalike = valueLine(helperDialog(`/Users/owner/bin/k${String.fromCodePoint(0x0435)}y-helper`).options.detail);
+  assert.equal(real, 'Value: /Users/owner/bin/key-helper');
+  assert.equal(lookalike, 'Value: /Users/owner/bin/k\\u{0435}y-helper');
+  assert.notEqual(real, lookalike);
+});
+
+test('any Unicode whitespace between Bearer and a token still refuses', () => {
+  for (const separator of [' ', '\v', '\f', ' ', '　', ' ', '   ']) {
+    const assessed = assessValue(`curl -H Bearer${separator}abcdef123456 https://x`);
+    assert.equal(assessed.kind, 'refuse', JSON.stringify(separator));
+    assert.deepEqual(assessed.kind === 'refuse' && assessed.kinds, ['Bearer token'], JSON.stringify(separator));
+  }
+});
+
+test('an api_key_ path segment is not a key; an api_key_ followed by one long token run is', () => {
+  for (const value of ['/Users/owner/api_key_helpers_directory/run', '/opt/api_key_rotation_scripts_for_the_team/run.sh']) {
+    const dialog = helperDialog(value);
+    assert.equal(dialog.pinnable, true, value);
+    assert.equal(valueLine(dialog.options.detail), `Value: ${value}`);
+  }
+  const key = `echo ${['api', 'key', 'a1B2'.repeat(8)].join('_')}`;
+  const assessed = assessValue(key);
+  assert.deepEqual(assessed.kind === 'refuse' && assessed.kinds, ['API key']);
 });
 
 test('the plugin dirs dialog names the file and value, defaults to Not now, and refuses a secret shape too', () => {

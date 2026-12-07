@@ -1,4 +1,3 @@
-import { MAX_SETTINGS_VALUE_CHARS } from './ipcArgs.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
 
 export const DIGEST_PREFIX_CHARS = 12;
@@ -7,8 +6,10 @@ const CONFIRM_BUTTONS = ['Not now', 'Use this value'];
 const REFUSED_BUTTONS = ['Close'];
 const TOKEN_CHARS = '[A-Za-z0-9._~+/=-]';
 const ENCODED_WARNING = 'Contains a long encoded string that may be a secret.';
-const OVER_LONG = `over ${MAX_SETTINGS_VALUE_CHARS} characters`;
-const INVISIBLE_OR_CONTROL = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]', 'g');
+const NON_ASCII_WARNING = 'Contains non-ASCII characters (shown escaped). Check the path carefully.';
+const MAX_REVIEWABLE_CHARS = 1024;
+const FIRST_PRINTABLE = 0x20;
+const LAST_PRINTABLE = 0x7e;
 
 interface SecretShape {
   kind: string;
@@ -20,8 +21,8 @@ const SECRET_SHAPES: readonly SecretShape[] = [
   { kind: 'Anthropic API key', pattern: new RegExp(`sk-ant-${TOKEN_CHARS}*`, 'gi'), group: 0 },
   { kind: 'GitLab token', pattern: new RegExp(`glpat-${TOKEN_CHARS}+`, 'gi'), group: 0 },
   { kind: 'Slack token', pattern: new RegExp(`xox[a-z]-${TOKEN_CHARS}+`, 'gi'), group: 0 },
-  { kind: 'API key', pattern: new RegExp(`api_?key_${TOKEN_CHARS}{16,}`, 'gi'), group: 0 },
-  { kind: 'Bearer token', pattern: new RegExp(`\\bBearer[ \\t]+(${TOKEN_CHARS}+)`, 'gid'), group: 1 },
+  { kind: 'API key', pattern: /api_?key_[A-Za-z0-9]{24,}\b/gi, group: 0 },
+  { kind: 'Bearer token', pattern: new RegExp(`\\bBearer\\s+(${TOKEN_CHARS}+)`, 'gid'), group: 1 },
   { kind: 'URL password', pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s/@]+)@/gid, group: 1 },
   { kind: 'JWT', pattern: /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/gi, group: 0 },
 ];
@@ -46,14 +47,17 @@ export interface OwnerDialog {
 
 export type AskOwner = (options: OwnerDialogOptions) => Promise<number>;
 
-export type ValueAssessment = { kind: 'verbatim'; mayBeEncodedSecret: boolean } | { kind: 'refuse'; kinds: string[]; shown: string };
+export type ValueAssessment =
+  | { kind: 'verbatim'; mayBeEncodedSecret: boolean }
+  | { kind: 'refuse'; kinds: string[]; shown: string }
+  | { kind: 'too_long'; length: number };
 
 export function digestPrefix(value: string): string {
   return credentialHelperDigest(value).slice(0, DIGEST_PREFIX_CHARS);
 }
 
 export function assessValue(value: string): ValueAssessment {
-  if (value.length > MAX_SETTINGS_VALUE_CHARS) return { kind: 'refuse', kinds: [OVER_LONG], shown: '' };
+  if (value.length > MAX_REVIEWABLE_CHARS) return { kind: 'too_long', length: value.length };
   const spans = secretSpans(value);
   if (spans.length === 0) return { kind: 'verbatim', mayBeEncodedSecret: hasLongEncodedRun(value) };
   return { kind: 'refuse', kinds: [...new Set(spans.map((span) => span.kind))], shown: withSpansHidden(value, spans) };
@@ -71,30 +75,38 @@ export function pluginDirsDialog(pending: { file: string; value: string }): Owne
 
 function ownerDialog(name: string, file: string, value: string, extraLines: string[], confirmText: string): OwnerDialog {
   const assessed = assessValue(value);
-  if (assessed.kind === 'refuse') {
-    return {
-      pinnable: false,
-      options: dialogOptions(`${name} cannot be pinned`, REFUSED_BUTTONS, [
-        `File: ${file}`,
-        ...extraLines,
-        `Value: ${visibleControls(assessed.shown)}`,
-        '',
-        `This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`,
-      ]),
-    };
+  if (assessed.kind === 'too_long') {
+    return refusedDialog(name, [`File: ${file}`, ...extraLines, '', `Value too long to review here (${assessed.length} chars). Shorten it in settings.`]);
   }
+  if (assessed.kind === 'refuse') {
+    const shown = escapedForReview(assessed.shown);
+    return refusedDialog(name, [
+      `File: ${file}`,
+      ...extraLines,
+      `Value: ${shown.text}`,
+      ...(shown.escaped ? [NON_ASCII_WARNING] : []),
+      '',
+      `This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`,
+    ]);
+  }
+  const shown = escapedForReview(value);
   return {
     pinnable: true,
     options: dialogOptions(`Confirm ${name}`, CONFIRM_BUTTONS, [
       `File: ${file}`,
       ...extraLines,
-      `Value: ${visibleControls(value)}`,
+      `Value: ${shown.text}`,
+      ...(shown.escaped ? [NON_ASCII_WARNING] : []),
       ...(assessed.mayBeEncodedSecret ? [ENCODED_WARNING] : []),
       `SHA-256: ${digestPrefix(value)}…`,
       '',
       confirmText,
     ]),
   };
+}
+
+function refusedDialog(name: string, lines: string[]): OwnerDialog {
+  return { pinnable: false, options: dialogOptions(`${name} cannot be pinned`, REFUSED_BUTTONS, lines) };
 }
 
 function dialogOptions(message: string, buttons: readonly string[], lines: string[]): OwnerDialogOptions {
@@ -140,6 +152,17 @@ function hasLongEncodedRun(value: string): boolean {
   return [...value.matchAll(LONG_ENCODED_RUN)].some(([run]) => /[0-9]/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run));
 }
 
-function visibleControls(text: string): string {
-  return text.replace(INVISIBLE_OR_CONTROL, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+function escapedForReview(text: string): { text: string; escaped: boolean } {
+  let shown = '';
+  let escaped = false;
+  for (const char of text) {
+    const codePoint = char.codePointAt(0)!;
+    if (codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE) {
+      shown += char;
+      continue;
+    }
+    escaped = true;
+    shown += `\\u{${codePoint.toString(16).toUpperCase().padStart(4, '0')}}`;
+  }
+  return { text: shown, escaped };
 }
