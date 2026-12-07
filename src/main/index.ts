@@ -7,8 +7,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, p
 import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AgentMemory, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
-import type { NoticeTarget } from '../shared/notice.ts';
-import { worktreeName } from '../shared/worktreeName.ts';
+import { waitingNoticeName, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate } from './appMenu.ts';
 import { DiffReader } from './diff.ts';
 import { agentMemory, memoryReport, type SessionRoot } from './memory.ts';
@@ -167,7 +166,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
         if (state.phase === 'waiting' || state.phase === 'ended') void gate?.refresh(worktreeId, 'turn_end');
         const worktree = projects.locate(worktreeId)?.worktree;
         const windowFocused = currentWindow()?.isFocused() ?? false;
-        const notice = waitingNotices.onState({ sessionId, worktreeId, worktreeName: worktree ? worktreeName(worktree) : worktreeId, state, windowFocused, now: performance.now() });
+        const notice = waitingNotices.onState({ sessionId, worktreeId, worktreeName: waitingNoticeName(worktree?.path ?? worktreeId), state, windowFocused, now: performance.now() });
         if (notice) void noticeCenter.send(notice);
       },
     },

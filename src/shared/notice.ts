@@ -5,6 +5,16 @@ export interface Notice {
   target: NoticeTarget;
 }
 
+const NOTICE_NAME_MAX_CHARS = 40;
+const NOT_PRINTABLE_ASCII = /[^\x20-\x7e]/g;
+const UNNAMED_WORKTREE = 'worktree';
+
+export function waitingNoticeName(worktreePath: string): string {
+  const folder = worktreePath.split('/').filter((part) => part.length > 0).at(-1) ?? '';
+  const printable = folder.replace(NOT_PRINTABLE_ASCII, '').slice(0, NOTICE_NAME_MAX_CHARS).trim();
+  return printable === '' ? UNNAMED_WORKTREE : printable;
+}
+
 export function waitingNoticeText(worktreeName: string): string {
   return `${worktreeName}: waiting for your input`;
 }

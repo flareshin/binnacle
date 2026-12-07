@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChainReading, GateView } from '../src/shared/gate.ts';
 import type { SessionState } from '../src/shared/ipc.ts';
-import type { Notice, NoticeTarget } from '../src/shared/notice.ts';
+import { waitingNoticeName, waitingNoticeText, type Notice, type NoticeTarget } from '../src/shared/notice.ts';
 import { NoticeCenter, type NativeNotice } from '../src/main/noticeCenter.ts';
 import { VerdictNotices, WAITING_NOTICE_COOLDOWN_MS, WaitingNotices } from '../src/main/notices.ts';
 
@@ -177,4 +177,12 @@ test('one chain id in two repos keeps a verdict per repo, so a change in one rep
     target: { kind: 'gate', worktreeId: 'w1' },
   });
   assert.equal(notices.onGateView(inRepo('w2', 'flareshin/api', 'PASS')), null);
+});
+
+test('the waiting notice names the worktree folder in printable ASCII, at most 40 characters', () => {
+  assert.equal(waitingNoticeName('/Users/me/git/web-app-feat-login'), 'web-app-feat-login');
+  assert.equal(waitingNoticeName('/repos/caf\u00e9-\u001b[31mred\u0007-\u202eevil'), 'caf-[31mred-evil');
+  assert.equal(waitingNoticeName(`/repos/${'a'.repeat(60)}`), 'a'.repeat(40));
+  assert.equal(waitingNoticeName('/repos/\u4e2d\u6587'), 'worktree');
+  assert.equal(waitingNoticeText(waitingNoticeName('/repos/web-app-feat')), 'web-app-feat: waiting for your input');
 });
