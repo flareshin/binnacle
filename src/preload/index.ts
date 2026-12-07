@@ -24,6 +24,7 @@ const api: BinnacleApi = {
   confirmDataDirs: () => ipcRenderer.invoke(INVOKE_CHANNELS.confirmDataDirs),
   confirmPluginDirs: (value) => ipcRenderer.invoke(INVOKE_CHANNELS.confirmPluginDirs, value),
   confirmCredentialHelper: (key, value) => ipcRenderer.invoke(INVOKE_CHANNELS.confirmCredentialHelper, key, value),
+  setPaneWidth: (side, px) => ipcRenderer.invoke(INVOKE_CHANNELS.setPaneWidth, side, px),
   quit: () => void ipcRenderer.invoke(INVOKE_CHANNELS.quit),
   gateSnapshot: () => ipcRenderer.invoke(INVOKE_CHANNELS.gateSnapshot),
   focusWorktree: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.focusWorktree, worktreeId),

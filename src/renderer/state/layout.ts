@@ -1,8 +1,42 @@
+import { PANE_LIMITS, type PaneSide, type StoredPaneWidths } from '../../shared/paneWidths.ts';
+
 export const GATE_RAIL_BELOW_PX = 1100;
 export const SIDEBAR_RAIL_BELOW_PX = 900;
 export const DRAWER_MIN_PX = 220;
 export const DRAWER_MAX_SHARE = 0.45;
 export const DRAWER_KEY_STEP_PX = 24;
+export const CENTER_MIN_PX = 440;
+export const RAIL_PX: Readonly<Record<PaneSide, number>> = { sidebar: 56, gate: 32 };
+export const PANE_KEY_STEP_PX = 16;
+
+export type PaneTracks = Record<PaneSide, number>;
+
+export function fitPaneWidths(stored: StoredPaneWidths, workspaceWidth: number, resizable: Readonly<Record<PaneSide, boolean>>): PaneTracks {
+  const track = (side: PaneSide) => (resizable[side] ? clampToLimits(side, stored[side] ?? PANE_LIMITS[side].default) : RAIL_PX[side]);
+  const tracks = { sidebar: track('sidebar'), gate: track('gate') };
+  let overflow = tracks.sidebar + tracks.gate + CENTER_MIN_PX - workspaceWidth;
+  for (const side of ['gate', 'sidebar'] as const) {
+    if (overflow <= 0 || !resizable[side]) continue;
+    const cut = Math.min(overflow, tracks[side] - PANE_LIMITS[side].min);
+    tracks[side] -= cut;
+    overflow -= cut;
+  }
+  return tracks;
+}
+
+export function paneMaxPx(side: PaneSide, workspaceWidth: number, otherTrackPx: number): number {
+  const { min, max } = PANE_LIMITS[side];
+  return Math.max(min, Math.min(max, Math.floor(workspaceWidth - CENTER_MIN_PX - otherTrackPx)));
+}
+
+export function clampPaneWidth(side: PaneSide, requestedPx: number, workspaceWidth: number, otherTrackPx: number): number {
+  return Math.min(paneMaxPx(side, workspaceWidth, otherTrackPx), Math.max(PANE_LIMITS[side].min, Math.round(requestedPx)));
+}
+
+function clampToLimits(side: PaneSide, px: number): number {
+  const { min, max } = PANE_LIMITS[side];
+  return Math.min(max, Math.max(min, Math.round(px)));
+}
 
 export type LayoutMode = 'full' | 'gate-rail' | 'compact';
 

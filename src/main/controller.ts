@@ -14,6 +14,7 @@ import type {
   SessionKind,
   WorktreeRemovalPlan,
 } from '../shared/ipc.ts';
+import type { PaneSide } from '../shared/paneWidths.ts';
 import { changedFilesMessage } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
@@ -73,6 +74,7 @@ export class AppController {
       projects: projects.views(),
       sessions: sessions.views(),
       sessionCap: SESSION_CAP,
+      paneWidths: this.#deps.appState.state().paneWidths,
     };
   }
 
@@ -223,6 +225,12 @@ export class AppController {
     if (!confirmed) return false;
     this.#deps.appState.pinCredentialHelper({ file: pending.file, key: pending.key, sha256: credentialHelperDigest(pending.value) });
     this.#deps.notifyChanged();
+    return true;
+  }
+
+  setPaneWidth(side: PaneSide, px: number | null): boolean {
+    this.#deps.appState.setPaneWidth(side, px);
+    this.#deps.log('ui.pane_width', { side, px });
     return true;
   }
 

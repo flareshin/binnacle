@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeView } from '../shared/ipc.ts';
@@ -15,7 +15,9 @@ import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
 import { TitleBar } from './components/TitleBar.tsx';
 import { memoryBannerText } from './state/memory.ts';
-import { GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode } from './state/layout.ts';
+import { DEFAULT_PANE_WIDTHS, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
+import { PaneSplitter } from './components/PaneSplitter.tsx';
+import { clampPaneWidth, fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, paneMaxPx, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
 import { withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { isLiveSession, latestChatAuth } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
@@ -51,6 +53,9 @@ export function App({ api }: { api: BinnacleApi }) {
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
   const [credentialHelperDismissed, setCredentialHelperDismissed] = useState<string | null>(null);
+  const [ownPaneWidths, setOwnPaneWidths] = useState<StoredPaneWidths | null>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const workspaceWidth = useElementWidth(workspaceRef);
   const closeSheet = useCallback(() => setSheet(null), []);
 
   useEffect(() => {
@@ -218,6 +223,29 @@ export function App({ api }: { api: BinnacleApi }) {
   const pendingCredentialHelperId = pendingCredentialHelper && `${pendingCredentialHelper.file}\0${pendingCredentialHelper.key}\0${pendingCredentialHelper.value}`;
   const pluginDirsSheetOpen = Boolean(snapshot?.firstLaunch.dataDirsConfirmed && pendingPluginDirs && pluginDirsDismissed !== pendingPluginDirs.value);
   const gateInColumn = mode === 'full' && gateExpanded;
+  const storedPaneWidths = ownPaneWidths ?? snapshot?.paneWidths ?? DEFAULT_PANE_WIDTHS;
+  const resizable: Record<PaneSide, boolean> = { sidebar: mode !== 'compact', gate: gateInColumn };
+  const tracks = fitPaneWidths(storedPaneWidths, workspaceWidth, resizable);
+  const otherTrack = (side: PaneSide) => (side === 'sidebar' ? tracks.gate : tracks.sidebar);
+  const resizePane = (side: PaneSide, requestedPx: number): number => {
+    const px = clampPaneWidth(side, requestedPx, workspaceWidth, otherTrack(side));
+    setOwnPaneWidths({ ...storedPaneWidths, [side]: px });
+    return px;
+  };
+  const resetPane = (side: PaneSide) => {
+    setOwnPaneWidths({ ...storedPaneWidths, [side]: null });
+    void api.setPaneWidth(side, null);
+  };
+  const splitter = (side: PaneSide) => (
+    <PaneSplitter
+      side={side}
+      width={tracks[side]}
+      max={paneMaxPx(side, workspaceWidth, otherTrack(side))}
+      onResize={(px) => resizePane(side, px)}
+      onCommit={(px) => void api.setPaneWidth(side, px)}
+      onReset={() => resetPane(side)}
+    />
+  );
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
   const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
@@ -307,7 +335,7 @@ export function App({ api }: { api: BinnacleApi }) {
           </div>
         ))}
       </div>
-      <div className={`workspace ${mode === 'compact' ? 'sidebar-railed' : ''} ${gateInColumn ? '' : 'gate-railed'}`}>
+      <div ref={workspaceRef} className={`workspace ${mode === 'compact' ? 'sidebar-railed' : ''} ${gateInColumn ? '' : 'gate-railed'}`} style={paneWidthVars(tracks, resizable)}>
         {mode === 'compact' ? (
           <SidebarRail
             projects={projects}
@@ -336,6 +364,7 @@ export function App({ api }: { api: BinnacleApi }) {
             onRemoveProject={(project) => setSheet({ kind: 'removeProject', project })}
           />
         )}
+        {resizable.sidebar && splitter('sidebar')}
         <main className="center-pane">
           <SessionArea
             api={api}
@@ -354,6 +383,7 @@ export function App({ api }: { api: BinnacleApi }) {
           />
           <DiffDrawer api={api} worktreeId={selectedWorktreeId} open={diffOpen} refreshSignal={diffRefresh} onToggle={() => setDiffOpen((open) => !open)} />
         </main>
+        {resizable.gate && splitter('gate')}
         {gateInColumn ? (
           gatePanel
         ) : (
@@ -363,6 +393,27 @@ export function App({ api }: { api: BinnacleApi }) {
       </div>
     </div>
   );
+}
+
+function paneWidthVars(tracks: PaneTracks, resizable: Record<PaneSide, boolean>): CSSProperties {
+  return {
+    ...(resizable.sidebar ? { '--sidebar-width': `${tracks.sidebar}px` } : {}),
+    ...(resizable.gate ? { '--gate-width': `${tracks.gate}px` } : {}),
+  } as CSSProperties;
+}
+
+function useElementWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
 }
 
 function useLayoutMode(): LayoutMode {

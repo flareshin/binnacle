@@ -19,6 +19,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'first-launch:confirm',
     'plugin-dirs:confirm',
     'credential-helper:confirm',
+    'ui:pane-width',
     'app:quit',
     'gate:snapshot',
     'gate:focus',

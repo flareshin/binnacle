@@ -115,3 +115,15 @@ test('chat requests need a session id, a request id, a known choice and bounded 
     `chatStop("${session}")`,
   ]);
 });
+
+test('a pane width reaches the services only for a known side and an integer within its limits, or null', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.setPaneWidth)!(APP_FRAME, ...args);
+  for (const [side, px] of [['center', 300], ['sidebar', 209], ['sidebar', 321], ['gate', 300.5], ['gate', '300'], ['gate', undefined], [{ side: 'gate' }, 300]] as const) {
+    assert.equal(await invoke(side, px), false, JSON.stringify([side, px]));
+  }
+  assert.deepEqual(calls, []);
+  await invoke('sidebar', 300);
+  await invoke('gate', null);
+  assert.deepEqual(calls, ['setPaneWidth("sidebar",300)', 'setPaneWidth("gate",null)']);
+});

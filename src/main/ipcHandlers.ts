@@ -1,6 +1,7 @@
 import { isChatMessageText, isChatRequestId, isPermissionChoice, isQuestionAnswers, type ChatItem, type PermissionChoice } from '../shared/chat.ts';
 import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
+import { isPaneSide, isStoredPaneWidth, type PaneSide } from '../shared/paneWidths.ts';
 import {
   INVOKE_CHANNELS,
   SEND_CHANNELS,
@@ -49,6 +50,7 @@ export interface AppServices {
   confirmDataDirs(): void;
   confirmPluginDirs(value: string): boolean;
   confirmCredentialHelper(key: string, value: string): boolean;
+  setPaneWidth(side: PaneSide, px: number | null): boolean;
   quit(): void;
   gateSnapshot(): GateSnapshot;
   focusWorktree(worktreeId: string): void;
@@ -122,6 +124,7 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
   handle(INVOKE_CHANNELS.confirmPluginDirs, (value) => isSettingsValue(value) && services.confirmPluginDirs(value));
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key, value) => isCredentialHelperKey(key) && isSettingsValue(value) && services.confirmCredentialHelper(key, value));
+  handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
   handle(INVOKE_CHANNELS.quit, () => services.quit());
   handle(INVOKE_CHANNELS.gateSnapshot, () => services.gateSnapshot());
   handle(INVOKE_CHANNELS.focusWorktree, (worktreeId) => {

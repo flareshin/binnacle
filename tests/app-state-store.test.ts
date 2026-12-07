@@ -87,3 +87,22 @@ test('the base a worktree was created from persists by worktree path and can be 
   reloaded.forgetWorktreeBase('/repos/web-app-feat');
   assert.equal(reloaded.worktreeBase('/repos/web-app-feat'), null);
 });
+
+test('pane widths persist per side; a missing, out-of-range or non-integer stored width reads as the default', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.deepEqual(store.state().paneWidths, { sidebar: null, gate: null });
+  store.setPaneWidth('sidebar', 300);
+  store.setPaneWidth('gate', 340);
+  store.setPaneWidth('gate', null);
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().paneWidths, { sidebar: 300, gate: null });
+
+  const stored = JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8'));
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ ...stored, paneWidths: { sidebar: 9999, gate: 300.5 } }));
+  const tampered = new AppStateStore(dir);
+  tampered.load();
+  assert.deepEqual(tampered.state().paneWidths, { sidebar: null, gate: null });
+});

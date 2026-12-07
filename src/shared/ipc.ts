@@ -3,6 +3,7 @@ import type { ChatItem, PermissionChoice } from './chat.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { MenuCommand } from './menu.ts';
+import type { PaneSide, StoredPaneWidths } from './paneWidths.ts';
 import type { Notice, NoticeTarget } from './notice.ts';
 
 export const INVOKE_CHANNELS = {
@@ -19,6 +20,7 @@ export const INVOKE_CHANNELS = {
   confirmDataDirs: 'first-launch:confirm',
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
+  setPaneWidth: 'ui:pane-width',
   quit: 'app:quit',
   gateSnapshot: 'gate:snapshot',
   focusWorktree: 'gate:focus',
@@ -163,6 +165,7 @@ export interface AppSnapshot {
   projects: ProjectView[];
   sessions: SessionView[];
   sessionCap: number;
+  paneWidths: StoredPaneWidths;
 }
 
 export interface ProcessMemory {
@@ -217,6 +220,7 @@ export interface BinnacleApi {
   confirmDataDirs(): Promise<void>;
   confirmPluginDirs(value: string): Promise<boolean>;
   confirmCredentialHelper(key: string, value: string): Promise<boolean>;
+  setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
   quit(): void;
   gateSnapshot(): Promise<GateSnapshot>;
   focusWorktree(worktreeId: string): Promise<void>;

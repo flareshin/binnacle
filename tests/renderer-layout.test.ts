@@ -61,6 +61,16 @@ test('a modal sheet is centred: the global margin reset would pin it to the top-
   assert.match(sheetRule, /\n  margin: auto;/);
 });
 
+test('question text, answer chips and chat notices wrap an unbroken string instead of running past the chat column', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  for (const selector of ['.question-text', '.answer-chip', '.chat-notice']) {
+    const start = css.indexOf(`\n${selector} {`);
+    assert.notEqual(start, -1, `${selector} has a rule`);
+    assert.match(css.slice(start, css.indexOf('}', start)), /\n  overflow-wrap: anywhere;/, selector);
+  }
+});
+
 test('a sheet names itself with a level-1 heading, the first heading in a modal', async () => {
   const { readFileSync } = await import('node:fs');
   const sheet = readFileSync(new URL('../src/renderer/components/Sheet.tsx', import.meta.url), 'utf8');
@@ -71,4 +81,63 @@ test('while keel is being read, a gate panel row shows checking… instead of th
   assert.equal(gateRowValue('PASS', true), 'checking…');
   assert.equal(gateRowValue('PASS', false), 'PASS');
   assert.equal(gateRowValue(null, false), null);
+});
+
+test('pane widths fit the window: stored widths are clamped to their limits and shrink, gate first, so the center keeps 440 px', async () => {
+  const { CENTER_MIN_PX, fitPaneWidths, RAIL_PX } = await import('../src/renderer/state/layout.ts');
+  const both = { sidebar: true, gate: true };
+  assert.deepEqual(fitPaneWidths({ sidebar: null, gate: null }, 1440, both), { sidebar: 248, gate: 288 });
+  assert.deepEqual(fitPaneWidths({ sidebar: 999, gate: 10 }, 1920, both), { sidebar: 320, gate: 248 });
+  const tight = fitPaneWidths({ sidebar: 320, gate: 360 }, 1100, both);
+  assert.deepEqual(tight, { sidebar: 320, gate: 340 });
+  assert.equal(tight.sidebar + tight.gate + CENTER_MIN_PX, 1100);
+  assert.deepEqual(fitPaneWidths({ sidebar: 320, gate: 360 }, 900, { sidebar: true, gate: false }), { sidebar: 320, gate: RAIL_PX.gate });
+  assert.deepEqual(fitPaneWidths({ sidebar: 320, gate: 360 }, 850, { sidebar: false, gate: false }), { sidebar: RAIL_PX.sidebar, gate: RAIL_PX.gate });
+  for (const width of [1100, 1180, 1280, 1440, 1920, 2560, 3440]) {
+    const tracks = fitPaneWidths({ sidebar: 320, gate: 360 }, width, both);
+    assert.ok(tracks.sidebar + tracks.gate + CENTER_MIN_PX <= width, `${width}: ${JSON.stringify(tracks)}`);
+  }
+});
+
+test('a dragged pane is clamped by its limits and by the room the center needs next to the other pane', async () => {
+  const { clampPaneWidth, paneMaxPx } = await import('../src/renderer/state/layout.ts');
+  assert.equal(clampPaneWidth('sidebar', 100, 1440, 288), 210);
+  assert.equal(clampPaneWidth('sidebar', 300.6, 1440, 288), 301);
+  assert.equal(clampPaneWidth('sidebar', 900, 1440, 288), 320);
+  assert.equal(clampPaneWidth('gate', 900, 1100, 320), 340);
+  assert.equal(paneMaxPx('gate', 1440, 248), 360);
+  assert.equal(paneMaxPx('gate', 1000, 320), 248);
+});
+
+test('guard: every workspace grid gives the center a fixed minimum, so wide chat content cannot push the gate column out', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  const grids = [...css.matchAll(/\.workspace[^{]*\{[^}]*grid-template-columns: ([^;]+);/g)].map((match) => match[1] ?? '');
+  assert.equal(grids.length, 4);
+  for (const columns of grids) assert.match(columns, / minmax\(var\(--center-min\), 1fr\) /);
+});
+
+test('the layout constants match the CSS grid variables', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { CENTER_MIN_PX, RAIL_PX } = await import('../src/renderer/state/layout.ts');
+  const { PANE_LIMITS } = await import('../src/shared/paneWidths.ts');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, new RegExp(`--center-min: ${CENTER_MIN_PX}px;`));
+  assert.match(css, new RegExp(`--sidebar-rail-width: ${RAIL_PX.sidebar}px;`));
+  assert.match(css, new RegExp(`--gate-rail-width: ${RAIL_PX.gate}px;`));
+  assert.match(css, new RegExp(`--sidebar-width: ${PANE_LIMITS.sidebar.default}px;`));
+  assert.match(css, new RegExp(`--gate-width: ${PANE_LIMITS.gate.default}px;`));
+});
+
+test('a stored pane width is an integer within its limits, or null for the default', async () => {
+  const { isPaneSide, isStoredPaneWidth } = await import('../src/shared/paneWidths.ts');
+  assert.equal(isPaneSide('sidebar'), true);
+  assert.equal(isPaneSide('center'), false);
+  assert.equal(isStoredPaneWidth('sidebar', null), true);
+  assert.equal(isStoredPaneWidth('sidebar', 210), true);
+  assert.equal(isStoredPaneWidth('sidebar', 209), false);
+  assert.equal(isStoredPaneWidth('gate', 360), true);
+  assert.equal(isStoredPaneWidth('gate', 361), false);
+  assert.equal(isStoredPaneWidth('gate', 300.5), false);
+  assert.equal(isStoredPaneWidth('gate', '300'), false);
 });

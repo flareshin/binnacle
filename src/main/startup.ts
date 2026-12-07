@@ -1,5 +1,6 @@
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
+import { DEFAULT_PANE_WIDTHS } from '../shared/paneWidths.ts';
 import type { AppController } from './controller.ts';
 import type { DiffReader } from './diff.ts';
 import type { GateProvider } from './gateProvider.ts';
@@ -23,6 +24,7 @@ export interface StartedApp {
     | 'confirmDataDirs'
     | 'confirmPluginDirs'
     | 'confirmCredentialHelper'
+    | 'setPaneWidth'
   >;
   sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
@@ -67,6 +69,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     confirmDataDirs: () => started?.controller.confirmDataDirs(),
     confirmPluginDirs: (value) => started?.controller.confirmPluginDirs(value) ?? false,
     confirmCredentialHelper: (key, value) => started?.controller.confirmCredentialHelper(key, value) ?? false,
+    setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
     quit: () => window.quit(),
     gateSnapshot: () => started?.gate.snapshot() ?? NO_GATE_READINGS,
     focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),
@@ -96,5 +99,6 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     projects: [],
     sessions: [],
     sessionCap: SESSION_CAP,
+    paneWidths: { ...DEFAULT_PANE_WIDTHS },
   };
 }

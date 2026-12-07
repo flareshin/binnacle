@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues } from '../shared/ipc.ts';
+import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
 import { readJsonFile, writeJsonFileAtomic } from './jsonFile.ts';
 import { isCredentialHelperKey, type PinnedCredentialHelper } from './settingsEnv.ts';
 
@@ -20,6 +21,7 @@ export interface AppState {
   confirmedCredentialHelpers: PinnedCredentialHelper[];
   spawned: SpawnRecord[];
   worktreeBases: Record<string, string>;
+  paneWidths: StoredPaneWidths;
 }
 
 const EMPTY_STATE: AppState = {
@@ -29,6 +31,7 @@ const EMPTY_STATE: AppState = {
   confirmedCredentialHelpers: [],
   spawned: [],
   worktreeBases: {},
+  paneWidths: { ...DEFAULT_PANE_WIDTHS },
 };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -118,6 +121,11 @@ export class AppStateStore {
     this.#save();
   }
 
+  setPaneWidth(side: PaneSide, px: number | null): void {
+    this.#state.paneWidths = { ...this.#state.paneWidths, [side]: px };
+    this.#save();
+  }
+
   clearSpawns(): void {
     this.#state.spawned = [];
     this.#save();
@@ -148,7 +156,15 @@ function parseState(stored: unknown): AppState {
     confirmedCredentialHelpers: Array.isArray(raw.confirmedCredentialHelpers) ? raw.confirmedCredentialHelpers.filter(isPinnedCredentialHelper) : [],
     spawned: Array.isArray(raw.spawned) ? raw.spawned.filter(isSpawnRecord) : [],
     worktreeBases: parseWorktreeBases(raw.worktreeBases),
+    paneWidths: parsePaneWidths(raw.paneWidths),
   };
+}
+
+function parsePaneWidths(value: unknown): StoredPaneWidths {
+  if (typeof value !== 'object' || value === null) return { ...DEFAULT_PANE_WIDTHS };
+  const stored = value as Record<string, unknown>;
+  const width = (side: PaneSide) => (isStoredPaneWidth(side, stored[side]) ? stored[side] : null);
+  return Object.fromEntries(PANE_SIDES.map((side) => [side, width(side)])) as StoredPaneWidths;
 }
 
 function parseDataDirs(value: unknown): DataDirValues | null {

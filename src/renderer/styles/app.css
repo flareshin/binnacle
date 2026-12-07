@@ -1026,6 +1026,29 @@ h2.aq-header {
   grid-template-columns: var(--sidebar-rail-width) minmax(var(--center-min), 1fr) var(--gate-rail-width);
 }
 
+.pane-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 5;
+  touch-action: none;
+}
+
+.pane-resize-sidebar {
+  left: calc(var(--sidebar-width) - 4px);
+}
+
+.pane-resize-gate {
+  right: calc(var(--gate-width) - 4px);
+}
+
+.pane-resize:hover,
+.pane-resize:focus-visible {
+  background: var(--border-strong);
+}
+
 .sidebar-rail,
 .gate-rail {
   display: flex;
@@ -1403,11 +1426,18 @@ h2.aq-header {
   color: var(--text-muted);
 }
 
+.question-text {
+  overflow-wrap: anywhere;
+}
+
 .answer-chip {
+  max-width: 100%;
   padding: 3px 10px;
   border: 1px dashed var(--border-strong);
   border-radius: 999px;
   color: var(--text-primary);
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 
 .answer-input {
@@ -1451,6 +1481,7 @@ h2.aq-header {
 .chat-notice {
   font-size: 12px;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .jump-latest {
