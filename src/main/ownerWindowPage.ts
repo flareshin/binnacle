@@ -11,6 +11,7 @@ export const OWNER_WINDOW_WIDTH = 520;
 export const OWNER_WINDOW_TITLE = 'binnacle';
 const ANSWER_URL = 'app://binnacle/owner-window-answer';
 const ANSWER_FIELD = 'answer';
+const TOKEN_PATTERN = /^[A-Za-z0-9-]{16,64}$/;
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action app:";
 const MIN_HEIGHT = 180;
 const MAX_HEIGHT = 560;
@@ -20,7 +21,8 @@ const DETAIL_CHARS_PER_LINE = 62;
 
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
-export function ownerWindowHtml(options: OwnerWindowOptions, appCss: string): string {
+export function ownerWindowHtml(options: OwnerWindowOptions, appCss: string, answerToken: string): string {
+  if (!TOKEN_PATTERN.test(answerToken)) throw new Error('owner window answer token has an unexpected shape');
   const buttons = options.buttons
     .map((label, index) => `<button class="btn-ui" name="${ANSWER_FIELD}" value="${index}"${index === options.defaultId ? ' autofocus' : ''}>${escapeHtml(label)}</button>`)
     .join('');
@@ -37,14 +39,14 @@ export function ownerWindowHtml(options: OwnerWindowOptions, appCss: string): st
     `<body class="owner-window${options.type === 'warning' ? ' owner-window-warning' : ''}">`,
     `<h1 class="sheet-title">${escapeHtml(options.message)}</h1>`,
     `<pre class="owner-window-detail">${escapeHtml(options.detail)}</pre>`,
-    `<form class="sheet-actions" method="get" action="${ANSWER_URL}">${buttons}</form>`,
+    `<form class="sheet-actions" method="get" action="${ANSWER_URL}/${answerToken}">${buttons}</form>`,
     '</body>',
     '</html>',
   ].join('\n');
 }
 
-export function ownerWindowAnswer(url: string, buttonCount: number): number | null {
-  const prefix = `${ANSWER_URL}?${ANSWER_FIELD}=`;
+export function ownerWindowAnswer(url: string, buttonCount: number, answerToken: string): number | null {
+  const prefix = `${ANSWER_URL}/${answerToken}?${ANSWER_FIELD}=`;
   if (!url.startsWith(prefix)) return null;
   const value = url.slice(prefix.length);
   if (!/^(0|[1-9][0-9]?)$/.test(value)) return null;

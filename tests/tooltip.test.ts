@@ -75,3 +75,12 @@ test('the owner window keeps its buttons in view while the detail scrolls, and i
   assert.match(detail, /white-space: pre-wrap;\n  overflow-wrap: anywhere;/);
   assert.doesNotMatch(detail, /text-overflow|line-clamp|overflow: hidden/);
 });
+
+test('the terminal scrollbar thumb is the app scroll thumb color in both themes', async () => {
+  const { DARK_TERMINAL_THEME, LIGHT_TERMINAL_THEME } = await import('../src/renderer/terminal/theme.ts');
+  const [, light, dark] = /--scroll-thumb: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/.exec(CSS)!;
+  assert.equal(LIGHT_TERMINAL_THEME.scrollbarSliderActiveBackground?.toLowerCase(), light);
+  assert.equal(DARK_TERMINAL_THEME.scrollbarSliderActiveBackground?.toLowerCase(), dark);
+  assert.equal(LIGHT_TERMINAL_THEME.scrollbarSliderBackground?.toLowerCase(), `${light}80`);
+  assert.equal(DARK_TERMINAL_THEME.scrollbarSliderBackground?.toLowerCase(), `${dark}80`);
+});

@@ -23,7 +23,6 @@ export function openOwnerWindow(parent: BrowserWindow | null, page: OwnerWindowP
     window.show();
     window.setContentSize(page.width, page.height);
   });
-  void contents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page.html)}`);
   return {
     onNavigate: (listener) =>
       contents.on('will-navigate', (event) => {
@@ -38,6 +37,9 @@ export function openOwnerWindow(parent: BrowserWindow | null, page: OwnerWindowP
       window.on('closed', () => listener('closed'));
       contents.on('did-fail-load', () => listener('load_failed'));
       contents.on('render-process-gone', () => listener('renderer_gone'));
+    },
+    load: () => {
+      contents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page.html)}`).catch(() => window.destroy());
     },
     close: () => {
       if (!window.isDestroyed()) window.destroy();
