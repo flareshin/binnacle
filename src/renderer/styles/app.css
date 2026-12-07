@@ -1910,14 +1910,15 @@ dialog.sheet::backdrop {
   max-height: 240px;
   overflow-y: auto;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--bg-elevated);
   color: var(--text-primary);
+  box-shadow: var(--shadow-overlay);
 }
 
 .field select option {
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   white-space: normal;
   overflow-wrap: anywhere;
 }
