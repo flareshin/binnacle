@@ -5,7 +5,7 @@ Owner asleep; decisions go to Fable (logged below). Branches stack locally; noth
 | Stage | Branch | State | Tests | Review |
 |---|---|---|---|---|
 | 0 docs | docs/screens-v2 | done (c5ea14a + DESIGN §10) | — | PASS 93 |
-| 1 skeleton, PTY, package | app/s1-skeleton | stopped: git-guard denied the scratch-repo commit before the real-session smoke ([log](build-log/s1.md)) | 58 pass, tsc 0 | |
+| 1 skeleton, PTY, package | app/s1-skeleton | done after resume: packaged smoke ran a real `claude --session-id` terminal, no survivors after quit ([log](build-log/s1.md)) | 58 pass (tests-20261207T102705Z-0c9254d8), tsc 0 | |
 | 2 projects, worktrees, env scan, cap | app/s2-sessions | pending | | |
 | 3 gate panel, queue, dialog, hook probe | app/s3-gate | pending | | |
 | 4 diff, notifications | app/s4-diff | pending | | |
