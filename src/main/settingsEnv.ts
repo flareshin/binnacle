@@ -117,7 +117,7 @@ export function keelPluginDisabledIn(files: readonly string[], read: ReadSetting
   return null;
 }
 
-export const DISABLE_ALL_HOOKS_KEY = 'disableAllHooks';
+const DISABLE_ALL_HOOKS_KEY = 'disableAllHooks';
 
 export function hooksDisabledIn(files: readonly string[], read: ReadSettingsText = readSettingsText): string | null {
   for (const file of files) {

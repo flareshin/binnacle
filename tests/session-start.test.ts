@@ -389,18 +389,21 @@ test('a session admitted with keel present stops when a project or local file di
   }
 });
 
-test('a session admitted with keel present stops when a project or local file sets disableAllHooks mid-session', async (t) => {
-  for (const kind of ['terminal', 'chat'] as const) {
-    const { userDir, worktree } = worktreeDir(t);
-    const run = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir });
-    t.after(() => run.sessions.closeAll());
-    const result = await startSession(run.deps, request(worktree, kind));
-    assert.ok(result.ok);
-    const target = path.join(worktree, '.claude', 'settings.local.json');
-    mkdirSync(path.dirname(target), { recursive: true });
-    writeFileSync(target, JSON.stringify({ disableAllHooks: true }));
-    await waitUntil(() => run.states.some(([, state]) => state.phase === 'stopped'));
-    assert.deepEqual(run.states.find(([, state]) => state.phase === 'stopped')![1], { phase: 'stopped', finding: { kind: 'hooks_disabled', file: target } }, kind);
+test('a session admitted with keel present stops when the user, project or local file sets disableAllHooks mid-session', async (t) => {
+  for (const source of ['user', 'settings.json', 'settings.local.json'] as const) {
+    for (const kind of ['terminal', 'chat'] as const) {
+      const { userDir, worktree } = worktreeDir(t);
+      const run = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir });
+      t.after(() => run.sessions.closeAll());
+      const result = await startSession(run.deps, request(worktree, kind));
+      assert.ok(result.ok);
+      assert.notEqual(result.session.state.phase, 'refused');
+      const target = source === 'user' ? path.join(userDir, 'settings.json') : path.join(worktree, '.claude', source);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, JSON.stringify({ enabledPlugins: { 'keel@keel': true }, disableAllHooks: true }));
+      await waitUntil(() => run.states.some(([, state]) => state.phase === 'stopped'));
+      assert.deepEqual(run.states.find(([, state]) => state.phase === 'stopped')![1], { phase: 'stopped', finding: { kind: 'hooks_disabled', file: target } }, `${source} ${kind}`);
+    }
   }
 });
 
