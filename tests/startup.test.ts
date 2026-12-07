@@ -54,7 +54,7 @@ test('before the runtime is ready the window gets a reading-login-shell snapshot
   assert.equal(early.firstLaunch.dataDirsConfirmed, false);
   assert.deepEqual(early.projects, []);
   assert.deepEqual(early.binaries, []);
-  assert.deepEqual(services.gateSnapshot(), { gates: [], queue: [] });
+  assert.deepEqual(services.gateSnapshot(), { gates: [], queue: [], showUnread: [] });
   assert.equal(services.confirmPluginDirs('/x'), false);
   services.confirmDataDirs();
 

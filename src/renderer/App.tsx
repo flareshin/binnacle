@@ -43,7 +43,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [focusSignal, setFocusSignal] = useState(0);
   const [noticeBanners, setNoticeBanners] = useState<Notice[]>([]);
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
-  const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [] });
+  const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [], showUnread: [] });
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -297,6 +297,7 @@ export function App({ api }: { api: BinnacleApi }) {
             addProjectError={addProjectError}
             gates={gatesByWorktree}
             queue={gate.queue}
+            showUnread={gate.showUnread}
             approvalError={approvalError}
             onOpenApproval={(chainId) => void openApproval(chainId)}
             onSelectWorktree={selectWorktree}

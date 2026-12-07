@@ -35,7 +35,7 @@ export interface WindowServices {
   openApproval(gate: StartedApp['gate'], chainId: string): Promise<OpenApprovalResult>;
 }
 
-const NO_GATE_READINGS: GateSnapshot = { gates: [], queue: [] };
+const NO_GATE_READINGS: GateSnapshot = { gates: [], queue: [], showUnread: [] };
 
 export function servicesWhileStarting(starting: Promise<StartedApp>, window: WindowServices): AppServices {
   let started: StartedApp | null = null;

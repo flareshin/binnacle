@@ -132,8 +132,10 @@ test('an unknown chain field shape is unknown and is never approved or queued', 
     keel.replyToShow({ exit: 0, stdout: showJson([chainJson(odd)]) }, ROOT);
     await provider.refreshAll('test');
     assert.equal(view().show.kind, 'unknown', JSON.stringify(odd));
-    assert.equal(gateBadge(view()), 'push-ready*');
+    assert.equal(gateBadge(view()), 'unknown');
     assert.deepEqual(provider.snapshot().queue, []);
+    const show = view().show;
+    assert.deepEqual(provider.snapshot().showUnread, [{ worktreeId: 'w1', rootRunId: ROOT, detail: show.kind === 'unknown' ? show.detail : '' }]);
   }
 });
 

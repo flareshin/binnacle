@@ -55,9 +55,16 @@ export interface QueueEntry {
   worktreeIds: string[];
 }
 
+export interface ShowUnread {
+  worktreeId: string;
+  rootRunId: string | null;
+  detail: string;
+}
+
 export interface GateSnapshot {
   gates: GateView[];
   queue: QueueEntry[];
+  showUnread: ShowUnread[];
 }
 
 export function gateBadge(view: GateView): GateBadge | null {
@@ -65,7 +72,8 @@ export function gateBadge(view: GateView): GateBadge | null {
   if (check === null) return null;
   if (check.kind === 'unknown') return 'unknown';
   if (!check.gated) return 'ungated';
-  const chain = view.show.kind === 'read' ? view.show.chain : null;
+  if (view.show.kind !== 'read') return 'unknown';
+  const chain = view.show.chain;
   if (chain?.verdict === 'NEEDS_FIXES') return 'NEEDS_FIXES';
   if (chain && awaitsApproval(chain)) return 'needs approval';
   if (chain?.approved) return 'signed approved';
@@ -82,6 +90,14 @@ export function approvalQueue(views: readonly GateView[]): QueueEntry[] {
     queue.set(chain.id, entry);
   }
   return [...queue.values()];
+}
+
+export function unreadShows(views: readonly GateView[]): ShowUnread[] {
+  return views.flatMap((view) => {
+    if (view.check?.kind !== 'read' || !view.check.gated || view.show.kind === 'read') return [];
+    const detail = view.show.kind === 'unknown' ? view.show.detail : 'not read yet';
+    return [{ worktreeId: view.worktreeId, rootRunId: view.check.rootRunId, detail }];
+  });
 }
 
 function queuedChain(view: GateView): ChainReading | null {

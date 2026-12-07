@@ -1,7 +1,7 @@
-import { gateBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
+import { gateBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
-import { badgeParts, gateBadgeLabel, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+import { badgeParts, gateBadgeLabel, MERGE_READINESS_TOOLTIP, queueUnreadText } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
 import { worktreeActivityMark } from '../state/viewModel.ts';
 
@@ -14,6 +14,7 @@ interface SidebarProps {
   addProjectError: string | null;
   gates: ReadonlyMap<string, GateView>;
   queue: QueueEntry[];
+  showUnread: ShowUnread[];
   approvalError: string | null;
   onOpenApproval: (chainId: string) => void;
   onSelectWorktree: (worktreeId: string) => void;
@@ -62,12 +63,24 @@ export function Sidebar(props: SidebarProps) {
           ))
         )}
       </div>
-      <ApprovalQueue queue={props.queue} error={props.approvalError} onOpen={props.onOpenApproval} />
+      <ApprovalQueue queue={props.queue} unread={props.showUnread.map((entry) => queueUnreadText(entry, nameOf(projects, entry.worktreeId)))} error={props.approvalError} onOpen={props.onOpenApproval} />
     </aside>
   );
 }
 
-function ApprovalQueue({ queue, error, onOpen }: { queue: QueueEntry[]; error: string | null; onOpen: (chainId: string) => void }) {
+interface ApprovalQueueProps {
+  queue: QueueEntry[];
+  unread: string[];
+  error: string | null;
+  onOpen: (chainId: string) => void;
+}
+
+function nameOf(projects: ProjectView[], worktreeId: string): string {
+  const worktree = projects.flatMap((project) => project.worktrees).find((candidate) => candidate.id === worktreeId);
+  return worktree ? worktreeName(worktree) : worktreeId;
+}
+
+function ApprovalQueue({ queue, unread, error, onOpen }: ApprovalQueueProps) {
   return (
     <section className="approval-queue" aria-labelledby="aq-header">
       <h2 id="aq-header" className="aq-header">
@@ -83,6 +96,13 @@ function ApprovalQueue({ queue, error, onOpen }: { queue: QueueEntry[]; error: s
                 <span className="aq-repo">{entry.repo}</span> <span className="aq-chain">{entry.chainId}</span>
               </button>
             </li>
+          ))}
+        </ul>
+      )}
+      {unread.length > 0 && (
+        <ul className="aq-list aq-unread">
+          {unread.map((text) => (
+            <li key={text}>{text}</li>
           ))}
         </ul>
       )}

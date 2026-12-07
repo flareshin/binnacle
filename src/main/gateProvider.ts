@@ -2,6 +2,7 @@ import path from 'node:path';
 import {
   approvalQueue,
   awaitsApproval,
+  unreadShows,
   isChainId,
   type ChainReading,
   type CheckReading,
@@ -68,7 +69,7 @@ export class GateProvider {
 
   snapshot(): GateSnapshot {
     const gates = this.#deps.worktrees().map((worktree) => this.#views.get(worktree.id) ?? unreadView(worktree.id));
-    return { gates, queue: approvalQueue(gates) };
+    return { gates, queue: approvalQueue(gates), showUnread: unreadShows(gates) };
   }
 
   startPolling(intervalMs: number = GATE_POLL_MS): void {

@@ -46,3 +46,9 @@ test('keyboard focus draws a 2px sky ring and no rule removes an outline', async
   assert.match(css, /:focus-visible \{\n  outline: 2px solid var\(--sky\);/);
   assert.doesNotMatch(css, /outline:\s*(none|0)\b/);
 });
+
+test('the approval queue names each gated worktree whose show could not be read instead of dropping it', async () => {
+  const { queueUnreadText } = await import('../src/renderer/state/gateText.ts');
+  assert.equal(queueUnreadText({ worktreeId: 'w1', rootRunId: 'rv-20261207T101712Z-f58ac8', detail: 'exit 2: no origin' }, 'feat-login'), 'feat-login rv-20261207T101712Z-f58ac8: keel evidence show could not be read (exit 2: no origin)');
+  assert.equal(queueUnreadText({ worktreeId: 'w1', rootRunId: null, detail: 'timed out' }, 'feat-login'), 'feat-login: keel evidence show could not be read (timed out)');
+});

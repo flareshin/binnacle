@@ -1,3 +1,4 @@
+import type { ShowUnread } from '../../shared/gate.ts';
 import type { GateBadge } from '../../shared/types.ts';
 
 export const MERGE_READINESS_TOOLTIP = 'merge readiness is not checked by keel yet';
@@ -7,6 +8,11 @@ export function clockTime(iso: string): string {
   const moment = new Date(iso);
   if (Number.isNaN(moment.getTime())) return '--:--';
   return `${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`;
+}
+
+export function queueUnreadText(unread: ShowUnread, worktreeName: string): string {
+  const chain = unread.rootRunId === null ? '' : ` ${unread.rootRunId}`;
+  return `${worktreeName}${chain}: keel evidence show could not be read (${unread.detail})`;
 }
 
 export function gateBadgeLabel(badge: GateBadge | null): string {
