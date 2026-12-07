@@ -5,7 +5,7 @@ import { TIP_HOVER_DELAY_MS, TooltipControl, type TooltipSurface } from '../src/
 interface FakeTrigger {
   tip: string;
   attached: boolean;
-  children: string[];
+  children: unknown[];
 }
 
 class FakeClock {
@@ -34,14 +34,14 @@ function tooltip() {
     triggerAt: (target) => (typeof target === 'object' && target !== null ? (target as FakeTrigger) : null),
     tipText: (trigger) => trigger.tip,
     isAttached: (trigger) => trigger.attached,
-    isInsideTipOrTrigger: (trigger, target) => target === trigger || target === TOOLTIP_BODY || trigger.children.includes(target as string),
+    isInsideTipOrTrigger: (trigger, target) => target === trigger || target === TOOLTIP_BODY || trigger.children.includes(target),
     open: (_trigger, text) => events.push(`open ${text}`),
     close: () => events.push('close'),
   };
   return { control: new TooltipControl(surface, clock), clock, events };
 }
 
-function trigger(tip: string, children: string[] = []): FakeTrigger {
+function trigger(tip: string, children: unknown[] = []): FakeTrigger {
   return { tip, attached: true, children };
 }
 
@@ -80,10 +80,11 @@ test('an open tip stays while the pointer moves inside its trigger or onto the t
 test('moving onto a trigger nested in the open one replaces the tip after the delay', () => {
   const { control, clock, events } = tooltip();
   const title = trigger('keel update');
-  const row = trigger('/repos/web-app', []);
+  const row = trigger('/repos/web-app', [title]);
   control.pointerOver(row);
   clock.fire();
   control.pointerOver(title);
+  assert.deepEqual(events, ['open /repos/web-app']);
   clock.fire();
   assert.deepEqual(events, ['open /repos/web-app', 'close', 'open keel update']);
 });
