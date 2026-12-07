@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { DATA_DIR_NAMES, type DataDirValues } from '../shared/ipc.ts';
 
 export const PINNED_NODE_DIR = '/opt/homebrew/bin';
@@ -5,6 +6,8 @@ export const SYSTEM_PATH_DIRS = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbi
 export const SPAWN_TERM = 'xterm-256color';
 export const SPAWN_LANG = 'en_US.UTF-8';
 export const DEFAULT_SHELL = '/bin/zsh';
+export const KEEL_DATA_DIR_DEFAULT = '.claude';
+export const KEEL_OVERLAY_DIR_DEFAULT = 'git/keel-overlay';
 
 export const ALLOWED_ENV_NAMES = [
   'HOME',
@@ -40,8 +43,10 @@ export function buildSpawnEnv(host: HostIdentity, dataDirs: DataDirValues, binar
   };
   for (const name of DATA_DIR_NAMES) {
     const value = dataDirs[name];
-    if (value !== undefined) env[name] = value;
+    if (value !== undefined && path.isAbsolute(value)) env[name] = value;
   }
+  env.KEEL_DATA_DIR ??= path.join(host.home, KEEL_DATA_DIR_DEFAULT);
+  env.KEEL_OVERLAY_DIR ??= path.join(host.home, KEEL_OVERLAY_DIR_DEFAULT);
   return Object.freeze(env);
 }
 

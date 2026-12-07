@@ -19,11 +19,12 @@ const fallback = { home: '/fallback', user: 'fallback', tmpdir: '/tmp/fallback' 
 
 test('the spawn env holds only allowlisted names, whatever the process env carries', () => {
   const env = buildSpawnEnv(hostIdentityFrom(pollutedProcessEnv, fallback), {}, []);
-  assert.deepEqual(Object.keys(env).sort(), ['HOME', 'LANG', 'LOGNAME', 'PATH', 'SHELL', 'TERM', 'TMPDIR', 'USER']);
+  assert.deepEqual(Object.keys(env).sort(), ['HOME', 'KEEL_DATA_DIR', 'KEEL_OVERLAY_DIR', 'LANG', 'LOGNAME', 'PATH', 'SHELL', 'TERM', 'TMPDIR', 'USER']);
   for (const name of Object.keys(env)) assert.ok((ALLOWED_ENV_NAMES as readonly string[]).includes(name), name);
-  for (const removed of ['NODE_OPTIONS', 'KEEL_TEST_BYPASS', 'KEEL_GATE_OFF', 'DYLD_INSERT_LIBRARIES', 'KEEL_DATA_DIR']) {
+  for (const removed of ['NODE_OPTIONS', 'KEEL_TEST_BYPASS', 'KEEL_GATE_OFF', 'DYLD_INSERT_LIBRARIES']) {
     assert.equal(removed in env, false, removed);
   }
+  assert.equal(env.KEEL_DATA_DIR, '/Users/owner/.claude');
 });
 
 test('fixed values: xterm-256color, a UTF-8 LANG, LOGNAME from USER', () => {
@@ -45,17 +46,30 @@ test('PATH is built, never inherited, and includes the pinned node directory', (
   assert.equal(new Set(dirs).size, dirs.length);
 });
 
-test('data directories pass through only when the login shell set them, empty values included', () => {
+test('KEEL_DATA_DIR and KEEL_OVERLAY_DIR are always set: an absolute login-shell value wins, else the keel defaults under HOME', () => {
   const host = hostIdentityFrom(pollutedProcessEnv, fallback);
   const unset = buildSpawnEnv(host, {}, []);
-  assert.equal('KEEL_DATA_DIR' in unset, false);
-  assert.equal('KEEL_OVERLAY_DIR' in unset, false);
+  assert.equal(unset.KEEL_DATA_DIR, '/Users/owner/.claude');
+  assert.equal(unset.KEEL_OVERLAY_DIR, '/Users/owner/git/keel-overlay');
   assert.equal('CLAUDE_CONFIG_DIR' in unset, false);
 
-  const set = buildSpawnEnv(host, { KEEL_OVERLAY_DIR: '/overlay', CLAUDE_CONFIG_DIR: '' }, []);
+  const set = buildSpawnEnv(host, { KEEL_DATA_DIR: '/data', KEEL_OVERLAY_DIR: '/overlay', CLAUDE_CONFIG_DIR: '/cfg' }, []);
+  assert.equal(set.KEEL_DATA_DIR, '/data');
   assert.equal(set.KEEL_OVERLAY_DIR, '/overlay');
-  assert.equal(set.CLAUDE_CONFIG_DIR, '');
-  assert.equal('KEEL_DATA_DIR' in set, false);
+  assert.equal(set.CLAUDE_CONFIG_DIR, '/cfg');
+});
+
+test('the keel defaults are never derived from CLAUDE_CONFIG_DIR', () => {
+  const env = buildSpawnEnv(hostIdentityFrom(pollutedProcessEnv, fallback), { CLAUDE_CONFIG_DIR: '/agent/cfg' }, []);
+  assert.equal(env.KEEL_DATA_DIR, '/Users/owner/.claude');
+  assert.equal(env.KEEL_OVERLAY_DIR, '/Users/owner/git/keel-overlay');
+});
+
+test('empty and relative data-directory values are dropped: keel dirs fall back to the defaults, CLAUDE_CONFIG_DIR stays unset', () => {
+  const env = buildSpawnEnv(hostIdentityFrom(pollutedProcessEnv, fallback), { KEEL_DATA_DIR: '', KEEL_OVERLAY_DIR: 'overlay', CLAUDE_CONFIG_DIR: '~/cfg' }, []);
+  assert.equal(env.KEEL_DATA_DIR, '/Users/owner/.claude');
+  assert.equal(env.KEEL_OVERLAY_DIR, '/Users/owner/git/keel-overlay');
+  assert.equal('CLAUDE_CONFIG_DIR' in env, false);
 });
 
 test('missing identity variables fall back to the OS values and zsh', () => {
