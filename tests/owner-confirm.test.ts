@@ -196,3 +196,30 @@ test('the plugin dirs dialog names the file and value, defaults to Not now, and 
   assert.equal(secret.pinnable, false);
   assert.deepEqual(secret.options.buttons, ['Close']);
 });
+
+test('a literal backslash is escaped too, so typed escape text never looks like an escaped character', () => {
+  const pairs: Array<[string, string]> = [
+    ['/bin/helper\t--x', '/bin/helper\\u{0009}--x'],
+    [`/Users/owner/bin/k${String.fromCodePoint(0x0435)}y-helper`, '/Users/owner/bin/k\\u{0435}y-helper'],
+  ];
+  for (const [real, typed] of pairs) {
+    const realLine = valueLine(helperDialog(real).options.detail);
+    const typedDialog = helperDialog(typed);
+    assert.notEqual(realLine, valueLine(typedDialog.options.detail), typed);
+    assert.ok(typedDialog.options.detail.split('\n').includes(NON_ASCII_WARNING), typed);
+  }
+  assert.equal(valueLine(helperDialog('C:\\tools').options.detail), 'Value: C:\\u{005C}tools');
+});
+
+test('api_key_ followed by a long run with digits and letters refuses, also with _ or - inside it', () => {
+  for (const value of [
+    `echo ${['api', 'key', 'a1B2c3D4e5F6g7H8i9J0k1L2m3', 'live'].join('_')}`,
+    `echo ${['api', 'key', ['a1B2c3D4', 'e5F6g7H8', 'i9J0k1L2'].join('-')].join('_')}`,
+  ]) {
+    const assessed = assessValue(value);
+    assert.deepEqual(assessed.kind === 'refuse' && assessed.kinds, ['API key'], value);
+  }
+  for (const value of ['/Users/owner/api_key_helpers_directory/run', '/opt/api_key_rotation_scripts_for_the_team/run.sh']) {
+    assert.equal(helperDialog(value).pinnable, true, value);
+  }
+});

@@ -21,7 +21,7 @@ const SECRET_SHAPES: readonly SecretShape[] = [
   { kind: 'Anthropic API key', pattern: new RegExp(`sk-ant-${TOKEN_CHARS}*`, 'gi'), group: 0 },
   { kind: 'GitLab token', pattern: new RegExp(`glpat-${TOKEN_CHARS}+`, 'gi'), group: 0 },
   { kind: 'Slack token', pattern: new RegExp(`xox[a-z]-${TOKEN_CHARS}+`, 'gi'), group: 0 },
-  { kind: 'API key', pattern: /api_?key_[A-Za-z0-9]{24,}\b/gi, group: 0 },
+  { kind: 'API key', pattern: /api_?key_(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}/gi, group: 0 },
   { kind: 'Bearer token', pattern: new RegExp(`\\bBearer\\s+(${TOKEN_CHARS}+)`, 'gid'), group: 1 },
   { kind: 'URL password', pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s/@]+)@/gid, group: 1 },
   { kind: 'JWT', pattern: /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/gi, group: 0 },
@@ -157,7 +157,7 @@ function escapedForReview(text: string): { text: string; escaped: boolean } {
   let escaped = false;
   for (const char of text) {
     const codePoint = char.codePointAt(0)!;
-    if (codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE) {
+    if (codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE && char !== '\\') {
       shown += char;
       continue;
     }
