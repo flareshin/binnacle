@@ -5,6 +5,7 @@ import type { KillReport } from '../src/main/processTree.ts';
 import type { PtyExit, PtyProcess, PtySpawnOptions } from '../src/main/pty.ts';
 import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import { fakeChatStarter, flush } from './helpers/fakeChat.ts';
 
 class FakePty implements PtyProcess {
   readonly written: string[] = [];
@@ -271,4 +272,46 @@ test('the spawn log carries the terminal size, and a resize is logged only when 
   manager.resize(id, 97, 41);
   assert.deepEqual(ptys[0]?.sizes, [[120, 32], [97, 41], [97, 41]]);
   assert.deepEqual(logs.filter(([event]) => event === 'session.resized'), [['session.resized', { sessionId: id, from: [120, 32], to: [97, 41] }]]);
+});
+
+function chatManager(pid: number) {
+  const chats = fakeChatStarter(pid);
+  const killed: number[] = [];
+  const manager = new SessionManager(
+    {
+      spawnPty: () => {
+        throw new Error('a chat never opens a PTY');
+      },
+      killTree: (target): Promise<KillReport> => {
+        killed.push(target);
+        return Promise.resolve({ targets: [target], escalated: false, survivors: [] });
+      },
+      now: () => 0,
+      newSessionId: () => '00000000-0000-4000-8000-0000000000c9',
+      log: () => undefined,
+      startChat: chats.starter,
+    },
+    { data: () => undefined, state: () => undefined },
+  );
+  const result = manager.createChat({ worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
+  assert.ok(result.ok);
+  return { manager, killed, id: result.session.id, query: () => chats.started[0]!.query };
+}
+
+test('a chat\'s claude process group is killed when the tab closes, when the app quits and when its stream ends', async () => {
+  const closed = chatManager(7101);
+  assert.deepEqual(closed.manager.liveRoots().map((root) => root.pid), [7101]);
+  await closed.manager.close(closed.id);
+  assert.deepEqual(closed.killed, [7101]);
+
+  const quit = chatManager(7102);
+  await quit.manager.closeAll();
+  assert.deepEqual(quit.killed, [7102]);
+
+  const ended = chatManager(7103);
+  ended.query().stream.end();
+  await flush();
+  await flush();
+  assert.deepEqual(ended.killed, [7103]);
+  assert.equal(ended.manager.views()[0]!.state.phase, 'ended');
 });
