@@ -217,4 +217,4 @@ Accepted by a Fable decision while the owner was away; not part of the reviewed 
   - The dialog's repos and the Touch ID text list every open project holding the chain; a repo holding it that is not open in binnacle is not listed.
   - The window opens before the runtime is ready and the title bar shows "reading login shell…"; session start and project actions wait for orphan reaping, the login shell and project restore.
   - A new terminal is measured in the pane before spawning (same xterm options and renderer as the real one), spawned at that size, and attached to its output only after its first fit.
-  - A recorded orphan is killed only when its pid, start time and command all match the spawn record and its parent is launchd; records survive a failed process scan. After quit closes the sessions the app exits at once.
+  - A recorded orphan is killed only when its pid and start time match the spawn record and its parent is launchd; records survive a failed process scan. After quit closes the sessions the app exits at once.
