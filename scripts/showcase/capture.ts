@@ -29,6 +29,9 @@ const README_SHOTS: Shot[] = [
   { name: 'gate-and-approval', scene: 'workspace', width: 1100, height: 640, clicks: ['.diff-header'] },
   { name: 'safety-cards', scene: 'cards', width: 1440, height: 900, clicks: ['.diff-header'], clip: ['.chat-pane:not([hidden]) .chat-scroll'] },
   { name: 'diff-and-terminal', scene: 'terminal', width: 1440, height: 900, clicks: ['.diff-file-row'] },
+  { name: 'feature-gate', scene: 'workspace', width: 1100, height: 480, clip: ['.gate-panel'] },
+  { name: 'feature-session', scene: 'terminal', width: 1100, height: 700, clicks: ['.diff-file-row'], clip: ['.center-pane'] },
+  { name: 'feature-cards', scene: 'cards', width: 1100, height: 900, clicks: ['.diff-header'], clip: ['.chat-pane:not([hidden]) .chat-scroll'] },
 ];
 
 const AUDIT_SHOTS: Shot[] = [
