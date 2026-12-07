@@ -1924,7 +1924,9 @@ dialog.sheet::backdrop {
 }
 
 .field select::picker-icon {
-  color: var(--text-muted);
+  content: '▾' / '';
+  font-family: var(--font-sans);
+  color: var(--text-secondary);
 }
 
 .field select::picker(select) {
