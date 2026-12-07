@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { INVOKE_CHANNELS, SEND_CHANNELS } from '../src/shared/ipc.ts';
+import { registerIpc, type AppServices, type IpcMainLike, type IpcSender } from '../src/main/ipcHandlers.ts';
+
+const APP_URL = 'file:///app/dist/renderer/index.html';
+const APP_FRAME: IpcSender = { senderFrame: { url: APP_URL } };
+const FOREIGN_FRAME: IpcSender = { senderFrame: { url: 'https://evil.example/' } };
+
+function wired() {
+  const handlers = new Map<string, (event: IpcSender, ...args: unknown[]) => unknown>();
+  const listeners = new Map<string, (event: IpcSender, ...args: unknown[]) => void>();
+  const ipc: IpcMainLike = {
+    handle: (channel, listener) => void handlers.set(channel, listener),
+    on: (channel, listener) => void listeners.set(channel, listener),
+  };
+  const calls: string[] = [];
+  const logged: string[] = [];
+  const record = (name: string) => (...args: unknown[]) => {
+    calls.push(`${name}(${args.map((arg) => JSON.stringify(arg)).join(',')})`);
+    return Promise.resolve({ ok: true });
+  };
+  const services = new Proxy({} as AppServices, { get: (_target, name) => record(String(name)) });
+  registerIpc(ipc, (event) => event.senderFrame?.url === APP_URL, services, (event) => logged.push(event));
+  return { handlers, listeners, calls, logged };
+}
+
+test('every invoke and send channel is registered and nothing else', () => {
+  const { handlers, listeners } = wired();
+  assert.deepEqual([...handlers.keys()].sort(), Object.values(INVOKE_CHANNELS).sort());
+  assert.deepEqual([...listeners.keys()].sort(), Object.values(SEND_CHANNELS).sort());
+});
+
+test('a call from a frame other than the app is refused before any service runs', async () => {
+  const { handlers, listeners, calls, logged } = wired();
+  for (const [channel, handler] of handlers) {
+    assert.throws(() => handler(FOREIGN_FRAME, 'p1'), /refused/, channel);
+  }
+  listeners.get(SEND_CHANNELS.sessionInput)!(FOREIGN_FRAME, '00000000-0000-4000-8000-000000000000', 'ls\r');
+  assert.deepEqual(calls, []);
+  assert.deepEqual(logged, ['ipc.refused']);
+});
+
+test('bad arguments are rejected without reaching the services', async () => {
+  const { handlers, listeners, calls } = wired();
+  const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.createSession, '/Users/owner/git/keel', 80, 24), { ok: false, error: 'Invalid session request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.createWorktree, 'p1', 'main', 'x'.repeat(201)), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.createWorktree, '../p1', 'main', 'feat'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.removeWorktree, 'w1; rm -rf /'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.listBases, 42), { ok: false, error: 'Invalid request' });
+  await invoke(INVOKE_CHANNELS.closeSession, '../../etc');
+  await invoke(INVOKE_CHANNELS.removeProject, { id: 'p1' });
+  listeners.get(SEND_CHANNELS.sessionResize)!(APP_FRAME, '00000000-0000-4000-8000-000000000000', 0, 24);
+  listeners.get(SEND_CHANNELS.sessionInput)!(APP_FRAME, 'not-a-uuid', 'ls\r');
+  assert.deepEqual(calls, []);
+
+  await invoke(INVOKE_CHANNELS.createWorktree, 'p1', 'origin/main', 'feat/login');
+  assert.deepEqual(calls, ['createWorktree("p1","origin/main","feat/login")']);
+});
