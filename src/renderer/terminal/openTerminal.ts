@@ -1,22 +1,8 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal, type ITheme } from '@xterm/xterm';
-import { terminalFontStack, type Preferences } from '../../shared/preferences.ts';
+import type { TerminalAppearance } from './appearance.ts';
 import type { TerminalSize } from '../state/sessionList.ts';
-
-export interface TerminalAppearance {
-  fontFamily: string;
-  fontSize: number;
-  scrollback: number;
-}
-
-export function terminalAppearance(preferences: Preferences): TerminalAppearance {
-  return {
-    fontFamily: terminalFontStack(preferences.terminalFontFamily),
-    fontSize: preferences.terminalFontSize,
-    scrollback: preferences.terminalScrollback,
-  };
-}
 
 export function openTerminal(host: HTMLElement, appearance: TerminalAppearance, theme?: ITheme): { terminal: Terminal; fit: FitAddon } {
   const terminal = new Terminal({ ...appearance, theme });

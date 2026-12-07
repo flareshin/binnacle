@@ -6,7 +6,8 @@ import { chunkInput, FitThenAttach } from '../state/sessionList.ts';
 import { isLiveSession, NO_RETRY_TEXT, settingsFindingText } from '../state/viewModel.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
-import { openTerminal, terminalAppearance } from './openTerminal.ts';
+import { applyTerminalAppearance, terminalAppearance } from './appearance.ts';
+import { openTerminal } from './openTerminal.ts';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
 
 interface TerminalViewProps {
@@ -78,10 +79,7 @@ export function TerminalView({ api, router, sessionId, state, preferences, visib
   useEffect(() => {
     const terminal = terminalRef.current;
     if (!terminal) return;
-    terminal.options.fontFamily = fontFamily;
-    terminal.options.fontSize = fontSize;
-    terminal.options.scrollback = scrollback;
-    if (hostRef.current && hostRef.current.offsetWidth > 0) fitRef.current?.();
+    applyTerminalAppearance(terminal, { fontFamily, fontSize, scrollback }, hostRef.current?.offsetWidth ?? 0, () => fitRef.current?.());
   }, [fontFamily, fontSize, scrollback]);
 
   useFocusOnSignal(focusSignal, visible, () => terminalRef.current?.focus());

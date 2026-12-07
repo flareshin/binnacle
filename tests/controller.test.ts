@@ -640,7 +640,7 @@ test('dismissing the keel sheet marks it seen for later launches and copy goes t
   assert.ok(keel.logged.includes('keel.setup') && keel.logged.includes('keel.commands_copied'));
 });
 
-test('saved preferences persist, apply the theme and tell the renderer; the menu theme changes only the theme', (t) => {
+test('saved preferences persist, apply the theme and tell the renderer; a change to one field keeps the others', (t) => {
   const { controller, dataDir, appliedThemes, changeNotices } = controllerFor(t);
   assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000 });
   const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000 };
@@ -652,7 +652,10 @@ test('saved preferences persist, apply the theme and tell the renderer; the menu
 
   controller.setTheme('light');
   assert.deepEqual(appliedThemes, ['dark', 'light']);
+  controller.setPreferences({ terminalFontFamily: 'Monaco' });
+  controller.setPreferences({ terminalFontSize: 18 });
+  assert.deepEqual(appliedThemes, ['dark', 'light', 'light', 'light']);
   const reloaded = new AppStateStore(dataDir);
   reloaded.load();
-  assert.deepEqual(reloaded.state().preferences, { ...chosen, theme: 'light' });
+  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000 });
 });

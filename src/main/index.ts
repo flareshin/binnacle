@@ -41,7 +41,7 @@ import { ProjectRegistry } from './projects.ts';
 import { ProjectStore } from './projectStore.ts';
 import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
-import { servicesWhileStarting, type StartedApp } from './startup.ts';
+import { loadAppState, servicesWhileStarting, themeChoiceSaver, type StartedApp } from './startup.ts';
 import { keelPluginDisabledIn, keelPluginEnabled, projectSettingsFiles, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
@@ -74,7 +74,7 @@ async function main(): Promise<void> {
   window.on('closed', () => {
     window = null;
   });
-  const applyTheme = installAppMenu(() => window, log, (choice) => void starting.then(({ controller }) => controller.setTheme(choice), () => applyTheme(choice)));
+  const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice));
   const noticeCenter = new NoticeCenter({
     supported: () => Notification.isSupported(),
     create: electronNotice,
@@ -83,6 +83,7 @@ async function main(): Promise<void> {
     log,
   });
   const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme);
+  const saveThemeChoice = themeChoiceSaver(starting, applyTheme);
   const services = servicesWhileStarting(starting, {
     isPackaged: app.isPackaged,
     metrics: (roots) => readMetrics(roots),
@@ -137,9 +138,7 @@ async function startServices(
   applyTheme: (choice: ThemeChoice) => void,
 ): Promise<Services> {
   const appState = new AppStateStore(dataDir);
-  const stateLoad = appState.load();
-  if (!stateLoad.ok) log('state.load_failed', { file: appState.file, error: stateLoad.error });
-  applyTheme(appState.state().preferences.theme);
+  loadAppState(appState, applyTheme, log);
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
   const runtime = await prepareRuntime(log);

@@ -129,7 +129,7 @@ test('a pane width reaches the services only for a known side and an integer wit
   assert.deepEqual(calls, ['setPaneWidth("sidebar",300)', 'setPaneWidth("gate",null)']);
 });
 
-test('preferences reach the services only as the exact four fields, each within its limits', async () => {
+test('a preferences change reaches the services only as known fields, each within its limits', async () => {
   const { handlers, calls } = wired();
   const invoke = (preferences: unknown) => handlers.get(INVOKE_CHANNELS.setPreferences)!(APP_FRAME, preferences);
   const valid = { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 14, terminalScrollback: 8000 };
@@ -148,12 +148,15 @@ test('preferences reach the services only as the exact four fields, each within 
     { ...valid, terminalScrollback: 20_001 },
     { ...valid, terminalScrollback: 8000.5 },
     { ...valid, claudePath: '/tmp/evil' },
-    { theme: 'dark' },
+    { claudePath: '/tmp/evil' },
+    { theme: undefined },
+    {},
   ];
   for (const preferences of rejected) assert.equal(await invoke(preferences), false, JSON.stringify(preferences));
   assert.deepEqual(calls, []);
   await invoke(valid);
-  assert.deepEqual(calls, [`setPreferences(${JSON.stringify(valid)})`]);
+  await invoke({ terminalFontSize: 11 });
+  assert.deepEqual(calls, [`setPreferences(${JSON.stringify(valid)})`, 'setPreferences({"terminalFontSize":11})']);
 });
 
 test('the renderer can only ask main to open an owner dialog: a bad key never reaches the services and no value is forwarded', async () => {

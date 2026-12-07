@@ -37,27 +37,30 @@ export function isTerminalScrollback(value: unknown): value is number {
   return isIntegerIn(TERMINAL_SCROLLBACK_RANGE, value);
 }
 
-export function isPreferences(value: unknown): value is Preferences {
+export type PreferencesPatch = Partial<Preferences>;
+
+const FIELD_VALIDATORS: { [Field in keyof Preferences]: (value: unknown) => value is Preferences[Field] } = {
+  theme: isThemeChoice,
+  terminalFontFamily: isTerminalFontFamily,
+  terminalFontSize: isTerminalFontSize,
+  terminalScrollback: isTerminalScrollback,
+};
+const FIELDS = Object.keys(FIELD_VALIDATORS) as Array<keyof Preferences>;
+
+export function isPreferencesPatch(value: unknown): value is PreferencesPatch {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const candidate = value as Record<string, unknown>;
-  return (
-    Object.keys(candidate).length === Object.keys(DEFAULT_PREFERENCES).length &&
-    isThemeChoice(candidate.theme) &&
-    isTerminalFontFamily(candidate.terminalFontFamily) &&
-    isTerminalFontSize(candidate.terminalFontSize) &&
-    isTerminalScrollback(candidate.terminalScrollback)
-  );
+  const entries = Object.entries(value);
+  return entries.length > 0 && entries.every(([field, entry]) => isField(field) && FIELD_VALIDATORS[field](entry));
 }
 
 export function preferencesFromStored(stored: unknown): Preferences {
-  if (typeof stored !== 'object' || stored === null) return { ...DEFAULT_PREFERENCES };
-  const { theme, terminalFontFamily, terminalFontSize, terminalScrollback } = stored as Record<string, unknown>;
-  return {
-    theme: isThemeChoice(theme) ? theme : DEFAULT_PREFERENCES.theme,
-    terminalFontFamily: isTerminalFontFamily(terminalFontFamily) ? terminalFontFamily : DEFAULT_PREFERENCES.terminalFontFamily,
-    terminalFontSize: isTerminalFontSize(terminalFontSize) ? terminalFontSize : DEFAULT_PREFERENCES.terminalFontSize,
-    terminalScrollback: isTerminalScrollback(terminalScrollback) ? terminalScrollback : DEFAULT_PREFERENCES.terminalScrollback,
-  };
+  const candidate: Record<string, unknown> = typeof stored === 'object' && stored !== null ? { ...stored } : {};
+  const valid = Object.fromEntries(FIELDS.filter((field) => FIELD_VALIDATORS[field](candidate[field])).map((field) => [field, candidate[field]]));
+  return { ...DEFAULT_PREFERENCES, ...valid };
+}
+
+function isField(name: string): name is keyof Preferences {
+  return (FIELDS as string[]).includes(name);
 }
 
 export function terminalFontStack(family: string): string {

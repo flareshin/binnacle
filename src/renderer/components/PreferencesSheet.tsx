@@ -1,33 +1,38 @@
 import { useId, useState, type FormEvent } from 'react';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
 import type { BinaryView } from '../../shared/ipc.ts';
-import { THEME_CHOICES, THEME_LABELS, type ThemeChoice } from '../../shared/menu.ts';
+import { THEME_CHOICES, THEME_LABELS } from '../../shared/menu.ts';
 import {
   DEFAULT_PREFERENCES,
-  isTerminalFontFamily,
   TERMINAL_FONT_FAMILY_MAX_CHARS,
   TERMINAL_FONT_SIZE_RANGE,
   TERMINAL_SCROLLBACK_RANGE,
   type Preferences,
+  type PreferencesPatch,
 } from '../../shared/preferences.ts';
+import { fontFamilyCommit, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
 import { Sheet } from './Sheet.tsx';
 
 interface PreferencesSheetProps {
   preferences: Preferences;
   binaries: BinaryView[];
-  onChange: (preferences: Preferences) => void;
+  onChange: (patch: PreferencesPatch) => void;
   onDismiss: () => void;
 }
 
 export function PreferencesSheet({ preferences, binaries, onChange, onDismiss }: PreferencesSheetProps) {
   const isDefault = Object.entries(DEFAULT_PREFERENCES).every(([name, value]) => preferences[name as keyof Preferences] === value);
+  const changeSelect = (field: SelectField, optionValue: string) => {
+    const patch = selectPatch(field, optionValue);
+    if (patch !== null) onChange(patch);
+  };
 
   return (
     <Sheet title="Settings" onDismiss={onDismiss} dismissible>
       <div className="sheet-form">
         <label className="field">
           <span>Theme</span>
-          <select value={preferences.theme} onChange={(event) => onChange({ ...preferences, theme: event.target.value as ThemeChoice })}>
+          <select value={preferences.theme} onChange={(event) => changeSelect('theme', event.target.value)}>
             {THEME_CHOICES.map((choice) => (
               <option key={choice} value={choice}>
                 {THEME_LABELS[choice]}
@@ -38,11 +43,11 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss }:
         <FontFamilyField
           key={preferences.terminalFontFamily}
           family={preferences.terminalFontFamily}
-          onCommit={(terminalFontFamily) => onChange({ ...preferences, terminalFontFamily })}
+          onCommit={(terminalFontFamily) => onChange({ terminalFontFamily })}
         />
         <label className="field">
           <span>Terminal font size</span>
-          <select value={preferences.terminalFontSize} onChange={(event) => onChange({ ...preferences, terminalFontSize: Number(event.target.value) })}>
+          <select value={preferences.terminalFontSize} onChange={(event) => changeSelect('terminalFontSize', event.target.value)}>
             {FONT_SIZES.map((px) => (
               <option key={px} value={px}>
                 {px} px
@@ -52,7 +57,7 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss }:
         </label>
         <label className="field">
           <span>Terminal scrollback</span>
-          <select value={preferences.terminalScrollback} onChange={(event) => onChange({ ...preferences, terminalScrollback: Number(event.target.value) })}>
+          <select value={preferences.terminalScrollback} onChange={(event) => changeSelect('terminalScrollback', event.target.value)}>
             {scrollbackChoices(preferences.terminalScrollback).map((lines) => (
               <option key={lines} value={lines}>
                 {lines.toLocaleString('en-US')} lines
@@ -96,10 +101,9 @@ function FontFamilyField({ family, onCommit }: { family: string; onCommit: (fami
   const hintId = useId();
 
   const commit = () => {
-    const entered = draft.trim();
-    const valid = isTerminalFontFamily(entered);
-    setRejected(!valid);
-    if (valid && entered !== family) onCommit(entered);
+    const decision = fontFamilyCommit(draft, family);
+    setRejected(decision.kind === 'rejected');
+    if (decision.kind === 'save') onCommit(decision.family);
   };
   const commitOnEnter = (event: FormEvent) => {
     event.preventDefault();

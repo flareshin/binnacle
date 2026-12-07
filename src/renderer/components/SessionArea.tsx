@@ -6,7 +6,8 @@ import { ChatView } from '../chat/ChatView.tsx';
 import { spawnSize, type TerminalSize } from '../state/sessionList.ts';
 import { canCreateSession, isLiveSession, NO_RETRY_TEXT, refusalText, sessionTabMark } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
-import { measureTerminalSize, terminalAppearance } from '../terminal/openTerminal.ts';
+import { terminalAppearance } from '../terminal/appearance.ts';
+import { measureTerminalSize } from '../terminal/openTerminal.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
 
 interface SessionAreaProps {

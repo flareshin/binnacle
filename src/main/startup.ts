@@ -2,7 +2,10 @@ import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS } from '../shared/paneWidths.ts';
 import { DEFAULT_PREFERENCES } from '../shared/preferences.ts';
+import type { ThemeChoice } from '../shared/menu.ts';
 import type { AppController } from './controller.ts';
+import type { AppStateStore } from './appStateStore.ts';
+import type { Logger } from './log.ts';
 import type { DiffReader } from './diff.ts';
 import type { GateProvider } from './gateProvider.ts';
 import type { SessionRoot } from './memory.ts';
@@ -48,6 +51,23 @@ export interface WindowServices {
   openApproval(gate: StartedApp['gate'], chainId: string): Promise<OpenApprovalResult>;
 }
 
+export function loadAppState(appState: Pick<AppStateStore, 'load' | 'state' | 'file'>, applyTheme: (choice: ThemeChoice) => void, log: Logger): void {
+  const loaded = appState.load();
+  if (!loaded.ok) log('state.load_failed', { file: appState.file, error: loaded.error });
+  applyTheme(appState.state().preferences.theme);
+}
+
+export function themeChoiceSaver(
+  starting: Promise<{ controller: Pick<AppController, 'setTheme'> }>,
+  applyTheme: (choice: ThemeChoice) => void,
+): (choice: ThemeChoice) => void {
+  return (choice) =>
+    void starting.then(
+      ({ controller }) => controller.setTheme(choice),
+      () => applyTheme(choice),
+    );
+}
+
 const NO_GATE_READINGS: GateSnapshot = { gates: [], queue: [], showUnread: [] };
 
 export function servicesWhileStarting(starting: Promise<StartedApp>, window: WindowServices): AppServices {
@@ -80,7 +100,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
-    setPreferences: (preferences) => started?.controller.setPreferences(preferences) ?? false,
+    setPreferences: (patch) => started?.controller.setPreferences(patch) ?? false,
     checkKeel: async () => (await ready()).controller.checkKeel(),
     installKeel: async () => (await ready()).controller.installKeel(),
     updateKeel: async () => (await ready()).controller.updateKeel(),

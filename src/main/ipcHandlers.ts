@@ -3,7 +3,7 @@ import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import { isPaneSide, isStoredPaneWidth, type PaneSide } from '../shared/paneWidths.ts';
-import { isPreferences, type Preferences } from '../shared/preferences.ts';
+import { isPreferencesPatch, type PreferencesPatch } from '../shared/preferences.ts';
 import {
   INVOKE_CHANNELS,
   SEND_CHANNELS,
@@ -54,7 +54,7 @@ export interface AppServices {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
-  setPreferences(preferences: Preferences): boolean;
+  setPreferences(patch: PreferencesPatch): boolean;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
   updateKeel(): Promise<KeelInstallResult>;
@@ -135,7 +135,7 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.confirmPluginDirs, () => services.confirmPluginDirs());
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
-  handle(INVOKE_CHANNELS.setPreferences, (preferences) => isPreferences(preferences) && services.setPreferences(preferences));
+  handle(INVOKE_CHANNELS.setPreferences, (patch) => isPreferencesPatch(patch) && services.setPreferences(patch));
   handle(INVOKE_CHANNELS.checkKeel, () => services.checkKeel());
   handle(INVOKE_CHANNELS.installKeel, () => services.installKeel());
   handle(INVOKE_CHANNELS.updateKeel, () => services.updateKeel());

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BinaryView } from '../src/shared/ipc.ts';
-import { DEFAULT_PREFERENCES, isPreferences, terminalFontStack, type Preferences } from '../src/shared/preferences.ts';
+import { DEFAULT_PREFERENCES, isPreferencesPatch, terminalFontStack, type Preferences } from '../src/shared/preferences.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { PreferencesSheet, scrollbackChoices } = await importTsx<{
@@ -55,16 +55,16 @@ test('every offered font size and scrollback choice is one main accepts', () => 
   const html = renderSheet(DEFAULT_PREFERENCES);
   const sizes = [...html.matchAll(/<option value="(\d+)"[^>]*>\d+ px</g)].map((match) => Number(match[1]));
   assert.deepEqual(sizes, [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
-  for (const terminalFontSize of sizes) assert.equal(isPreferences({ ...DEFAULT_PREFERENCES, terminalFontSize }), true, String(terminalFontSize));
-  for (const terminalScrollback of scrollbackChoices(5000)) assert.equal(isPreferences({ ...DEFAULT_PREFERENCES, terminalScrollback }), true, String(terminalScrollback));
+  for (const terminalFontSize of sizes) assert.equal(isPreferencesPatch({ terminalFontSize }), true, String(terminalFontSize));
+  for (const terminalScrollback of scrollbackChoices(5000)) assert.equal(isPreferencesPatch({ terminalScrollback }), true, String(terminalScrollback));
 });
 
 test('a font name is quoted into the stack with fixed fallbacks, and a name that could leave the quotes is refused', () => {
   assert.equal(terminalFontStack('JetBrains Mono'), '"JetBrains Mono", ui-monospace, Menlo, monospace');
   for (const terminalFontFamily of ['Menlo"', 'a\\b', 'Menlo, serif', ' Menlo', 'Menlo ', '', 'x'.repeat(65)]) {
-    assert.equal(isPreferences({ ...DEFAULT_PREFERENCES, terminalFontFamily }), false, JSON.stringify(terminalFontFamily));
+    assert.equal(isPreferencesPatch({ terminalFontFamily }), false, JSON.stringify(terminalFontFamily));
   }
   for (const terminalFontFamily of ['SF Mono', 'Menlo', 'JetBrainsMono Nerd Font', 'Fira_Code-Retina', 'M. 1m']) {
-    assert.equal(isPreferences({ ...DEFAULT_PREFERENCES, terminalFontFamily }), true, terminalFontFamily);
+    assert.equal(isPreferencesPatch({ terminalFontFamily }), true, terminalFontFamily);
   }
 });

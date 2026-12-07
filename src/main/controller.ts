@@ -17,7 +17,7 @@ import type {
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
-import type { Preferences } from '../shared/preferences.ts';
+import type { PreferencesPatch } from '../shared/preferences.ts';
 import { changedFilesMessage } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
@@ -299,17 +299,18 @@ export class AppController {
     return true;
   }
 
-  setPreferences(preferences: Preferences): boolean {
+  setPreferences(patch: PreferencesPatch): boolean {
     const { appState, applyTheme, log, notifyChanged } = this.#deps;
+    const preferences = { ...appState.state().preferences, ...patch };
     appState.setPreferences(preferences);
     applyTheme(preferences.theme);
-    log('ui.preferences', { ...preferences });
+    log('ui.preferences', { ...patch });
     notifyChanged();
     return true;
   }
 
   setTheme(choice: ThemeChoice): void {
-    this.setPreferences({ ...this.#deps.appState.state().preferences, theme: choice });
+    this.setPreferences({ theme: choice });
   }
 
   settingsPolicy(): SettingsPolicy {
