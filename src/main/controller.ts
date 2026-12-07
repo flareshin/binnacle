@@ -154,7 +154,11 @@ export class AppController {
   }
 
   async createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult> {
-    const { runtime, projects, sessions, isPackaged, detectGate, log } = this.#deps;
+    const { runtime, projects, sessions, isPackaged, detectGate, log, firstLaunch } = this.#deps;
+    if (!firstLaunch.dataDirsConfirmed) {
+      log('session.refused_data_dirs_unconfirmed', { worktreeId });
+      return { ok: false, error: 'Confirm the data directories first' };
+    }
     const location = projects.locate(worktreeId);
     if (!location) return { ok: false, error: 'Unknown worktree' };
     const claude = binaryPath(runtime.binaries, 'claude');

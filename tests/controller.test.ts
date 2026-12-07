@@ -12,7 +12,7 @@ import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { FakePty } from './helpers/fakePty.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
 
-function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: string } = {}) {
+function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: string } = {}, dataDirsConfirmed = true) {
   const box = gitSandbox();
   t.after(box.cleanup);
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
@@ -45,7 +45,7 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
     projectStore: new ProjectStore(dataDir),
     appState: new AppStateStore(dataDir),
     sessions,
-    firstLaunch: { dataDirsConfirmed: false, dataDirChanges: [] },
+    firstLaunch: { dataDirsConfirmed, dataDirChanges: [] },
     git: box.git,
     pathExists: existsSync,
     detectGate: async () => ({ kind: 'ungated' }),
@@ -60,6 +60,19 @@ test('the snapshot carries the data directories actually used, so the first-laun
   const { controller } = controllerFor(t);
   assert.deepEqual(controller.snapshot().dataDirs.map((use) => use.name), ['KEEL_DATA_DIR', 'KEEL_OVERLAY_DIR', 'CLAUDE_CONFIG_DIR']);
   assert.match(controller.snapshot().dataDirs[0]!.used ?? '', /\/home\/\.claude$/);
+});
+
+test('main refuses to create a session until the data directories are confirmed', async (t) => {
+  const { box, controller, sessions } = controllerFor(t, {}, false);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktreeId = added.project.worktrees[0]!.id;
+  assert.deepEqual(await controller.createSession(worktreeId, 80, 24), { ok: false, error: 'Confirm the data directories first' });
+  assert.deepEqual(sessions.views(), []);
+
+  controller.confirmDataDirs();
+  const started = await controller.createSession(worktreeId, 80, 24);
+  assert.ok(started.ok);
 });
 
 test('removing a clean worktree stops its sessions first and drops it from the list', async (t) => {
