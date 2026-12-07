@@ -111,7 +111,7 @@ Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **keel's judgment:** the review verdict, chain id and number of links; whether tests evidence exists (`tests recorded` or `tests none`).
 - **Unverified:** the review score, finding counts and test counts, with the "unverified" mark.
 - **Why not ready:** the reasons from `keel evidence check`.
-- **Git:** for every worktree, gated or not: branch, upstream with ahead and behind (`origin/main · 2 ahead`, `none`, `gone`), changes (`1 staged · 3 unstaged · 1 untracked` or `clean`) and the last five commits as short hash and subject. Plain text, no buttons, no colour.
+- **Git** `unverified`: for the selected worktree, gated or not, read when it is focused and when a session there ends a turn: branch, upstream with ahead and behind (`origin/main · 2 ahead`, `none`, `gone`), changes (`1 staged · 3 unstaged · 1 untracked` or `clean`) and the last five commits as short hash and subject. Muted italic like other unverified values, no buttons, no colour.
 - **Recent denies:** each with its time, rule id and the session tab it came from. Clicking one jumps to that tab. If the tab is closed, the row says "(session closed)" and does nothing.
 - **Registry:** `registry unchanged`, or a warning when the repo's registry row changed.
 - **Last read:** when keel was last read ("checked 10:43"). While reading, rows show "checking…".
@@ -199,7 +199,7 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted. None uses success green.
    - keel reports signed: only `approved` from `show`. A neutral outline, a key glyph and the words "signed approved". Its absence is plain text, "signed not approved", with no glyph.
    - keel's judgment: the verdict, readiness, `ungated`, `unknown` and denies. Plain text; color only for problems and owner action (`NEEDS_FIXES` rose, `needs approval` amber, `unknown` and `ungated` gray).
-   - unverified: scores and counts. Muted italic with the word "unverified", still at least 4.5:1 contrast.
+   - unverified: scores and counts, and the Git section (branch names and commit subjects are written by whoever committed). Muted italic with the word "unverified", still at least 4.5:1 contrast.
 5. **Blocked cards and permission cards are never confusable,** even in grayscale. A blocked card has a heavy border, a shield glyph, the header "BLOCKED BY KEEL · read-only" and no buttons. A permission card has a light border and three buttons.
 6. **Korean input works** in both terminal and chat.
 7. **Full width at every monitor size.**

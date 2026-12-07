@@ -79,14 +79,14 @@ function GitRows({ git }: { git: GitReading }) {
   if (git.kind === 'unknown') {
     return (
       <div className="gp-group" aria-label="Git">
-        <div className="gp-section-title">GIT</div>
+        <GitTitle />
         <div className="gp-detail">{git.detail}</div>
       </div>
     );
   }
   return (
-    <div className="gp-group" aria-label="Git">
-      <div className="gp-section-title">GIT</div>
+    <div className="gp-group gp-git" aria-label="Git">
+      <GitTitle />
       <Row label="branch" value={git.branch ?? 'detached HEAD'} mono />
       <Row label="upstream" value={gitUpstreamText(git)} />
       <Row label="changes" value={gitChangesText(git)} />
@@ -99,6 +99,14 @@ function GitRows({ git }: { git: GitReading }) {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function GitTitle() {
+  return (
+    <div className="gp-section-title" title="Read from the repo. Branch names and commit subjects are written by whoever committed, agents included.">
+      GIT <span className="unverified-tag">unverified</span>
     </div>
   );
 }

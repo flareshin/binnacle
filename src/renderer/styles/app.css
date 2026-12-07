@@ -617,6 +617,12 @@ button.tb-chip.warn[aria-expanded='true'] {
   margin-top: 6px;
 }
 
+.gp-git .gp-value,
+.gp-git .gp-list {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
 .gp-commits li {
   overflow: hidden;
   text-overflow: ellipsis;

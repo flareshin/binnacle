@@ -61,6 +61,8 @@ export class GateProvider {
   readonly #deps: GateProviderDeps;
   readonly #views = new Map<string, GateView>();
   readonly #inFlight = new Set<string>();
+  readonly #gitReadings = new Map<string, GitReading>();
+  readonly #gitInFlight = new Set<string>();
   readonly #abort = new AbortController();
   #roundRunning = false;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -70,7 +72,7 @@ export class GateProvider {
   }
 
   snapshot(): GateSnapshot {
-    const gates = this.#deps.worktrees().map((worktree) => this.#views.get(worktree.id) ?? unreadView(worktree.id));
+    const gates = this.#deps.worktrees().map((worktree) => ({ ...(this.#views.get(worktree.id) ?? unreadView(worktree.id)), git: this.#gitReadings.get(worktree.id) ?? null }));
     return { gates, queue: approvalQueue(gates), showUnread: unreadShows(gates) };
   }
 
@@ -101,7 +103,23 @@ export class GateProvider {
 
   async refresh(worktreeId: string, reason: string): Promise<void> {
     const worktree = this.#deps.worktrees().find((candidate) => candidate.id === worktreeId);
-    if (worktree) await this.#read([worktree], reason);
+    if (!worktree) return;
+    void this.#readGit(worktree);
+    await this.#read([worktree], reason);
+  }
+
+  async #readGit(worktree: GateWorktree): Promise<void> {
+    const readGit = this.#deps.readGit;
+    if (!readGit || this.#gitInFlight.has(worktree.id)) return;
+    this.#gitInFlight.add(worktree.id);
+    try {
+      this.#gitReadings.set(worktree.id, await readGit(worktree.path));
+    } catch (error) {
+      this.#gitReadings.set(worktree.id, { kind: 'unknown', detail: error instanceof Error ? error.message : String(error) });
+    } finally {
+      this.#gitInFlight.delete(worktree.id);
+    }
+    this.#deps.notifyChanged();
   }
 
   async confirmChain(chainId: string): Promise<ChainConfirmation> {
@@ -165,7 +183,7 @@ export class GateProvider {
     const chain = show.kind === 'read' ? show.chain : null;
     return {
       worktreeId: worktree.id,
-      git: this.#deps.readGit ? await this.#deps.readGit(worktree.path) : null,
+      git: null,
       checking: false,
       checkedAt: this.#deps.now().toISOString(),
       check,

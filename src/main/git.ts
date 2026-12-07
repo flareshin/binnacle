@@ -36,6 +36,8 @@ export const GIT_COMMAND_CONFIG = {
   fetchAll: NETWORK_CONFIG,
   originHeadCommit: NETWORK_CONFIG,
   diffFile: ['--literal-pathspecs'],
+  changedFiles: ['--no-optional-locks'],
+  branchStatus: ['--no-optional-locks'],
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 
 const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {

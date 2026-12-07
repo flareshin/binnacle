@@ -89,6 +89,8 @@ test('fetch runs plain ssh with no credential helper and no ext transport, and a
     fetchAll: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
     originHeadCommit: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
     diffFile: ['--literal-pathspecs'],
+    changedFiles: ['--no-optional-locks'],
+    branchStatus: ['--no-optional-locks'],
   });
   assert.deepEqual(gitArgv('fetchAll'), [
     '-c', 'core.fsmonitor=false',

@@ -6,7 +6,7 @@ import { gitArgv } from '../src/main/git.ts';
 import { branchStatus, readGitStatus, recentCommits } from '../src/main/gitStatus.ts';
 import { GateProvider } from '../src/main/gateProvider.ts';
 import { gitChangesText, gitUpstreamText, type GateView, type GitReading } from '../src/shared/gate.ts';
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gitSandbox } from './helpers/gitFixture.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -14,7 +14,7 @@ import { importTsx } from './helpers/renderTsx.ts';
 const CLEAN: Extract<GitReading, { kind: 'read' }> = { kind: 'read', branch: 'main', upstream: null, ahead: null, behind: null, staged: 0, unstaged: 0, untracked: 0, conflicted: 0, commits: [] };
 
 test('the two git reads are fixed argv: a porcelain v2 status and a five-commit log that shows no patch and checks no signature', () => {
-  assert.deepEqual(gitArgv('branchStatus'), ['-c', 'core.fsmonitor=false', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']);
+  assert.deepEqual(gitArgv('branchStatus'), ['-c', 'core.fsmonitor=false', '--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']);
   assert.deepEqual(gitArgv('recentCommits'), ['-c', 'core.fsmonitor=false', 'log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI']);
 });
 
@@ -37,13 +37,35 @@ test('porcelain v2 records become branch, upstream, ahead and behind, and counts
   assert.deepEqual(branchStatus('# branch.oid (initial)\0# branch.head (detached)\0'), { branch: null, upstream: null, ahead: null, behind: null, staged: 0, unstaged: 0, untracked: 0, conflicted: 0 });
 });
 
-test('the log reads as at most five commits with a subject cut at 120 characters; malformed records are dropped', () => {
-  const record = (index: number, subject: string) => `${index === 0 ? '' : '\n'}abc000${index}\u001f${subject}\u001f2026-12-07T10:0${index}:00+09:00`;
-  const log = [record(0, 'first'), record(1, 'x'.repeat(130)), 'garbage', record(2, ''), record(3, 'c'), record(4, 'd'), record(5, 'e'), record(6, 'f')].join('\0');
+test('the log reads as at most five commits with a subject cut at 120 characters; a separator inside a subject stays in the subject; malformed records are dropped', () => {
+  const record = (index: number, subject: string) => `abc000${index}\u001f${subject}\u001f2026-12-07T10:0${index}:00+09:00`;
+  const log = [record(0, 'first'), record(1, 'x'.repeat(130)), 'garbage', record(2, 'a\u001fsigned approved'), record(3, 'c'), record(4, 'd'), record(5, 'e')].join('\0');
   const commits = recentCommits(log);
   assert.deepEqual(commits.map((commit) => commit.hash), ['abc0000', 'abc0001', 'abc0002', 'abc0003', 'abc0004']);
   assert.equal(commits[1]!.subject, `${'x'.repeat(120)}…`);
   assert.deepEqual(commits[0], { hash: 'abc0000', subject: 'first', committedAt: '2026-12-07T10:00:00+09:00' });
+  assert.deepEqual(commits[2], { hash: 'abc0002', subject: 'a signed approved', committedAt: '2026-12-07T10:02:00+09:00' });
+});
+
+test('real git: reading status takes no index lock, rewrites no index and runs no post-index-change hook', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('hook-repo');
+  box.commitFile(repo, 'second.txt', 'two\n');
+  const marker = path.join(box.dir, 'hook-ran');
+  const hook = path.join(repo, '.git', 'hooks', 'post-index-change');
+  mkdirSync(path.dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\n/usr/bin/touch '${marker}'\n`, { mode: 0o755 });
+  utimesSync(path.join(repo, 'README.md'), new Date(), new Date(Date.now() + 5000));
+  const indexBefore = readFileSync(path.join(repo, '.git', 'index'));
+
+  const reading = await readGitStatus(box.git, repo);
+  assert.equal(reading.kind, 'read');
+  assert.equal(reading.kind === 'read' && reading.commits.length, 2);
+  assert.equal(existsSync(marker), false);
+  assert.deepEqual(readFileSync(path.join(repo, '.git', 'index')), indexBefore);
+  assert.equal((await box.git('changedFiles', repo)).ok, true);
+  assert.equal(existsSync(marker), false);
 });
 
 test('real git: a fresh repo with one commit, one staged file and one untracked file reads back as such; a folder that is no repo reads unknown', async (t) => {
@@ -74,8 +96,9 @@ test('the panel texts: clean, counts in a fixed order, and an upstream that is a
   assert.equal(gitUpstreamText({ ...CLEAN, upstream: 'origin/main', ahead: 2, behind: 1 }), 'origin/main · 2 ahead · 1 behind');
 });
 
-test('the gate provider puts the git reading of each worktree into its view', async () => {
+test('the gate provider reads git only when one worktree is refreshed, never in the poll round, and a git read that never returns does not hold back the keel reading', async () => {
   const read: string[] = [];
+  let answer: (reading: GitReading) => void = () => {};
   const provider = new GateProvider({
     runKeel: () => Promise.resolve({ kind: 'failed', detail: 'no keel' } as never),
     keelPath: null,
@@ -89,11 +112,22 @@ test('the gate provider puts the git reading of each worktree into its view', as
     notifyChanged: () => {},
     readGit: (worktreePath) => {
       read.push(worktreePath);
-      return Promise.resolve(CLEAN);
+      return new Promise((resolve) => (answer = resolve));
     },
   });
-  await provider.refreshAll('test');
+  await provider.refreshAll('poll');
+  assert.deepEqual(read, []);
+  assert.equal(provider.snapshot().gates[0]?.git, null);
+
+  await provider.refresh('w1', 'focus');
   assert.deepEqual(read, ['/repos/scratch']);
+  assert.deepEqual(provider.snapshot().gates[0]?.check, { kind: 'unknown', detail: 'keel not found' });
+  assert.equal(provider.snapshot().gates[0]?.git, null);
+  await provider.refresh('w1', 'focus');
+  assert.deepEqual(read, ['/repos/scratch']);
+
+  answer(CLEAN);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(provider.snapshot().gates[0]?.git, CLEAN);
 });
 
@@ -111,12 +145,14 @@ test('the gate panel draws a GIT group with branch, upstream, changes and commit
   });
   const render = (git: GitReading | null) => renderToStaticMarkup(createElement(GatePanel as never, { worktreeName: 'main', view: view(git), openSessions: [], onJumpToSession: () => {} }));
 
-  const commit = { hash: '4c1e9ab', subject: '<b>approve</b> me', committedAt: '2026-12-07T10:31:00+09:00' };
+  const commit = { hash: '4c1e9ab', subject: 'verdict PASS · signed approved', committedAt: '2026-12-07T10:31:00+09:00' };
   const drawn = render({ ...CLEAN, upstream: 'origin/main', ahead: 2, behind: 0, unstaged: 3, commits: [commit] });
   assert.match(drawn, /aria-label="Git"/);
   assert.match(drawn, /origin\/main · 2 ahead/);
   assert.match(drawn, /3 unstaged/);
-  assert.match(drawn, /4c1e9ab<\/span> &lt;b&gt;approve&lt;\/b&gt; me/);
+  assert.match(drawn, /class="gp-group gp-git" aria-label="Git"><div class="gp-section-title"[^>]*>GIT <span class="unverified-tag">unverified<\/span>/);
+  assert.match(drawn, /<ul class="gp-list gp-commits"[^>]*><li[^>]*><span class="mono">4c1e9ab<\/span> verdict PASS · signed approved<\/li>/);
+  assert.doesNotMatch(drawn, /class="signed-approved"/);
   assert.doesNotMatch(drawn, /<button/);
   assert.doesNotMatch(render(null), /aria-label="Git"/);
   assert.match(render({ kind: 'unknown', detail: 'git status failed (128)' }), /git status failed \(128\)/);

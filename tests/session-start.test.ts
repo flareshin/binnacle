@@ -124,7 +124,7 @@ test('a dev build hosts ungated repos and a packaged build hosts gated and unkno
     const { sessions, ptys, deps } = harness({ isPackaged, gate, userDir: dir.userDir });
     const result = await startSession(deps, request(dir.worktree));
     assert.ok(result.ok);
-    assert.notEqual(result.session.state.phase, 'refused');
+    assert.equal(result.session.state.phase, 'starting');
     assert.equal(ptys.length, 1);
     await sessions.closeAll();
   }
@@ -180,7 +180,8 @@ test('a packaged chat on a gated or unknown repo starts like a terminal does, af
     t.after(() => packaged.sessions.closeAll());
     const result = await startSession(packaged.deps, request(worktree, 'chat'));
     assert.ok(result.ok);
-    assert.notEqual(result.session.state.phase, 'refused');
+    assert.equal(result.session.kind, 'chat');
+    assert.equal(result.session.state.phase, 'waiting');
     assert.deepEqual(packaged.events, ['keel', 'gate', 'scan']);
     assert.equal(packaged.chats.started.length, 1);
 
@@ -371,7 +372,7 @@ test('keel present: the registry and origin are not read and the keel gate decid
 test('a session admitted with keel present stops when a project or local file disables keel@keel mid-session', async (t) => {
   for (const file of ['settings.json', 'settings.local.json']) {
     const { userDir, worktree } = worktreeDir(t);
-    for (const [kind, gate] of [['terminal', { kind: 'gated' }], ['chat', { kind: 'ungated' }]] as const) {
+    for (const [kind, gate] of [['terminal', { kind: 'gated' }], ['chat', { kind: 'ungated' }], ['chat', { kind: 'gated' }]] as const) {
       const run = harness({ isPackaged: true, gate, userDir });
       t.after(() => run.sessions.closeAll());
       const result = await startSession(run.deps, request(worktree, kind));
