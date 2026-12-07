@@ -159,8 +159,8 @@ async function rendererSessionScenario(context: SmokeContext): Promise<void> {
 }
 
 async function diffNoticeLayoutScenario(repo: string, context: SmokeContext): Promise<void> {
-  const { controller, sessions, log, window } = context;
-  if (!controller.snapshot().firstLaunch.dataDirsConfirmed) controller.confirmDataDirs();
+  const { sessions, log, window } = context;
+  confirmPendingPluginDirs(context);
   const project = await projectFor(repo, context);
   const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
   if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
@@ -182,7 +182,6 @@ async function diffNoticeLayoutScenario(repo: string, context: SmokeContext): Pr
   log('smoke.menu', { items: Menu.getApplicationMenu()?.items.map((item) => ({ label: item.label, submenu: item.submenu?.items.map(menuLabel) ?? [] })) ?? null });
   await focusRingScenario(context);
 
-  confirmPendingPluginDirs(context);
   app.hide();
   await sleep(1000);
   log('smoke.window_unfocused', { focused: window.isFocused(), visible: window.isVisible() });
@@ -203,6 +202,8 @@ async function diffNoticeLayoutScenario(repo: string, context: SmokeContext): Pr
 
 async function focusRingScenario({ log, window }: SmokeContext): Promise<void> {
   const focused: unknown[] = [];
+  window.focus();
+  await pageEval(window, `document.activeElement?.blur()`);
   for (let press = 0; press < 3; press++) {
     window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
     window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
@@ -210,7 +211,7 @@ async function focusRingScenario({ log, window }: SmokeContext): Promise<void> {
     focused.push(
       await pageEval(
         window,
-        `(() => { const el = document.activeElement; const style = el ? getComputedStyle(el) : null; return el ? { tag: el.tagName, label: el.getAttribute('aria-label') ?? el.textContent.slice(0, 40), focusVisible: el.matches(':focus-visible'), outline: style.outlineStyle + ' ' + style.outlineWidth } : null; })()`,
+        `(() => { const el = document.activeElement; const style = el ? getComputedStyle(el) : null; return el ? { documentFocused: document.hasFocus(), tag: el.tagName, label: el.getAttribute('aria-label') ?? el.textContent.slice(0, 40), focusVisible: el.matches(':focus-visible'), outline: style.outlineStyle + ' ' + style.outlineWidth } : null; })()`,
       ),
     );
   }

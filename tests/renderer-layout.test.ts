@@ -39,3 +39,10 @@ test('gate badges read as words for VoiceOver, and every rail code has a label',
   assert.equal(gateBadgeLabel(null), 'gate: checking…');
   for (const badge of Object.keys(GATE_BADGE_CODES)) assert.doesNotMatch(gateBadgeLabel(badge as never), /\*|_/);
 });
+
+test('keyboard focus draws a 2px sky ring and no rule removes an outline', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /:focus-visible \{\n  outline: 2px solid var\(--sky\);/);
+  assert.doesNotMatch(css, /outline:\s*(none|0)\b/);
+});
