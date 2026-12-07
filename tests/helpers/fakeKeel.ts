@@ -18,7 +18,7 @@ case "$2" in
   *) echo "fake keel: unexpected $*" >&2; exit 64 ;;
 esac
 if [ ! -f "$dir/$name.exit" ]; then name=show; fi
-if [ -f "$dir/$name.hold" ]; then exec sleep "$(cat "$dir/$name.hold")"; fi
+if [ -f "$dir/$name.hold" ]; then echo $$ > "$dir/$name.pid"; exec sleep "$(cat "$dir/$name.hold")"; fi
 cat "$dir/$name.out"
 cat "$dir/$name.err" >&2
 exit "$(cat "$dir/$name.exit")"
@@ -46,6 +46,11 @@ export class FakeKeel {
   holdCheckOpen(seconds: number): this {
     writeFileSync(path.join(this.dir, 'check.hold'), String(seconds));
     return this;
+  }
+
+  heldPid(name: 'check' | 'show'): number | null {
+    const file = path.join(this.dir, `${name}.pid`);
+    return existsSync(file) ? Number(readFileSync(file, 'utf8').trim()) : null;
   }
 
   calls(): string[] {

@@ -281,12 +281,14 @@ test('stop aborts a keel call that is still running and the reading names the ab
   const { keel, provider, view } = harness(t);
   keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) }).holdCheckOpen(30);
   const round = provider.refreshAll('test');
-  while (keel.calls().length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+  while (keel.heldPid('check') === null) await new Promise((resolve) => setTimeout(resolve, 10));
   const stoppedAt = Date.now();
   provider.stop();
   await round;
   assert.deepEqual(view().check, { kind: 'unknown', detail: 'keel call aborted' });
   assert.ok(Date.now() - stoppedAt < 5000);
+  const held = keel.heldPid('check')!;
+  assert.equal(await processGoneWithin(held, LEFTOVER_GRACE_MS), true, `the held keel sleep ${held} is still running ${LEFTOVER_GRACE_MS} ms after stop`);
 });
 
 test('every finished worktree read is handed to the viewRead listener with its show reading', async (t) => {
@@ -299,3 +301,19 @@ test('every finished worktree read is handed to the viewRead listener with its s
   assert.equal(read[0]!.worktreeId, 'w1');
   assert.equal(read[0]!.show.kind === 'read' ? read[0]!.show.chain?.verdict : null, 'NEEDS_FIXES');
 });
+
+const LEFTOVER_GRACE_MS = 2000;
+
+async function processGoneWithin(pid: number, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ESRCH') return true;
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return false;
+}
