@@ -14,10 +14,11 @@ export interface SpawnRecord {
 export interface ObservedState {
   dataDirsConfirmedAt: string | null;
   lastSeenDataDirs: DataDirValues | null;
+  confirmedPluginDirs: string | null;
   spawned: SpawnRecord[];
 }
 
-const EMPTY_STATE: ObservedState = { dataDirsConfirmedAt: null, lastSeenDataDirs: null, spawned: [] };
+const EMPTY_STATE: ObservedState = { dataDirsConfirmedAt: null, lastSeenDataDirs: null, confirmedPluginDirs: null, spawned: [] };
 
 export class ObservedStore {
   readonly #file: string;
@@ -60,6 +61,11 @@ export class ObservedStore {
     this.#save();
   }
 
+  confirmPluginDirs(value: string): void {
+    this.#state.confirmedPluginDirs = value;
+    this.#save();
+  }
+
   addSpawn(record: SpawnRecord): void {
     this.#state.spawned = [...this.#state.spawned.filter((existing) => existing.pid !== record.pid), record];
     this.#save();
@@ -97,6 +103,7 @@ function parseObserved(stored: unknown): ObservedState {
   return {
     dataDirsConfirmedAt: typeof raw.dataDirsConfirmedAt === 'string' ? raw.dataDirsConfirmedAt : null,
     lastSeenDataDirs: parseDataDirs(raw.lastSeenDataDirs),
+    confirmedPluginDirs: typeof raw.confirmedPluginDirs === 'string' ? raw.confirmedPluginDirs : null,
     spawned: Array.isArray(raw.spawned) ? raw.spawned.filter(isSpawnRecord) : [],
   };
 }

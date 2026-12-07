@@ -26,7 +26,7 @@ import { ProjectRegistry } from './projects.ts';
 import { ProjectStore } from './projectStore.ts';
 import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
-import { watchSettings } from './settingsEnv.ts';
+import { watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
 import { buildSpawnEnv, hostIdentityFrom } from './spawnEnv.ts';
 
@@ -61,14 +61,14 @@ async function main(): Promise<void> {
   let window: BrowserWindow | null = null;
   let gate: GateProvider | null = null;
   const smokeOutput: SmokeOutput = new Map();
-  const sessions = new SessionManager(
+  const sessions: SessionManager = new SessionManager(
     {
       spawnPty: spawnNodePty,
       killTree,
       now: () => performance.now(),
       newSessionId: randomUUID,
       log,
-      watchSettings: (files, onFinding) => watchSettings(files, onFinding),
+      watchSettings: (files, onFinding): (() => void) => watchSettings(files, (): SettingsPolicy => controller.settingsPolicy(), onFinding),
       records: {
         spawned: (pid, sessionId) => void recordSpawn(observed, sessions, pid, sessionId, log),
         released: (pid) => observed.removeSpawn(pid),
@@ -91,7 +91,7 @@ async function main(): Promise<void> {
   const notifyChanged = () => window?.webContents.send(EVENT_CHANNELS.appChanged);
   const git = gitRunnerFor(runtime.spawnEnv);
   const projects = new ProjectRegistry();
-  const controller = new AppController({
+  const controller: AppController = new AppController({
     isPackaged: app.isPackaged,
     runtime,
     projects,
@@ -144,6 +144,7 @@ async function main(): Promise<void> {
     removalPlan: (worktreeId) => controller.removalPlan(worktreeId),
     removeWorktree: (worktreeId) => controller.removeWorktree(worktreeId),
     confirmDataDirs: () => controller.confirmDataDirs(),
+    confirmPluginDirs: (value) => controller.confirmPluginDirs(value),
     quit: () => app.quit(),
     gateSnapshot: () => gateProvider.snapshot(),
     focusWorktree: (worktreeId) => void gateProvider.refresh(worktreeId, 'focus'),

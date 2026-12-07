@@ -38,6 +38,36 @@ export function DataDirsSheet({ loginShell, onUse, onQuit }: { loginShell: Login
   );
 }
 
+export function PluginDirsSheet({ file, value, onUse, onClose }: { file: string; value: string; onUse: () => void; onClose: () => void }) {
+  return (
+    <Sheet title="Confirm CLAUDE_CODE_PLUGIN_DIRS" onDismiss={onClose} dismissible>
+      <p className="sheet-text">
+        Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is yours.
+      </p>
+      <div className="kv-row">
+        <span className="kv-k">
+          <span className="neutral-mark" aria-hidden="true">◇</span> file
+        </span>
+        <span className="kv-v">{file}</span>
+      </div>
+      <div className="kv-row">
+        <span className="kv-k">
+          <span className="neutral-mark" aria-hidden="true">◇</span> CLAUDE_CODE_PLUGIN_DIRS
+        </span>
+        <span className="kv-v">{value}</span>
+      </div>
+      <div className="sheet-actions">
+        <button type="button" className="btn-ui" onClick={onClose}>
+          Not now
+        </button>
+        <button type="button" className="btn-ui primary" onClick={onUse}>
+          Use this value
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; project: ProjectView; onDone: () => void }) {
   const [bases, setBases] = useState<BaseBranchList | null>(null);
   const [base, setBase] = useState('');

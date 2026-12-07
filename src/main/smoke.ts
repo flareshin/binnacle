@@ -96,7 +96,7 @@ async function worktreeAndSettingsScenario(repo: string, context: SmokeContext):
   log('smoke.stopped', { observed: stopped, view: sessionView(sessions, first.id), running: sessions.isRunning(first.id) });
 
   const files = controller.settingsFilesFor(worktree.path);
-  const clean = await waitFor(() => scanSettings(files) === null, DRIVER_TIMEOUT_MS);
+  const clean = await waitFor(() => scanSettings(files, controller.settingsPolicy()) === null, DRIVER_TIMEOUT_MS);
   log('smoke.settings_clean', { observed: clean });
 
   const second = await openSession(worktree.id, context);

@@ -29,6 +29,7 @@ function worktreeDir(t: test.TestContext) {
 }
 
 function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: string; watchMs?: number }) {
+  const policy = () => ({ userFiles: [path.join(options.userDir, 'settings.json')], confirmedPluginDirs: null });
   const ptys: FakePty[] = [];
   const killed: number[] = [];
   const states: Array<[string, SessionState]> = [];
@@ -49,7 +50,7 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
       now: () => 0,
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
-      watchSettings: (files, onFinding) => watchSettings(files, onFinding, { intervalMs: options.watchMs ?? 20 }),
+      watchSettings: (files, onFinding) => watchSettings(files, policy, onFinding, { intervalMs: options.watchMs ?? 20 }),
     },
     { data: () => {}, state: (id, state) => states.push([id, state]) },
   );
@@ -62,7 +63,7 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
     settingsFiles: (cwd) => settingsSources([options.userDir], cwd),
     scanSettings: (files) => {
       events.push('scan');
-      return scanSettings(files);
+      return scanSettings(files, policy());
     },
     sessions,
     log: () => {},

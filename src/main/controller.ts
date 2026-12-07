@@ -8,6 +8,7 @@ import type {
   CreateWorktreeResult,
   FirstLaunchView,
   LoginShellView,
+  PluginDirsView,
   RemoveWorktreeResult,
   WorktreeRemovalPlan,
 } from '../shared/ipc.ts';
@@ -20,7 +21,7 @@ import type { ProjectRegistry } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
-import { scanSettings, settingsSources } from './settingsEnv.ts';
+import { scanSettings, settingsSources, type SettingsPolicy } from './settingsEnv.ts';
 import type { HostIdentity, SpawnEnv } from './spawnEnv.ts';
 import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
 
@@ -59,6 +60,7 @@ export class AppController {
     return {
       isPackaged,
       firstLaunch: structuredClone(firstLaunch),
+      pluginDirs: this.#pluginDirs(),
       loginShell: runtime.loginShell,
       binaries: runtime.binaries,
       projects: projects.views(),
@@ -161,7 +163,7 @@ export class AppController {
         isPackaged,
         detectGate,
         settingsFiles: (cwd) => settingsSources(this.#userConfigDirs(), cwd),
-        scanSettings: (files) => scanSettings(files),
+        scanSettings: (files) => scanSettings(files, this.settingsPolicy()),
         sessions,
         log,
       },
@@ -181,6 +183,29 @@ export class AppController {
     this.#deps.firstLaunch.dataDirsConfirmed = true;
     this.#deps.log('first_launch.data_dirs_confirmed', { file: this.#deps.observed.file });
     this.#deps.notifyChanged();
+  }
+
+  confirmPluginDirs(value: string): boolean {
+    const pending = this.#pluginDirs().pending;
+    const confirmed = pending !== null && pending.value === value;
+    this.#deps.log('plugin_dirs.confirm', { value, pending, confirmed });
+    if (!confirmed) return false;
+    this.#deps.observed.confirmPluginDirs(value);
+    this.#deps.notifyChanged();
+    return true;
+  }
+
+  settingsPolicy(): SettingsPolicy {
+    return { userFiles: this.#userSettingsFiles(), confirmedPluginDirs: this.#deps.observed.state().confirmedPluginDirs };
+  }
+
+  #pluginDirs(): PluginDirsView {
+    const finding = scanSettings(this.#userSettingsFiles(), this.settingsPolicy());
+    return { pending: finding?.kind === 'plugin_dirs_unconfirmed' ? { file: finding.file, value: finding.value } : null };
+  }
+
+  #userSettingsFiles(): string[] {
+    return this.#userConfigDirs().map((dir) => path.join(dir, 'settings.json'));
   }
 
   settingsFilesFor(cwd: string): string[] {

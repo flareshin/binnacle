@@ -17,6 +17,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'worktree:removal-plan',
     'worktree:remove',
     'first-launch:confirm',
+    'plugin-dirs:confirm',
     'app:quit',
     'gate:snapshot',
     'gate:focus',

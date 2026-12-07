@@ -15,6 +15,7 @@ import {
 import {
   isProjectId,
   isRefArg,
+  isSettingsValue,
   isSessionId,
   isTerminalDimension,
   isTerminalInput,
@@ -42,6 +43,7 @@ export interface AppServices {
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   confirmDataDirs(): void;
+  confirmPluginDirs(value: string): boolean;
   quit(): void;
   gateSnapshot(): GateSnapshot;
   focusWorktree(worktreeId: string): void;
@@ -105,6 +107,7 @@ export function registerIpc(
     return services.removeWorktree(worktreeId);
   });
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
+  handle(INVOKE_CHANNELS.confirmPluginDirs, (value) => isSettingsValue(value) && services.confirmPluginDirs(value));
   handle(INVOKE_CHANNELS.quit, () => services.quit());
   handle(INVOKE_CHANNELS.gateSnapshot, () => services.gateSnapshot());
   handle(INVOKE_CHANNELS.focusWorktree, (worktreeId) => {

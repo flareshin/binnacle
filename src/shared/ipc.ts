@@ -12,6 +12,7 @@ export const INVOKE_CHANNELS = {
   removalPlan: 'worktree:removal-plan',
   removeWorktree: 'worktree:remove',
   confirmDataDirs: 'first-launch:confirm',
+  confirmPluginDirs: 'plugin-dirs:confirm',
   quit: 'app:quit',
   gateSnapshot: 'gate:snapshot',
   focusWorktree: 'gate:focus',
@@ -67,6 +68,7 @@ export interface ProjectView {
 
 export type SettingsFinding =
   | { kind: 'forbidden_env'; file: string; variable: string }
+  | { kind: 'plugin_dirs_unconfirmed'; file: string; value: string }
   | { kind: 'unreadable'; file: string; detail: string };
 
 export type GateKind = 'gated' | 'ungated' | 'unknown';
@@ -104,9 +106,14 @@ export interface FirstLaunchView {
   dataDirChanges: DataDirChange[];
 }
 
+export interface PluginDirsView {
+  pending: { file: string; value: string } | null;
+}
+
 export interface AppSnapshot {
   isPackaged: boolean;
   firstLaunch: FirstLaunchView;
+  pluginDirs: PluginDirsView;
   loginShell: LoginShellView;
   binaries: BinaryView[];
   projects: ProjectView[];
@@ -148,6 +155,7 @@ export interface BinnacleApi {
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   confirmDataDirs(): Promise<void>;
+  confirmPluginDirs(value: string): Promise<boolean>;
   quit(): void;
   gateSnapshot(): Promise<GateSnapshot>;
   focusWorktree(worktreeId: string): Promise<void>;

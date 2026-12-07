@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -115,4 +115,33 @@ test('the settings sources include CLAUDE_CONFIG_DIR when the spawn env sets it'
     '/repos/wt/.claude/settings.json',
     '/repos/wt/.claude/settings.local.json',
   ]);
+});
+
+test('the user plugin dirs refuse a session until the owner confirms that exact value, which then persists', async (t) => {
+  const { box, dataDir, controller } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
+  mkdirSync(path.dirname(userSettings), { recursive: true });
+  writeFileSync(userSettings, JSON.stringify({ env: { CLAUDE_CODE_PLUGIN_DIRS: '/Users/owner/plugins' } }));
+
+  assert.deepEqual(controller.snapshot().pluginDirs, { pending: { file: userSettings, value: '/Users/owner/plugins' } });
+  const refused = await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
+  assert.ok(refused.ok);
+  assert.deepEqual(refused.session.state, {
+    phase: 'refused',
+    refusal: { kind: 'settings', finding: { kind: 'plugin_dirs_unconfirmed', file: userSettings, value: '/Users/owner/plugins' } },
+  });
+
+  assert.equal(controller.confirmPluginDirs('/tmp/other'), false);
+  assert.equal(controller.confirmPluginDirs('/Users/owner/plugins'), true);
+  assert.deepEqual(controller.snapshot().pluginDirs, { pending: null });
+  const started = await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
+  assert.ok(started.ok);
+  assert.equal(started.session.state.phase, 'starting');
+
+  const reloaded = new ObservedStore(dataDir);
+  reloaded.load();
+  assert.equal(reloaded.state().confirmedPluginDirs, '/Users/owner/plugins');
 });

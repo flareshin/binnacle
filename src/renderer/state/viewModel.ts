@@ -58,9 +58,14 @@ export function isLiveSession(state: SessionState): boolean {
 }
 
 export function settingsFindingText(finding: SettingsFinding): string {
-  return finding.kind === 'forbidden_env'
-    ? `${finding.variable} in ${finding.file}`
-    : `${finding.file} could not be read (${finding.detail})`;
+  switch (finding.kind) {
+    case 'forbidden_env':
+      return `${finding.variable} in ${finding.file}`;
+    case 'plugin_dirs_unconfirmed':
+      return `CLAUDE_CODE_PLUGIN_DIRS in ${finding.file} is not the value you confirmed`;
+    case 'unreadable':
+      return `${finding.file} could not be read (${finding.detail})`;
+  }
 }
 
 export function refusalText(refusal: StartRefusal): { title: string; detail: string } {
@@ -69,9 +74,14 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
     return { title: 'Dev build cannot host sessions on gated repos. Use the packaged build.', detail: `This worktree is in ${gate}.` };
   }
   const finding = refusal.finding;
-  return finding.kind === 'forbidden_env'
-    ? { title: `A settings file sets ${finding.variable}`, detail: `${finding.variable} in ${finding.file}` }
-    : { title: 'A settings file could not be read', detail: settingsFindingText(finding) };
+  switch (finding.kind) {
+    case 'forbidden_env':
+      return { title: `A settings file sets ${finding.variable}`, detail: settingsFindingText(finding) };
+    case 'plugin_dirs_unconfirmed':
+      return { title: 'CLAUDE_CODE_PLUGIN_DIRS needs your confirmation', detail: settingsFindingText(finding) };
+    case 'unreadable':
+      return { title: 'A settings file could not be read', detail: settingsFindingText(finding) };
+  }
 }
 
 export const NO_RETRY_TEXT = 'No Retry and no automatic restart. After fixing the file, open a new session.';

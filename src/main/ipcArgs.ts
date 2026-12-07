@@ -9,6 +9,12 @@ export function isSessionId(value: unknown): value is string {
   return typeof value === 'string' && SESSION_ID_PATTERN.test(value);
 }
 
+const MAX_SETTINGS_VALUE_CHARS = 4096;
+
+export function isSettingsValue(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_SETTINGS_VALUE_CHARS;
+}
+
 export function isWorktreeId(value: unknown): value is string {
   return typeof value === 'string' && WORKTREE_ID_PATTERN.test(value);
 }

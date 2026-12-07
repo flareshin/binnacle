@@ -2,14 +2,29 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { SettingsFinding } from '../shared/ipc.ts';
 
-export const FORBIDDEN_ENV_NAMES = ['NODE_OPTIONS', 'PATH'] as const;
-export const FORBIDDEN_ENV_PREFIXES = ['KEEL_', 'KEEL_TEST_', 'DYLD_'] as const;
+export const PLUGIN_DIRS_NAME = 'CLAUDE_CODE_PLUGIN_DIRS';
+export const ALLOWED_SETTINGS_ENV_NAMES = [
+  'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+  'ANTHROPIC_MODEL',
+  'CLAUDE_CODE_DISABLE_SHELL_HEAD_START',
+  'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE',
+  'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH',
+  PLUGIN_DIRS_NAME,
+  'CLAUDE_CODE_PLUGIN_DIR_WATCH',
+  'CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT',
+] as const;
 export const SETTINGS_POLL_MS = 250;
 const UNREADABLE_TICKS_BEFORE_STOP = 2;
 
-export function isForbiddenEnvName(name: string): boolean {
-  const upper = name.toUpperCase();
-  return (FORBIDDEN_ENV_NAMES as readonly string[]).includes(upper) || FORBIDDEN_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix));
+export interface SettingsPolicy {
+  userFiles: readonly string[];
+  confirmedPluginDirs: string | null;
+}
+
+export function isAllowedSettingsEnvName(name: string): boolean {
+  return (ALLOWED_SETTINGS_ENV_NAMES as readonly string[]).includes(name);
 }
 
 export function settingsSources(userConfigDirs: readonly string[], cwd: string): string[] {
@@ -32,15 +47,15 @@ export const readSettingsText: ReadSettingsText = (file) => {
   }
 };
 
-export function scanSettings(files: readonly string[], read: ReadSettingsText = readSettingsText): SettingsFinding | null {
+export function scanSettings(files: readonly string[], policy: SettingsPolicy, read: ReadSettingsText = readSettingsText): SettingsFinding | null {
   for (const file of files) {
-    const finding = scanSettingsFile(file, read);
+    const finding = scanSettingsFile(file, policy, read);
     if (finding) return finding;
   }
   return null;
 }
 
-function scanSettingsFile(file: string, read: ReadSettingsText): SettingsFinding | null {
+function scanSettingsFile(file: string, policy: SettingsPolicy, read: ReadSettingsText): SettingsFinding | null {
   let text: string | null;
   try {
     text = read(file);
@@ -59,8 +74,17 @@ function scanSettingsFile(file: string, read: ReadSettingsText): SettingsFinding
   if (!('env' in settings) || settings.env === undefined) return null;
   if (!isPlainObject(settings.env)) return { kind: 'unreadable', file, detail: 'env is not an object' };
 
-  const variable = Object.keys(settings.env).find(isForbiddenEnvName);
-  return variable === undefined ? null : { kind: 'forbidden_env', file, variable };
+  const isUserFile = policy.userFiles.includes(file);
+  const variable = Object.keys(settings.env).find((name) => !isAllowedSettingsEnvName(name) || (name === PLUGIN_DIRS_NAME && !isUserFile));
+  if (variable !== undefined) return { kind: 'forbidden_env', file, variable };
+  return pluginDirsFinding(file, settings.env, policy);
+}
+
+function pluginDirsFinding(file: string, env: Record<string, unknown>, policy: SettingsPolicy): SettingsFinding | null {
+  if (!Object.hasOwn(env, PLUGIN_DIRS_NAME)) return null;
+  const value = env[PLUGIN_DIRS_NAME];
+  if (typeof value !== 'string') return { kind: 'unreadable', file, detail: `${PLUGIN_DIRS_NAME} is not a string` };
+  return value === policy.confirmedPluginDirs ? null : { kind: 'plugin_dirs_unconfirmed', file, value };
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -75,6 +99,7 @@ export interface SettingsWatchOptions {
 
 export function watchSettings(
   files: readonly string[],
+  policy: () => SettingsPolicy,
   onFinding: (finding: SettingsFinding) => void,
   options: SettingsWatchOptions = {},
 ): () => void {
@@ -91,7 +116,7 @@ export function watchSettings(
     if (!changed) return;
     for (const [file, sig] of current) seen.set(file, sig);
 
-    const finding = scanSettings(files, read);
+    const finding = scanSettings(files, policy(), read);
     if (finding === null) {
       unreadableTicks = 0;
       return;

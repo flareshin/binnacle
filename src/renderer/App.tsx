@@ -5,7 +5,7 @@ import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
-import { DataDirsSheet, NewWorktreeSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
+import { DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar, worktreeName } from './components/Sidebar.tsx';
 import { TitleBar } from './components/TitleBar.tsx';
 import { withoutSession } from './state/sessionList.ts';
@@ -34,6 +34,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [] });
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
 
   useEffect(() => {
@@ -45,9 +46,13 @@ export function App({ api }: { api: BinnacleApi }) {
       });
     load();
     const stopData = api.onSessionData((sessionId, data) => router.push(sessionId, data));
-    const stopState = api.onSessionState((sessionId, state) =>
-      setSessions((current) => current.map((session) => (session.id === sessionId ? { ...session, state } : session))),
-    );
+    const stopState = api.onSessionState((sessionId, state) => {
+      setSessions((current) => current.map((session) => (session.id === sessionId ? { ...session, state } : session)));
+      if (state.phase === 'stopped') {
+        setPluginDirsDismissed(null);
+        load();
+      }
+    });
     const stopChanged = api.onAppChanged(load);
     return () => {
       stopData();
@@ -118,6 +123,10 @@ export function App({ api }: { api: BinnacleApi }) {
       return;
     }
     setCreateError(null);
+    if (result.session.state.phase === 'refused') {
+      setPluginDirsDismissed(null);
+      void api.snapshot().then(setSnapshot);
+    }
     setSessions((current) => [...current, result.session]);
     setActiveSessionId(result.session.id);
   }, [api, selectedWorktreeId]);
@@ -139,6 +148,7 @@ export function App({ api }: { api: BinnacleApi }) {
     [api],
   );
 
+  const pendingPluginDirs = snapshot?.pluginDirs.pending ?? null;
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
   const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
   const titleBar = (
@@ -164,6 +174,14 @@ export function App({ api }: { api: BinnacleApi }) {
       {titleBar}
       {snapshot && !snapshot.firstLaunch.dataDirsConfirmed && (
         <DataDirsSheet loginShell={snapshot.loginShell} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
+      )}
+      {snapshot?.firstLaunch.dataDirsConfirmed && pendingPluginDirs && pluginDirsDismissed !== pendingPluginDirs.value && (
+        <PluginDirsSheet
+          file={pendingPluginDirs.file}
+          value={pendingPluginDirs.value}
+          onUse={() => void api.confirmPluginDirs(pendingPluginDirs.value)}
+          onClose={() => setPluginDirsDismissed(pendingPluginDirs.value)}
+        />
       )}
       {sheet?.kind === 'newWorktree' && <NewWorktreeSheet api={api} project={sheet.project} onDone={closeSheet} />}
       {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onDone={closeSheet} />}
