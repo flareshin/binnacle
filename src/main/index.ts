@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { access, constants } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, session as electronSession } from 'electron';
 import { EVENT_CHANNELS, type AppMetrics, type OpenApprovalResult } from '../shared/ipc.ts';
 import { APPROVAL_DIALOG_BUTTONS, approvalDialogText } from './approvalDialog.ts';
@@ -12,11 +11,12 @@ import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
 import { GateProvider } from './gateProvider.ts';
 import { gitRunnerFor } from './git.ts';
-import { registerIpc, type IpcMainLike, type IpcSender } from './ipcHandlers.ts';
+import { registerIpc, type IpcMainLike } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
 import { keelLogsDir, readLogTail } from './keelLogs.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
+import { isAppFrame } from './appFrame.ts';
 import { AppStateStore } from './appStateStore.ts';
 import { processStartTime, psProcessLookup, reapOrphans } from './orphans.ts';
 import { osProcessControl } from './processControl.ts';
@@ -64,7 +64,7 @@ async function main(): Promise<void> {
     quit: () => app.quit(),
     openApproval: (gate, chainId) => openApprovalDialog(gate, chainId, window, log),
   });
-  registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, services, log);
+  registerIpc(ipcMain as unknown as IpcMainLike, (event) => isAppFrame(event, RENDERER_INDEX), services, log);
   app.on('window-all-closed', () => app.quit());
 
   let started: Services;
@@ -284,11 +284,6 @@ function denyAllPermissionRequests(): void {
   electronSession.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 }
 
-function isAppFrame(event: IpcSender): boolean {
-  const url = event.senderFrame?.url;
-  if (!url?.startsWith('file:')) return false;
-  return fileURLToPath(url) === RENDERER_INDEX;
-}
 
 function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
   const handler = beforeQuitHandler({
