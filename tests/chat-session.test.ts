@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { ChatQueryRequest } from '../src/main/chat/chatQuery.ts';
 import { BACKGROUND_WAIT_CEILING_ENV, chatQueryOptions } from '../src/main/chat/chatQuery.ts';
 import { pinnedClaudeSpawner } from '../src/main/chat/chatProcess.ts';
-import { CANCELLED_BY_STOP, DENIED_BY_OWNER } from '../src/main/chat/chatSession.ts';
+import { CANCELLED_BY_STOP, DENIED_BY_OWNER, QUESTIONS_OUT_OF_RANGE } from '../src/main/chat/chatSession.ts';
 import { sessionDenies } from '../src/main/keelLogs.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
@@ -233,6 +233,24 @@ test('a question card answers through updatedInput.answers keyed by question tex
   assert.deepEqual(await result, { behavior: 'allow', updatedInput: { ...input, answers: { 'Which base?': 'develop' } } });
   assert.deepEqual(latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main', 'develop'] }], answer: 'develop' });
   assert.equal(session.answerQuestion('q2', ['main']), false);
+});
+
+test('a question request with no readable question or more than four is denied at once with a notice card', async () => {
+  const five = Array.from({ length: 5 }, (_, index) => ({ question: `Q${index}?`, header: '', options: [{ label: 'yes' }] }));
+  const cases: Array<[Record<string, unknown>, number]> = [
+    [{ questions: [] }, 0],
+    [{ questions: [{ header: 'no question text' }, 'loose string'] }, 0],
+    [{ questions: five }, 5],
+  ];
+  for (const [input, count] of cases) {
+    const chat = chatHarness();
+    chat.session.send('ask me');
+    const outcome = await Promise.race([chat.query.ask('AskUserQuestion', input).result, new Promise((resolve) => setTimeout(() => resolve('hung'), 50))]);
+    assert.deepEqual(outcome, { behavior: 'deny', message: QUESTIONS_OUT_OF_RANGE });
+    assert.equal(chat.items.some((item) => item.kind === 'question'), false);
+    assert.deepEqual(chat.items.at(-1), { kind: 'notice', id: 'n2', text: `Question denied: Claude sent ${count} readable questions; binnacle shows 1 to 4.` });
+    assert.deepEqual(chat.states.at(-1), { phase: 'working' });
+  }
 });
 
 test('Stop interrupts the running turn and cancels a pending permission with interrupt', async () => {

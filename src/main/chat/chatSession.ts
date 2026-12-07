@@ -1,5 +1,5 @@
 import type { CanUseTool, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatItem, PermissionChoice, PermissionResolution } from '../../shared/chat.ts';
+import { MAX_QUESTIONS, type ChatItem, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
@@ -11,6 +11,7 @@ import { InputQueue } from './inputQueue.ts';
 export const QUESTION_TOOL = 'AskUserQuestion';
 export const DENIED_BY_OWNER = 'The owner denied this in binnacle.';
 export const CANCELLED_BY_STOP = 'The owner stopped the turn in binnacle.';
+export const QUESTIONS_OUT_OF_RANGE = `binnacle shows 1 to ${MAX_QUESTIONS} questions per card; this question request was denied.`;
 const STDERR_TAIL_CHARS = 4096;
 
 export interface ChatSessionRequest {
@@ -225,8 +226,13 @@ export class ChatSession {
   }
 
   #ask(input: Record<string, unknown>, signal: AbortSignal): Promise<PermissionResult> {
+    const questions = questionsFrom(input);
+    if (questions.length === 0 || questions.length > MAX_QUESTIONS) {
+      this.#notice(`Question denied: Claude sent ${questions.length} readable questions; binnacle shows 1 to ${MAX_QUESTIONS}.`);
+      return Promise.resolve({ behavior: 'deny', message: QUESTIONS_OUT_OF_RANGE });
+    }
     const itemId = this.#newId('q');
-    this.#upsert({ kind: 'question', id: itemId, questions: questionsFrom(input), answer: null });
+    this.#upsert({ kind: 'question', id: itemId, questions, answer: null });
     return this.#awaitAnswer(signal, itemId, (resolve) => ({ kind: 'question', itemId, input, resolve }));
   }
 
