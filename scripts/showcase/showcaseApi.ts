@@ -51,6 +51,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     chatPermission: async () => false,
     chatAnswer: async () => false,
     setPaneWidth: async () => true,
+    setPreferences: async () => true,
     checkKeel: async () => SNAPSHOT.keelSetup,
     quit: () => undefined,
     sendInput: () => undefined,

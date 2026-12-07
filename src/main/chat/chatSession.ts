@@ -1,13 +1,13 @@
 import type { AccountInfo, CanUseTool, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
-import { MAX_QUESTIONS, type ChatItem, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import { CHAT_PERMISSION_MODE, MAX_QUESTIONS, type ChatItem, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
 import { assistantParts, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
-import { CHAT_PERMISSION_MODE, type ChatQuery, type ChatQueryStarter } from './chatQuery.ts';
+import type { ChatQuery, ChatQueryStarter } from './chatQuery.ts';
 import { InputQueue } from './inputQueue.ts';
 
 export const QUESTION_TOOL = 'AskUserQuestion';

@@ -11,6 +11,7 @@ import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
 import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
+import { PreferencesSheet } from './components/PreferencesSheet.tsx';
 import { keelLessBadge as keelLessBadgeFor } from '../shared/keelSetup.ts';
 import { CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -19,10 +20,12 @@ import { TitleBar } from './components/TitleBar.tsx';
 import { TooltipLayer } from './components/Tooltip.tsx';
 import { memoryBannerText } from './state/memory.ts';
 import { DEFAULT_PANE_WIDTHS, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
+import { DEFAULT_PREFERENCES } from '../shared/preferences.ts';
 import { PaneSplitter } from './components/PaneSplitter.tsx';
 import { ElementWidthTracker } from './state/elementWidth.ts';
 import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
 import { paneWidthActions } from './state/paneWidthActions.ts';
+import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { isLiveSession, latestChatAuth } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
@@ -61,6 +64,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
   const [credentialHelperDismissed, setCredentialHelperDismissed] = useState<string | null>(null);
   const [keelSheetRequested, setKeelSheetRequested] = useState(false);
+  const [preferencesRequested, setPreferencesRequested] = useState(false);
   const [ownPaneWidths, setOwnPaneWidths] = useState<StoredPaneWidths | null>(null);
   const [workspaceRef, workspaceWidth] = useElementWidth();
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -192,14 +196,16 @@ export function App({ api }: { api: BinnacleApi }) {
     const worktreeIds = projects.flatMap((project) => project.worktrees.map((worktree) => worktree.id));
     const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
     const tabIndex = tabIndexOf(command);
-    if (tabIndex !== null) {
+    const requestedSheet = sheetRequestedBy(command);
+    if (requestedSheet === 'keel-setup') setKeelSheetRequested(true);
+    else if (requestedSheet === 'preferences') setPreferencesRequested(true);
+    else if (tabIndex !== null) {
       const tab = tabs[tabIndex];
       if (tab) setActiveSessionId(tab.id);
     } else if (command === 'toggle-diff') setDiffOpen((open) => !open);
     else if (command === 'toggle-gate-panel') setGateExpanded((expanded) => !expanded);
     else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
-    else if (command === 'open-keel-setup') setKeelSheetRequested(true);
     else {
       const next = neighborId(worktreeIds, selectedWorktreeId, command === 'next-worktree' ? 1 : -1);
       if (next !== null) selectWorktree(next);
@@ -259,6 +265,12 @@ export function App({ api }: { api: BinnacleApi }) {
     (keelSheetRequested || (!keelSetup.dismissed && (keelSetup.firstRun || keelSetup.missing)))
       ? keelSetup
       : null;
+  const preferences = snapshot?.preferences ?? DEFAULT_PREFERENCES;
+  const showPreferencesSheet = preferencesSheetOpen({
+    requested: preferencesRequested,
+    dataDirsConfirmed: snapshot?.firstLaunch.dataDirsConfirmed ?? false,
+    anotherSheetOpen: pluginDirsSheetOpen || credentialHelperSheetOpen || Boolean(keelSheetView) || sheet !== null,
+  });
   const dismissKeelSheet = () => {
     setKeelSheetRequested(false);
     void api.dismissKeelSetup();
@@ -342,6 +354,14 @@ export function App({ api }: { api: BinnacleApi }) {
           onCopy={() => api.copyKeelCommands()}
           onCheckAgain={() => api.checkKeel().then((view) => setSnapshot((current) => (current ? { ...current, keelSetup: view } : current)))}
           onDismiss={dismissKeelSheet}
+        />
+      )}
+      {showPreferencesSheet && (
+        <PreferencesSheet
+          preferences={preferences}
+          binaries={snapshot?.binaries ?? []}
+          onChange={(patch) => void api.setPreferences(patch)}
+          onDismiss={() => setPreferencesRequested(false)}
         />
       )}
       {credentialHelperSheetOpen && pendingCredentialHelper && (
@@ -428,6 +448,7 @@ export function App({ api }: { api: BinnacleApi }) {
             chatItems={chatItems}
             activeSessionId={activeSessionId}
             sessionCap={snapshot?.sessionCap ?? 0}
+            preferences={preferences}
             createError={createError}
             newSessionSignal={newSessionSignal}
             focusSignal={focusSignal}

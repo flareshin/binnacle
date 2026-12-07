@@ -8,6 +8,8 @@ import type { KeelCheckView, KeelSetupView, KeelUpdateResult } from '../src/shar
 import { fakeAnthropicKey, fakeJwt } from './helpers/fakeSecrets.ts';
 import { registerIpc, type AppServices, type IpcSender } from '../src/main/ipcHandlers.ts';
 import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
+import type { ThemeChoice } from '../src/shared/menu.ts';
+import type { Preferences } from '../src/shared/preferences.ts';
 import { AppController } from '../src/main/controller.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
 import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keelSetup.ts';
@@ -54,6 +56,8 @@ function controllerFor(
   options: { realKeel?: boolean } = {},
 ) {
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
+  const appliedThemes: ThemeChoice[] = [];
+  const changeNotices = { count: 0 };
   const box = gitSandbox();
   t.after(box.cleanup);
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
@@ -130,14 +134,15 @@ function controllerFor(
     detectGate: async () => ({ kind: 'ungated' }),
     keelSetup,
     log: () => {},
-    notifyChanged: () => {},
+    notifyChanged: () => void changeNotices.count++,
     now: () => new Date('2026-12-07T00:00:00Z'),
     askOwner: (options) => {
       dialog.shown.push(options);
       return dialog.answer(options);
     },
+    applyTheme: (choice) => void appliedThemes.push(choice),
   });
-  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install };
+  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install, appliedThemes, changeNotices };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -633,4 +638,24 @@ test('dismissing the keel sheet marks it seen for later launches and copy goes t
   assert.equal(controller.copyKeelCommands(), true);
   assert.equal(keel.copied, 1);
   assert.ok(keel.logged.includes('keel.setup') && keel.logged.includes('keel.commands_copied'));
+});
+
+test('saved preferences persist, apply the theme and tell the renderer; a change to one field keeps the others', (t) => {
+  const { controller, dataDir, appliedThemes, changeNotices } = controllerFor(t);
+  assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000 });
+  const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000 };
+  const noticesBefore = changeNotices.count;
+  assert.equal(controller.setPreferences(chosen), true);
+  assert.deepEqual(controller.snapshot().preferences, chosen);
+  assert.deepEqual(appliedThemes, ['dark']);
+  assert.equal(changeNotices.count, noticesBefore + 1);
+
+  controller.setTheme('light');
+  assert.deepEqual(appliedThemes, ['dark', 'light']);
+  controller.setPreferences({ terminalFontFamily: 'Monaco' });
+  controller.setPreferences({ terminalFontSize: 18 });
+  assert.deepEqual(appliedThemes, ['dark', 'light', 'light', 'light']);
+  const reloaded = new AppStateStore(dataDir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000 });
 });

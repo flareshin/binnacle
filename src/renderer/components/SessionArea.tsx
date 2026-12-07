@@ -2,10 +2,12 @@ import { useEffect, useId, useRef } from 'react';
 import { describedTip, tip } from './Tooltip.tsx';
 import type { ChatItem } from '../../shared/chat.ts';
 import type { BinnacleApi, SessionKind, SessionView, StartRefusal } from '../../shared/ipc.ts';
+import type { Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { spawnSize, type TerminalSize } from '../state/sessionList.ts';
 import { canCreateSession, isLiveSession, NO_RETRY_TEXT, refusalText, sessionTabMark } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
+import { terminalAppearance } from '../terminal/appearance.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
 
@@ -17,6 +19,7 @@ interface SessionAreaProps {
   chatItems: Record<string, ChatItem[]>;
   activeSessionId: string | null;
   sessionCap: number;
+  preferences: Preferences;
   createError: string | null;
   newSessionSignal: number;
   focusSignal: number;
@@ -36,7 +39,7 @@ export function SessionArea(props: SessionAreaProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const create = (kind: SessionKind) => {
     menuRef.current?.hidePopover?.();
-    const measured = kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current) : undefined;
+    const measured = kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
     props.onCreateSession(kind, spawnSize(measured));
   };
   const createAtFittedSize = () => create('terminal');
@@ -98,7 +101,7 @@ export function SessionArea(props: SessionAreaProps) {
             return <ChatView key={session.id} api={api} sessionId={session.id} state={session.state} auth={session.auth} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} />;
           }
           return (
-            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} visible={visible} focusSignal={props.focusSignal} />
+            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} />
           );
         })}
       </div>

@@ -1,0 +1,142 @@
+import { useId, useState, type FormEvent } from 'react';
+import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
+import type { BinaryView } from '../../shared/ipc.ts';
+import { THEME_CHOICES, THEME_LABELS } from '../../shared/menu.ts';
+import {
+  DEFAULT_PREFERENCES,
+  TERMINAL_FONT_FAMILY_MAX_CHARS,
+  TERMINAL_FONT_SIZE_RANGE,
+  TERMINAL_SCROLLBACK_RANGE,
+  type Preferences,
+  type PreferencesPatch,
+} from '../../shared/preferences.ts';
+import { fontFamilyCommit, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
+import { Sheet } from './Sheet.tsx';
+
+interface PreferencesSheetProps {
+  preferences: Preferences;
+  binaries: BinaryView[];
+  onChange: (patch: PreferencesPatch) => void;
+  onDismiss: () => void;
+}
+
+export function PreferencesSheet({ preferences, binaries, onChange, onDismiss }: PreferencesSheetProps) {
+  const isDefault = Object.entries(DEFAULT_PREFERENCES).every(([name, value]) => preferences[name as keyof Preferences] === value);
+  const changeSelect = (field: SelectField, optionValue: string) => {
+    const patch = selectPatch(field, optionValue);
+    if (patch !== null) onChange(patch);
+  };
+
+  return (
+    <Sheet title="Settings" onDismiss={onDismiss} dismissible>
+      <div className="sheet-form">
+        <label className="field">
+          <span>Theme</span>
+          <select value={preferences.theme} onChange={(event) => changeSelect('theme', event.target.value)}>
+            {THEME_CHOICES.map((choice) => (
+              <option key={choice} value={choice}>
+                {THEME_LABELS[choice]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <FontFamilyField
+          key={preferences.terminalFontFamily}
+          family={preferences.terminalFontFamily}
+          onCommit={(terminalFontFamily) => onChange({ terminalFontFamily })}
+        />
+        <label className="field">
+          <span>Terminal font size</span>
+          <select value={preferences.terminalFontSize} onChange={(event) => changeSelect('terminalFontSize', event.target.value)}>
+            {FONT_SIZES.map((px) => (
+              <option key={px} value={px}>
+                {px} px
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Terminal scrollback</span>
+          <select value={preferences.terminalScrollback} onChange={(event) => changeSelect('terminalScrollback', event.target.value)}>
+            {scrollbackChoices(preferences.terminalScrollback).map((lines) => (
+              <option key={lines} value={lines}>
+                {lines.toLocaleString('en-US')} lines
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <h2 className="sheet-section">Fixed by binnacle</h2>
+      <p className="sheet-text">An agent can edit files, so these are set in code and cannot be changed here.</p>
+      {binaries.map((binary) => (
+        <div className="kv-row" key={binary.name}>
+          <span className="kv-k">
+            <span className="neutral-mark" aria-hidden="true">◇</span> {binary.name}
+          </span>
+          <span className="kv-v">{binary.path ?? 'not found'}</span>
+        </div>
+      ))}
+      <div className="kv-row">
+        <span className="kv-k">
+          <span className="neutral-mark" aria-hidden="true">◇</span> chat permission mode
+        </span>
+        <span className="kv-v">{CHAT_PERMISSION_MODE}</span>
+      </div>
+      <div className="sheet-actions">
+        <button type="button" className="btn-ui" disabled={isDefault} onClick={() => onChange({ ...DEFAULT_PREFERENCES })}>
+          Reset to defaults
+        </button>
+        <button type="button" className="btn-ui primary" onClick={onDismiss}>
+          Close
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function FontFamilyField({ family, onCommit }: { family: string; onCommit: (family: string) => void }) {
+  const [draft, setDraft] = useState(family);
+  const [rejected, setRejected] = useState(false);
+  const inputId = useId();
+  const hintId = useId();
+
+  const commit = () => {
+    const decision = fontFamilyCommit(draft, family);
+    setRejected(decision.kind === 'rejected');
+    if (decision.kind === 'save') onCommit(decision.family);
+  };
+  const commitOnEnter = (event: FormEvent) => {
+    event.preventDefault();
+    commit();
+  };
+
+  return (
+    <form className="field" onSubmit={commitOnEnter}>
+      <label htmlFor={inputId}>Terminal font</label>
+      <input
+        id={inputId}
+        value={draft}
+        spellCheck={false}
+        autoComplete="off"
+        maxLength={TERMINAL_FONT_FAMILY_MAX_CHARS}
+        aria-invalid={rejected}
+        aria-describedby={hintId}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+      />
+      <span id={hintId} className={rejected ? 'inline-error' : undefined} role={rejected ? 'alert' : undefined}>
+        {rejected ? FONT_FAMILY_RULE : 'Applies on Enter or when you leave the field. A font that is not installed falls back to the system monospace font.'}
+      </span>
+    </form>
+  );
+}
+
+const FONT_FAMILY_RULE = `Use one installed font name: letters, digits, spaces, dots, hyphens and underscores, up to ${TERMINAL_FONT_FAMILY_MAX_CHARS} characters.`;
+
+const FONT_SIZES = Array.from({ length: TERMINAL_FONT_SIZE_RANGE.max - TERMINAL_FONT_SIZE_RANGE.min + 1 }, (_, index) => TERMINAL_FONT_SIZE_RANGE.min + index);
+
+const SCROLLBACK_PRESETS = [TERMINAL_SCROLLBACK_RANGE.min, 2000, 5000, 10_000, TERMINAL_SCROLLBACK_RANGE.max];
+
+export function scrollbackChoices(current: number): number[] {
+  return [...new Set([...SCROLLBACK_PRESETS, current])].sort((a, b) => a - b);
+}

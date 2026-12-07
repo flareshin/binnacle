@@ -1,13 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal, type ITheme } from '@xterm/xterm';
+import type { TerminalAppearance } from './appearance.ts';
 import type { TerminalSize } from '../state/sessionList.ts';
 
-const SCROLLBACK_LINES = 5000;
-const TERMINAL_FONT = { fontFamily: '"SF Mono", ui-monospace, Menlo, monospace', fontSize: 13 };
-
-export function openTerminal(host: HTMLElement, theme?: ITheme): { terminal: Terminal; fit: FitAddon } {
-  const terminal = new Terminal({ scrollback: SCROLLBACK_LINES, ...TERMINAL_FONT, theme });
+export function openTerminal(host: HTMLElement, appearance: TerminalAppearance, theme?: ITheme): { terminal: Terminal; fit: FitAddon } {
+  const terminal = new Terminal({ ...appearance, theme });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(host);
@@ -19,8 +17,8 @@ export function openTerminal(host: HTMLElement, theme?: ITheme): { terminal: Ter
   return { terminal, fit };
 }
 
-export function measureTerminalSize(host: HTMLElement): TerminalSize | undefined {
-  const { terminal, fit } = openTerminal(host);
+export function measureTerminalSize(host: HTMLElement, appearance: TerminalAppearance): TerminalSize | undefined {
+  const { terminal, fit } = openTerminal(host, appearance);
   try {
     return fit.proposeDimensions();
   } finally {

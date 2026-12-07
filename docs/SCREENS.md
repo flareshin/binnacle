@@ -186,7 +186,8 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 - recent denies jumping to their tab, and "(session closed)";
 - notification wording and that a click only focuses;
 - the approval dialog showing `keel evidence show --root <id>` and only a Close button;
-- auto_merge chains staying in the queue while the registry row has changed.
+- auto_merge chains staying in the queue while the registry row has changed;
+- the Settings sheet (`⌘,`): theme, terminal font, font size and scrollback, with the binary paths and the chat permission mode shown read-only (DESIGN §10).
 
 ## Rules the visual design must keep
 
