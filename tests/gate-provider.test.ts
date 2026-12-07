@@ -277,13 +277,16 @@ test('a round already running skips the next tick instead of overlapping', async
   assert.deepEqual(logged.filter((line) => line.event === 'gate.round_skipped').map((line) => line.fields), [{ reason: 'second' }]);
 });
 
-test('stop aborts in-flight keel calls', async (t) => {
+test('stop aborts a keel call that is still running and the reading names the abort', async (t) => {
   const { keel, provider, view } = harness(t);
-  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) });
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) }).holdCheckOpen(30);
   const round = provider.refreshAll('test');
+  while (keel.calls().length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+  const stoppedAt = Date.now();
   provider.stop();
   await round;
-  assert.notEqual(view().check?.kind, 'read');
+  assert.deepEqual(view().check, { kind: 'unknown', detail: 'keel call aborted' });
+  assert.ok(Date.now() - stoppedAt < 5000);
 });
 
 test('every finished worktree read is handed to the viewRead listener with its show reading', async (t) => {
