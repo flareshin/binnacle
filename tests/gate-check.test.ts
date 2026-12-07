@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detectGate, keelCheckArgs, parseKeelCheck, type KeelRunner } from '../src/main/gateCheck.ts';
+import { detectGate, parseKeelCheck, type KeelRunner } from '../src/main/gateCheck.ts';
+import { keelCheckArgs } from '../src/main/keelArgs.ts';
 
 const UNGATED_OBSERVED =
   '{"gated":false,"head":"d3b7ad7cf12c9a3badc37c69a2ce4ad49e70b9c7","ok":true,"reasons":[],"repo":null,"risk":null,"root_run_id":null}\n';

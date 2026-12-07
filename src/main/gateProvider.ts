@@ -1,0 +1,232 @@
+import path from 'node:path';
+import {
+  approvalQueue,
+  awaitsApproval,
+  isChainId,
+  type ChainReading,
+  type CheckReading,
+  type DenyReading,
+  type GateSnapshot,
+  type GateView,
+  type ShowReading,
+} from '../shared/gate.ts';
+import { readKeelCheck, unknownReading, type KeelRunner } from './gateCheck.ts';
+import { keelCheckArgs, keelShowArgs } from './keelArgs.ts';
+import { denyRows, FIRES_LOG, reviewScore, SCORES_LOG, type LogsDir, type LogTail } from './keelLogs.ts';
+import { readKeelShow, type ShowResult } from './keelShow.ts';
+import type { Logger } from './log.ts';
+import type { SpawnEnv } from './spawnEnv.ts';
+
+export const GATE_POLL_MS = 30_000;
+const STORE_WATCH_REASON = "keel's check and show output names no evidence store path, so binnacle polls";
+
+export interface GateWorktree {
+  id: string;
+  path: string;
+  projectRoot: string;
+}
+
+export interface GateProviderDeps {
+  runKeel: KeelRunner;
+  keelPath: string | null;
+  env: SpawnEnv;
+  logsDir: LogsDir;
+  worktrees: () => GateWorktree[];
+  sessionIdsIn: (worktreeId: string) => string[];
+  readLogTail: (file: string) => Promise<LogTail>;
+  now: () => Date;
+  log: Logger;
+  notifyChanged: () => void;
+}
+
+export type ChainConfirmation =
+  | { ok: true; chainId: string; heads: ChainReading[]; unread: UnreadRepo[] }
+  | { ok: false; error: string };
+
+export interface UnreadRepo {
+  root: string;
+  detail: string;
+}
+
+interface LogLines {
+  fires: { kind: 'unavailable'; reason: string } | { kind: 'read'; lines: string[] };
+  scores: string[];
+}
+
+export class GateProvider {
+  readonly #deps: GateProviderDeps;
+  readonly #views = new Map<string, GateView>();
+  readonly #inFlight = new Set<string>();
+  readonly #abort = new AbortController();
+  #roundRunning = false;
+  #timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(deps: GateProviderDeps) {
+    this.#deps = deps;
+  }
+
+  snapshot(): GateSnapshot {
+    const gates = this.#deps.worktrees().map((worktree) => this.#views.get(worktree.id) ?? unreadView(worktree.id));
+    return { gates, queue: approvalQueue(gates) };
+  }
+
+  startPolling(intervalMs: number = GATE_POLL_MS): void {
+    this.#deps.log('gate.store_watch', { mode: 'poll', intervalMs, reason: STORE_WATCH_REASON });
+    this.#timer = setInterval(() => void this.refreshAll('poll'), intervalMs);
+    void this.refreshAll('start');
+  }
+
+  stop(): void {
+    if (this.#timer !== null) clearInterval(this.#timer);
+    this.#timer = null;
+    this.#abort.abort();
+  }
+
+  async refreshAll(reason: string): Promise<void> {
+    if (this.#roundRunning) {
+      this.#deps.log('gate.round_skipped', { reason });
+      return;
+    }
+    this.#roundRunning = true;
+    try {
+      await this.#read(this.#deps.worktrees(), reason);
+    } finally {
+      this.#roundRunning = false;
+    }
+  }
+
+  async refresh(worktreeId: string, reason: string): Promise<void> {
+    const worktree = this.#deps.worktrees().find((candidate) => candidate.id === worktreeId);
+    if (worktree) await this.#read([worktree], reason);
+  }
+
+  async confirmChain(chainId: string): Promise<ChainConfirmation> {
+    const refuse = (error: string): ChainConfirmation => {
+      this.#deps.log('approval.refused', { chainId, error });
+      return { ok: false, error };
+    };
+    if (!isChainId(chainId)) return refuse('Invalid chain id');
+    const entry = this.snapshot().queue.find((queued) => queued.chainId === chainId);
+    if (!entry) return refuse('This chain is not in the approval queue');
+    const keelPath = this.#deps.keelPath;
+    if (keelPath === null) return refuse('keel not found');
+
+    const heads: ChainReading[] = [];
+    const unread: UnreadRepo[] = [];
+    for (const root of new Set(this.#deps.worktrees().map((worktree) => worktree.projectRoot))) {
+      const run = await this.#deps.runKeel(keelPath, keelShowArgs(root, chainId), this.#deps.env, this.#abort.signal);
+      const reading = readKeelShow(run, chainId).reading;
+      if (reading.kind === 'unknown') unread.push({ root, detail: reading.detail });
+      else if (reading.chain && !heads.some((head) => head.repo === reading.repo)) heads.push(reading.chain);
+    }
+    if (!heads.some((head) => head.repo === entry.repo)) return refuse(`keel evidence show no longer lists chain ${chainId} in ${entry.repo}`);
+    if (!heads.every(awaitsApproval)) return refuse(`Chain ${chainId} is no longer PASS and unapproved`);
+    heads.sort((left, right) => (left.repo < right.repo ? -1 : left.repo > right.repo ? 1 : 0));
+    this.#deps.log('approval.confirmed', { chainId, heads, unread });
+    return { ok: true, chainId, heads, unread };
+  }
+
+  async #read(worktrees: readonly GateWorktree[], reason: string): Promise<void> {
+    const targets = worktrees.filter((worktree) => !this.#inFlight.has(worktree.id));
+    if (targets.length === 0) return;
+    for (const worktree of targets) {
+      this.#inFlight.add(worktree.id);
+      this.#views.set(worktree.id, { ...(this.#views.get(worktree.id) ?? unreadView(worktree.id)), checking: true });
+    }
+    this.#deps.notifyChanged();
+    try {
+      const logs = await this.#readLogs();
+      const shows = new Map<string, Promise<ShowResult>>();
+      for (const worktree of targets) {
+        if (this.#abort.signal.aborted) break;
+        const view = await this.#readWorktree(worktree, shows, logs);
+        this.#logChange(worktree, reason, view);
+        this.#views.set(worktree.id, view);
+        this.#inFlight.delete(worktree.id);
+        this.#deps.notifyChanged();
+      }
+    } finally {
+      for (const worktree of targets) this.#inFlight.delete(worktree.id);
+    }
+  }
+
+  async #readWorktree(worktree: GateWorktree, shows: Map<string, Promise<ShowResult>>, logs: LogLines): Promise<GateView> {
+    const check = await this.#readCheck(worktree);
+    const show = await this.#readShow(worktree, check, shows);
+    const chain = show.kind === 'read' ? show.chain : null;
+    return {
+      worktreeId: worktree.id,
+      checking: false,
+      checkedAt: this.#deps.now().toISOString(),
+      check,
+      show,
+      score: chain ? reviewScore(logs.scores, chain.headEvidenceId) : null,
+      denies: this.#denies(worktree.id, logs),
+    };
+  }
+
+  async #readCheck(worktree: GateWorktree): Promise<CheckReading> {
+    const keelPath = this.#deps.keelPath;
+    if (keelPath === null) return unknownReading('keel not found');
+    return readKeelCheck(await this.#deps.runKeel(keelPath, keelCheckArgs(worktree.path), this.#deps.env, this.#abort.signal));
+  }
+
+  async #readShow(worktree: GateWorktree, check: CheckReading, shows: Map<string, Promise<ShowResult>>): Promise<ShowReading> {
+    const keelPath = this.#deps.keelPath;
+    if (keelPath === null || check.kind !== 'read' || !check.gated) return { kind: 'not_read' };
+    const rootRunId = this.#validRootRunId(worktree, check.rootRunId);
+    const key = `${worktree.projectRoot}\0${rootRunId ?? ''}`;
+    let pending = shows.get(key);
+    if (!pending) {
+      pending = this.#deps
+        .runKeel(keelPath, keelShowArgs(worktree.path, rootRunId), this.#deps.env, this.#abort.signal)
+        .then((run) => readKeelShow(run, rootRunId));
+      shows.set(key, pending);
+      const result = await pending;
+      if (result.droppedChainIds.length > 0) {
+        this.#deps.log('gate.chain_ids_dropped', { source: 'show', worktree: worktree.path, ids: result.droppedChainIds });
+      }
+    }
+    return (await pending).reading;
+  }
+
+  #validRootRunId(worktree: GateWorktree, rootRunId: string | null): string | null {
+    if (rootRunId === null || isChainId(rootRunId)) return rootRunId;
+    this.#deps.log('gate.chain_ids_dropped', { source: 'check', worktree: worktree.path, ids: [rootRunId] });
+    return null;
+  }
+
+  async #readLogs(): Promise<LogLines> {
+    const dir = this.#deps.logsDir;
+    if (dir.kind === 'unusable') return { fires: { kind: 'unavailable', reason: dir.reason }, scores: [] };
+    const [fires, scores] = await Promise.all([this.#tail(path.join(dir.path, FIRES_LOG)), this.#tail(path.join(dir.path, SCORES_LOG))]);
+    return { fires, scores: scores.kind === 'read' ? scores.lines : [] };
+  }
+
+  async #tail(file: string): Promise<LogLines['fires']> {
+    try {
+      const tail = await this.#deps.readLogTail(file);
+      return { kind: 'read', lines: tail.kind === 'read' ? tail.lines : [] };
+    } catch (error) {
+      const reason = `${path.basename(file)} could not be read: ${error instanceof Error ? error.message : String(error)}`;
+      this.#deps.log('gate.log_unreadable', { file, reason });
+      return { kind: 'unavailable', reason };
+    }
+  }
+
+  #denies(worktreeId: string, logs: LogLines): DenyReading {
+    if (logs.fires.kind === 'unavailable') return logs.fires;
+    return { kind: 'read', rows: denyRows(logs.fires.lines, new Set(this.#deps.sessionIdsIn(worktreeId))) };
+  }
+
+  #logChange(worktree: GateWorktree, reason: string, view: GateView): void {
+    const previous = this.#views.get(worktree.id);
+    const summary = (candidate: GateView | undefined) => JSON.stringify([candidate?.check, candidate?.show]);
+    if (summary(previous) === summary(view)) return;
+    this.#deps.log('gate.read', { worktree: worktree.path, reason, check: view.check, show: view.show });
+  }
+}
+
+function unreadView(worktreeId: string): GateView {
+  return { worktreeId, checking: false, checkedAt: null, check: null, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
+}

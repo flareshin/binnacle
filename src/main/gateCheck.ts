@@ -1,8 +1,11 @@
 import { execFile } from 'node:child_process';
+import type { CheckReading, ReadinessReason } from '../shared/gate.ts';
 import type { GateKind } from '../shared/ipc.ts';
+import { keelCheckArgs } from './keelArgs.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
-export const KEEL_CHECK_TIMEOUT_MS = 30_000;
+export const KEEL_TIMEOUT_MS = 30_000;
+const KEEL_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const EXIT_READY = 0;
 const EXIT_NOT_READY = 1;
 const MAX_DETAIL_CHARS = 300;
@@ -16,11 +19,7 @@ export interface KeelRun {
   failure?: string;
 }
 
-export type KeelRunner = (keelPath: string, args: readonly string[], env: SpawnEnv) => Promise<KeelRun>;
-
-export function keelCheckArgs(worktree: string): string[] {
-  return ['evidence', 'check', '--repo', worktree];
-}
+export type KeelRunner = (keelPath: string, args: readonly string[], env: SpawnEnv, signal?: AbortSignal) => Promise<KeelRun>;
 
 export async function detectGate(run: KeelRunner, keelPath: string | null, worktree: string, env: SpawnEnv): Promise<GateDetection> {
   if (keelPath === null) return { kind: 'unknown', detail: 'keel not found' };
@@ -28,24 +27,57 @@ export async function detectGate(run: KeelRunner, keelPath: string | null, workt
 }
 
 export function parseKeelCheck(run: KeelRun): GateDetection {
-  if (run.failure !== undefined) return unknown(run.failure);
-  if (run.exitCode !== EXIT_READY && run.exitCode !== EXIT_NOT_READY) {
-    return unknown(`exit ${String(run.exitCode)}: ${firstLine(run.stderr) || firstLine(run.stdout)}`);
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(run.stdout);
-  } catch {
-    return unknown(`exit ${run.exitCode}: output is not JSON`);
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return unknown(`exit ${run.exitCode}: output is not an object`);
-  const { gated, ok } = parsed as Record<string, unknown>;
-  if (typeof gated !== 'boolean' || typeof ok !== 'boolean') return unknown(`exit ${run.exitCode}: gated or ok missing`);
-  if (ok !== (run.exitCode === EXIT_READY)) return unknown(`exit ${run.exitCode} disagrees with ok:${String(ok)}`);
-  return { kind: gated ? 'gated' : 'ungated' };
+  const reading = readKeelCheck(run);
+  if (reading.kind === 'unknown') return reading;
+  return { kind: reading.gated ? 'gated' : 'ungated' };
 }
 
-function unknown(detail: string): GateDetection {
+export function readKeelCheck(run: KeelRun): CheckReading {
+  if (run.failure !== undefined) return unknownReading(run.failure);
+  if (run.exitCode !== EXIT_READY && run.exitCode !== EXIT_NOT_READY) return unknownReading(exitDetail(run));
+  const parsed = parseJsonObject(run.stdout);
+  if (parsed === null) return unknownReading(`exit ${run.exitCode}: output is not a JSON object`);
+  const { gated, ok, risk, root_run_id: rootRunId, reasons } = parsed;
+  if (typeof gated !== 'boolean' || typeof ok !== 'boolean') return unknownReading(`exit ${run.exitCode}: gated or ok missing`);
+  if (ok !== (run.exitCode === EXIT_READY)) return unknownReading(`exit ${run.exitCode} disagrees with ok:${String(ok)}`);
+  if (!isStringOrNull(risk) || !isStringOrNull(rootRunId)) return unknownReading(`exit ${run.exitCode}: risk or root_run_id has an unknown shape`);
+  const readReasons = readinessReasons(reasons);
+  if (readReasons === null) return unknownReading(`exit ${run.exitCode}: reasons has an unknown shape`);
+  return { kind: 'read', ok, gated, risk, rootRunId, reasons: readReasons };
+}
+
+function readinessReasons(value: unknown): ReadinessReason[] | null {
+  if (!Array.isArray(value)) return null;
+  const reasons: ReadinessReason[] = [];
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) return null;
+    const { rule_id: ruleId, text } = item as Record<string, unknown>;
+    if (typeof ruleId !== 'string' || typeof text !== 'string') return null;
+    reasons.push({ ruleId, text });
+  }
+  return reasons;
+}
+
+export function parseJsonObject(text: string): Record<string, unknown> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+  return parsed as Record<string, unknown>;
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+export function exitDetail(run: KeelRun): string {
+  return `exit ${String(run.exitCode)}: ${firstLine(run.stderr) || firstLine(run.stdout)}`;
+}
+
+export function unknownReading(detail: string): { kind: 'unknown'; detail: string } {
   return { kind: 'unknown', detail: detail.slice(0, MAX_DETAIL_CHARS) };
 }
 
@@ -53,13 +85,18 @@ function firstLine(text: string): string {
   return text.split('\n').find((line) => line.trim().length > 0)?.trim() ?? '';
 }
 
-export const execKeel: KeelRunner = (keelPath, args, env) =>
+export const execKeel: KeelRunner = (keelPath, args, env, signal) =>
   new Promise((resolve) => {
-    execFile(keelPath, [...args], { env, timeout: KEEL_CHECK_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(keelPath, [...args], { env, timeout: KEEL_TIMEOUT_MS, maxBuffer: KEEL_MAX_OUTPUT_BYTES, signal }, (error, stdout, stderr) => {
       const out = String(stdout);
       const err = String(stderr);
       if (!error) return resolve({ exitCode: 0, stdout: out, stderr: err });
       if (typeof error.code === 'number') return resolve({ exitCode: error.code, stdout: out, stderr: err });
-      resolve({ exitCode: null, stdout: out, stderr: err, failure: error.killed ? 'keel check timed out' : error.message });
+      resolve({ exitCode: null, stdout: out, stderr: err, failure: keelFailure(error) });
     });
   });
+
+function keelFailure(error: Error & { killed?: boolean }): string {
+  if (error.name === 'AbortError') return 'keel call aborted';
+  return error.killed ? 'keel call timed out' : error.message;
+}

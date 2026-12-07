@@ -3,23 +3,9 @@ import type {
   ChatItemKind,
   DataDirEntry,
   GateBadge,
-  GateStatus,
   MemoryReading,
-  ReviewChain,
   TrustTier,
 } from '../../shared/types.ts';
-
-export function resolveGateBadge(gate: GateStatus): GateBadge {
-  if (gate.check.kind === 'unknown') return 'unknown';
-  if (!gate.gated) return 'ungated';
-  const chain = gate.chain;
-  if (chain?.headVerdict === 'NEEDS_FIXES') return 'NEEDS_FIXES';
-  if (chain && needsOwnerApproval(gate, chain)) return 'needs approval';
-  if (chain?.approved) return 'signed approved';
-  if (chain?.headVerdict === 'PASS' && trustedAutoMerge(gate)) return 'auto-merge PASS*';
-  if (gate.check.kind === 'ready') return 'push-ready*';
-  return 'not ready';
-}
 
 export const GATE_BADGE_CODES: Record<GateBadge, string> = {
   unknown: '??',
@@ -31,23 +17,6 @@ export const GATE_BADGE_CODES: Record<GateBadge, string> = {
   'push-ready*': 'PR*',
   'not ready': 'NR',
 };
-
-export function buildApprovalQueue(gates: readonly GateStatus[]): ReviewChain[] {
-  const queue = new Map<string, ReviewChain>();
-  for (const gate of gates) {
-    const chain = gate.chain;
-    if (chain && gate.gated && needsOwnerApproval(gate, chain)) queue.set(chain.id, chain);
-  }
-  return [...queue.values()];
-}
-
-function needsOwnerApproval(gate: GateStatus, chain: ReviewChain): boolean {
-  return chain.headVerdict === 'PASS' && !chain.approved && !trustedAutoMerge(gate);
-}
-
-function trustedAutoMerge(gate: GateStatus): boolean {
-  return gate.autoMergeRepo && !gate.registryChanged;
-}
 
 export type ActivityMark = { mark: '●'; label: 'waiting for your input' }
   | { mark: '▲'; label: 'a session failed' }

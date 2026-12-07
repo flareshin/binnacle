@@ -53,6 +53,7 @@ export class SessionManager {
   readonly #sessions = new Map<string, Session>();
   readonly #labelCounters = new Map<string, number>();
   readonly #pendingKills = new Set<Promise<void>>();
+  readonly #worktreeOfSession = new Map<string, string>();
 
   constructor(deps: SessionManagerDeps, events: SessionEvents) {
     this.#deps = deps;
@@ -151,6 +152,14 @@ export class SessionManager {
     return [...this.#sessions.values()].map((session) => ({ ...session.view }));
   }
 
+  worktreeOf(sessionId: string): string | undefined {
+    return this.#worktreeOfSession.get(sessionId);
+  }
+
+  sessionIdsEverIn(worktreeId: string): string[] {
+    return [...this.#worktreeOfSession].filter(([, owner]) => owner === worktreeId).map(([sessionId]) => sessionId);
+  }
+
   #addSession(worktreeId: string, state: SessionState): Session {
     const id = this.#deps.newSessionId();
     const session: Session = {
@@ -160,6 +169,7 @@ export class SessionManager {
       stopWatching: null,
     };
     this.#sessions.set(id, session);
+    this.#worktreeOfSession.set(id, worktreeId);
     return session;
   }
 

@@ -13,27 +13,6 @@ export const GATE_BADGES = [
 
 export type GateBadge = (typeof GATE_BADGES)[number];
 
-export type CheckOutcome =
-  | { kind: 'ready' }
-  | { kind: 'not_ready'; reasons: string[] }
-  | { kind: 'unknown'; detail: string };
-
-export interface ReviewChain {
-  id: string;
-  repo: string;
-  headVerdict: 'PASS' | 'NEEDS_FIXES';
-  links: number;
-  approved: boolean;
-}
-
-export interface GateStatus {
-  check: CheckOutcome;
-  gated: boolean;
-  chain: ReviewChain | null;
-  autoMergeRepo: boolean;
-  registryChanged: boolean;
-}
-
 export interface DataDirEntry {
   name: 'KEEL_DATA_DIR' | 'KEEL_OVERLAY_DIR' | 'CLAUDE_CONFIG_DIR';
   current: string | null;

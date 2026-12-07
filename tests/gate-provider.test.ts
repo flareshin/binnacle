@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { gateBadge, type GateView } from '../src/shared/gate.ts';
+import { execKeel } from '../src/main/gateCheck.ts';
+import { GateProvider, type GateProviderDeps } from '../src/main/gateProvider.ts';
+import { readLogTail, type LogsDir } from '../src/main/keelLogs.ts';
+import { ALLOWED_ENV_NAMES, buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import { chainJson, checkJson, FakeKeel, showJson } from './helpers/fakeKeel.ts';
+
+const ROOT = 'rv-20261207T101712Z-f58ac8';
+const WORKTREE = { id: 'w1', path: '/repos/web-app-feat', projectRoot: '/repos/web-app' };
+const SESSION_MINE = '11111111-1111-4111-8111-111111111111';
+const SESSION_OTHER = '22222222-2222-4222-8222-222222222222';
+const SPAWN_ENV = buildSpawnEnv({ home: os.homedir(), user: 'owner', shell: '/bin/zsh', tmpdir: os.tmpdir() }, {}, []);
+
+interface Harness {
+  keel: FakeKeel;
+  provider: GateProvider;
+  logged: Array<{ event: string; fields: Record<string, unknown> }>;
+  view: () => GateView;
+}
+
+function harness(t: test.TestContext, overrides: Partial<GateProviderDeps> = {}): Harness {
+  const keel = new FakeKeel();
+  t.after(() => keel.remove());
+  const logged: Harness['logged'] = [];
+  const provider = new GateProvider({
+    runKeel: execKeel,
+    keelPath: keel.path,
+    env: SPAWN_ENV,
+    logsDir: { kind: 'unusable', reason: 'no logs in this test' },
+    worktrees: () => [WORKTREE],
+    sessionIdsIn: () => [SESSION_MINE],
+    readLogTail: (file) => readLogTail(file),
+    now: () => new Date('2026-12-07T10:43:00Z'),
+    log: (event, fields = {}) => logged.push({ event, fields }),
+    notifyChanged: () => {},
+    ...overrides,
+  });
+  return { keel, provider, logged, view: () => provider.snapshot().gates[0]! };
+}
+
+test('exit 0 on an ungated repo reads ungated and never runs show', async (t) => {
+  const { keel, provider, view } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false, repo: null, risk: null }) });
+  await provider.refreshAll('test');
+  assert.equal(gateBadge(view()), 'ungated');
+  assert.deepEqual(view().show, { kind: 'not_read' });
+  assert.deepEqual(keel.calls(), [`evidence check --repo ${WORKTREE.path}`]);
+  assert.equal(view().checkedAt, '2026-12-07T10:43:00.000Z');
+});
+
+test('exit 1 keeps the reasons from check and reads not ready', async (t) => {
+  const { keel, provider, view } = harness(t);
+  const reasons = [{ rule_id: 'K3', text: 'no tests evidence covers this exact content: run `keel test -- <test command>`' }];
+  keel.replyToCheck({ exit: 1, stdout: checkJson({ ok: false, reasons }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([], { tests: [] }) });
+  await provider.refreshAll('test');
+  assert.equal(gateBadge(view()), 'not ready');
+  assert.deepEqual(view().check, { kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: null, reasons: [{ ruleId: 'K3', text: reasons[0]!.text }] });
+  assert.deepEqual(view().show, { kind: 'read', repo: 'owner/web-app', chain: null, testsRecorded: false });
+});
+
+test('exit 2, garbage output and an exit that disagrees with ok all read unknown', async (t) => {
+  const cases = [
+    { exit: 2, stdout: '', stderr: 'keel: /repos/web-app-feat is not in a git repository\nusage:\n' },
+    { exit: 0, stdout: 'ready\n' },
+    { exit: 0, stdout: '{"gated":true,"ok":true,"reasons":"none","risk":null,"root_run_id":null}' },
+    { exit: 1, stdout: checkJson({ ok: true }) },
+    { exit: 70, stdout: checkJson({}) },
+  ];
+  for (const reply of cases) {
+    const { keel, provider, view } = harness(t);
+    keel.replyToCheck(reply);
+    await provider.refreshAll('test');
+    assert.equal(view().check?.kind, 'unknown', JSON.stringify(reply));
+    assert.equal(gateBadge(view()), 'unknown');
+    assert.deepEqual(provider.snapshot().queue, []);
+  }
+  const { keel, provider, view } = harness(t);
+  keel.replyToCheck(cases[0]!);
+  await provider.refreshAll('test');
+  assert.deepEqual(view().check, { kind: 'unknown', detail: 'exit 2: keel: /repos/web-app-feat is not in a git repository' });
+});
+
+test('a PASS, unapproved chain joined by root_run_id needs approval and enters the queue', async (t) => {
+  const { keel, provider, view } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({})]) }, ROOT);
+  await provider.refreshAll('test');
+  assert.equal(gateBadge(view()), 'needs approval');
+  assert.deepEqual(provider.snapshot().queue, [{ chainId: ROOT, repo: 'owner/web-app', worktreeIds: ['w1'] }]);
+  assert.deepEqual(keel.calls(), [`evidence check --repo ${WORKTREE.path}`, `evidence show --repo ${WORKTREE.path} --root ${ROOT}`]);
+  const show = view().show;
+  assert.equal(show.kind === 'read' ? show.testsRecorded : null, true);
+});
+
+test('an approved chain is signed approved and leaves the queue', async (t) => {
+  const { keel, provider, view } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({ approved: true })]) }, ROOT);
+  await provider.refreshAll('test');
+  assert.equal(gateBadge(view()), 'signed approved');
+  assert.deepEqual(provider.snapshot().queue, []);
+});
+
+test('a NEEDS_FIXES head is never queued', async (t) => {
+  const { keel, provider, view } = harness(t);
+  keel.replyToCheck({ exit: 1, stdout: checkJson({ ok: false, root_run_id: ROOT, reasons: [{ rule_id: 'K1', text: 'needs a delta review' }] }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({ verdict: 'NEEDS_FIXES' })]) }, ROOT);
+  await provider.refreshAll('test');
+  assert.equal(gateBadge(view()), 'NEEDS_FIXES');
+  assert.deepEqual(provider.snapshot().queue, []);
+});
+
+test('show.auto_merge never makes a chain auto-merge PASS*', async (t) => {
+  const { keel, provider, view } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({ auto_merge: true })]) }, ROOT);
+  await provider.refreshAll('test');
+  assert.notEqual(gateBadge(view()), 'auto-merge PASS*');
+  assert.equal(provider.snapshot().queue.length, 1);
+});
+
+test('an unknown chain field shape is unknown and is never approved or queued', async (t) => {
+  for (const odd of [{ approved: 'yes' }, { approved: 1 }, { verdict: 'pass' }, { head_evidence_id: 'review\nforged' }]) {
+    const { keel, provider, view } = harness(t);
+    keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+    keel.replyToShow({ exit: 0, stdout: showJson([chainJson(odd)]) }, ROOT);
+    await provider.refreshAll('test');
+    assert.equal(view().show.kind, 'unknown', JSON.stringify(odd));
+    assert.equal(gateBadge(view()), 'push-ready*');
+    assert.deepEqual(provider.snapshot().queue, []);
+  }
+});
+
+test('an invalid chain id is dropped and logged, from check and from show', async (t) => {
+  const fromCheck = harness(t);
+  fromCheck.keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: 'rv; rm -rf ~' }) });
+  fromCheck.keel.replyToShow({ exit: 0, stdout: showJson([]) });
+  await fromCheck.provider.refreshAll('test');
+  assert.deepEqual(fromCheck.provider.snapshot().queue, []);
+  assert.deepEqual(fromCheck.keel.calls()[1], `evidence show --repo ${WORKTREE.path}`);
+  assert.deepEqual(fromCheck.logged.find((line) => line.event === 'gate.chain_ids_dropped')?.fields, {
+    source: 'check',
+    worktree: WORKTREE.path,
+    ids: ['rv; rm -rf ~'],
+  });
+
+  const fromShow = harness(t);
+  const shortId = 'rv-1';
+  fromShow.keel.replyToCheck({ exit: 0, stdout: checkJson({}) });
+  fromShow.keel.replyToShow({ exit: 0, stdout: showJson([chainJson({ root_run_id: shortId })]) });
+  await fromShow.provider.refreshAll('test');
+  assert.equal(fromShow.view().show.kind, 'read');
+  assert.deepEqual(fromShow.logged.find((line) => line.event === 'gate.chain_ids_dropped')?.fields.ids, [shortId]);
+});
+
+test('keel runs with only the allowlisted environment', async (t) => {
+  const { keel, provider } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) });
+  process.env.NODE_OPTIONS_PROBE = 'leak';
+  t.after(() => delete process.env.NODE_OPTIONS_PROBE);
+  await provider.refreshAll('test');
+  const allowed = new Set<string>([...ALLOWED_ENV_NAMES, 'PWD', 'SHLVL', '_']);
+  assert.deepEqual(keel.envNames().filter((name) => !allowed.has(name)), []);
+});
+
+test('denies come from the fires log, only for this worktree sessions, newest first; score is unverified data', async (t) => {
+  const data = mkdtempSync(path.join(os.tmpdir(), 'binnacle-keel-data-'));
+  t.after(() => rmSync(data, { recursive: true, force: true }));
+  mkdirSync(path.join(data, 'logs'));
+  const fire = (ts: string, session: string, outcome = 'deny') =>
+    JSON.stringify({ ts, rule_id: 'F-force-push', hook: 'git-guard', outcome, session, detail: 'git push --force' });
+  writeFileSync(
+    path.join(data, 'logs', 'keel-fires.jsonl'),
+    [fire('2026-12-07T10:40:00Z', SESSION_MINE), '{broken', fire('2026-12-07T10:41:00Z', SESSION_OTHER), fire('2026-12-07T10:41:30Z', SESSION_MINE, 'pass'), fire('2026-12-07T10:42:00Z', SESSION_MINE)].join('\n') + '\n',
+  );
+  writeFileSync(
+    path.join(data, 'logs', 'keel-review-scores.jsonl'),
+    `${JSON.stringify({ evidence_id: 'review-20261207T103906Z-04bdb856', score: 91 })}\n`,
+  );
+  const logsDir: LogsDir = { kind: 'dir', path: path.join(data, 'logs') };
+  const { keel, provider, view } = harness(t, { logsDir });
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({})]) }, ROOT);
+  await provider.refreshAll('test');
+  assert.deepEqual(view().denies, {
+    kind: 'read',
+    rows: [
+      { at: '2026-12-07T10:42:00Z', ruleId: 'F-force-push', hook: 'git-guard', sessionId: SESSION_MINE },
+      { at: '2026-12-07T10:40:00Z', ruleId: 'F-force-push', hook: 'git-guard', sessionId: SESSION_MINE },
+    ],
+  });
+  assert.equal(view().score, 91);
+});
+
+test('an unusable data directory makes denies unavailable with the reason', async (t) => {
+  const { keel, provider, view } = harness(t, { logsDir: { kind: 'unusable', reason: 'KEEL_DATA_DIR is not an absolute path: data' } });
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) });
+  await provider.refreshAll('test');
+  assert.deepEqual(view().denies, { kind: 'unavailable', reason: 'KEEL_DATA_DIR is not an absolute path: data' });
+});
+
+test('a missing keel reads unknown without running anything', async (t) => {
+  const { keel, provider, view } = harness(t, { keelPath: null });
+  await provider.refreshAll('test');
+  assert.deepEqual(view().check, { kind: 'unknown', detail: 'keel not found' });
+  assert.deepEqual(keel.calls(), []);
+});
+
+test('confirming a queued chain re-reads show --root across the open repos', async (t) => {
+  const { keel, provider } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({})]) }, ROOT);
+  await provider.refreshAll('test');
+  const confirmed = await provider.confirmChain(ROOT);
+  assert.deepEqual(confirmed, {
+    ok: true,
+    chainId: ROOT,
+    heads: [{ id: ROOT, repo: 'owner/web-app', verdict: 'PASS', headEvidenceId: 'review-20261207T103906Z-04bdb856', approved: false }],
+    unread: [],
+  });
+  assert.equal(keel.calls().at(-1), `evidence show --repo ${WORKTREE.projectRoot} --root ${ROOT}`);
+});
+
+test('confirming refuses an invalid id, a chain outside the queue and a chain approved since the last read', async (t) => {
+  const { keel, provider } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({})]) }, ROOT);
+  await provider.refreshAll('test');
+  const callsBefore = keel.calls().length;
+  assert.deepEqual(await provider.confirmChain('bad id!'), { ok: false, error: 'Invalid chain id' });
+  assert.deepEqual(await provider.confirmChain('rv-20990101T000000Z-000000'), { ok: false, error: 'This chain is not in the approval queue' });
+  assert.equal(keel.calls().length, callsBefore);
+
+  keel.replyToShow({ exit: 0, stdout: showJson([chainJson({ approved: true })]) }, ROOT);
+  assert.deepEqual(await provider.confirmChain(ROOT), { ok: false, error: `Chain ${ROOT} is no longer PASS and unapproved` });
+  keel.replyToShow({ exit: 2, stdout: '', stderr: 'keel: no origin\n' }, ROOT);
+  assert.deepEqual(await provider.confirmChain(ROOT), { ok: false, error: `keel evidence show no longer lists chain ${ROOT} in owner/web-app` });
+});
+
+test('a round already running skips the next tick instead of overlapping', async (t) => {
+  const { keel, provider, logged } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) });
+  await Promise.all([provider.refreshAll('first'), provider.refreshAll('second')]);
+  assert.equal(keel.calls().length, 1);
+  assert.deepEqual(logged.filter((line) => line.event === 'gate.round_skipped').map((line) => line.fields), [{ reason: 'second' }]);
+});
+
+test('stop aborts in-flight keel calls', async (t) => {
+  const { keel, provider, view } = harness(t);
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) });
+  const round = provider.refreshAll('test');
+  provider.stop();
+  await round;
+  assert.notEqual(view().check?.kind, 'read');
+});
