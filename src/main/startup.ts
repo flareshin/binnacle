@@ -1,0 +1,84 @@
+import type { GateSnapshot } from '../shared/gate.ts';
+import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
+import type { AppController } from './controller.ts';
+import type { GateProvider } from './gateProvider.ts';
+import type { AppServices } from './ipcHandlers.ts';
+import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
+
+export interface StartedApp {
+  controller: Pick<
+    AppController,
+    | 'snapshot'
+    | 'addProjectFrom'
+    | 'createSession'
+    | 'closeSession'
+    | 'removeProject'
+    | 'listBases'
+    | 'createWorktree'
+    | 'removalPlan'
+    | 'removeWorktree'
+    | 'confirmDataDirs'
+    | 'confirmPluginDirs'
+  >;
+  sessions: Pick<SessionManager, 'write' | 'resize'>;
+  gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
+}
+
+export interface WindowServices {
+  isPackaged: boolean;
+  metrics(): AppMetrics;
+  pickFolder(): Promise<string | null>;
+  quit(): void;
+  openApproval(gate: StartedApp['gate'], chainId: string): Promise<OpenApprovalResult>;
+}
+
+const NO_GATE_READINGS: GateSnapshot = { gates: [], queue: [] };
+
+export function servicesWhileStarting(starting: Promise<StartedApp>, window: WindowServices): AppServices {
+  let started: StartedApp | null = null;
+  starting.then(
+    (ready) => {
+      started = ready;
+    },
+    () => undefined,
+  );
+  const ready = () => starting;
+
+  return {
+    snapshot: () => started?.controller.snapshot() ?? startingSnapshot(window.isPackaged),
+    metrics: () => window.metrics(),
+    addProject: async () => {
+      const { controller } = await ready();
+      const folder = await window.pickFolder();
+      return folder === null ? { ok: false, error: 'Cancelled' } : controller.addProjectFrom(folder);
+    },
+    createSession: async (worktreeId, cols, rows) => (await ready()).controller.createSession(worktreeId, cols, rows),
+    closeSession: async (sessionId) => (await ready()).controller.closeSession(sessionId),
+    removeProject: async (projectId) => (await ready()).controller.removeProject(projectId),
+    listBases: async (projectId) => (await ready()).controller.listBases(projectId),
+    createWorktree: async (projectId, base, branch) => (await ready()).controller.createWorktree(projectId, base, branch),
+    removalPlan: async (worktreeId) => (await ready()).controller.removalPlan(worktreeId),
+    removeWorktree: async (worktreeId) => (await ready()).controller.removeWorktree(worktreeId),
+    confirmDataDirs: () => started?.controller.confirmDataDirs(),
+    confirmPluginDirs: (value) => started?.controller.confirmPluginDirs(value) ?? false,
+    quit: () => window.quit(),
+    gateSnapshot: () => started?.gate.snapshot() ?? NO_GATE_READINGS,
+    focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),
+    openApproval: async (chainId) => window.openApproval((await ready()).gate, chainId),
+    writeInput: (sessionId, data) => started?.sessions.write(sessionId, data),
+    resize: (sessionId, cols, rows) => started?.sessions.resize(sessionId, cols, rows),
+  };
+}
+
+function startingSnapshot(isPackaged: boolean): AppSnapshot {
+  return {
+    isPackaged,
+    firstLaunch: { dataDirsConfirmed: false, dataDirChanges: [] },
+    pluginDirs: { pending: null },
+    loginShell: { status: 'reading' },
+    binaries: [],
+    projects: [],
+    sessions: [],
+    sessionCap: SESSION_CAP,
+  };
+}

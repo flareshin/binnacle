@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { DATA_DIR_NAMES, type DataDirChange, type LoginShellView } from '../../shared/ipc.ts';
+import { DATA_DIR_NAMES, type DataDirChange, type LoginShellState, type LoginShellView } from '../../shared/ipc.ts';
 
 export const KEEL_DEFAULT = 'keel default';
+const READING_LOGIN_SHELL = 'reading login shell…';
 
 interface TitleBarProps {
   isDevBuild: boolean;
-  loginShell: LoginShellView | null;
+  loginShell: LoginShellState | null;
   dataDirChanges: DataDirChange[];
   totalMb: number | null;
 }
@@ -21,7 +22,12 @@ export function TitleBar({ isDevBuild, loginShell, dataDirChanges, totalMb }: Ti
         {isDevBuild && <span className="dev-pill">DEV BUILD</span>}
       </div>
       <div className="titlebar-right">
-        {loginShell && (
+        {loginShell?.status === 'reading' && (
+          <span className="tb-chip static" role="status">
+            {READING_LOGIN_SHELL}
+          </span>
+        )}
+        {loginShell && loginShell.status !== 'reading' && (
           <button
             type="button"
             className={`tb-chip ${loginShell.status === 'failed' ? 'warn' : ''}`}
@@ -38,7 +44,7 @@ export function TitleBar({ isDevBuild, loginShell, dataDirChanges, totalMb }: Ti
         )}
         {totalMb !== null && <span className="tb-chip static">{totalMb} MB</span>}
       </div>
-      {dataOpen && loginShell && (
+      {dataOpen && loginShell && loginShell.status !== 'reading' && (
         <div className="popover" role="dialog" aria-label="Data directories from the login shell">
           <div className="popover-title">
             <span>

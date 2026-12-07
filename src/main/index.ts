@@ -26,6 +26,7 @@ import { ProjectRegistry } from './projects.ts';
 import { ProjectStore } from './projectStore.ts';
 import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
+import { servicesWhileStarting, type StartedApp } from './startup.ts';
 import { watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
 import { buildSpawnEnv, hostIdentityFrom } from './spawnEnv.ts';
@@ -48,6 +49,54 @@ async function main(): Promise<void> {
   const dataDir = app.getPath('userData');
   log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid, dataDir });
 
+  denyAllPermissionRequests();
+  let window: BrowserWindow | null = createWindow(log);
+  window.on('closed', () => {
+    window = null;
+  });
+  const starting = startServices(dataDir, log, () => window);
+  const services = servicesWhileStarting(starting, {
+    isPackaged: app.isPackaged,
+    metrics: (): AppMetrics => ({
+      totalMb: Math.round(app.getAppMetrics().reduce((sum, metric) => sum + metric.memory.workingSetSize, 0) / 1024),
+    }),
+    pickFolder: () => pickFolder(window),
+    quit: () => app.quit(),
+    openApproval: (gate, chainId) => openApprovalDialog(gate, chainId, window, log),
+  });
+  registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, services, log);
+  app.on('window-all-closed', () => app.quit());
+
+  let started: Services;
+  try {
+    started = await starting;
+  } catch (error) {
+    log('app.start_failed', { message: error instanceof Error ? error.message : String(error) });
+    return;
+  }
+  const { runtime, sessions, gate, controller, smokeOutput } = started;
+  log('app.services_ready', {});
+  window?.webContents.send(EVENT_CHANNELS.appChanged);
+  window?.webContents.send(EVENT_CHANNELS.gateChanged);
+  setInterval(() => sessions.refreshEstimates(), ESTIMATE_REFRESH_MS);
+  gate.startPolling();
+  app.on('before-quit', () => gate.stop());
+  quitAfterClosingSessions(sessions, log);
+
+  await probeClaude(runtime, log);
+  if (smoke && SMOKE_PATH_ENABLED) await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, quit: () => app.quit() });
+  else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
+}
+
+interface Services extends StartedApp {
+  runtime: Runtime;
+  controller: AppController;
+  sessions: SessionManager;
+  gate: GateProvider;
+  smokeOutput: SmokeOutput;
+}
+
+async function startServices(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null): Promise<Services> {
   const appState = new AppStateStore(dataDir);
   const stateLoad = appState.load();
   if (!stateLoad.ok) log('state.load_failed', { file: appState.file, error: stateLoad.error });
@@ -59,7 +108,6 @@ async function main(): Promise<void> {
   const firstLaunch = { dataDirsConfirmed: appState.dataDirsConfirmedFor(loginShellValues ?? {}), dataDirChanges };
   log('first_launch.state', { ...firstLaunch, stateFile: appState.file });
 
-  let window: BrowserWindow | null = null;
   let gate: GateProvider | null = null;
   const smokeOutput: SmokeOutput = new Map();
   const sessions: SessionManager = new SessionManager(
@@ -78,18 +126,17 @@ async function main(): Promise<void> {
     {
       data: (sessionId, data) => {
         if (SMOKE_PATH_ENABLED) smokeOutput.set(sessionId, ((smokeOutput.get(sessionId) ?? '') + data).slice(0, 64 * 1024));
-        window?.webContents.send(EVENT_CHANNELS.sessionData, sessionId, data);
+        currentWindow()?.webContents.send(EVENT_CHANNELS.sessionData, sessionId, data);
       },
       state: (sessionId, state) => {
         log('session.state', { sessionId, state });
-        window?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
+        currentWindow()?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
         const worktreeId = sessions.worktreeOf(sessionId);
         if (worktreeId !== undefined && (state.phase === 'waiting' || state.phase === 'ended')) void gate?.refresh(worktreeId, 'turn_end');
       },
     },
   );
 
-  const notifyChanged = () => window?.webContents.send(EVENT_CHANNELS.appChanged);
   const git = gitRunnerFor(runtime.spawnEnv);
   const projects = new ProjectRegistry();
   const controller: AppController = new AppController({
@@ -104,7 +151,7 @@ async function main(): Promise<void> {
     pathExists: existsSync,
     detectGate: (cwd) => detectGate(execKeel, binaryPath(runtime.binaries, 'keel'), cwd, runtime.spawnEnv),
     log,
-    notifyChanged,
+    notifyChanged: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
     now: () => new Date(),
   });
   await controller.restoreProjects();
@@ -119,52 +166,12 @@ async function main(): Promise<void> {
     readLogTail: (file) => readLogTail(file),
     now: () => new Date(),
     log,
-    notifyChanged: () => window?.webContents.send(EVENT_CHANNELS.gateChanged),
+    notifyChanged: () => currentWindow()?.webContents.send(EVENT_CHANNELS.gateChanged),
   });
-  const gateProvider = gate;
-
-  denyAllPermissionRequests();
-  window = createWindow(log);
-  window.on('closed', () => {
-    window = null;
-  });
-  registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, {
-    snapshot: () => controller.snapshot(),
-    metrics: (): AppMetrics => ({
-      totalMb: Math.round(app.getAppMetrics().reduce((sum, metric) => sum + metric.memory.workingSetSize, 0) / 1024),
-    }),
-    addProject: async () => {
-      const folder = await pickFolder(window);
-      return folder === null ? { ok: false, error: 'Cancelled' } : controller.addProjectFrom(folder);
-    },
-    createSession: (worktreeId, cols, rows) => controller.createSession(worktreeId, cols, rows),
-    closeSession: (sessionId) => controller.closeSession(sessionId),
-    removeProject: (projectId) => controller.removeProject(projectId),
-    listBases: (projectId) => controller.listBases(projectId),
-    createWorktree: (projectId, base, branch) => controller.createWorktree(projectId, base, branch),
-    removalPlan: (worktreeId) => controller.removalPlan(worktreeId),
-    removeWorktree: (worktreeId) => controller.removeWorktree(worktreeId),
-    confirmDataDirs: () => controller.confirmDataDirs(),
-    confirmPluginDirs: (value) => controller.confirmPluginDirs(value),
-    quit: () => app.quit(),
-    gateSnapshot: () => gateProvider.snapshot(),
-    focusWorktree: (worktreeId) => void gateProvider.refresh(worktreeId, 'focus'),
-    openApproval: (chainId) => openApprovalDialog(gateProvider, chainId, window, log),
-    writeInput: (sessionId, data) => sessions.write(sessionId, data),
-    resize: (sessionId, cols, rows) => sessions.resize(sessionId, cols, rows),
-  }, log);
-  setInterval(() => sessions.refreshEstimates(), ESTIMATE_REFRESH_MS);
-  gateProvider.startPolling();
-  app.on('before-quit', () => gateProvider.stop());
-  quitAfterClosingSessions(sessions, log);
-  app.on('window-all-closed', () => app.quit());
-
-  await probeClaude(runtime, log);
-  if (smoke && SMOKE_PATH_ENABLED) await runSmoke(smoke, { controller, sessions, gate: gateProvider, log, window, smokeOutput, quit: () => app.quit() });
-  else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
+  return { runtime, controller, sessions, gate, smokeOutput };
 }
 
-async function openApprovalDialog(gate: GateProvider, chainId: string, window: BrowserWindow | null, log: Logger): Promise<OpenApprovalResult> {
+async function openApprovalDialog(gate: StartedApp['gate'], chainId: string, window: BrowserWindow | null, log: Logger): Promise<OpenApprovalResult> {
   const confirmed = await gate.confirmChain(chainId);
   if (!confirmed.ok) return confirmed;
   const { message, detail } = approvalDialogText(confirmed);

@@ -45,6 +45,8 @@ export type LoginShellView =
   | { status: 'read'; shell: string; startupFiles: 'login and interactive' | 'login only'; values: DataDirValues }
   | { status: 'failed'; shell: string; error: string };
 
+export type LoginShellState = LoginShellView | { status: 'reading' };
+
 export interface BinaryView {
   name: 'claude' | 'keel' | 'node';
   path: string | null;
@@ -114,7 +116,7 @@ export interface AppSnapshot {
   isPackaged: boolean;
   firstLaunch: FirstLaunchView;
   pluginDirs: PluginDirsView;
-  loginShell: LoginShellView;
+  loginShell: LoginShellState;
   binaries: BinaryView[];
   projects: ProjectView[];
   sessions: SessionView[];
