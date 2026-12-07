@@ -4,7 +4,7 @@ import { access, constants } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session as electronSession } from 'electron';
-import { EVENT_CHANNELS, type AgentMemory, type AppMetrics, type OpenApprovalResult } from '../shared/ipc.ts';
+import { EVENT_CHANNELS, type AgentMemory, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { NoticeTarget } from '../shared/notice.ts';
 import { worktreeName } from '../shared/worktreeName.ts';
@@ -13,7 +13,7 @@ import { DiffReader } from './diff.ts';
 import { agentMemory, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
 import { VerdictNotices, WaitingNotices } from './notices.ts';
-import { APPROVAL_DIALOG_BUTTONS, approvalDialogText } from './approvalDialog.ts';
+import { openApprovalDialog, type ApprovalDialogOptions } from './approvalDialog.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
@@ -76,7 +76,7 @@ async function main(): Promise<void> {
     metrics: (roots) => readMetrics(roots),
     pickFolder: () => pickFolder(window),
     quit: () => app.quit(),
-    openApproval: (gate, chainId) => openApprovalDialog(gate, chainId, window, log),
+    openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showMessageBox: (options) => showMessageBox(window, options), log }, chainId),
   });
   registerIpc(ipcMain as unknown as IpcMainLike, (event) => isAppFrame(event, RENDERER_INDEX), services, log);
   app.on('window-all-closed', () => app.quit());
@@ -259,15 +259,8 @@ function focusNoticeTarget(window: BrowserWindow | null, target: NoticeTarget): 
   window.webContents.send(EVENT_CHANNELS.noticeFocus, target);
 }
 
-async function openApprovalDialog(gate: StartedApp['gate'], chainId: string, window: BrowserWindow | null, log: Logger): Promise<OpenApprovalResult> {
-  const confirmed = await gate.confirmChain(chainId);
-  if (!confirmed.ok) return confirmed;
-  const { message, detail } = approvalDialogText(confirmed);
-  const options = { type: 'none' as const, message, detail, buttons: [...APPROVAL_DIALOG_BUTTONS], defaultId: 0, cancelId: 0, noLink: true };
-  log('approval.dialog_shown', { chainId, message, detail });
-  if (window) await dialog.showMessageBox(window, options);
-  else await dialog.showMessageBox(options);
-  return { ok: true };
+function showMessageBox(window: BrowserWindow | null, options: ApprovalDialogOptions): Promise<unknown> {
+  return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
 }
 
 async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {

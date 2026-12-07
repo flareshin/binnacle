@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { APPROVAL_DIALOG_BUTTONS, approvalDialogText, touchIdPromptText } from '../src/main/approvalDialog.ts';
+import { APPROVAL_DIALOG_BUTTONS, approvalDialogText, openApprovalDialog, touchIdPromptText, type ApprovalDialogOptions } from '../src/main/approvalDialog.ts';
 
 const SIGNER = path.join(os.homedir(), 'git/keel/lib/approver/keel-approve-signer.swift');
 const CHAIN = 'rv-20261207T101712Z-f58ac8';
@@ -46,4 +46,40 @@ test('the Touch ID text sorts the repos by code unit and joins them with ", "', 
 test('the Touch ID text matches the format in keel-approve-signer.swift', { skip: !existsSync(SIGNER) && 'keel checkout not present' }, () => {
   const swift = readFileSync(SIGNER, 'utf8');
   assert.match(swift, /return "approve merging review chain \\\(root\) in \\\(heads\.keys\.sorted\(\)\.joined\(separator: ", "\)\)"/);
+});
+
+test('the approval dialog is shown with only the Close button, and whatever it returns changes nothing', async () => {
+  const shown: ApprovalDialogOptions[] = [];
+  const logged: string[] = [];
+  const heads = [{ id: CHAIN, repo: 'flareshin/binnacle', verdict: 'PASS' as const, headEvidenceId: 'review-20261207T110000Z-0000aaaa', approved: false }];
+  for (const answer of [{ response: 0 }, { response: 7, checkboxChecked: true }, undefined]) {
+    const result = await openApprovalDialog(
+      {
+        confirmChain: async () => ({ ok: true, chainId: CHAIN, heads, unread: [] }),
+        showMessageBox: async (options) => {
+          shown.push(options);
+          return answer;
+        },
+        log: (event) => logged.push(event),
+      },
+      CHAIN,
+    );
+    assert.deepEqual(result, { ok: true });
+  }
+  assert.equal(shown.length, 3);
+  for (const options of shown) {
+    assert.deepEqual(options.buttons, [...APPROVAL_DIALOG_BUTTONS]);
+    assert.deepEqual([options.defaultId, options.cancelId, options.noLink], [0, 0, true]);
+  }
+  assert.deepEqual(logged, ['approval.dialog_shown', 'approval.dialog_shown', 'approval.dialog_shown']);
+});
+
+test('a chain that is no longer confirmed shows no dialog and returns the refusal', async () => {
+  let shown = 0;
+  const result = await openApprovalDialog(
+    { confirmChain: async () => ({ ok: false, error: 'This chain is not in the approval queue' }), showMessageBox: async () => void shown++, log: () => {} },
+    CHAIN,
+  );
+  assert.deepEqual(result, { ok: false, error: 'This chain is not in the approval queue' });
+  assert.equal(shown, 0);
 });
