@@ -26,9 +26,9 @@ export const osProcessControl: ProcessControl = {
   sleep: (ms) => sleep(ms),
 };
 
-export function listProcessMemory(): Promise<PsMemoryRow[]> {
+export function listProcessMemory(signal: AbortSignal): Promise<PsMemoryRow[]> {
   return new Promise((resolve, reject) => {
-    execFile(PS_BINARY, ['-A', '-o', 'pid=,ppid=,rss=,comm='], { env: { LC_ALL: 'C' }, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+    execFile(PS_BINARY, ['-A', '-o', 'pid=,ppid=,rss=,comm='], { env: { LC_ALL: 'C' }, maxBuffer: 8 * 1024 * 1024, signal }, (error, stdout) => {
       if (error) reject(error);
       else resolve(parsePsMemoryRows(stdout));
     });

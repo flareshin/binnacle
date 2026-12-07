@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, protocol, session as electronSession } from 'electron';
 import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
-import { EVENT_CHANNELS, type AgentMemory, type AppMetrics } from '../shared/ipc.ts';
+import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import { waitingNoticeName, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate } from './appMenu.ts';
 import { DiffReader } from './diff.ts';
-import { agentMemory, memoryReport, type SessionRoot } from './memory.ts';
+import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
 import { VerdictNotices, WaitingNotices } from './notices.ts';
 import { openApprovalDialog, type ApprovalDialogOptions } from './approvalDialog.ts';
@@ -220,15 +220,11 @@ async function readSessionDenies(runtime: Runtime, sessionId: string): Promise<S
   return tail.kind === 'read' ? sessionDenies(tail.lines, sessionId) : [];
 }
 
+const agentMemoryReader = new AgentMemoryReader(listProcessMemory);
+
 async function readMetrics(roots: SessionRoot[]): Promise<AppMetrics> {
   const metrics = app.getAppMetrics().map((metric) => ({ pid: metric.pid, type: metric.type, name: metric.name, workingSetKb: metric.memory.workingSetSize }));
-  let agents: AgentMemory;
-  try {
-    agents = agentMemory(await listProcessMemory(), roots);
-  } catch (error) {
-    agents = { kind: 'unread', error: error instanceof Error ? error.message : String(error) };
-  }
-  return memoryReport(metrics, agents);
+  return memoryReport(metrics, await agentMemoryReader.read(roots));
 }
 
 function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger): (choice: ThemeChoice) => void {

@@ -41,17 +41,54 @@ export function agentMemory(rows: readonly PsMemoryRow[], roots: readonly Sessio
   const children = new Map<number, PsMemoryRow[]>();
   for (const row of rows) children.set(row.ppid, [...(children.get(row.ppid) ?? []), row]);
   const processes: ProcessMemory[] = [];
+  const visited = new Set<number>();
   let totalKb = 0;
   for (const root of roots) {
     const pending = rows.filter((row) => row.pid === root.pid);
     while (pending.length > 0) {
       const row = pending.shift()!;
+      if (visited.has(row.pid)) continue;
+      visited.add(row.pid);
       totalKb += row.rssKb;
       processes.push({ pid: row.pid, label: `${root.label} · ${path.basename(row.command)}`, mb: toMb(row.rssKb) });
       pending.push(...(children.get(row.pid) ?? []));
     }
   }
   return { kind: 'read', mb: toMb(totalKb), processes };
+}
+
+export const PS_TIMEOUT_MS = 5000;
+const NO_AGENTS: AgentMemory = { kind: 'read', mb: 0, processes: [] };
+
+export type ProcessTableReader = (signal: AbortSignal) => Promise<PsMemoryRow[]>;
+
+export class AgentMemoryReader {
+  readonly #listRows: ProcessTableReader;
+  readonly #timeoutMs: number;
+  #inFlight: Promise<PsMemoryRow[]> | null = null;
+
+  constructor(listRows: ProcessTableReader, timeoutMs: number = PS_TIMEOUT_MS) {
+    this.#listRows = listRows;
+    this.#timeoutMs = timeoutMs;
+  }
+
+  async read(roots: readonly SessionRoot[]): Promise<AgentMemory> {
+    if (roots.length === 0) return NO_AGENTS;
+    try {
+      return agentMemory(await this.#rows(), roots);
+    } catch (error) {
+      return { kind: 'unread', error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  #rows(): Promise<PsMemoryRow[]> {
+    if (this.#inFlight !== null) return this.#inFlight;
+    const read = this.#listRows(AbortSignal.timeout(this.#timeoutMs)).finally(() => {
+      this.#inFlight = null;
+    });
+    this.#inFlight = read;
+    return read;
+  }
 }
 
 export function parsePsMemoryRows(stdout: string): PsMemoryRow[] {
