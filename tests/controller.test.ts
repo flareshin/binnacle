@@ -19,7 +19,7 @@ import { AppStateStore, openTabsIn } from '../src/main/appStateStore.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { SessionManager } from '../src/main/sessionManager.ts';
-import { keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
+import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { FakePty } from './helpers/fakePty.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
@@ -105,6 +105,7 @@ function controllerFor(
     isPackaged,
     probe: install?.probe(spawnEnv) ?? (async () => ({ ...KEEL_PRESENT, missing: keel.missing, status: keel.missing ? 'not_installed' : 'installed' })),
     projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
+    hooksDisabled: (cwd) => hooksDisabledIn([path.join(claudeUserConfigDir(host.home, spawnEnv), 'settings.json'), ...projectSettingsFiles(cwd)]),
     readRegistry: () => readGatedRegistry(gatedReposFile(spawnEnv.KEEL_OVERLAY_DIR!)),
     installScript: () => keel.script,
     updateScript: () => keel.updateScript,
@@ -523,6 +524,31 @@ test('the plugin check reads the settings of the config dir sessions get: CLAUDE
   assert.deepEqual(await startIn(listed), listedRefusal('not_installed', 'plugin keel@keel enabled'));
   install.setPlugin(true, configDir);
   assert.equal((await startIn(listed)).phase, 'starting');
+});
+
+test('disableAllHooks in a project, local or user settings file makes keel missing: a listed repo is refused, and false leaves keel on', async (t) => {
+  const configDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-hooks-off-'));
+  t.after(() => rmSync(configDir, { recursive: true, force: true }));
+  const { install, repoWithOrigin, startIn } = realKeelController(t, { CLAUDE_CONFIG_DIR: configDir });
+  install.setPlugin(true, configDir);
+  for (const file of ['settings.json', 'settings.local.json']) {
+    for (const [index, value] of [true, 'true', 1].entries()) {
+      const listed = repoWithOrigin(`app-${file}-${index}`, 'https://github.com/acme/app.git');
+      mkdirSync(path.join(listed, '.claude'));
+      writeFileSync(path.join(listed, '.claude', file), JSON.stringify({ disableAllHooks: value }));
+      assert.deepEqual(await startIn(listed), listedRefusal('hooks_disabled', path.join(listed, '.claude', file)), `${file} ${String(value)}`);
+    }
+  }
+  const kept = repoWithOrigin('app-kept', 'https://github.com/acme/app.git');
+  mkdirSync(path.join(kept, '.claude'));
+  writeFileSync(path.join(kept, '.claude', 'settings.json'), JSON.stringify({ disableAllHooks: false }));
+  assert.equal((await startIn(kept)).phase, 'starting');
+
+  const userFile = path.join(configDir, 'settings.json');
+  const userSettings = JSON.parse(readFileSync(userFile, 'utf8')) as Record<string, unknown>;
+  writeFileSync(userFile, JSON.stringify({ ...userSettings, disableAllHooks: true }));
+  const afterUserChange = repoWithOrigin('app-user', 'https://github.com/acme/app.git');
+  assert.deepEqual(await startIn(afterUserChange), listedRefusal('hooks_disabled', userFile));
 });
 
 test('a project or local settings file that disables keel@keel makes keel missing for that worktree only', async (t) => {

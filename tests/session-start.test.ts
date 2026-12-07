@@ -8,7 +8,7 @@ import type { GateDetection } from '../src/main/gateCheck.ts';
 import type { GatedRegistry } from '../src/main/gatedRegistry.ts';
 import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
 import { startSession, type SessionStartDeps } from '../src/main/sessionStart.ts';
-import { scanSettings, settingsSources, watchSettings } from '../src/main/settingsEnv.ts';
+import { hooksDisabledIn, scanSettings, settingsSources, watchSettings } from '../src/main/settingsEnv.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { fakeChatStarter } from './helpers/fakeChat.ts';
 import { FakePty } from './helpers/fakePty.ts';
@@ -387,6 +387,40 @@ test('a session admitted with keel present stops when a project or local file di
       rmSync(target);
     }
   }
+});
+
+test('a session admitted with keel present stops when a project or local file sets disableAllHooks mid-session', async (t) => {
+  for (const kind of ['terminal', 'chat'] as const) {
+    const { userDir, worktree } = worktreeDir(t);
+    const run = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir });
+    t.after(() => run.sessions.closeAll());
+    const result = await startSession(run.deps, request(worktree, kind));
+    assert.ok(result.ok);
+    const target = path.join(worktree, '.claude', 'settings.local.json');
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, JSON.stringify({ disableAllHooks: true }));
+    await waitUntil(() => run.states.some(([, state]) => state.phase === 'stopped'));
+    assert.deepEqual(run.states.find(([, state]) => state.phase === 'stopped')![1], { phase: 'stopped', finding: { kind: 'hooks_disabled', file: target } }, kind);
+  }
+});
+
+test('the watcher leaves disableAllHooks alone when keel is not watched, and reads only values other than false as on', () => {
+  const settings = new Map<string, unknown>([
+    ['/u/settings.json', { disableAllHooks: false }],
+    ['/w/.claude/settings.json', { disableAllHooks: 'false' }],
+    ['/w/.claude/settings.local.json', { hooks: {} }],
+  ]);
+  const read = (file: string) => (settings.has(file) ? JSON.stringify(settings.get(file)) : null);
+  const files = [...settings.keys()];
+  assert.equal(hooksDisabledIn(files, read), null);
+  settings.set('/w/.claude/settings.local.json', { disableAllHooks: 'yes' });
+  assert.equal(hooksDisabledIn(files, read), '/w/.claude/settings.local.json');
+
+  const findings: unknown[] = [];
+  const policy = () => ({ userFiles: ['/u/settings.json'], confirmedPluginDirs: null, confirmedCredentialHelpers: [] });
+  const stop = watchSettings(files, policy, { finding: (finding) => findings.push(finding), permissionsOrHooksChanged: () => {} }, { read, signature: () => 'same' });
+  stop();
+  assert.deepEqual(findings, []);
 });
 
 test('enabling keel@keel or another plugin in a project file does not stop a session', async (t) => {

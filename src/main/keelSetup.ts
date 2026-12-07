@@ -148,6 +148,7 @@ export interface KeelSetupDeps {
   isPackaged: boolean;
   probe: () => Promise<KeelDetection>;
   projectDisablesKeel: (cwd: string) => string | null;
+  hooksDisabled: (cwd: string) => string | null;
   readRegistry: () => GatedRegistry;
   installScript: () => string | null;
   updateScript: () => string | null;
@@ -211,6 +212,11 @@ export class KeelSetup {
     const detection = await this.check();
     if (detection.status === 'link_drift') return { cause: 'link_drift', detail: detectionDetail(detection, 'link') };
     if (detection.status === 'not_installed') return { cause: 'not_installed', detail: missingLabels(detection) };
+    const hooksOffFile = this.#deps.hooksDisabled(cwd);
+    if (hooksOffFile !== null) {
+      this.#deps.log('keel.hooks_disabled', { cwd, file: hooksOffFile });
+      return { cause: 'hooks_disabled', detail: hooksOffFile };
+    }
     const file = this.#deps.projectDisablesKeel(cwd);
     if (file === null) return null;
     this.#deps.log('keel.project_disabled', { cwd, file });

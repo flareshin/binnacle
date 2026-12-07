@@ -148,6 +148,7 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **Session refused at start.** A settings file sets a forbidden `env` (such as `NODE_OPTIONS`). Show the file path and the variable name. There is no Retry and no automatic restart; after fixing the file, the owner opens a new session.
 - **Session stopped mid-run** by the settings watcher, for the same reason. The tab keeps its history, read-only.
 - **Restored after a relaunch.** Tabs that were open at quit come back ended and read-only; a chat shows its saved history with the footer "Chat ended · read-only". Nothing runs until the owner presses `Resume chat` or `Resume session`. A refused resume opens the usual refused tab and leaves this one.
+- **Hooks turned off.** A settings file sets `disableAllHooks`: a new session is refused like any start without keel, naming the file; a running one admitted with keel stops with "disableAllHooks in <file> turns every hook off, keel's included".
 - **Session cap reached.** `[+]` is disabled and shows how many run and what the cap is.
 - **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why ("Renderer reloaded: memory exceeded 1.50 GB").
 - **Dev build.** No session runs on a gated repo: new ones are refused and none is shown as running, with a note that only the packaged build may host them.

@@ -83,6 +83,11 @@ test('a keel refusal names its cause: not installed, link drift, or the settings
   assert.match(project.detail, /acme\/app/);
   const stopped = refusalText({ kind: 'settings', finding: { kind: 'keel_plugin_disabled', file: '/wt/.claude/settings.json' } });
   assert.equal(stopped.detail, 'enabledPlugins["keel@keel"] in /wt/.claude/settings.json turns keel off for this worktree');
+  const hooksOff = refusalText({ kind: 'settings', finding: { kind: 'hooks_disabled', file: '/wt/.claude/settings.local.json' } });
+  assert.deepEqual(hooksOff, { title: 'A settings file turns every hook off', detail: "disableAllHooks in /wt/.claude/settings.local.json turns every hook off, keel's included" });
+  const refusedAtStart = refusalText({ ...listed, cause: 'hooks_disabled', causeDetail: '/wt/.claude/settings.json' });
+  assert.match(refusedAtStart.title, /^disableAllHooks in \/wt\/\.claude\/settings\.json turns every hook off, so this session would run without keel hooks\.$/);
+  assert.match(refusedAtStart.detail, /acme\/app/);
 });
 
 test('the tab mark labels the waiting state as estimated and the ended state with its exit code', () => {

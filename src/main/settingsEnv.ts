@@ -117,6 +117,18 @@ export function keelPluginDisabledIn(files: readonly string[], read: ReadSetting
   return null;
 }
 
+export const DISABLE_ALL_HOOKS_KEY = 'disableAllHooks';
+
+export function hooksDisabledIn(files: readonly string[], read: ReadSettingsText = readSettingsText): string | null {
+  for (const file of files) {
+    const parsed = parsedSettings(file, read);
+    if (parsed.kind !== 'parsed' || !Object.hasOwn(parsed.settings, DISABLE_ALL_HOOKS_KEY)) continue;
+    const value = parsed.settings[DISABLE_ALL_HOOKS_KEY];
+    if (value !== false && value !== 'false') return file;
+  }
+  return null;
+}
+
 type ParsedSettings ={ kind: 'absent' } | { kind: 'parsed'; settings: Record<string, unknown> } | { kind: 'unreadable'; detail: string };
 
 function parsedSettings(file: string, read: ReadSettingsText): ParsedSettings {
@@ -229,6 +241,7 @@ export function watchSettings(
     const finding =
       scanSettings(files, currentPolicy, read) ??
       keelPluginFinding(options.keelPluginFiles ?? [], read) ??
+      hooksDisabledFinding(keelUserFile === null ? [] : [keelUserFile, ...(options.keelPluginFiles ?? [])], read) ??
       (keelUser === 'on' || keelUserFile === null ? null : { kind: 'keel_plugin_disabled', file: keelUserFile });
     if (finding === null) {
       unreadableTicks = 0;
@@ -264,6 +277,11 @@ function keelUserState(file: string, read: ReadSettingsText): 'on' | 'off' | 'bl
 function keelPluginFinding(files: readonly string[], read: ReadSettingsText): SettingsFinding | null {
   const file = keelPluginDisabledIn(files, read);
   return file === null ? null : { kind: 'keel_plugin_disabled', file };
+}
+
+function hooksDisabledFinding(files: readonly string[], read: ReadSettingsText): SettingsFinding | null {
+  const file = hooksDisabledIn(files, read);
+  return file === null ? null : { kind: 'hooks_disabled', file };
 }
 
 function accessRulesOf(file: string, read: ReadSettingsText): string | null {

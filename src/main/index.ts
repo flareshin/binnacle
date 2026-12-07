@@ -44,7 +44,7 @@ import { ProjectStore } from './projectStore.ts';
 import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
 import { servicesWhileStarting, type StartedApp } from './startup.ts';
-import { keelPluginDisabledIn, keelPluginEnabled, projectSettingsFiles, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
+import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, keelPluginEnabled, projectSettingsFiles, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
 import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
@@ -213,6 +213,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
         run: execSetupCommand,
       }),
     projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
+    hooksDisabled: (cwd) => hooksDisabledIn([path.join(claudeUserConfigDir(runtime.host.home, runtime.spawnEnv), 'settings.json'), ...projectSettingsFiles(cwd)]),
     readRegistry: () => readGatedRegistry(gatedReposFile(runtime.spawnEnv.KEEL_OVERLAY_DIR ?? path.join(runtime.host.home, KEEL_OVERLAY_DIR_DEFAULT))),
     installScript: () => bundledScript(INSTALL_SCRIPT_NAME),
     updateScript: () => bundledScript(UPDATE_SCRIPT_NAME),

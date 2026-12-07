@@ -77,6 +77,8 @@ export function settingsFindingText(finding: SettingsFinding): string {
       return `${finding.file} could not be read (${finding.detail})`;
     case 'keel_plugin_disabled':
       return `enabledPlugins["keel@keel"] in ${finding.file} turns keel off for this worktree`;
+    case 'hooks_disabled':
+      return `disableAllHooks in ${finding.file} turns every hook off, keel's included`;
   }
 }
 
@@ -88,6 +90,8 @@ function keelMissingTitle(refusal: Extract<StartRefusal, { kind: 'keel_missing' 
       return `keel's links have drifted (${refusal.causeDetail}), so keel hooks may not run. Run ~/git/keel/bin/link --check in your own terminal.`;
     case 'project_disabled':
       return `${refusal.causeDetail} turns keel@keel off, so this session would run without keel hooks.`;
+    case 'hooks_disabled':
+      return `disableAllHooks in ${refusal.causeDetail} turns every hook off, so this session would run without keel hooks.`;
   }
 }
 
@@ -123,6 +127,8 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
       return { title: 'A settings file could not be read', detail: settingsFindingText(finding) };
     case 'keel_plugin_disabled':
       return { title: 'A project or local settings file turns keel off', detail: settingsFindingText(finding) };
+    case 'hooks_disabled':
+      return { title: 'A settings file turns every hook off', detail: settingsFindingText(finding) };
   }
 }
 
