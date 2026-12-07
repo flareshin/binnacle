@@ -79,8 +79,16 @@ async function worktreeAndSettingsScenario(repo: string, context: SmokeContext):
   log('smoke.session_ready', { sessionId: first.id, settingsLocal });
 
   const stopped = await waitFor(() => sessionView(sessions, first.id)?.state.phase === 'stopped', DRIVER_TIMEOUT_MS);
-  log('smoke.stopped', { observed: stopped, view: sessionView(sessions, first.id), running: sessions.isRunning(first.id) });
+  const refused = await controller.createSession(worktree.id, 120, 32);
+  log('smoke.refused_attempt', refused);
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  if (refused.ok) {
+    await clickByLabelPrefix(window, `${refused.session.label},`);
+    await captureWindow(window, 'smoke-s2-refused.png', log);
+  }
+  await clickByLabelPrefix(window, `${first.label},`);
   await captureWindow(window, 'smoke-s2-stopped.png', log);
+  log('smoke.stopped', { observed: stopped, view: sessionView(sessions, first.id), running: sessions.isRunning(first.id) });
 
   const files = controller.settingsFilesFor(worktree.path);
   const clean = await waitFor(() => scanSettings(files) === null, DRIVER_TIMEOUT_MS);
@@ -88,6 +96,7 @@ async function worktreeAndSettingsScenario(repo: string, context: SmokeContext):
 
   const second = await openSession(worktree.id, context);
   log('smoke.second_session', { view: sessionView(sessions, second.id) });
+  await clickByLabelPrefix(window, `${second.label},`);
   await captureWindow(window, 'smoke-s2-second.png', log);
 
   const plan = await controller.removalPlan(worktree.id);
@@ -143,6 +152,14 @@ async function waitFor(condition: () => boolean, timeoutMs: number): Promise<boo
     await sleep(POLL_MS);
   }
   return condition();
+}
+
+async function clickByLabelPrefix(window: BrowserWindow, prefix: string): Promise<void> {
+  await sleep(300);
+  const script = `(() => { const target = [...document.querySelectorAll('[aria-label]')].find((el) => el.getAttribute('aria-label').startsWith(${JSON.stringify(prefix)})); target?.click(); return Boolean(target); })()`;
+  const clicked: unknown = await window.webContents.executeJavaScript(script);
+  if (clicked !== true) throw new Error(`no element labelled ${prefix}`);
+  await sleep(500);
 }
 
 function rendererReady(window: BrowserWindow): Promise<void> {
