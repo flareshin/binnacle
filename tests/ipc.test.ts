@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { isSessionId, isTerminalDimension, isTerminalInput, isWorktreeId, MAX_INPUT_CHARS } from '../src/main/ipcArgs.ts';
+import { EVENT_CHANNELS, INVOKE_CHANNELS, SEND_CHANNELS } from '../src/shared/ipc.ts';
+
+test('the IPC allowlist is pinned and names no approve, push or merge call', () => {
+  const channels = [...Object.values(INVOKE_CHANNELS), ...Object.values(SEND_CHANNELS), ...Object.values(EVENT_CHANNELS)];
+  assert.deepEqual(channels, [
+    'app:snapshot',
+    'app:metrics',
+    'project:add',
+    'session:create',
+    'session:close',
+    'session:input',
+    'session:resize',
+    'session:data',
+    'session:state',
+  ]);
+  for (const channel of channels) assert.doesNotMatch(channel, /approve|push|merge|exec|shell|spawn|env/);
+});
+
+test('session ids must be UUIDs and worktree ids must be registry ids, never paths', () => {
+  assert.equal(isSessionId('0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10'), true);
+  assert.equal(isSessionId('../../etc'), false);
+  assert.equal(isSessionId(42), false);
+  assert.equal(isWorktreeId('w12'), true);
+  assert.equal(isWorktreeId('/Users/owner/git/keel'), false);
+  assert.equal(isWorktreeId('w1; rm -rf /'), false);
+});
+
+test('terminal sizes and input are bounded', () => {
+  assert.equal(isTerminalDimension(120), true);
+  assert.equal(isTerminalDimension(0), false);
+  assert.equal(isTerminalDimension(1001), false);
+  assert.equal(isTerminalDimension(80.5), false);
+  assert.equal(isTerminalInput('a'), true);
+  assert.equal(isTerminalInput(''), false);
+  assert.equal(isTerminalInput('x'.repeat(MAX_INPUT_CHARS + 1)), false);
+  assert.equal(isTerminalInput({ toString: () => 'a' }), false);
+});
