@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { ChatItem } from '../shared/chat.ts';
+import type { SessionDelivery } from '../shared/delivery.ts';
 import { EVENT_CHANNELS, INVOKE_CHANNELS, SEND_CHANNELS, type BinnacleApi, type SessionState } from '../shared/ipc.ts';
 import type { MenuCommand } from '../shared/menu.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
@@ -40,11 +41,13 @@ const api: BinnacleApi = {
   diffFile: (worktreeId, path, full) => ipcRenderer.invoke(INVOKE_CHANNELS.diffFile, worktreeId, path, full),
   createChat: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.createChat, worktreeId),
   chatItems: (sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.chatItems, sessionId),
+  chatDelivery: (sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.chatDelivery, sessionId),
   chatSend: (sessionId, text) => ipcRenderer.invoke(INVOKE_CHANNELS.chatSend, sessionId, text),
   chatStop: (sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.chatStop, sessionId),
   chatPermission: (sessionId, itemId, choice) => ipcRenderer.invoke(INVOKE_CHANNELS.chatPermission, sessionId, itemId, choice),
   chatAnswer: (sessionId, itemId, answers) => ipcRenderer.invoke(INVOKE_CHANNELS.chatAnswer, sessionId, itemId, answers),
   onChatItem: (listener) => subscribe<[string, ChatItem]>(EVENT_CHANNELS.chatItem, listener),
+  onChatDelivery: (listener) => subscribe<[string, SessionDelivery]>(EVENT_CHANNELS.chatDeliveryChanged, listener),
   sendInput: (sessionId, data) => ipcRenderer.send(SEND_CHANNELS.sessionInput, sessionId, data),
   resize: (sessionId, cols, rows) => ipcRenderer.send(SEND_CHANNELS.sessionResize, sessionId, cols, rows),
   onSessionData: (listener) => subscribe<[string, string]>(EVENT_CHANNELS.sessionData, listener),

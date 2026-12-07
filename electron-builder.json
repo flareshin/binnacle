@@ -34,6 +34,10 @@
     {
       "from": "resources/keel-setup-lib.sh",
       "to": "keel-setup-lib.sh"
+    },
+    {
+      "from": "THIRD-PARTY-NOTICES.md",
+      "to": "THIRD-PARTY-NOTICES.md"
     }
   ],
   "npmRebuild": false,

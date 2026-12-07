@@ -1,5 +1,6 @@
 import type { ChatAuth } from './auth.ts';
 import type { ChatItem, PermissionChoice } from './chat.ts';
+import type { SessionDelivery } from './delivery.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
@@ -38,6 +39,7 @@ export const INVOKE_CHANNELS = {
   diffFile: 'diff:file',
   createChat: 'chat:create',
   chatItems: 'chat:items',
+  chatDelivery: 'chat:delivery',
   chatSend: 'chat:send',
   chatStop: 'chat:stop',
   chatPermission: 'chat:permission',
@@ -58,6 +60,7 @@ export const EVENT_CHANNELS = {
   noticeBanner: 'notice:banner',
   noticeFocus: 'notice:focus',
   chatItem: 'chat:item',
+  chatDeliveryChanged: 'chat:delivery-changed',
 } as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
@@ -255,11 +258,13 @@ export interface BinnacleApi {
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): Promise<ChatItem[]>;
+  chatDelivery(sessionId: string): Promise<SessionDelivery>;
   chatSend(sessionId: string, text: string): Promise<boolean>;
   chatStop(sessionId: string): Promise<void>;
   chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): Promise<boolean>;
   chatAnswer(sessionId: string, itemId: string, answers: string[]): Promise<boolean>;
   onChatItem(listener: (sessionId: string, item: ChatItem) => void): () => void;
+  onChatDelivery(listener: (sessionId: string, delivery: SessionDelivery) => void): () => void;
   sendInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
   onSessionData(listener: (sessionId: string, data: string) => void): () => void;

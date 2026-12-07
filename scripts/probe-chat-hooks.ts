@@ -71,6 +71,7 @@ const session = new ChatSession(
     state: (state) => report('probe.state', { state }),
     started: (pid) => report('probe.started', { pid }),
     auth: (auth) => report('probe.auth', authLogFields(auth)),
+    delivery: (delivery) => report('probe.delivery', { delivery }),
   },
   { sessionId: options.sessionId, cwd: repo, claudePath: claude, env },
 );

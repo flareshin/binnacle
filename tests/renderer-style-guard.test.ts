@@ -101,7 +101,7 @@ test('no text is set smaller than 11px', () => {
   assert.deepEqual([...new Set(shorthands)], ['inherit']);
 });
 
-test('text is never muted by opacity, a filter or a translucent color; opacity appears only in the waiting pulse', () => {
+test('text is never muted by opacity, a filter or a translucent color; opacity appears only inside keyframes', () => {
   const withoutKeyframes = CSS.replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   assert.match(CSS, /@keyframes waiting-pulse/);
   assert.doesNotMatch(withoutKeyframes, /\bopacity:/);

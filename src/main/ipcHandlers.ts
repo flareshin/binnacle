@@ -1,4 +1,5 @@
 import { isChatMessageText, isChatRequestId, isPermissionChoice, isQuestionAnswers, type ChatItem, type PermissionChoice } from '../shared/chat.ts';
+import { EMPTY_DELIVERY, type SessionDelivery } from '../shared/delivery.ts';
 import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
@@ -68,6 +69,7 @@ export interface AppServices {
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): ChatItem[];
+  chatDelivery(sessionId: string): SessionDelivery;
   chatSend(sessionId: string, text: string): boolean;
   chatStop(sessionId: string): Promise<void>;
   chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): boolean;
@@ -169,6 +171,7 @@ export function registerIpc(
     return services.createChat(worktreeId);
   });
   handle(INVOKE_CHANNELS.chatItems, (sessionId) => (isSessionId(sessionId) ? services.chatItems(sessionId) : []));
+  handle(INVOKE_CHANNELS.chatDelivery, (sessionId) => (isSessionId(sessionId) ? services.chatDelivery(sessionId) : EMPTY_DELIVERY));
   handle(INVOKE_CHANNELS.chatSend, (sessionId, text) => isSessionId(sessionId) && isChatMessageText(text) && services.chatSend(sessionId, text));
   handle(INVOKE_CHANNELS.chatStop, async (sessionId) => {
     if (isSessionId(sessionId)) await services.chatStop(sessionId);

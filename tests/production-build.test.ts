@@ -41,11 +41,19 @@ test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privi
   });
 });
 
-test('the keel install and update scripts ship outside the asar next to the library they source, the only extra resources', () => {
+test('the keel install and update scripts ship outside the asar next to the library they source, with the third-party notices as the only other extra resource', () => {
   const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { extraResources: unknown };
   assert.deepEqual(builder.extraResources, [
     { from: 'resources/keel-install.command', to: 'keel-install.command' },
     { from: 'resources/keel-update.command', to: 'keel-update.command' },
     { from: 'resources/keel-setup-lib.sh', to: 'keel-setup-lib.sh' },
+    { from: 'THIRD-PARTY-NOTICES.md', to: 'THIRD-PARTY-NOTICES.md' },
   ]);
+});
+
+test('the shipped notices carry the licence of the adapted agent crab art, which the component names by SPDX id and copyright line', () => {
+  const notices = readFileSync(path.join(REPO, 'THIRD-PARTY-NOTICES.md'), 'utf8');
+  const crab = readFileSync(path.join(REPO, 'src/renderer/components/AgentCrab.tsx'), 'utf8');
+  assert.match(notices, /MIT License\n\nCopyright \(c\) 2026 johnnyvizz\n\nPermission is hereby granted/);
+  assert.ok(crab.startsWith('// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 johnnyvizz\n'));
 });

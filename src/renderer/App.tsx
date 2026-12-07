@@ -6,7 +6,10 @@ import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
+import { DeliveryPanel } from './components/DeliveryPanel.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
+import { PanelTabs, panelTabAfterNotice, type PanelTab } from './components/PanelTabs.tsx';
+import { withFetchedDelivery, withPushedDelivery, type DeliveriesBySession } from './state/deliveryView.ts';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
@@ -45,6 +48,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const [projects, setProjects] = useState<ProjectView[]>([]);
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [chatItems, setChatItems] = useState<Record<string, ChatItem[]>>({});
+  const [deliveries, setDeliveries] = useState<DeliveriesBySession>({});
+  const [panelTab, setPanelTab] = useState<PanelTab>('gate');
   const [selectedWorktreeId, setSelectedWorktreeId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
@@ -79,6 +84,7 @@ export function App({ api }: { api: BinnacleApi }) {
           void api.chatItems(session.id).then((fetched) =>
             setChatItems((current) => ({ ...current, [session.id]: (current[session.id] ?? []).reduce(upsertItem, fetched) })),
           );
+          void api.chatDelivery(session.id).then((delivery) => setDeliveries((current) => withFetchedDelivery(current, session.id, delivery)));
         }
       });
     load();
@@ -94,7 +100,9 @@ export function App({ api }: { api: BinnacleApi }) {
     });
     const stopChanged = api.onAppChanged(load);
     const stopChat = api.onChatItem((sessionId, item) => setChatItems((current) => ({ ...current, [sessionId]: upsertItem(current[sessionId] ?? [], item) })));
+    const stopDelivery = api.onChatDelivery((sessionId, delivery) => setDeliveries((current) => withPushedDelivery(current, sessionId, delivery)));
     return () => {
+      stopDelivery();
       stopChat();
       stopData();
       stopState();
@@ -178,6 +186,7 @@ export function App({ api }: { api: BinnacleApi }) {
     setSelectedWorktreeId(target.worktreeId);
     if (target.kind === 'session') setActiveSessionId(target.sessionId);
     else setGateExpanded(true);
+    setPanelTab((shown) => panelTabAfterNotice(shown, target));
   }, []);
 
   useEffect(() => {
@@ -234,6 +243,7 @@ export function App({ api }: { api: BinnacleApi }) {
     async (sessionId: string) => {
       setSessions((current) => withoutSession(current, sessionId));
       setChatItems(({ [sessionId]: _closed, ...rest }) => rest);
+      setDeliveries(({ [sessionId]: _closed, ...rest }) => rest);
       router.forget(sessionId);
       await api.closeSession(sessionId);
     },
@@ -311,15 +321,33 @@ export function App({ api }: { api: BinnacleApi }) {
     />
   );
 
-  const gatePanel = (
-    <GatePanel
-      worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
-      view={selectedGate}
-      openSessions={sessions}
-      onJumpToSession={setActiveSessionId}
-      onClose={mode === 'full' ? undefined : () => setGateExpanded(false)}
-    />
-  );
+  const panelTabs = <PanelTabs active={panelTab} onSelect={setPanelTab} />;
+  const closePanel = mode === 'full' ? undefined : () => setGateExpanded(false);
+  const gatePanel =
+    panelTab === 'gate' ? (
+      <GatePanel
+        worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+        view={selectedGate}
+        openSessions={sessions}
+        onJumpToSession={setActiveSessionId}
+        tabs={panelTabs}
+        onClose={closePanel}
+      />
+    ) : (
+      <DeliveryPanel
+        worktreeId={selectedWorktreeId}
+        worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+        view={selectedGate}
+        sessions={sessions.filter((session) => session.worktreeId === selectedWorktreeId)}
+        activeSessionId={activeSessionId}
+        deliveries={deliveries}
+        queue={gate.queue}
+        tabs={panelTabs}
+        onJumpToSession={setActiveSessionId}
+        onOpenApproval={(chainId) => void openApproval(chainId)}
+        onClose={closePanel}
+      />
+    );
 
   if (missing.length > 0) {
     return (

@@ -104,6 +104,8 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 - Read-only.
 
 ### 5. Gate panel (right): the selected worktree
+The right panel has two tabs above its title, **Gate** and **Delivery** (§5a). A notice that points at the gate switches back to Gate.
+
 Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **Header:** the risk class, and whether the repo is gated (`gated yes`). An unregistered repo shows "ungated: this repo is not in keel's registry" and no evidence rows.
 - **Signed:** `signed approved` (key glyph), from `show`. Without it the row reads `signed not approved` in plain text, with no glyph.
@@ -113,6 +115,18 @@ Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **Recent denies:** each with its time, rule id and the session tab it came from. Clicking one jumps to that tab. If the tab is closed, the row says "(session closed)" and does nothing.
 - **Registry:** `registry unchanged`, or a warning when the repo's registry row changed.
 - **Last read:** when keel was last read ("checked 10:43"). While reading, rows show "checking…".
+
+### 5a. Delivery tab (right): the selected worktree
+Rows use words for state, never `✓` or green, as on the Gate tab.
+- **Stages** (keel's judgment): one row each for Tests, Review, Approval and Push check, with a state word (`done`, `next`, `to do`, `failed`) and a detail (`recorded`, `PASS`, `waits for you`, `not ready`). Push check is keel's `check`, not a push: when it passes its detail is `push-ready*`, with the readiness star and tooltip. The first stage that is not done is bold. While keel is read the section shows "checking…"; an ungated repo and an unreadable `check` or `show` say so and draw no stages. A line under the rows says tests are repo-level.
+- **Needs you:** this worktree's sessions that wait for input or failed (clicking jumps to the tab), and its chains in the approval queue (clicking opens the approval window, §6). Empty: "nothing waits for you here".
+- **Sessions (N):** each session's mark, label and state; clicking jumps to its tab. A chat adds `plan 2/4 · <step>` and `agents 1 running of 3` in the unverified look.
+- **Plan** and **Agents (N)** of the active tab, each headed with the "unverified" mark because an agent wrote the text:
+  - Plan: one row per step with `done`, `now` or `to do`; the step in progress is bold.
+  - Agents: a pixel crab, the task description, then a muted line with the agent type, the model (`opus 5.5`) once the subagent has answered, state (`running`, `paused`, `ended`, `failed`, `stopped`), last tool while live, tool uses, tokens and elapsed time. Live rows first, newest first.
+  - The crab is decoration and repeats what the line says: it works its prop while running, sleeps while paused, dances under fireworks once the task ended, stands still when it failed and sits under a rain cloud when it was stopped. Its costume follows the agent type or the model family. With "reduce motion" on it is static and the fireworks are not drawn.
+  - An agent terminal shows "Plan and agents are read from chat sessions only."
+- There is no approve button and no copy button anywhere on the tab.
 
 ### 6. Outside the app window
 - **Approval dialog.** A window the main process owns and draws in the app theme; the app's renderer cannot draw into it. It shows:
