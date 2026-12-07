@@ -295,7 +295,7 @@ async function clickButtonByText(window: BrowserWindow, selector: string, text: 
 function confirmPendingPluginDirs({ controller, log }: SmokeContext): void {
   if (!controller.snapshot().firstLaunch.dataDirsConfirmed) controller.confirmDataDirs();
   const pending = controller.snapshot().pluginDirs.pending;
-  if (pending) log('smoke.plugin_dirs_confirmed', { confirmed: controller.confirmPluginDirs(pending.value) });
+  if (pending) log('smoke.plugin_dirs_pending', { file: pending.file, confirmBy: 'owner dialog' });
 }
 
 async function persistedScenario(context: SmokeContext): Promise<void> {

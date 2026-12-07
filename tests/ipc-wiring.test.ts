@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fakeAnthropicKey } from './helpers/fakeSecrets.ts';
 import { INVOKE_CHANNELS, SEND_CHANNELS } from '../src/shared/ipc.ts';
 import { registerIpc, type AppServices, type IpcMainLike, type IpcSender } from '../src/main/ipcHandlers.ts';
 
@@ -126,4 +127,17 @@ test('a pane width reaches the services only for a known side and an integer wit
   await invoke('sidebar', 300);
   await invoke('gate', null);
   assert.deepEqual(calls, ['setPaneWidth("sidebar",300)', 'setPaneWidth("gate",null)']);
+});
+
+test('the renderer can only ask main to open an owner dialog: a bad key never reaches the services and no value is forwarded', async () => {
+  const { handlers, calls } = wired();
+  const helper = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.confirmCredentialHelper)!(APP_FRAME, ...args);
+  const pluginDirs = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.confirmPluginDirs)!(APP_FRAME, ...args);
+  for (const key of ['', 'policyHelper', 'headersHelper', 'APIKEYHELPER', 42, null, { key: 'apiKeyHelper' }, 'x'.repeat(5000)]) {
+    assert.equal(await helper(key, '/Users/owner/bin/key-helper'), false, JSON.stringify(key));
+  }
+  assert.deepEqual(calls, []);
+  await helper('apiKeyHelper', `echo ${fakeAnthropicKey('api03', 'forged')}`);
+  await pluginDirs('/tmp/forged-plugins');
+  assert.deepEqual(calls, ['confirmCredentialHelper("apiKeyHelper")', 'confirmPluginDirs()']);
 });

@@ -18,14 +18,13 @@ import {
 import {
   isProjectId,
   isRefArg,
-  isSettingsValue,
   isSessionId,
   isTerminalDimension,
   isDiffFileArg,
   isTerminalInput,
   isWorktreeId,
 } from './ipcArgs.ts';
-import { isCredentialHelperKey } from './settingsEnv.ts';
+import { isCredentialHelperKey, type CredentialHelperKey } from './settingsEnv.ts';
 
 export interface IpcSender {
   senderFrame?: { url: string } | null;
@@ -48,8 +47,8 @@ export interface AppServices {
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   confirmDataDirs(): void;
-  confirmPluginDirs(value: string): boolean;
-  confirmCredentialHelper(key: string, value: string): boolean;
+  confirmPluginDirs(): Promise<boolean>;
+  confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
   quit(): void;
   gateSnapshot(): GateSnapshot;
@@ -122,8 +121,8 @@ export function registerIpc(
     return services.removeWorktree(worktreeId);
   });
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
-  handle(INVOKE_CHANNELS.confirmPluginDirs, (value) => isSettingsValue(value) && services.confirmPluginDirs(value));
-  handle(INVOKE_CHANNELS.confirmCredentialHelper, (key, value) => isCredentialHelperKey(key) && isSettingsValue(value) && services.confirmCredentialHelper(key, value));
+  handle(INVOKE_CHANNELS.confirmPluginDirs, () => services.confirmPluginDirs());
+  handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
   handle(INVOKE_CHANNELS.quit, () => services.quit());
   handle(INVOKE_CHANNELS.gateSnapshot, () => services.gateSnapshot());

@@ -27,7 +27,8 @@ function fakeStarted(calls: string[]): StartedApp {
       removalPlan: async () => ({ ok: false, error: 'stub' }),
       removeWorktree: async () => ({ ok: false, error: 'stub' }),
       confirmDataDirs: () => void calls.push('confirmDataDirs'),
-      confirmPluginDirs: () => true,
+      confirmPluginDirs: async () => true,
+      confirmCredentialHelper: async () => true,
     },
     sessions: { write: () => undefined, resize: () => undefined, liveRoots: () => [{ sessionId: 's1', label: 'Agent terminal 1', pid: 4242 }] },
     gate: { snapshot: () => ({ gates: [], queue: [{ chainId: 'rv-1234567890', repo: 'o/r', worktreeIds: [] }] }), refresh: async () => undefined },
@@ -55,7 +56,8 @@ test('before the runtime is ready the window gets a reading-login-shell snapshot
   assert.deepEqual(early.projects, []);
   assert.deepEqual(early.binaries, []);
   assert.deepEqual(services.gateSnapshot(), { gates: [], queue: [], showUnread: [] });
-  assert.equal(services.confirmPluginDirs('/x'), false);
+  assert.equal(await services.confirmPluginDirs(), false);
+  assert.equal(await services.confirmCredentialHelper('apiKeyHelper'), false);
   services.confirmDataDirs();
 
   let settled = false;

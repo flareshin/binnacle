@@ -24,7 +24,9 @@ import type { ProjectRegistry } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
-import { credentialHelperDigest, pendingCredentialHelper, scanSettings, settingsSources, type SettingsPolicy } from './settingsEnv.ts';
+import { isSettingsValue } from './ipcArgs.ts';
+import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
+import { credentialHelperDigest, pendingCredentialHelper, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
 
@@ -52,10 +54,12 @@ export interface ControllerDeps {
   log: (event: string, fields?: Record<string, unknown>) => void;
   notifyChanged: () => void;
   now: () => Date;
+  askOwner: AskOwner;
 }
 
 export class AppController {
   readonly #deps: ControllerDeps;
+  #ownerDialogOpen = false;
 
   constructor(deps: ControllerDeps) {
     this.#deps = deps;
@@ -208,24 +212,42 @@ export class AppController {
     this.#deps.notifyChanged();
   }
 
-  confirmPluginDirs(value: string): boolean {
+  async confirmPluginDirs(): Promise<boolean> {
     const pending = this.#pluginDirs().pending;
-    const confirmed = pending !== null && pending.value === value;
-    this.#deps.log('plugin_dirs.confirm', { value, pending, confirmed });
-    if (!confirmed) return false;
-    this.#deps.appState.confirmPluginDirs(value);
+    if (pending === null || !isSettingsValue(pending.value)) {
+      this.#deps.log('plugin_dirs.confirm', { pending: pending !== null, opened: false, confirmed: false });
+      return false;
+    }
+    const confirmed = await this.#askOwner(pluginDirsDialog(pending));
+    this.#deps.log('plugin_dirs.confirm', { file: pending.file, value: pending.value, opened: confirmed !== null, confirmed: confirmed === true });
+    if (confirmed !== true) return false;
+    this.#deps.appState.confirmPluginDirs(pending.value);
     this.#deps.notifyChanged();
     return true;
   }
 
-  confirmCredentialHelper(key: string, value: string): boolean {
+  async confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean> {
     const pending = pendingCredentialHelper(this.#userSettingsFiles(), this.settingsPolicy());
-    const confirmed = pending !== null && pending.key === key && pending.value === value;
-    this.#deps.log('credential_helper.confirm', { key, file: pending?.file ?? null, confirmed });
-    if (!confirmed) return false;
+    if (pending === null || pending.key !== key || !isSettingsValue(pending.value)) {
+      this.#deps.log('credential_helper.confirm', { key, file: pending?.file ?? null, opened: false, confirmed: false });
+      return false;
+    }
+    const confirmed = await this.#askOwner(credentialHelperDialog(pending));
+    this.#deps.log('credential_helper.confirm', { key, file: pending.file, opened: confirmed !== null, confirmed: confirmed === true });
+    if (confirmed !== true) return false;
     this.#deps.appState.pinCredentialHelper({ file: pending.file, key: pending.key, sha256: credentialHelperDigest(pending.value) });
     this.#deps.notifyChanged();
     return true;
+  }
+
+  async #askOwner(options: OwnerDialogOptions): Promise<boolean | null> {
+    if (this.#ownerDialogOpen) return null;
+    this.#ownerDialogOpen = true;
+    try {
+      return (await this.#deps.askOwner(options)) === CONFIRM_BUTTON;
+    } finally {
+      this.#ownerDialogOpen = false;
+    }
   }
 
   setPaneWidth(side: PaneSide, px: number | null): boolean {
@@ -240,7 +262,8 @@ export class AppController {
   }
 
   #credentialHelpers(): CredentialHelperView {
-    return { pending: pendingCredentialHelper(this.#userSettingsFiles(), this.settingsPolicy()) };
+    const pending = pendingCredentialHelper(this.#userSettingsFiles(), this.settingsPolicy());
+    return { pending: pending === null ? null : { file: pending.file, key: pending.key, digestPrefix: digestPrefix(pending.value) } };
   }
 
   #pluginDirs(): PluginDirsView {

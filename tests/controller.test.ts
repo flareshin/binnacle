@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fakeAnthropicKey } from './helpers/fakeSecrets.ts';
 import { AppController } from '../src/main/controller.ts';
+import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
 import { AppStateStore } from '../src/main/appStateStore.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
@@ -12,7 +14,13 @@ import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { FakePty } from './helpers/fakePty.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
 
+interface FakeDialog {
+  shown: OwnerDialogOptions[];
+  answer: (options: OwnerDialogOptions) => Promise<number>;
+}
+
 function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: string } = {}, dataDirsConfirmed = true) {
+  const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
   const box = gitSandbox();
   t.after(box.cleanup);
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
@@ -53,8 +61,12 @@ function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: stri
     log: () => {},
     notifyChanged: () => {},
     now: () => new Date('2026-12-07T00:00:00Z'),
+    askOwner: (options) => {
+      dialog.shown.push(options);
+      return dialog.answer(options);
+    },
   });
-  return { box, dataDir, controller, sessions, killed, appState };
+  return { box, dataDir, controller, sessions, killed, appState, dialog };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -137,8 +149,8 @@ test('the settings sources include CLAUDE_CONFIG_DIR when the spawn env sets it'
   ]);
 });
 
-test('the user plugin dirs refuse a session until the owner confirms that exact value, which then persists', async (t) => {
-  const { box, dataDir, controller } = controllerFor(t);
+test('the user plugin dirs refuse a session until the owner presses Use this value in the native dialog, which then persists', async (t) => {
+  const { box, dataDir, controller, dialog } = controllerFor(t);
   const repo = box.initRepo('web-app');
   const added = await controller.addProjectFrom(repo);
   assert.ok(added.ok);
@@ -154,8 +166,13 @@ test('the user plugin dirs refuse a session until the owner confirms that exact 
     refusal: { kind: 'settings', finding: { kind: 'plugin_dirs_unconfirmed', file: userSettings, value: '/Users/owner/plugins' } },
   });
 
-  assert.equal(controller.confirmPluginDirs('/tmp/other'), false);
-  assert.equal(controller.confirmPluginDirs('/Users/owner/plugins'), true);
+  assert.equal(await controller.confirmPluginDirs(), false);
+  assert.equal(dialog.shown.length, 1);
+  assert.match(dialog.shown[0]!.detail, /Value: \/Users\/owner\/plugins/);
+  assert.deepEqual(controller.snapshot().pluginDirs, { pending: { file: userSettings, value: '/Users/owner/plugins' } });
+
+  dialog.answer = () => Promise.resolve(CONFIRM_BUTTON);
+  assert.equal(await controller.confirmPluginDirs(), true);
   assert.deepEqual(controller.snapshot().pluginDirs, { pending: null });
   const started = await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
   assert.ok(started.ok);
@@ -166,17 +183,19 @@ test('the user plugin dirs refuse a session until the owner confirms that exact 
   assert.equal(reloaded.state().confirmedPluginDirs, '/Users/owner/plugins');
 });
 
-test('a user apiKeyHelper refuses a session until the owner confirms that exact value; state.json keeps only its digest', async (t) => {
-  const { box, dataDir, controller, appState } = controllerFor(t);
+test('a user apiKeyHelper is pinned only when the native dialog returns the confirm button; the renderer sees no value and state.json keeps only the digest', async (t) => {
+  const { box, dataDir, controller, appState, dialog } = controllerFor(t);
   const repo = box.initRepo('web-app');
   const added = await controller.addProjectFrom(repo);
   assert.ok(added.ok);
   const worktreeId = added.project.worktrees[0]!.id;
   const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
   mkdirSync(path.dirname(userSettings), { recursive: true });
-  writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: '/Users/owner/bin/key-helper' }));
+  const helper = `echo ${fakeAnthropicKey('api03', 'OWNERSECRET')}`;
+  writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: helper }));
 
-  assert.deepEqual(controller.snapshot().credentialHelpers, { pending: { file: userSettings, key: 'apiKeyHelper', value: '/Users/owner/bin/key-helper' } });
+  assert.deepEqual(controller.snapshot().credentialHelpers, { pending: { file: userSettings, key: 'apiKeyHelper', digestPrefix: digestPrefix(helper) } });
+  assert.doesNotMatch(JSON.stringify(controller.snapshot()), /OWNERSECRET|sk-ant/);
   const refused = await controller.createSession(worktreeId, 80, 24);
   assert.ok(refused.ok);
   assert.deepEqual(refused.session.state, {
@@ -184,25 +203,72 @@ test('a user apiKeyHelper refuses a session until the owner confirms that exact 
     refusal: { kind: 'settings', finding: { kind: 'credential_helper_unconfirmed', file: userSettings, key: 'apiKeyHelper' } },
   });
 
-  assert.equal(controller.confirmCredentialHelper('apiKeyHelper', '/tmp/other'), false);
-  assert.equal(controller.confirmCredentialHelper('awsAuthRefresh', '/Users/owner/bin/key-helper'), false);
-  assert.equal(controller.confirmCredentialHelper('apiKeyHelper', '/Users/owner/bin/key-helper'), true);
+  assert.equal(await controller.confirmCredentialHelper('awsAuthRefresh'), false);
+  assert.equal(dialog.shown.length, 0);
+  assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), false);
+  assert.equal(dialog.shown.length, 1);
+  assert.match(dialog.shown[0]!.detail, /Value: echo sk-ant-\[hidden\]/);
+  assert.doesNotMatch(dialog.shown[0]!.detail, /OWNERSECRET/);
+  assert.equal(appState.state().confirmedCredentialHelpers.length, 0);
+  assert.notEqual(controller.snapshot().credentialHelpers.pending, null);
+
+  dialog.answer = () => Promise.resolve(CONFIRM_BUTTON);
+  assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), true);
   assert.deepEqual(controller.snapshot().credentialHelpers, { pending: null });
   const started = await controller.createSession(worktreeId, 80, 24);
   assert.ok(started.ok);
   assert.equal(started.session.state.phase, 'starting');
-  const stateText = readFileSync(appState.file, 'utf8');
-  assert.doesNotMatch(stateText, /key-helper/);
+  assert.doesNotMatch(readFileSync(appState.file, 'utf8'), /OWNERSECRET|sk-ant/);
 
   writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: '/tmp/agent-helper' }));
   const reasked = await controller.createSession(worktreeId, 80, 24);
   assert.ok(reasked.ok);
   assert.equal(reasked.session.state.phase, 'refused');
-  assert.deepEqual(controller.snapshot().credentialHelpers, { pending: { file: userSettings, key: 'apiKeyHelper', value: '/tmp/agent-helper' } });
+  assert.deepEqual(controller.snapshot().credentialHelpers, { pending: { file: userSettings, key: 'apiKeyHelper', digestPrefix: digestPrefix('/tmp/agent-helper') } });
 
   const reloaded = new AppStateStore(dataDir);
   reloaded.load();
   assert.equal(reloaded.state().confirmedCredentialHelpers.length, 1);
+});
+
+test('the pin covers the value the dialog showed: a settings change while the dialog is open stays pending', async (t) => {
+  const { box, controller, dialog } = controllerFor(t);
+  const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
+  mkdirSync(path.dirname(userSettings), { recursive: true });
+  writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: '/Users/owner/bin/key-helper' }));
+  let press: (button: number) => void = () => undefined;
+  dialog.answer = () => new Promise((resolve) => (press = resolve));
+
+  const confirming = controller.confirmCredentialHelper('apiKeyHelper');
+  writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: '/tmp/agent-helper' }));
+  press(CONFIRM_BUTTON);
+  assert.equal(await confirming, true);
+  assert.deepEqual(controller.snapshot().credentialHelpers, { pending: { file: userSettings, key: 'apiKeyHelper', digestPrefix: digestPrefix('/tmp/agent-helper') } });
+});
+
+test('only one owner dialog opens at a time, and an empty or over-long value opens none', async (t) => {
+  const { box, controller, dialog, appState } = controllerFor(t);
+  const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
+  mkdirSync(path.dirname(userSettings), { recursive: true });
+  writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: '/Users/owner/bin/key-helper' }));
+  let press: (button: number) => void = () => undefined;
+  dialog.answer = () => new Promise((resolve) => (press = resolve));
+
+  const first = controller.confirmCredentialHelper('apiKeyHelper');
+  assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), false);
+  assert.equal(dialog.shown.length, 1);
+  press(0);
+  assert.equal(await first, false);
+
+  for (const value of ['', 'x'.repeat(4097)]) {
+    writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: value }));
+    assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), false);
+    writeFileSync(userSettings, JSON.stringify({ env: { CLAUDE_CODE_PLUGIN_DIRS: value } }));
+    assert.equal(await controller.confirmPluginDirs(), false);
+  }
+  assert.equal(dialog.shown.length, 1);
+  assert.equal(appState.state().confirmedCredentialHelpers.length, 0);
+  assert.equal(appState.state().confirmedPluginDirs, null);
 });
 
 test('creating a worktree records the base it was created from, and removing it forgets the base', async (t) => {

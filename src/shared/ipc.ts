@@ -151,7 +151,7 @@ export interface PluginDirsView {
 }
 
 export interface CredentialHelperView {
-  pending: { file: string; key: string; value: string } | null;
+  pending: { file: string; key: string; digestPrefix: string } | null;
 }
 
 export interface AppSnapshot {
@@ -218,8 +218,8 @@ export interface BinnacleApi {
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
   removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
   confirmDataDirs(): Promise<void>;
-  confirmPluginDirs(value: string): Promise<boolean>;
-  confirmCredentialHelper(key: string, value: string): Promise<boolean>;
+  confirmPluginDirs(): Promise<boolean>;
+  confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
   quit(): void;
   gateSnapshot(): Promise<GateSnapshot>;

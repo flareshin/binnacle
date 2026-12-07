@@ -106,3 +106,28 @@ test('pane widths persist per side; a missing, out-of-range or non-integer store
   tampered.load();
   assert.deepEqual(tampered.state().paneWidths, { sidebar: null, gate: null });
 });
+
+test('a stored credential helper pin with a bad digest, an unknown key or no file is dropped on load', (t) => {
+  const dir = tempDir(t);
+  const good = { file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', sha256: 'a'.repeat(64) };
+  writeFileSync(
+    path.join(dir, STATE_FILE),
+    JSON.stringify({
+      version: 1,
+      confirmedCredentialHelpers: [
+        good,
+        { ...good, sha256: 'A'.repeat(64) },
+        { ...good, sha256: 'a'.repeat(63) },
+        { ...good, sha256: 'g'.repeat(64) },
+        { ...good, key: 'policyHelper' },
+        { ...good, key: 'headersHelper' },
+        { key: 'awsAuthRefresh', sha256: 'b'.repeat(64) },
+        'apiKeyHelper',
+        null,
+      ],
+    }),
+  );
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.deepEqual(store.state().confirmedCredentialHelpers, [good]);
+});

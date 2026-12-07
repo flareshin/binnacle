@@ -27,11 +27,22 @@ export interface AuthChipView {
   warning: string | null;
 }
 
+export function warnedKeySource(...sources: ReadonlyArray<string | null | undefined>): string | null {
+  return sources.find((source): source is string => source != null && Object.hasOwn(WARNED_KEY_SOURCES, source)) ?? null;
+}
+
+export function authFailedText(apiKeySource: string | null): string {
+  const source = warnedKeySource(apiKeySource);
+  if (source === null) return NOT_SIGNED_IN_TEXT;
+  return `Claude rejected the API key from ${WARNED_KEY_SOURCES[source]}. Fix or remove that source; signing in to Claude does not replace it.`;
+}
+
 export function authChipView(auth: ChatAuth): AuthChipView {
-  const warnedSource = auth.apiKeySource !== null && Object.hasOwn(WARNED_KEY_SOURCES, auth.apiKeySource) ? auth.apiKeySource : null;
+  const warnedSource = warnedKeySource(auth.apiKeySource);
   const warning = warnedSource === null ? null : `Requests use an API key from ${WARNED_KEY_SOURCES[warnedSource]}, not your Claude sign-in.`;
   switch (auth.kind) {
     case 'none':
+      if (warnedSource !== null) return { text: `claude: key rejected · ${warnedSource}`, warning: authFailedText(warnedSource) };
       return { text: 'claude: not signed in', warning: NOT_SIGNED_IN_TEXT };
     case 'unread':
       return { text: 'claude: account not read', warning };

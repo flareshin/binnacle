@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeView } from '../shared/ipc.ts';
@@ -17,7 +17,9 @@ import { TitleBar } from './components/TitleBar.tsx';
 import { memoryBannerText } from './state/memory.ts';
 import { DEFAULT_PANE_WIDTHS, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
 import { PaneSplitter } from './components/PaneSplitter.tsx';
-import { clampPaneWidth, fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, paneMaxPx, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
+import { ElementWidthTracker } from './state/elementWidth.ts';
+import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
+import { paneWidthActions } from './state/paneWidthActions.ts';
 import { withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { isLiveSession, latestChatAuth } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
@@ -54,8 +56,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
   const [credentialHelperDismissed, setCredentialHelperDismissed] = useState<string | null>(null);
   const [ownPaneWidths, setOwnPaneWidths] = useState<StoredPaneWidths | null>(null);
-  const workspaceRef = useRef<HTMLDivElement>(null);
-  const workspaceWidth = useElementWidth(workspaceRef);
+  const [workspaceRef, workspaceWidth] = useElementWidth();
   const closeSheet = useCallback(() => setSheet(null), []);
 
   useEffect(() => {
@@ -220,30 +221,26 @@ export function App({ api }: { api: BinnacleApi }) {
 
   const pendingPluginDirs = snapshot?.pluginDirs.pending ?? null;
   const pendingCredentialHelper = snapshot?.credentialHelpers.pending ?? null;
-  const pendingCredentialHelperId = pendingCredentialHelper && `${pendingCredentialHelper.file}\0${pendingCredentialHelper.key}\0${pendingCredentialHelper.value}`;
+  const pendingCredentialHelperId = pendingCredentialHelper && `${pendingCredentialHelper.file}\0${pendingCredentialHelper.key}\0${pendingCredentialHelper.digestPrefix}`;
   const pluginDirsSheetOpen = Boolean(snapshot?.firstLaunch.dataDirsConfirmed && pendingPluginDirs && pluginDirsDismissed !== pendingPluginDirs.value);
   const gateInColumn = mode === 'full' && gateExpanded;
   const storedPaneWidths = ownPaneWidths ?? snapshot?.paneWidths ?? DEFAULT_PANE_WIDTHS;
   const resizable: Record<PaneSide, boolean> = { sidebar: mode !== 'compact', gate: gateInColumn };
   const tracks = fitPaneWidths(storedPaneWidths, workspaceWidth, resizable);
-  const otherTrack = (side: PaneSide) => (side === 'sidebar' ? tracks.gate : tracks.sidebar);
-  const resizePane = (side: PaneSide, requestedPx: number): number => {
-    const px = clampPaneWidth(side, requestedPx, workspaceWidth, otherTrack(side));
-    setOwnPaneWidths({ ...storedPaneWidths, [side]: px });
-    return px;
-  };
-  const resetPane = (side: PaneSide) => {
-    setOwnPaneWidths({ ...storedPaneWidths, [side]: null });
-    void api.setPaneWidth(side, null);
-  };
+  const paneActions = paneWidthActions({
+    workspaceWidth,
+    tracks,
+    update: (change) => setOwnPaneWidths((own) => change(own ?? storedPaneWidths)),
+    persist: (side, px) => void api.setPaneWidth(side, px),
+  });
   const splitter = (side: PaneSide) => (
     <PaneSplitter
       side={side}
       width={tracks[side]}
-      max={paneMaxPx(side, workspaceWidth, otherTrack(side))}
-      onResize={(px) => resizePane(side, px)}
-      onCommit={(px) => void api.setPaneWidth(side, px)}
-      onReset={() => resetPane(side)}
+      max={paneActions.max(side)}
+      onResize={(px) => paneActions.resize(side, px)}
+      onCommit={(px) => paneActions.commit(side, px)}
+      onReset={() => paneActions.reset(side)}
     />
   );
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
@@ -289,7 +286,7 @@ export function App({ api }: { api: BinnacleApi }) {
         <PluginDirsSheet
           file={pendingPluginDirs.file}
           value={pendingPluginDirs.value}
-          onUse={() => void api.confirmPluginDirs(pendingPluginDirs.value)}
+          onReview={() => void api.confirmPluginDirs()}
           onClose={() => setPluginDirsDismissed(pendingPluginDirs.value)}
         />
       )}
@@ -297,8 +294,8 @@ export function App({ api }: { api: BinnacleApi }) {
         <CredentialHelperSheet
           file={pendingCredentialHelper.file}
           settingKey={pendingCredentialHelper.key}
-          value={pendingCredentialHelper.value}
-          onUse={() => void api.confirmCredentialHelper(pendingCredentialHelper.key, pendingCredentialHelper.value)}
+          digestPrefix={pendingCredentialHelper.digestPrefix}
+          onReview={() => void api.confirmCredentialHelper(pendingCredentialHelper.key)}
           onClose={() => setCredentialHelperDismissed(pendingCredentialHelperId)}
         />
       )}
@@ -402,18 +399,19 @@ function paneWidthVars(tracks: PaneTracks, resizable: Record<PaneSide, boolean>)
   } as CSSProperties;
 }
 
-function useElementWidth(ref: RefObject<HTMLElement | null>): number {
+function useElementWidth(): [(element: HTMLElement | null) => void, number] {
   const [width, setWidth] = useState(() => window.innerWidth);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
+  const [tracker] = useState(
+    () =>
+      new ElementWidthTracker(
+        (report) =>
+          new ResizeObserver(([entry]) => {
+            if (entry) report(entry.contentRect.width);
+          }),
+        setWidth,
+      ),
+  );
+  return [tracker.attach, width];
 }
 
 function useLayoutMode(): LayoutMode {

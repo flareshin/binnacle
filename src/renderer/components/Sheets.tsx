@@ -47,11 +47,11 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
   );
 }
 
-export function PluginDirsSheet({ file, value, onUse, onClose }: { file: string; value: string; onUse: () => void; onClose: () => void }) {
+export function PluginDirsSheet({ file, value, onReview, onClose }: { file: string; value: string; onReview: () => void; onClose: () => void }) {
   return (
     <Sheet title="Confirm CLAUDE_CODE_PLUGIN_DIRS" onDismiss={onClose} dismissible>
       <p className="sheet-text">
-        Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is yours.
+        Sessions stay refused until you confirm this value in the system dialog. An agent can edit settings files, so check it is yours.
       </p>
       <div className="kv-row">
         <span className="kv-k">
@@ -69,8 +69,8 @@ export function PluginDirsSheet({ file, value, onUse, onClose }: { file: string;
         <button type="button" className="btn-ui" onClick={onClose}>
           Not now
         </button>
-        <button type="button" className="btn-ui primary" onClick={onUse}>
-          Use this value
+        <button type="button" className="btn-ui primary" onClick={onReview}>
+          Review in system dialog…
         </button>
       </div>
     </Sheet>
@@ -80,17 +80,17 @@ export function PluginDirsSheet({ file, value, onUse, onClose }: { file: string;
 interface CredentialHelperSheetProps {
   file: string;
   settingKey: string;
-  value: string;
-  onUse: () => void;
+  digestPrefix: string;
+  onReview: () => void;
   onClose: () => void;
 }
 
-export function CredentialHelperSheet({ file, settingKey, value, onUse, onClose }: CredentialHelperSheetProps) {
+export function CredentialHelperSheet({ file, settingKey, digestPrefix, onReview, onClose }: CredentialHelperSheetProps) {
   return (
     <Sheet title={`Confirm ${settingKey}`} onDismiss={onClose} dismissible>
       <p className="sheet-text">
-        Claude runs this command for credentials. Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is
-        yours.
+        Claude runs this command for credentials. Sessions stay refused until you confirm it. binnacle shows the command only in the system dialog, with
+        parts that look like secrets hidden. An agent can edit settings files, so check it is yours.
       </p>
       <div className="kv-row">
         <span className="kv-k">
@@ -100,16 +100,16 @@ export function CredentialHelperSheet({ file, settingKey, value, onUse, onClose 
       </div>
       <div className="kv-row">
         <span className="kv-k">
-          <span className="neutral-mark" aria-hidden="true">◇</span> {settingKey}
+          <span className="neutral-mark" aria-hidden="true">◇</span> SHA-256
         </span>
-        <span className="kv-v">{value}</span>
+        <span className="kv-v">{digestPrefix}…</span>
       </div>
       <div className="sheet-actions">
         <button type="button" className="btn-ui" onClick={onClose}>
           Not now
         </button>
-        <button type="button" className="btn-ui primary" onClick={onUse}>
-          Use this value
+        <button type="button" className="btn-ui primary" onClick={onReview}>
+          Review in system dialog…
         </button>
       </div>
     </Sheet>

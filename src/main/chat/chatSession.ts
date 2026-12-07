@@ -1,5 +1,5 @@
 import type { AccountInfo, CanUseTool, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { NOT_SIGNED_IN_TEXT, type ChatAuth } from '../../shared/auth.ts';
+import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
 import { MAX_QUESTIONS, type ChatItem, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
@@ -61,8 +61,10 @@ export class ChatSession {
   #stderrTail = '';
   #nextId = 0;
   #auth: ChatAuth | null = null;
+  #initKeySource: string | null = null;
   #accountRequested = false;
   #authFailed = false;
+  #turnAuthFailed = false;
   #notSignedInShown = false;
 
   constructor(deps: ChatSessionDeps, events: ChatSessionEvents, request: ChatSessionRequest) {
@@ -161,7 +163,7 @@ export class ChatSession {
     if (message.type === 'assistant' && isAuthError(message.error)) this.#onAuthFailed();
     if (message.type === 'assistant' && message.parent_tool_use_id === null) this.#onAssistant(message.message.content);
     else if (message.type === 'user') this.#onToolResults(message.message.content);
-    else if (message.type === 'result') this.#onResult(message.subtype, 'errors' in message ? message.errors : []);
+    else if (message.type === 'result') this.#onResult(message.subtype, 'errors' in message ? message.errors : [], message.is_error);
     else if (message.type === 'system' && message.subtype === 'init') this.#onInit(message.permissionMode, message.apiKeySource ?? null);
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
@@ -191,6 +193,7 @@ export class ChatSession {
     }
     if (this.#accountRequested) return;
     this.#accountRequested = true;
+    this.#initKeySource = apiKeySource;
     void this.#readAccount(apiKeySource);
   }
 
@@ -206,26 +209,36 @@ export class ChatSession {
     }
     if (this.#closed) return;
     this.#setAuth(chatAuth(account, apiKeySource));
-    if (this.#auth?.kind === 'none') this.#showNotSignedIn();
+    if (this.#auth?.kind === 'none') this.#showNotSignedIn(NOT_SIGNED_IN_TEXT);
   }
 
   #onAuthFailed(): void {
     this.#deps.log('chat.auth_failed', { sessionId: this.#request.sessionId });
     this.#authFailed = true;
-    if (this.#auth !== null && this.#auth.kind !== 'none') this.#setAuth(this.#auth);
-    this.#showNotSignedIn();
+    this.#turnAuthFailed = true;
+    if (this.#auth !== null) this.#setAuth(this.#auth);
+    this.#showNotSignedIn(authFailedText(warnedKeySource(this.#auth?.apiKeySource, this.#initKeySource)));
+  }
+
+  #onTurnSucceeded(): void {
+    if (!this.#authFailed) return;
+    this.#authFailed = false;
+    this.#notSignedInShown = false;
+    this.#deps.log('chat.auth_recovered', { sessionId: this.#request.sessionId });
+    if (this.#auth !== null) this.#setAuth(this.#auth);
   }
 
   #setAuth(auth: ChatAuth): void {
-    this.#auth = this.#authFailed ? { ...auth, kind: 'none' } : auth;
-    this.#deps.log('chat.auth', { sessionId: this.#request.sessionId, ...authLogFields(this.#auth) });
-    this.#events.auth(this.#auth);
+    this.#auth = auth;
+    const shown: ChatAuth = this.#authFailed ? { ...auth, kind: 'none' } : auth;
+    this.#deps.log('chat.auth', { sessionId: this.#request.sessionId, ...authLogFields(shown) });
+    this.#events.auth(shown);
   }
 
-  #showNotSignedIn(): void {
+  #showNotSignedIn(text: string): void {
     if (this.#notSignedInShown) return;
     this.#notSignedInShown = true;
-    this.#notice(NOT_SIGNED_IN_TEXT);
+    this.#notice(text);
   }
 
   #onAssistant(content: unknown): void {
@@ -252,8 +265,10 @@ export class ChatSession {
     }
   }
 
-  #onResult(subtype: string, errors: readonly string[]): void {
+  #onResult(subtype: string, errors: readonly string[], isError: boolean): void {
     this.#turnRunning = false;
+    if (subtype === 'success' && !isError && !this.#turnAuthFailed) this.#onTurnSucceeded();
+    this.#turnAuthFailed = false;
     if (subtype !== 'success') this.#notice(`Turn ended: ${subtype}${errors.length > 0 ? ` (${errors.join('; ')})` : ''}`);
     this.#refreshState();
   }
