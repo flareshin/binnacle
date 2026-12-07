@@ -10,6 +10,10 @@ export function clockTime(iso: string): string {
   return `${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`;
 }
 
+export function gateRowValue<T>(value: T, checking: boolean): T | typeof CHECKING_TEXT {
+  return checking ? CHECKING_TEXT : value;
+}
+
 export function queueUnreadText(unread: ShowUnread, worktreeName: string): string {
   const chain = unread.rootRunId === null ? '' : ` ${unread.rootRunId}`;
   return `${worktreeName}${chain}: keel evidence show could not be read (${unread.detail})`;

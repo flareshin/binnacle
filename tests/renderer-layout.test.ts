@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { clampDrawerHeight, drawerMaxPx, layoutMode, neighborId } from '../src/renderer/state/layout.ts';
-import { gateBadgeLabel } from '../src/renderer/state/gateText.ts';
+import { gateBadgeLabel, gateRowValue } from '../src/renderer/state/gateText.ts';
 import { GATE_BADGE_CODES } from '../src/renderer/state/viewModel.ts';
 
 test('below 1100 px the gate panel is a rail; below 900 px the sidebar is a rail too', () => {
@@ -51,4 +51,10 @@ test('the approval queue names each gated worktree whose show could not be read 
   const { queueUnreadText } = await import('../src/renderer/state/gateText.ts');
   assert.equal(queueUnreadText({ worktreeId: 'w1', rootRunId: 'rv-20261207T101712Z-f58ac8', detail: 'exit 2: no origin' }, 'feat-login'), 'feat-login rv-20261207T101712Z-f58ac8: keel evidence show could not be read (exit 2: no origin)');
   assert.equal(queueUnreadText({ worktreeId: 'w1', rootRunId: null, detail: 'timed out' }, 'feat-login'), 'feat-login: keel evidence show could not be read (timed out)');
+});
+
+test('while keel is being read, a gate panel row shows checking… instead of the last value', () => {
+  assert.equal(gateRowValue('PASS', true), 'checking…');
+  assert.equal(gateRowValue('PASS', false), 'PASS');
+  assert.equal(gateRowValue(null, false), null);
 });

@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { ChainReading, CheckReading, DenyReading, GateView, ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
-import { clockTime, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+import { CHECKING_TEXT, clockTime, gateRowValue, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+
+const Checking = createContext(false);
 
 interface GatePanelProps {
   worktreeName: string | null;
@@ -25,9 +27,11 @@ export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, o
       {worktreeName === null ? (
         <div className="placeholder-note">Select a worktree</div>
       ) : view === null || view.check === null ? (
-        <div className="placeholder-note">checking…</div>
+        <div className="placeholder-note">{CHECKING_TEXT}</div>
       ) : (
-        <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} />
+        <Checking.Provider value={view.checking}>
+          <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} />
+        </Checking.Provider>
       )}
     </aside>
   );
@@ -64,7 +68,7 @@ function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps)
       <Denies denies={view.denies} openSessions={openSessions} onJumpToSession={onJumpToSession} />
       <div className="gp-group gp-footer">
         <div>registry not tracked yet</div>
-        <div>{view.checking || view.checkedAt === null ? 'checking…' : `checked ${clockTime(view.checkedAt)}`}</div>
+        <div>{view.checking || view.checkedAt === null ? CHECKING_TEXT : `checked ${clockTime(view.checkedAt)}`}</div>
       </div>
     </>
   );
@@ -107,6 +111,7 @@ function EvidenceRows({ view }: { view: GateView }) {
 }
 
 function SignedRow({ chain }: { chain: ChainReading | null }) {
+  if (useContext(Checking)) return <div className="gp-plain">{CHECKING_TEXT}</div>;
   if (chain?.approved) {
     return (
       <div className="signed-approved">
@@ -169,10 +174,11 @@ function Denies({ denies, openSessions, onJumpToSession }: { denies: DenyReading
 }
 
 function Row({ label, value, title, mono, tone }: { label: string; value: ReactNode; title?: string; mono?: boolean; tone?: 'rose' }) {
+  const checking = useContext(Checking);
   return (
     <div className="gp-row" title={title}>
       <span className="gp-label">{label}</span>
-      <span className={`gp-value${mono ? ' mono' : ''}${tone ? ` tone-${tone}` : ''}`}>{value}</span>
+      <span className={`gp-value${mono && !checking ? ' mono' : ''}${tone && !checking ? ` tone-${tone}` : ''}`}>{gateRowValue(value, checking)}</span>
     </div>
   );
 }
