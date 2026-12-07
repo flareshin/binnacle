@@ -114,6 +114,7 @@ async function orphanScenario(repo: string, context: SmokeContext): Promise<void
   const project = await projectFor(repo, context);
   const main = project.worktrees.find((worktree) => worktree.path === project.root);
   if (!main) throw new Error('main worktree not listed');
+  confirmPendingPluginDirs(context);
   const session = await openSession(main.id, context);
   context.log('smoke.orphan_ready', { sessionId: session.id, mainPid: process.pid });
 }
@@ -138,15 +139,20 @@ async function gateScenario(repo: string, context: SmokeContext): Promise<void> 
 }
 
 async function rendererSessionScenario(context: SmokeContext): Promise<void> {
-  const { controller, sessions, log, window } = context;
-  const pending = controller.snapshot().pluginDirs.pending;
-  if (pending) log('smoke.plugin_dirs_confirmed', { confirmed: controller.confirmPluginDirs(pending.value) });
+  const { sessions, log, window } = context;
+  confirmPendingPluginDirs(context);
   const before = new Set(sessions.views().map((view) => view.id));
   await clickByLabelPrefix(window, 'New Agent Terminal');
   const started = await waitFor(() => sessions.views().some((view) => !before.has(view.id)), DRIVER_TIMEOUT_MS);
   await sleep(SETTLE_MS);
   log('smoke.renderer_session', { started, session: sessions.views().find((view) => !before.has(view.id)) ?? null });
   await captureWindow(window, 'smoke-s3-terminal.png', log);
+}
+
+function confirmPendingPluginDirs({ controller, log }: SmokeContext): void {
+  if (!controller.snapshot().firstLaunch.dataDirsConfirmed) controller.confirmDataDirs();
+  const pending = controller.snapshot().pluginDirs.pending;
+  if (pending) log('smoke.plugin_dirs_confirmed', { confirmed: controller.confirmPluginDirs(pending.value) });
 }
 
 async function persistedScenario(context: SmokeContext): Promise<void> {
