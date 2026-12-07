@@ -3,6 +3,9 @@ import { defineConfig } from 'electron-vite';
 
 export default defineConfig({
   main: {
+    define: {
+      __BINNACLE_SMOKE_BUILD__: JSON.stringify(process.env.BINNACLE_SMOKE_BUILD === '1'),
+    },
     build: {
       outDir: 'dist/main',
       rollupOptions: {

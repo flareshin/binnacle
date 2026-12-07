@@ -15,6 +15,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'session:resize',
     'session:data',
     'session:state',
+    'app:changed',
   ]);
   for (const channel of channels) assert.doesNotMatch(channel, /approve|push|merge|exec|shell|spawn|env/);
 });

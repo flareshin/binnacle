@@ -14,6 +14,7 @@ export const SEND_CHANNELS = {
 export const EVENT_CHANNELS = {
   sessionData: 'session:data',
   sessionState: 'session:state',
+  appChanged: 'app:changed',
 } as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
@@ -93,4 +94,5 @@ export interface BinnacleApi {
   resize(sessionId: string, cols: number, rows: number): void;
   onSessionData(listener: (sessionId: string, data: string) => void): () => void;
   onSessionState(listener: (sessionId: string, state: SessionState) => void): () => void;
+  onAppChanged(listener: () => void): () => void;
 }

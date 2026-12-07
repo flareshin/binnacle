@@ -23,20 +23,32 @@ export function App({ api }: { api: BinnacleApi }) {
   const [totalMb, setTotalMb] = useState<number | null>(null);
 
   useEffect(() => {
-    void api.snapshot().then((initial) => {
-      setSnapshot(initial);
-      setProjects(initial.projects);
-      setSessions(initial.sessions);
-    });
+    const load = () =>
+      void api.snapshot().then((latest) => {
+        setSnapshot(latest);
+        setProjects(latest.projects);
+        setSessions(latest.sessions);
+      });
+    load();
     const stopData = api.onSessionData((sessionId, data) => router.push(sessionId, data));
     const stopState = api.onSessionState((sessionId, state) =>
       setSessions((current) => current.map((session) => (session.id === sessionId ? { ...session, state } : session))),
     );
+    const stopChanged = api.onAppChanged(load);
     return () => {
       stopData();
       stopState();
+      stopChanged();
     };
   }, [api, router]);
+
+  useEffect(() => {
+    const worktrees = projects.flatMap((project) => project.worktrees);
+    const selected = worktrees.some((worktree) => worktree.id === selectedWorktreeId) ? selectedWorktreeId : (worktrees[0]?.id ?? null);
+    if (selected !== selectedWorktreeId) setSelectedWorktreeId(selected);
+    const inWorktree = sessions.filter((session) => session.worktreeId === selected);
+    if (!inWorktree.some((session) => session.id === activeSessionId)) setActiveSessionId(inWorktree[0]?.id ?? null);
+  }, [projects, sessions, selectedWorktreeId, activeSessionId]);
 
   useEffect(() => {
     const read = () => void api.metrics().then((metrics) => setTotalMb(metrics.totalMb));

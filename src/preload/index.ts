@@ -17,6 +17,7 @@ const api: BinnacleApi = {
   resize: (sessionId, cols, rows) => ipcRenderer.send(SEND_CHANNELS.sessionResize, sessionId, cols, rows),
   onSessionData: (listener) => subscribe<[string, string]>(EVENT_CHANNELS.sessionData, listener),
   onSessionState: (listener) => subscribe<[string, SessionState]>(EVENT_CHANNELS.sessionState, listener),
+  onAppChanged: (listener) => subscribe<[]>(EVENT_CHANNELS.appChanged, listener),
 };
 
 contextBridge.exposeInMainWorld('binnacle', api);

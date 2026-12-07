@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { access, constants } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, session as electronSession, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import {
@@ -32,8 +34,12 @@ import { buildSpawnEnv, hostIdentityFrom, type HostIdentity, type SpawnEnv } fro
 const RENDERER_INDEX = path.join(import.meta.dirname, '../renderer/index.html');
 const PRELOAD_SCRIPT = path.join(import.meta.dirname, '../preload/index.cjs');
 const ESTIMATE_REFRESH_MS = 500;
-const DEV_SMOKE_REPO_VARIABLE = 'BINNACLE_DEV_SMOKE_REPO';
-const DEV_SMOKE_RUN_MS = 8000;
+const SMOKE_REPO_VARIABLE = 'BINNACLE_SMOKE_REPO';
+const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
+const SMOKE_OUTPUT_TIMEOUT_MS = 20_000;
+const SMOKE_SETTLE_MS = 4000;
+const SMOKE_OUTPUT_LIMIT = 64 * 1024;
+const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
 interface Runtime {
   host: HostIdentity;
@@ -54,10 +60,14 @@ async function main(): Promise<void> {
   const runtime = await prepareRuntime(log);
   const projects = new ProjectRegistry();
   let window: BrowserWindow | null = null;
+  const smokeOutput = new Map<string, string>();
   const sessions = new SessionManager(
     { spawnPty: spawnNodePty, killTree, now: () => performance.now(), newSessionId: randomUUID, log },
     {
-      data: (sessionId, data) => window?.webContents.send(EVENT_CHANNELS.sessionData, sessionId, data),
+      data: (sessionId, data) => {
+        if (SMOKE_PATH_ENABLED) smokeOutput.set(sessionId, ((smokeOutput.get(sessionId) ?? '') + data).slice(0, SMOKE_OUTPUT_LIMIT));
+        window?.webContents.send(EVENT_CHANNELS.sessionData, sessionId, data);
+      },
       state: (sessionId, state) => {
         log('session.state', { sessionId, phase: state.phase });
         window?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
@@ -70,14 +80,19 @@ async function main(): Promise<void> {
   window.on('closed', () => {
     window = null;
   });
-  registerIpc({ runtime, projects, sessions, log, getWindow: () => window });
+  const notifyChanged = () => window?.webContents.send(EVENT_CHANNELS.appChanged);
+  registerIpc({ runtime, projects, sessions, log, getWindow: () => window, notifyChanged });
   setInterval(() => sessions.refreshEstimates(), ESTIMATE_REFRESH_MS);
   quitAfterClosingSessions(sessions, log);
   app.on('window-all-closed', () => app.quit());
 
   await probeClaude(runtime, log);
-  const smokeRepo = process.env[DEV_SMOKE_REPO_VARIABLE];
-  if (!app.isPackaged && smokeRepo) await runDevSmoke(smokeRepo, runtime, projects, sessions, log);
+  const smokeRepo = process.env[SMOKE_REPO_VARIABLE];
+  if (SMOKE_PATH_ENABLED && smokeRepo) {
+    await runSmoke(smokeRepo, { runtime, projects, sessions, log, window, notifyChanged, smokeOutput });
+  } else if (smokeRepo) {
+    log('smoke.ignored', { packaged: app.isPackaged });
+  }
 }
 
 async function prepareRuntime(log: Logger): Promise<Runtime> {
@@ -159,9 +174,10 @@ interface IpcContext {
   sessions: SessionManager;
   log: Logger;
   getWindow: () => BrowserWindow | null;
+  notifyChanged: () => void;
 }
 
-function registerIpc({ runtime, projects, sessions, log, getWindow }: IpcContext): void {
+function registerIpc({ runtime, projects, sessions, log, getWindow, notifyChanged }: IpcContext): void {
   const handle = <Result>(channel: string, handler: (...args: unknown[]) => Promise<Result> | Result) => {
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
       if (!isAppFrame(event)) throw new Error(`refused ${channel} from ${event.senderFrame?.url ?? 'unknown frame'}`);
@@ -198,6 +214,7 @@ function registerIpc({ runtime, projects, sessions, log, getWindow }: IpcContext
     if (picked.canceled || folder === undefined) return { ok: false, error: 'Cancelled' };
     const result = await projects.addFromFolder(folder, (name, cwd) => runGit(name, cwd, runtime.spawnEnv));
     log('project.add', result.ok ? { ok: true, root: result.project.root, worktrees: result.project.worktrees.length } : result);
+    if (result.ok) notifyChanged();
     return result;
   });
 
@@ -205,11 +222,15 @@ function registerIpc({ runtime, projects, sessions, log, getWindow }: IpcContext
     if (!isWorktreeId(worktreeId) || !isTerminalDimension(cols) || !isTerminalDimension(rows)) {
       return { ok: false, error: 'Invalid session request' };
     }
-    return createSessionIn(worktreeId, cols, rows, runtime, projects, sessions);
+    const result = createSessionIn(worktreeId, cols, rows, runtime, projects, sessions);
+    if (result.ok) notifyChanged();
+    return result;
   });
 
   handle(INVOKE_CHANNELS.closeSession, async (sessionId) => {
-    if (isSessionId(sessionId)) await sessions.close(sessionId);
+    if (!isSessionId(sessionId)) return;
+    await sessions.close(sessionId);
+    notifyChanged();
   });
 
   listen(SEND_CHANNELS.sessionInput, (sessionId, data) => {
@@ -256,23 +277,61 @@ function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
   });
 }
 
-async function runDevSmoke(
-  repo: string,
-  runtime: Runtime,
-  projects: ProjectRegistry,
-  sessions: SessionManager,
-  log: Logger,
-): Promise<void> {
+interface SmokeContext {
+  runtime: Runtime;
+  projects: ProjectRegistry;
+  sessions: SessionManager;
+  log: Logger;
+  window: BrowserWindow;
+  notifyChanged: () => void;
+  smokeOutput: Map<string, string>;
+}
+
+async function runSmoke(repo: string, context: SmokeContext): Promise<void> {
+  const { runtime, projects, sessions, log, window, notifyChanged, smokeOutput } = context;
+  await rendererReady(window);
   const added = await projects.addFromFolder(repo, (name, cwd) => runGit(name, cwd, runtime.spawnEnv));
+  log('smoke.project', added.ok ? { root: added.project.root, worktrees: added.project.worktrees } : added);
+  notifyChanged();
   const worktree = added.ok ? added.project.worktrees[0] : undefined;
-  log('dev_smoke.project', added.ok ? { root: added.project.root, worktrees: added.project.worktrees } : added);
-  if (!worktree) return;
-  const created = createSessionIn(worktree.id, 120, 32, runtime, projects, sessions);
-  log('dev_smoke.session', created);
-  setTimeout(() => {
-    log('dev_smoke.quit', { sessions: sessions.views() });
-    app.quit();
-  }, DEV_SMOKE_RUN_MS);
+  const created = worktree ? createSessionIn(worktree.id, 120, 32, runtime, projects, sessions) : null;
+  log('smoke.session', created ?? { ok: false, error: 'no worktree' });
+  notifyChanged();
+  if (created?.ok) {
+    const sessionId = created.session.id;
+    const bytes = await waitForOutput(smokeOutput, sessionId);
+    await sleep(SMOKE_SETTLE_MS);
+    const text = (smokeOutput.get(sessionId) ?? '').replace(ANSI_SEQUENCE, '').replace(/\s+/g, ' ').trim();
+    log('smoke.output', { sessionId, firstOutputBytes: bytes, totalChars: smokeOutput.get(sessionId)?.length ?? 0, excerpt: text.slice(0, 400) });
+    log('smoke.views', { sessions: sessions.views() });
+    await captureWindow(window, 'smoke-session.png', log);
+    await sessions.close(sessionId);
+    notifyChanged();
+    await sleep(1000);
+    await captureWindow(window, 'smoke-closed.png', log);
+  }
+  log('smoke.quit', { running: sessions.runningCount() });
+  app.quit();
+}
+
+function rendererReady(window: BrowserWindow): Promise<void> {
+  if (!window.webContents.isLoading()) return Promise.resolve();
+  return new Promise((resolve) => window.webContents.once('did-finish-load', () => resolve()));
+}
+
+async function waitForOutput(output: Map<string, string>, sessionId: string): Promise<number> {
+  for (let waited = 0; waited < SMOKE_OUTPUT_TIMEOUT_MS; waited += 100) {
+    const received = output.get(sessionId)?.length ?? 0;
+    if (received > 0) return received;
+    await sleep(100);
+  }
+  return 0;
+}
+
+async function captureWindow(window: BrowserWindow, fileName: string, log: Logger): Promise<void> {
+  const file = path.join(app.getPath('logs'), fileName);
+  writeFileSync(file, (await window.webContents.capturePage()).toPNG());
+  log('smoke.capture', { file });
 }
 
 async function isExecutable(file: string): Promise<boolean> {
