@@ -18,7 +18,7 @@ import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
 import { AppStateStore } from './appStateStore.ts';
-import { processStartTime, psProcessLookup, reapOrphans } from './orphans.ts';
+import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
 import { osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
@@ -100,7 +100,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
   const appState = new AppStateStore(dataDir);
   const stateLoad = appState.load();
   if (!stateLoad.ok) log('state.load_failed', { file: appState.file, error: stateLoad.error });
-  await reapEarlierSessions(appState, log);
+  await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
   const runtime = await prepareRuntime(log);
   const loginShellValues = runtime.loginShell.status === 'read' ? runtime.loginShell.values : null;
@@ -180,17 +180,6 @@ async function openApprovalDialog(gate: StartedApp['gate'], chainId: string, win
   if (window) await dialog.showMessageBox(window, options);
   else await dialog.showMessageBox(options);
   return { ok: true };
-}
-
-async function reapEarlierSessions(appState: AppStateStore, log: Logger): Promise<void> {
-  const records = appState.state().spawned;
-  try {
-    const entries = await reapOrphans(records, psProcessLookup, killTree);
-    for (const entry of entries) log(entry.outcome === 'reaped' ? 'orphan.reaped' : 'orphan.left_alone', { ...entry });
-  } catch (error) {
-    log('orphan.scan_failed', { records: records.length, message: error instanceof Error ? error.message : String(error) });
-  }
-  if (records.length > 0) appState.clearSpawns();
 }
 
 async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {

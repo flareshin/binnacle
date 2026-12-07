@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { osProcessControl } from '../src/main/processControl.ts';
 import { killSessionTree, type KillReport } from '../src/main/processTree.ts';
-import { parseProcessIdentities, processStartTime, psProcessLookup, reapOrphans, type ProcessIdentity } from '../src/main/orphans.ts';
+import { parseProcessIdentities, processStartTime, psProcessLookup, reapOrphans, reapRecordedSessions, type ProcessIdentity } from '../src/main/orphans.ts';
 
 const STARTED = 'Mon Dec 7 05:24:01 2026';
 
@@ -53,4 +53,25 @@ test('a real orphan from an earlier run is killed and an unrecorded orphan is le
   assert.deepEqual(entries[0]?.kill?.survivors, []);
   assert.equal(osProcessControl.isAlive(recorded), false);
   assert.equal(osProcessControl.isAlive(stranger), true);
+});
+
+test('spawn records are cleared after a scan, and kept when the process scan fails', async () => {
+  const kill = async (pid: number): Promise<KillReport> => ({ targets: [pid], escalated: false, survivors: [] });
+  const records = [{ pid: 100, startedAt: STARTED, sessionId: 's100' }];
+  const store = () => {
+    const state = { cleared: 0 };
+    return { state, records: { list: () => records, clear: () => void state.cleared++ } };
+  };
+  const logged: string[] = [];
+  const log = (event: string) => void logged.push(event);
+
+  const failing = store();
+  await reapRecordedSessions(failing.records, async () => Promise.reject(new Error('ps failed')), kill, log);
+  assert.equal(failing.state.cleared, 0);
+  assert.deepEqual(logged, ['orphan.scan_failed']);
+
+  const scanned = store();
+  await reapRecordedSessions(scanned.records, async () => [], kill, log);
+  assert.equal(scanned.state.cleared, 1);
+  assert.deepEqual(logged, ['orphan.scan_failed', 'orphan.left_alone']);
 });

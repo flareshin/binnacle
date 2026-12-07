@@ -65,3 +65,26 @@ export const psProcessLookup: ProcessLookup = () =>
 export async function processStartTime(pid: number, lookup: ProcessLookup = psProcessLookup): Promise<string | null> {
   return (await lookup()).find((candidate) => candidate.pid === pid)?.startedAt ?? null;
 }
+
+export interface SpawnRecords {
+  list(): readonly SpawnRecord[];
+  clear(): void;
+}
+
+export async function reapRecordedSessions(
+  records: SpawnRecords,
+  lookup: ProcessLookup,
+  killTree: (pid: number) => Promise<KillReport>,
+  log: (event: string, fields?: Record<string, unknown>) => void,
+): Promise<void> {
+  const recorded = records.list();
+  let entries: ReapEntry[];
+  try {
+    entries = await reapOrphans(recorded, lookup, killTree);
+  } catch (error) {
+    log('orphan.scan_failed', { records: recorded.length, message: error instanceof Error ? error.message : String(error) });
+    return;
+  }
+  for (const entry of entries) log(entry.outcome === 'reaped' ? 'orphan.reaped' : 'orphan.left_alone', { ...entry });
+  if (recorded.length > 0) records.clear();
+}
