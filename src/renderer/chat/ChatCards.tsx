@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BLOCKED_HEADER, QUESTION_HEADER, type ChatItem, type PermissionChoice } from '../../shared/chat.ts';
-import { answeredLine, outputPreview, permissionLine, toolGroupNames, toolGroupSummary, toolStatusText, type ToolCallItem } from './chatView.ts';
+import { answeredLine, imageCountText, outputPreview, permissionLine, toolGroupNames, toolGroupSummary, toolStatusText, type ToolCallItem } from './chatView.ts';
 import { MarkdownView } from './MarkdownView.tsx';
 
 type Item<Kind extends ChatItem['kind']> = Extract<ChatItem, { kind: Kind }>;
@@ -33,6 +33,7 @@ function MessageBlock({ item }: { item: Item<'message'> }) {
     <article className={`chat-message author-${item.author === 'You' ? 'owner' : 'claude'}`}>
       <div className="chat-author">{item.author}</div>
       {item.author === 'You' ? <p className="chat-owner-text">{item.text}</p> : <MarkdownView source={item.text} />}
+      {item.imageCount !== undefined && <p className="chat-image-count">{imageCountText(item.imageCount)}</p>}
     </article>
   );
 }

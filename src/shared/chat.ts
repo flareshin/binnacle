@@ -60,7 +60,7 @@ export interface ChatQuestion {
 }
 
 export type ChatItem =
-  | { kind: 'message'; id: string; author: 'Claude' | 'You'; text: string }
+  | { kind: 'message'; id: string; author: 'Claude' | 'You'; text: string; imageCount?: number }
   | { kind: 'tool_call'; id: string; tool: string; summary: string; input: string; status: ToolCallStatus; durationMs: number | null; output: string | null }
   | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; input: string; allowSession: boolean; resolution: PermissionResolution | null }
   | { kind: 'question'; id: string; questions: ChatQuestion[]; answer: string | null }
@@ -73,8 +73,42 @@ export function isPermissionChoice(value: unknown): value is PermissionChoice {
   return typeof value === 'string' && (PERMISSION_CHOICES as readonly string[]).includes(value);
 }
 
-export function isChatMessageText(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_CHAT_MESSAGE_CHARS;
+export const CHAT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
+export type ChatImageType = (typeof CHAT_IMAGE_TYPES)[number];
+export const MAX_CHAT_IMAGES = 5;
+export const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
+
+export interface ChatImage {
+  mediaType: ChatImageType;
+  data: string;
+}
+
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function isChatImageType(value: unknown): value is ChatImageType {
+  return typeof value === 'string' && (CHAT_IMAGE_TYPES as readonly string[]).includes(value);
+}
+
+export function base64ByteLength(data: string): number {
+  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+  return (data.length / 4) * 3 - padding;
+}
+
+function isChatImage(value: unknown): value is ChatImage {
+  if (typeof value !== 'object' || value === null) return false;
+  const { mediaType, data } = value as Record<string, unknown>;
+  if (!isChatImageType(mediaType) || typeof data !== 'string') return false;
+  if (data.length === 0 || data.length % 4 !== 0 || base64ByteLength(data) > MAX_CHAT_IMAGE_BYTES) return false;
+  return BASE64_PATTERN.test(data);
+}
+
+export function isChatImages(value: unknown): value is ChatImage[] {
+  return Array.isArray(value) && value.length <= MAX_CHAT_IMAGES && value.every(isChatImage);
+}
+
+export function isChatSend(text: unknown, images: unknown): boolean {
+  if (typeof text !== 'string' || text.length > MAX_CHAT_MESSAGE_CHARS || !isChatImages(images)) return false;
+  return text.trim().length > 0 || images.length > 0;
 }
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;

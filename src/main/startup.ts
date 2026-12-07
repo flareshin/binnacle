@@ -91,7 +91,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
     chatItems: (sessionId) => started?.sessions.chat(sessionId)?.items() ?? [],
-    chatSend: (sessionId, text) => started?.sessions.chat(sessionId)?.send(text) ?? false,
+    chatSend: (sessionId, text, images) => started?.sessions.chat(sessionId)?.send(text, images) ?? false,
     chatStop: async (sessionId) => started?.sessions.chat(sessionId)?.stop(),
     chatSetModel: async (sessionId, model) => (await started?.sessions.chat(sessionId)?.setModel(model)) ?? false,
     chatSetEffort: async (sessionId, effort) => (await started?.sessions.chat(sessionId)?.setEffort(effort)) ?? false,

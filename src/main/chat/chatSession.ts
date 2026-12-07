@@ -1,6 +1,6 @@
 import type { AccountInfo, CanUseTool, ModelInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
-import { effortLevelsFor, isEffortLevel, MAX_QUESTIONS, type ChatControls, type ChatItem, type ChatModelOption, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import { effortLevelsFor, isEffortLevel, MAX_QUESTIONS, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
@@ -102,10 +102,11 @@ export class ChatSession {
     return [...this.#items.values()];
   }
 
-  send(text: string): boolean {
+  send(text: string, images: readonly ChatImage[] = []): boolean {
     if (this.#closed || this.#isOver()) return false;
-    this.#upsert({ kind: 'message', id: this.#newId('u'), author: 'You', text });
-    this.#inputs.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null });
+    const message: ChatItem = { kind: 'message', id: this.#newId('u'), author: 'You', text };
+    this.#upsert(images.length === 0 ? message : { ...message, imageCount: images.length });
+    this.#inputs.push({ type: 'user', message: { role: 'user', content: userContent(text, images) }, parent_tool_use_id: null });
     this.#turnRunning = true;
     this.#refreshState();
     return true;
@@ -428,6 +429,14 @@ export class ChatSession {
     this.#nextId += 1;
     return `${prefix}${this.#nextId}`;
   }
+}
+
+type UserContent = SDKUserMessage['message']['content'];
+
+function userContent(text: string, images: readonly ChatImage[]): UserContent {
+  if (images.length === 0) return text;
+  const imageBlocks = images.map((image) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: image.mediaType, data: image.data } }));
+  return text.trim() === '' ? imageBlocks : [...imageBlocks, { type: 'text' as const, text }];
 }
 
 function modelOption(model: ModelInfo): ChatModelOption {

@@ -96,6 +96,8 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, '   '), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, 'x'.repeat(64 * 1024 + 1)), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatSend, 'not-a-uuid', 'hi'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, 'hi', [{ mediaType: 'image/svg+xml', data: 'PHN2Zz4=' }]), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, 'hi', 'iVBORw0KGgo='), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'allow_always'), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1; rm', 'deny'), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', []), false);
@@ -111,6 +113,7 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   assert.deepEqual(calls, []);
   await invoke(INVOKE_CHANNELS.createChat, 'w1');
   await invoke(INVOKE_CHANNELS.chatSend, session, 'list the files');
+  await invoke(INVOKE_CHANNELS.chatSend, session, '', [{ mediaType: 'image/png', data: 'iVBORw0KGgo=' }]);
   await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'deny');
   await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q2', ['main']);
   await invoke(INVOKE_CHANNELS.chatSetModel, session, 'opus');
@@ -119,7 +122,8 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   await invoke(INVOKE_CHANNELS.chatStop, session);
   assert.deepEqual(calls, [
     'createChat("w1")',
-    `chatSend("${session}","list the files")`,
+    `chatSend("${session}","list the files",[])`,
+    `chatSend("${session}","",[{"mediaType":"image/png","data":"iVBORw0KGgo="}])`,
     `chatPermission("${session}","p1","deny")`,
     `chatAnswer("${session}","q2",["main"])`,
     `chatSetModel("${session}","opus")`,

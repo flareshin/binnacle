@@ -16,7 +16,7 @@ const VENDORED_RENDERER_CLIPBOARD = {
   clipboard: 4,
   'clipboard.readText': 2,
   'clipboard.writeText': 2,
-  clipboardData: 6,
+  clipboardData: 7,
   'clipboardData.getData': 1,
   'clipboardData.setData': 1,
 };
@@ -37,11 +37,16 @@ function counted(text: string, pattern: RegExp): Record<string, number> {
   return counts;
 }
 
-test('only main mentions the clipboard: its import and one write of the fixed README commands', () => {
+test('main alone writes the clipboard, once, with the fixed README commands; the renderer only reads the image files of a paste into the chat box', () => {
   const files = sourceFiles();
   assert.ok(files.length > 30);
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
+    if (path.relative(SRC, file) === 'renderer/chat/ChatView.tsx') {
+      const pasteLines = text.split('\n').filter((line) => /clipboard/i.test(line));
+      assert.deepEqual(pasteLines.map((line) => line.trim()), ["const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));"]);
+      continue;
+    }
     if (path.relative(SRC, file) !== 'main/index.ts') {
       assert.doesNotMatch(text, CLIPBOARD, path.relative(REPO, file));
       continue;

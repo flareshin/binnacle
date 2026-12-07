@@ -438,3 +438,30 @@ test('a closed chat changes neither model nor effort', async () => {
   assert.equal(await session.setEffort('low'), false);
   assert.deepEqual([query.modelCalls, query.flagCalls], [[], []]);
 });
+
+const PNG = { mediaType: 'image/png', data: 'iVBORw0KGgo=' } as const;
+
+test('a message with pasted images reaches claude as image blocks then the text; the chat keeps the count, never the bytes', async () => {
+  const { session, query, items } = chatHarness();
+  await flush();
+  assert.equal(session.send('what is wrong here?', [PNG, { mediaType: 'image/jpeg', data: '/9j/4AAQ' }]), true);
+  await flush();
+  assert.deepEqual(query.prompts.at(-1)!.message.content, [
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } },
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: '/9j/4AAQ' } },
+    { type: 'text', text: 'what is wrong here?' },
+  ]);
+  assert.deepEqual(items.at(-1), { kind: 'message', id: items.at(-1)!.id, author: 'You', text: 'what is wrong here?', imageCount: 2 });
+  assert.doesNotMatch(JSON.stringify(items), /iVBORw0KGgo=/);
+});
+
+test('images alone are sent with no empty text block, and a plain message is still a plain string', async () => {
+  const { session, query, items } = chatHarness();
+  await flush();
+  session.send('  ', [PNG]);
+  session.send('hello');
+  await flush();
+  assert.deepEqual(query.prompts.at(-2)!.message.content, [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }]);
+  assert.equal(query.prompts.at(-1)!.message.content, 'hello');
+  assert.equal('imageCount' in items.at(-1)!, false);
+});

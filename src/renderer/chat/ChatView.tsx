@@ -1,13 +1,13 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
-import type { ChatControls, ChatItem } from '../../shared/chat.ts';
+import type { ChatControls, ChatImage, ChatItem } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
 import { ChatControlsBar } from './ChatControlsBar.tsx';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { chatRows, composerKeyAction } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, imageDataUrl, imageFromDataUrl } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 const AT_BOTTOM_SLACK_PX = 24;
@@ -32,6 +32,7 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
   const fullRef = useRef<HTMLDialogElement>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [draft, setDraft] = useState('');
+  const [images, setImages] = useState<ChatImage[]>([]);
   const [sendError, setSendError] = useState<string | null>(null);
   const [full, setFull] = useState<{ title: string; text: string } | null>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
@@ -66,13 +67,29 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
 
   const send = async () => {
     const text = draft;
-    if (text.trim() === '') return;
-    const accepted = await api.chatSend(sessionId, text);
+    if (text.trim() === '' && images.length === 0) return;
+    const accepted = await api.chatSend(sessionId, text, images);
     if (accepted) {
       setDraft('');
+      setImages([]);
       setSendError(null);
       setAtBottom(true);
     } else setSendError('Not sent: this chat is not running.');
+  };
+
+  const attachPasted = async (files: File[]) => {
+    let attachedCount = images.length;
+    for (const file of files) {
+      const problem = attachmentProblem(file, attachedCount);
+      const image = problem === null ? imageFromDataUrl(await readAsDataUrl(file)) : null;
+      if (image === null) {
+        setSendError(problem ?? 'Not attached: the image could not be read.');
+        continue;
+      }
+      attachedCount += 1;
+      setSendError(null);
+      setImages((current) => [...current, image]);
+    }
   };
 
   const toggleGroup = (groupId: string) =>
@@ -130,6 +147,12 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
             rows={3}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={(event) => {
+              const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+              if (files.length === 0) return;
+              event.preventDefault();
+              void attachPasted(files);
+            }}
             onKeyDown={(event) => {
               const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode });
               if (action === 'send') {
@@ -139,7 +162,7 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
             }}
           />
           <div className="chat-composer-actions">
-            <button type="button" className="btn-ui" onClick={() => void send()} disabled={draft.trim() === ''}>
+            <button type="button" className="btn-ui" onClick={() => void send()} disabled={draft.trim() === '' && images.length === 0}>
               Send
             </button>
             {state.phase === 'working' && (
@@ -148,6 +171,18 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
               </button>
             )}
           </div>
+          {images.length > 0 && (
+            <ul className="chat-attachments" aria-label="Attached images">
+              {images.map((image, index) => (
+                <li key={`${index}-${image.data.length}`} className="chat-attachment">
+                  <img src={imageDataUrl(image)} alt={`Attached image ${index + 1}`} />
+                  <button type="button" className="icon-btn" aria-label={`Remove image ${index + 1}`} onClick={() => setImages((current) => current.filter((_, position) => position !== index))}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {sendError && (
             <p className="inline-error" role="alert">
               {sendError}
@@ -172,4 +207,13 @@ export function ChatView({ api, sessionId, state, auth, controls, items, visible
       )}
     </div>
   );
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
 }

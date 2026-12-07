@@ -1,5 +1,5 @@
 import type { ChatAuth } from './auth.ts';
-import type { ChatControls, ChatItem, EffortLevel, PermissionChoice } from './chat.ts';
+import type { ChatControls, ChatImage, ChatItem, EffortLevel, PermissionChoice } from './chat.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
@@ -254,7 +254,7 @@ export interface BinnacleApi {
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): Promise<ChatItem[]>;
-  chatSend(sessionId: string, text: string): Promise<boolean>;
+  chatSend(sessionId: string, text: string, images: ChatImage[]): Promise<boolean>;
   chatStop(sessionId: string): Promise<void>;
   chatSetModel(sessionId: string, model: string | null): Promise<boolean>;
   chatSetEffort(sessionId: string, effort: EffortLevel | null): Promise<boolean>;

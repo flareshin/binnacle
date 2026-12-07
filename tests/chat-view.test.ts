@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { effortLevelsFor, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, defaultModelLabel, composerKeyAction, isAwaitingOwner, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
+import { effortLevelsFor, isChatSend, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
+import { answeredLine, attachmentProblem, defaultModelLabel, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, isAwaitingOwner, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -102,4 +102,38 @@ test('the default model option names the running model only while the default is
   assert.equal(defaultModelLabel(base), 'default · claude-opus-x');
   assert.equal(defaultModelLabel({ ...base, runningModel: null }), 'default');
   assert.equal(defaultModelLabel({ ...base, model: 'haiku' }), 'default');
+});
+
+test('an attachment is refused for a type outside PNG, JPEG, GIF and WebP, for a size over 5 MB and for a sixth image', () => {
+  assert.equal(attachmentProblem({ type: 'image/png', size: 5 * 1024 * 1024 }, 4), null);
+  assert.match(attachmentProblem({ type: 'image/svg+xml', size: 10 }, 0)!, /image\/svg\+xml is not PNG, JPEG, GIF or WebP/);
+  assert.match(attachmentProblem({ type: 'image/png', size: 5 * 1024 * 1024 + 1 }, 0)!, /over 5 MB/);
+  assert.match(attachmentProblem({ type: 'image/png', size: 10 }, 5)!, /at most 5 images/);
+});
+
+test('a data URL becomes an image only for an allowed type with base64 content, and round-trips', () => {
+  assert.deepEqual(imageFromDataUrl('data:image/png;base64,iVBORw0KGgo='), { mediaType: 'image/png', data: 'iVBORw0KGgo=' });
+  assert.equal(imageFromDataUrl('data:image/svg+xml;base64,PHN2Zz4='), null);
+  assert.equal(imageFromDataUrl('data:image/png,plain'), null);
+  assert.equal(imageFromDataUrl(''), null);
+  assert.equal(imageDataUrl({ mediaType: 'image/webp', data: 'UklGRg==' }), 'data:image/webp;base64,UklGRg==');
+  assert.equal(imageCountText(1), '1 image attached');
+  assert.equal(imageCountText(3), '3 images attached');
+});
+
+test('a send request needs text or an image, at most five images, an allowed type, real base64 and 5 MB or less each', () => {
+  const png = { mediaType: 'image/png', data: 'iVBORw0KGgo=' };
+  assert.equal(isChatSend('hi', []), true);
+  assert.equal(isChatSend('', [png]), true);
+  assert.equal(isChatSend('   ', []), false);
+  assert.equal(isChatSend('x'.repeat(64 * 1024 + 1), [png]), false);
+  assert.equal(isChatSend('hi', Array(6).fill(png)), false);
+  assert.equal(isChatSend('hi', [{ mediaType: 'image/svg+xml', data: 'PHN2Zz4=' }]), false);
+  assert.equal(isChatSend('hi', [{ mediaType: 'image/png', data: 'not base64!!' }]), false);
+  assert.equal(isChatSend('hi', [{ mediaType: 'image/png', data: 'abc' }]), false);
+  assert.equal(isChatSend('hi', [{ mediaType: 'image/png', data: '' }]), false);
+  assert.equal(isChatSend('hi', [{ mediaType: 'image/png', data: 'A'.repeat(4 * Math.ceil((5 * 1024 * 1024 + 3) / 3)) }]), false);
+  assert.equal(isChatSend('hi', [{ mediaType: 'image/png', data: 'A'.repeat((5 * 1024 * 1024 * 4) / 3 - ((5 * 1024 * 1024 * 4) / 3) % 4) }]), true);
+  assert.equal(isChatSend('hi', 'iVBORw0KGgo='), false);
+  assert.equal(isChatSend('hi', [null]), false);
 });

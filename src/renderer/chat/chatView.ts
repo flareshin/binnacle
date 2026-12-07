@@ -1,4 +1,4 @@
-import { PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatItem, type PermissionResolution } from '../../shared/chat.ts';
+import { isChatImageType, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution } from '../../shared/chat.ts';
 
 const IME_PROCESS_KEY_CODE = 229;
 
@@ -21,6 +21,30 @@ export function upsertItem(items: readonly ChatItem[], item: ChatItem): ChatItem
   const index = items.findIndex((existing) => existing.id === item.id);
   if (index === -1) return [...items, item];
   return items.map((existing, position) => (position === index ? item : existing));
+}
+
+const BYTES_PER_MB = 1024 * 1024;
+const DATA_URL_PATTERN = /^data:([a-z/+.-]+);base64,([A-Za-z0-9+/=]+)$/;
+
+export function attachmentProblem(file: { type: string; size: number }, attachedCount: number): string | null {
+  if (!isChatImageType(file.type)) return `Not attached: ${file.type || 'this file type'} is not PNG, JPEG, GIF or WebP.`;
+  if (file.size > MAX_CHAT_IMAGE_BYTES) return `Not attached: the image is over ${MAX_CHAT_IMAGE_BYTES / BYTES_PER_MB} MB.`;
+  if (attachedCount >= MAX_CHAT_IMAGES) return `Not attached: a message holds at most ${MAX_CHAT_IMAGES} images.`;
+  return null;
+}
+
+export function imageFromDataUrl(dataUrl: string): ChatImage | null {
+  const match = DATA_URL_PATTERN.exec(dataUrl);
+  if (!match || !isChatImageType(match[1])) return null;
+  return { mediaType: match[1], data: match[2]! };
+}
+
+export function imageDataUrl(image: ChatImage): string {
+  return `data:${image.mediaType};base64,${image.data}`;
+}
+
+export function imageCountText(count: number): string {
+  return count === 1 ? '1 image attached' : `${count} images attached`;
 }
 
 export const DEFAULT_CHOICE = '';
