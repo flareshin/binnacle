@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, type BrowserWindow } from 'electron';
+import { app, Menu, type BrowserWindow, type MenuItem } from 'electron';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { AppController } from './controller.ts';
@@ -12,7 +12,7 @@ import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -21,6 +21,9 @@ const SETTLE_MS = 3000;
 const GATE_READ_TIMEOUT_MS = 60_000;
 const CHAIN_NOT_IN_QUEUE = 'rv-20990101T000000Z-000000';
 const POLL_MS = 100;
+const NOTICE_SETTLE_MS = 5000;
+const LAYOUT_WIDTHS = [1000, 850] as const;
+const LAYOUT_HEIGHT = 800;
 const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
 export type SmokeOutput = Map<string, string>;
@@ -60,6 +63,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     if (request.step === 's2') await worktreeAndSettingsScenario(request.repo, context);
     else if (request.step === 'orphan') await orphanScenario(request.repo, context);
     else if (request.step === 's3') await gateScenario(request.repo, context);
+    else if (request.step === 's4') await diffNoticeLayoutScenario(request.repo, context);
     else await persistedScenario(context);
   } catch (error) {
     log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
@@ -152,6 +156,120 @@ async function rendererSessionScenario(context: SmokeContext): Promise<void> {
   await sleep(SETTLE_MS);
   log('smoke.renderer_session', { started, session: sessions.views().find((view) => !before.has(view.id)) ?? null });
   await captureWindow(window, 'smoke-s3-terminal.png', log);
+}
+
+async function diffNoticeLayoutScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  if (!controller.snapshot().firstLaunch.dataDirsConfirmed) controller.confirmDataDirs();
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+
+  const drawer = () => pageText(window, '.diff-drawer');
+  log('smoke.diff_drawer', { observed: await waitForPage(() => drawer(), /DIFF vs \S+ · \d+ files?/), text: await drawer() });
+  await clickButtonByText(window, '.diff-file-row', 'README.md');
+  log('smoke.diff_file', { observed: await waitForPage(() => pageText(window, '.diff-lines'), /^\+/m), lines: await pageText(window, '.diff-lines') });
+  await captureWindow(window, 'smoke-s4-diff.png', log);
+  await clickButtonByText(window, '.diff-file-row', 'logo.bin');
+  log('smoke.diff_binary', { observed: await waitForPage(() => drawer(), /binary file changed/), text: await drawer() });
+
+  await menuItem('Toggle Diff').click();
+  await sleep(500);
+  log('smoke.menu_toggle_diff', { drawerClass: await pageEval(window, `document.querySelector('.diff-drawer')?.className ?? null`) });
+  await menuItem('Toggle Diff').click();
+  await sleep(500);
+  log('smoke.menu', { items: Menu.getApplicationMenu()?.items.map((item) => ({ label: item.label, submenu: item.submenu?.items.map(menuLabel) ?? [] })) ?? null });
+  await focusRingScenario(context);
+
+  confirmPendingPluginDirs(context);
+  app.hide();
+  await sleep(1000);
+  log('smoke.window_unfocused', { focused: window.isFocused(), visible: window.isVisible() });
+  const before = new Set(sessions.views().map((view) => view.id));
+  await clickByLabelPrefix(window, 'New Agent Terminal');
+  const isNew = (view: SessionView) => !before.has(view.id);
+  const waiting = await waitFor(() => sessions.views().some((view) => isNew(view) && view.state.phase === 'waiting'), DRIVER_TIMEOUT_MS);
+  await sleep(NOTICE_SETTLE_MS);
+  log('smoke.waiting_notice', { waiting, session: sessions.views().find(isNew) ?? null, banners: await pageText(window, '.banners') });
+  app.show();
+  window.focus();
+  await sleep(SETTLE_MS);
+  await captureWindow(window, 'smoke-s4-notice.png', log);
+
+  log('smoke.metrics', { metrics: await context.metrics() });
+  await layoutScenario(context);
+}
+
+async function focusRingScenario({ log, window }: SmokeContext): Promise<void> {
+  const focused: unknown[] = [];
+  for (let press = 0; press < 3; press++) {
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
+    await sleep(200);
+    focused.push(
+      await pageEval(
+        window,
+        `(() => { const el = document.activeElement; const style = el ? getComputedStyle(el) : null; return el ? { tag: el.tagName, label: el.getAttribute('aria-label') ?? el.textContent.slice(0, 40), focusVisible: el.matches(':focus-visible'), outline: style.outlineStyle + ' ' + style.outlineWidth } : null; })()`,
+      ),
+    );
+  }
+  log('smoke.focus_ring', { focused });
+}
+
+async function layoutScenario(context: SmokeContext): Promise<void> {
+  const { log, window } = context;
+  for (const width of LAYOUT_WIDTHS) {
+    window.setSize(width, LAYOUT_HEIGHT);
+    await sleep(SETTLE_MS);
+    const layout = await pageEval(
+      window,
+      `({ innerWidth: window.innerWidth, workspace: document.querySelector('.workspace')?.className ?? null, sidebarRail: Boolean(document.querySelector('.sidebar-rail')), gateRail: Boolean(document.querySelector('.gate-rail')), railRows: [...document.querySelectorAll('.rail-row')].map((row) => row.getAttribute('aria-label')) })`,
+    );
+    log('smoke.layout', { width, layout });
+    await captureWindow(window, `smoke-s4-${width}.png`, log);
+  }
+  await clickByLabelPrefix(window, 'Gate panel,');
+  log('smoke.gate_overlay', { text: await pageText(window, '.gate-overlay') });
+  await captureWindow(window, 'smoke-s4-850-gate.png', log);
+  context.setTheme('light');
+  await sleep(SETTLE_MS);
+  await captureWindow(window, 'smoke-s4-850-light.png', log);
+  context.setTheme('system');
+  log('smoke.s4_done', {});
+}
+
+function menuItem(label: string): MenuItem {
+  const found = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []).find((item) => item.label === label);
+  if (!found) throw new Error(`no menu item ${label}`);
+  return found;
+}
+
+function menuLabel(item: MenuItem): string {
+  return item.type === 'separator' ? '—' : item.label || String(item.role ?? '');
+}
+
+function pageEval(window: BrowserWindow, script: string): Promise<unknown> {
+  return window.webContents.executeJavaScript(script);
+}
+
+async function pageText(window: BrowserWindow, selector: string): Promise<string | null> {
+  const text: unknown = await pageEval(window, `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`);
+  return typeof text === 'string' ? text : null;
+}
+
+async function waitForPage(read: () => Promise<string | null>, pattern: RegExp): Promise<boolean> {
+  for (let waited = 0; waited < DRIVER_TIMEOUT_MS; waited += POLL_MS * 5) {
+    if (pattern.test((await read()) ?? '')) return true;
+    await sleep(POLL_MS * 5);
+  }
+  return false;
+}
+
+async function clickButtonByText(window: BrowserWindow, selector: string, text: string): Promise<void> {
+  const script = `(() => { const target = [...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.innerText.includes(${JSON.stringify(text)})); target?.click(); return Boolean(target); })()`;
+  if ((await pageEval(window, script)) !== true) throw new Error(`no ${selector} with ${text}`);
+  await sleep(500);
 }
 
 function confirmPendingPluginDirs({ controller, log }: SmokeContext): void {
