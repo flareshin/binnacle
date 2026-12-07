@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { AppController } from '../src/main/controller.ts';
+import { ObservedStore } from '../src/main/observedStore.ts';
+import { ProjectRegistry } from '../src/main/projects.ts';
+import { ProjectStore } from '../src/main/projectStore.ts';
+import { SessionManager } from '../src/main/sessionManager.ts';
+import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import { FakePty } from './helpers/fakePty.ts';
+import { gitSandbox } from './helpers/gitFixture.ts';
+
+function controllerFor(t: test.TestContext, dataDirs: { CLAUDE_CONFIG_DIR?: string } = {}) {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const killed: number[] = [];
+  let nextId = 0;
+  const sessions = new SessionManager(
+    {
+      spawnPty: (file, args, options) => new FakePty(7000 + nextId, file, args, options),
+      killTree: async (pid) => {
+        killed.push(pid);
+        return { targets: [pid], escalated: false, survivors: [] };
+      },
+      now: () => 0,
+      newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
+      log: () => {},
+    },
+    { data: () => {}, state: () => {} },
+  );
+  const host = { home: path.join(box.dir, 'home'), user: 'owner', shell: '/bin/zsh', tmpdir: os.tmpdir() };
+  const controller = new AppController({
+    isPackaged: true,
+    runtime: {
+      host,
+      binaries: [{ name: 'claude', path: '/bin/claude', searched: ['/bin/claude'] }],
+      loginShell: { status: 'read', shell: '/bin/zsh', values: {} },
+      spawnEnv: buildSpawnEnv(host, dataDirs, []),
+    },
+    projects: new ProjectRegistry(),
+    projectStore: new ProjectStore(dataDir),
+    observed: new ObservedStore(dataDir),
+    sessions,
+    firstLaunch: { dataDirsConfirmed: false, dataDirChanges: [] },
+    git: box.git,
+    pathExists: existsSync,
+    detectGate: async () => ({ kind: 'ungated' }),
+    log: () => {},
+    notifyChanged: () => {},
+    now: () => new Date('2026-12-07T00:00:00Z'),
+  });
+  return { box, dataDir, controller, sessions, killed };
+}
+
+test('removing a clean worktree stops its sessions first and drops it from the list', async (t) => {
+  const { box, controller, sessions, killed } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  const session = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(session.ok);
+
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, changedFiles: 0, runningSessions: ['Agent terminal 1'] });
+  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: true });
+  assert.equal(killed.length, 1);
+  assert.deepEqual(sessions.views(), []);
+  assert.equal(existsSync(created.path), false);
+  assert.deepEqual(controller.snapshot().projects[0]!.worktrees.map((candidate) => candidate.path), [repo]);
+});
+
+test('a dirty worktree keeps its sessions running and the main worktree cannot be removed', async (t) => {
+  const { box, controller, sessions, killed } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'dirty');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  await controller.createSession(worktree.id, 80, 24);
+  writeFileSync(path.join(created.path, 'scratch.txt'), 'x');
+
+  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: false, error: 'Commit or discard the 1 changed file first', changedFiles: 1 });
+  assert.deepEqual(killed, []);
+  assert.equal(sessions.runningCount(), 1);
+  assert.deepEqual(await controller.removeWorktree(added.project.worktrees[0]!.id), { ok: false, error: 'The main worktree cannot be removed' });
+});
+
+test('removing a project stops its sessions, keeps the repo and persists the shorter list', async (t) => {
+  const { box, dataDir, controller, sessions } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const other = box.initRepo('api');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  await controller.addProjectFrom(other);
+  await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
+
+  await controller.removeProject(added.project.id);
+  assert.equal(sessions.runningCount(), 0);
+  assert.equal(existsSync(repo), true);
+  assert.deepEqual(new ProjectStore(dataDir).load(), { ok: true, roots: [other] });
+});
+
+test('the settings sources include CLAUDE_CONFIG_DIR when the spawn env sets it', (t) => {
+  const { box, controller } = controllerFor(t, { CLAUDE_CONFIG_DIR: '/cfg/claude' });
+  assert.deepEqual(controller.settingsFilesFor('/repos/wt'), [
+    path.join(box.dir, 'home', '.claude', 'settings.json'),
+    '/cfg/claude/settings.json',
+    '/repos/wt/.claude/settings.json',
+    '/repos/wt/.claude/settings.local.json',
+  ]);
+});

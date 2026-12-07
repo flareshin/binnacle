@@ -533,3 +533,172 @@ button:disabled {
     transition: none !important;
   }
 }
+
+.empty-state {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.row-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.empty-wt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.worktree-line {
+  display: flex;
+  align-items: center;
+}
+
+.worktree-line .worktree-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.wt-remove {
+  visibility: hidden;
+}
+
+.worktree-line:hover .wt-remove,
+.worktree-line:focus-within .wt-remove,
+.worktree-line.selected .wt-remove {
+  visibility: visible;
+}
+
+.btn-ui.primary {
+  border-color: var(--sky);
+  color: var(--sky);
+  font-weight: 600;
+}
+
+.btn-ui.danger {
+  border-color: var(--crimson);
+  color: var(--crimson);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+dialog.sheet {
+  width: min(520px, 90vw);
+  padding: 18px 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+dialog.sheet:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.sheet::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 0.4);
+}
+
+.sheet-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.sheet-text {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.sheet-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.field input,
+.field select {
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.folder-preview {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.setup-screen {
+  padding: 40px;
+  max-width: none;
+  overflow: auto;
+}
+
+.setup-item code,
+.setup-screen code {
+  font-family: var(--font-mono);
+}
+
+.refusal-panel {
+  margin: auto;
+  padding: 20px 24px;
+  max-width: 640px;
+  border: 2px solid var(--crimson);
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+
+.refusal-panel[hidden] {
+  display: none;
+}
+
+.refusal-panel h2 {
+  margin: 0 0 8px;
+  color: var(--crimson);
+  font-size: 15px;
+}
+
+.refusal-title {
+  font-weight: 600;
+}
+
+.stopped-banner {
+  padding: 6px 12px;
+  border-bottom: 2px solid var(--crimson);
+  color: var(--crimson);
+  font-size: 12px;
+  background: var(--bg-panel);
+}

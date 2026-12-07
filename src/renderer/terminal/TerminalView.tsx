@@ -3,6 +3,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
+import { isLiveSession, NO_RETRY_TEXT, settingsFindingText } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
 
@@ -20,7 +21,7 @@ export function TerminalView({ api, router, sessionId, state, visible }: Termina
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
-  const ended = state.phase === 'ended' || state.phase === 'error';
+  const ended = !isLiveSession(state);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -77,6 +78,11 @@ export function TerminalView({ api, router, sessionId, state, visible }: Termina
 
   return (
     <div className="terminal-pane" hidden={!visible}>
+      {state.phase === 'stopped' && (
+        <div className="stopped-banner" role="alert">
+          ▲ Session stopped by settings watcher · {settingsFindingText(state.finding)}. {NO_RETRY_TEXT}
+        </div>
+      )}
       <div className="terminal-host" ref={hostRef} />
       {state.phase === 'ended' && <div className="terminal-footer">Session ended (exit {state.exitCode})</div>}
       {state.phase === 'error' && <div className="terminal-footer error">Session failed to start: {state.message}</div>}

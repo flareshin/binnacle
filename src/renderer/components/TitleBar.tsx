@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { DATA_DIR_NAMES, type LoginShellView } from '../../shared/ipc.ts';
+import { DATA_DIR_NAMES, type DataDirChange, type LoginShellView } from '../../shared/ipc.ts';
 
-const KEEL_DEFAULT = 'keel default';
+export const KEEL_DEFAULT = 'keel default';
 
 interface TitleBarProps {
   isDevBuild: boolean;
   loginShell: LoginShellView | null;
+  dataDirChanges: DataDirChange[];
   totalMb: number | null;
 }
 
-export function TitleBar({ isDevBuild, loginShell, totalMb }: TitleBarProps) {
+export function TitleBar({ isDevBuild, loginShell, dataDirChanges, totalMb }: TitleBarProps) {
   const [dataOpen, setDataOpen] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(false);
 
   return (
     <header className="titlebar">
@@ -27,6 +29,11 @@ export function TitleBar({ isDevBuild, loginShell, totalMb }: TitleBarProps) {
             onClick={() => setDataOpen(!dataOpen)}
           >
             {dataChipText(loginShell)}
+          </button>
+        )}
+        {dataDirChanges.length > 0 && (
+          <button type="button" className="tb-chip warn" aria-expanded={changesOpen} onClick={() => setChangesOpen(!changesOpen)}>
+            data ! changed
           </button>
         )}
         {totalMb !== null && <span className="tb-chip static">{totalMb} MB</span>}
@@ -54,6 +61,24 @@ export function TitleBar({ isDevBuild, loginShell, totalMb }: TitleBarProps) {
               </div>
             ))
           )}
+        </div>
+      )}
+      {changesOpen && (
+        <div className="popover" role="dialog" aria-label="Data directories changed since the last launch">
+          <div className="popover-title">
+            <span>Changed since the last launch · login shell · untrusted</span>
+            <button type="button" className="link-btn" onClick={() => setChangesOpen(false)}>
+              Close
+            </button>
+          </div>
+          {dataDirChanges.map((change) => (
+            <div className="kv-row" key={change.name}>
+              <span className="kv-k">{change.name}</span>
+              <span className="kv-v">
+                {change.previous ?? KEEL_DEFAULT} → {change.current ?? KEEL_DEFAULT}
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </header>

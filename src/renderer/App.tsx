@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AppSnapshot, BinnacleApi, ProjectView, SessionView } from '../shared/ipc.ts';
+import type { AppSnapshot, BinnacleApi, ProjectView, SessionView, WorktreeView } from '../shared/ipc.ts';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
+import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
+import { DataDirsSheet, NewWorktreeSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar, worktreeName } from './components/Sidebar.tsx';
 import { TitleBar } from './components/TitleBar.tsx';
+import { isLiveSession } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
 const INITIAL_COLS = 120;
 const INITIAL_ROWS = 32;
+
+type OpenSheet =
+  | { kind: 'newWorktree'; project: ProjectView }
+  | { kind: 'removeWorktree'; worktree: WorktreeView }
+  | { kind: 'removeProject'; project: ProjectView };
 
 export function App({ api }: { api: BinnacleApi }) {
   const router = useMemo(() => new TerminalOutputRouter(), []);
@@ -21,6 +29,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [totalMb, setTotalMb] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<OpenSheet | null>(null);
+  const closeSheet = useCallback(() => setSheet(null), []);
 
   useEffect(() => {
     const load = () =>
@@ -101,18 +111,52 @@ export function App({ api }: { api: BinnacleApi }) {
     [api, router, sessions, activeSessionId, selectedWorktreeId],
   );
 
+  const removeProject = useCallback(
+    async (project: ProjectView) => {
+      setSheet(null);
+      await api.removeProject(project.id);
+    },
+    [api],
+  );
+
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
+  const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
+  const titleBar = (
+    <TitleBar
+      isDevBuild={snapshot !== null && !snapshot.isPackaged}
+      loginShell={snapshot?.loginShell ?? null}
+      dataDirChanges={snapshot?.firstLaunch.dataDirChanges ?? []}
+      totalMb={totalMb}
+    />
+  );
+
+  if (missing.length > 0) {
+    return (
+      <div className="app-window">
+        {titleBar}
+        <SetupScreen missing={missing} />
+      </div>
+    );
+  }
 
   return (
     <div className="app-window">
-      <TitleBar isDevBuild={snapshot !== null && !snapshot.isPackaged} loginShell={snapshot?.loginShell ?? null} totalMb={totalMb} />
-      {snapshot?.binaries
-        .filter((binary) => binary.path === null)
-        .map((binary) => (
-          <div className="global-banner" role="alert" key={binary.name}>
-            {binary.name} not found. Searched: {binary.searched.join(', ')}
-          </div>
-        ))}
+      {titleBar}
+      {snapshot && !snapshot.firstLaunch.dataDirsConfirmed && (
+        <DataDirsSheet loginShell={snapshot.loginShell} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
+      )}
+      {sheet?.kind === 'newWorktree' && <NewWorktreeSheet api={api} project={sheet.project} onDone={closeSheet} />}
+      {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onDone={closeSheet} />}
+      {sheet?.kind === 'removeProject' && (
+        <RemoveProjectSheet
+          project={sheet.project}
+          runningSessions={sessions
+            .filter((session) => sheet.project.worktrees.some((worktree) => worktree.id === session.worktreeId) && isLiveSession(session.state))
+            .map((session) => session.label)}
+          onRemove={() => void removeProject(sheet.project)}
+          onDone={closeSheet}
+        />
+      )}
       <div className="workspace">
         <Sidebar
           projects={projects}
@@ -121,6 +165,9 @@ export function App({ api }: { api: BinnacleApi }) {
           addProjectError={addProjectError}
           onSelectWorktree={selectWorktree}
           onAddProject={() => void addProject()}
+          onNewWorktree={(project) => setSheet({ kind: 'newWorktree', project })}
+          onRemoveWorktree={(worktree) => setSheet({ kind: 'removeWorktree', worktree })}
+          onRemoveProject={(project) => setSheet({ kind: 'removeProject', project })}
         />
         <main className="center-pane">
           <SessionArea

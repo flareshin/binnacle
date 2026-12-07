@@ -1,5 +1,5 @@
-import type { BinnacleApi, SessionView } from '../../shared/ipc.ts';
-import { canCreateSession, isLiveSession, sessionTabMark } from '../state/viewModel.ts';
+import type { BinnacleApi, SessionView, StartRefusal } from '../../shared/ipc.ts';
+import { canCreateSession, isLiveSession, NO_RETRY_TEXT, refusalText, sessionTabMark } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
 
@@ -56,18 +56,28 @@ export function SessionArea(props: SessionAreaProps) {
       </div>
       <div className="session-canvas">
         {!worktreeSelected && <div className="empty-state">Select a worktree</div>}
-        {worktreeSelected && tabs.length === 0 && <div className="empty-state">No sessions. Open an Agent Terminal with +</div>}
-        {sessions.map((session) => (
-          <TerminalView
-            key={session.id}
-            api={api}
-            router={router}
-            sessionId={session.id}
-            state={session.state}
-            visible={session.worktreeId === selectedWorktreeId && session.id === activeSessionId}
-          />
-        ))}
+        {worktreeSelected && tabs.length === 0 && <div className="empty-state">Open Agent Terminal or Chat</div>}
+        {sessions.map((session) => {
+          const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;
+          return session.state.phase === 'refused' ? (
+            <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} />
+          ) : (
+            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} visible={visible} />
+          );
+        })}
       </div>
+    </div>
+  );
+}
+
+function RefusalPanel({ refusal, visible }: { refusal: StartRefusal; visible: boolean }) {
+  const text = refusalText(refusal);
+  return (
+    <div className="refusal-panel" role="alert" hidden={!visible}>
+      <h2>▲ Refused at start</h2>
+      <p className="refusal-title">{text.title}</p>
+      <p className="mono">{text.detail}</p>
+      {refusal.kind === 'settings' && <p>{NO_RETRY_TEXT}</p>}
     </div>
   );
 }

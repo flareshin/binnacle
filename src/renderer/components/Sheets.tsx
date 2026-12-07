@@ -1,0 +1,216 @@
+import { useEffect, useState } from 'react';
+import { DATA_DIR_NAMES, type BaseBranchList, type BinnacleApi, type LoginShellView, type ProjectView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
+import { worktreeFolder } from '../../shared/worktreeFolder.ts';
+import { KEEL_DEFAULT } from './TitleBar.tsx';
+import { Sheet } from './Sheet.tsx';
+import { worktreeName } from './Sidebar.tsx';
+
+export function DataDirsSheet({ loginShell, onUse, onQuit }: { loginShell: LoginShellView; onUse: () => void; onQuit: () => void }) {
+  return (
+    <Sheet title="Confirm the data directories" onDismiss={() => {}} dismissible={false}>
+      <p className="sheet-text">
+        binnacle passes these to every session. They come from the login shell {loginShell.shell} and are untrusted.
+      </p>
+      {loginShell.status === 'failed' ? (
+        <div className="kv-row">
+          <span className="kv-k">login shell read failed</span>
+          <span className="kv-v">{loginShell.error}</span>
+        </div>
+      ) : (
+        DATA_DIR_NAMES.map((name) => (
+          <div className="kv-row" key={name}>
+            <span className="kv-k">
+              <span className="neutral-mark" aria-hidden="true">◇</span> {name}
+            </span>
+            <span className="kv-v">{loginShell.values[name] ?? KEEL_DEFAULT}</span>
+          </div>
+        ))
+      )}
+      <div className="sheet-actions">
+        <button type="button" className="btn-ui" onClick={onQuit}>
+          Quit
+        </button>
+        <button type="button" className="btn-ui primary" autoFocus onClick={onUse}>
+          Use these
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; project: ProjectView; onDone: () => void }) {
+  const [bases, setBases] = useState<BaseBranchList | null>(null);
+  const [base, setBase] = useState('');
+  const [branch, setBranch] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    void api.listBases(project.id).then((listed) => {
+      if (!current) return;
+      setBases(listed);
+      if (listed.ok) setBase(listed.bases[0] ?? '');
+    });
+    return () => {
+      current = false;
+    };
+  }, [api, project.id]);
+
+  const create = async () => {
+    setBusy(true);
+    const result = await api.createWorktree(project.id, base, branch.trim());
+    setBusy(false);
+    if (result.ok) onDone();
+    else setError(result.error);
+  };
+
+  return (
+    <Sheet title={`New worktree · ${project.name}`} onDismiss={onDone}>
+      {bases === null && <p className="sheet-text">Fetching branches…</p>}
+      {bases !== null && !bases.ok && (
+        <p className="inline-error" role="alert">
+          {bases.error}
+        </p>
+      )}
+      {bases?.ok && (
+        <form
+          className="sheet-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void create();
+          }}
+        >
+          <label className="field">
+            <span>Base branch {bases.source === 'local' ? '(local, no remote)' : '(fetched remote)'}</span>
+            <select value={base} onChange={(event) => setBase(event.target.value)}>
+              {bases.bases.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>New branch name</span>
+            <input value={branch} autoFocus spellCheck={false} onChange={(event) => setBranch(event.target.value)} />
+          </label>
+          <div className="field">
+            <span>Folder</span>
+            <code className="folder-preview">{branch.trim() ? worktreeFolder(project.root, branch.trim()) : '—'}</code>
+          </div>
+          {error && (
+            <p className="inline-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="sheet-actions">
+            <button type="button" className="btn-ui" onClick={onDone}>
+              Cancel
+            </button>
+            <button type="submit" className="btn-ui primary" disabled={busy || !branch.trim() || !base}>
+              Create
+            </button>
+          </div>
+        </form>
+      )}
+      {bases !== null && !bases.ok && (
+        <div className="sheet-actions">
+          <button type="button" className="btn-ui" autoFocus onClick={onDone}>
+            Close
+          </button>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleApi; worktree: WorktreeView; onDone: () => void }) {
+  const [plan, setPlan] = useState<WorktreeRemovalPlan | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const name = worktreeName(worktree);
+
+  useEffect(() => {
+    let current = true;
+    void api.removalPlan(worktree.id).then((loaded) => current && setPlan(loaded));
+    return () => {
+      current = false;
+    };
+  }, [api, worktree.id]);
+
+  const remove = async () => {
+    setBusy(true);
+    const result = await api.removeWorktree(worktree.id);
+    setBusy(false);
+    if (result.ok) onDone();
+    else setError(result.error);
+  };
+
+  const blocked = plan === null || !plan.ok || plan.changedFiles > 0 || error !== null;
+  return (
+    <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone}>
+      <p className="sheet-text mono">{worktree.path}</p>
+      {plan === null && <p className="sheet-text">Reading the worktree status…</p>}
+      {plan !== null && !plan.ok && <p className="inline-error" role="alert">{plan.error}</p>}
+      {plan?.ok && plan.changedFiles > 0 && (
+        <p className="inline-error" role="alert">
+          Commit or discard the {plan.changedFiles} changed {plan.changedFiles === 1 ? 'file' : 'files'} first
+        </p>
+      )}
+      {plan?.ok && plan.changedFiles === 0 && error === null && (
+        <>
+          <p className="sheet-text">The folder is removed; the branch {worktree.branch ?? ''} stays.</p>
+          {plan.runningSessions.length > 0 && (
+            <div className="sheet-text">
+              These sessions stop first:
+              <ul>
+                {plan.runningSessions.map((label) => (
+                  <li key={label}>{label}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <div className="sheet-actions">
+        <button type="button" className="btn-ui" autoFocus onClick={onDone}>
+          {blocked ? 'Close' : 'Cancel'}
+        </button>
+        {!blocked && (
+          <button type="button" className="btn-ui danger" disabled={busy} onClick={() => void remove()}>
+            Remove worktree
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+export function RemoveProjectSheet({ project, runningSessions, onRemove, onDone }: { project: ProjectView; runningSessions: string[]; onRemove: () => void; onDone: () => void }) {
+  return (
+    <Sheet title={`Remove project · ${project.name}`} onDismiss={onDone}>
+      <p className="sheet-text">It leaves binnacle's list only. The repository, its worktrees and files stay.</p>
+      <p className="sheet-text mono">{project.root}</p>
+      {runningSessions.length > 0 && (
+        <div className="sheet-text">
+          These sessions stop first:
+          <ul>
+            {runningSessions.map((label) => (
+              <li key={label}>{label}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="sheet-actions">
+        <button type="button" className="btn-ui" autoFocus onClick={onDone}>
+          Cancel
+        </button>
+        <button type="button" className="btn-ui danger" onClick={onRemove}>
+          Remove from list
+        </button>
+      </div>
+    </Sheet>
+  );
+}

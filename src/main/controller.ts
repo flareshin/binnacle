@@ -81,7 +81,10 @@ export class AppController {
   async addProjectFrom(folder: string): Promise<AddProjectResult> {
     const result = await this.#deps.projects.addFromFolder(folder, this.#deps.git);
     this.#deps.log('project.add', result.ok ? { ok: true, root: result.project.root, worktrees: result.project.worktrees.length } : result);
-    if (result.ok) this.#persistProjects();
+    if (result.ok) {
+      this.#persistProjects();
+      this.#deps.notifyChanged();
+    }
     return result;
   }
 
