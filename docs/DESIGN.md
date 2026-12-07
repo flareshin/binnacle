@@ -225,10 +225,14 @@ Accepted by a Fable decision while the owner was away; not part of the reviewed 
 - Stage 5 additions (overnight build, same review status):
   - Chat uses Agent SDK `query()` (exact pin 0.3.337) with `pathToClaudeCodeExecutable` set to the pinned claude, the spawn allowlist as the whole `env` plus `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, `settingSources` user/project/local, `permissionMode: 'default'`, `canUseTool` and hook events. The child is spawned detached and its group is killed on close and quit. The same settings scan and watcher apply as for terminals.
   - Packaged chat is refused on gated and `unknown` repos until a probe shows keel hooks fire in SDK sessions.
-  - "Allow for this session" is kept in main memory per tool and target; nothing is written to settings.
+  - "Allow for this session" is kept in main memory; nothing is written to settings. (Key corrected in stage 6.)
   - Chat markdown renders through a whitelisted tree: no HTML, no remote images (text plus URL), links as text plus URL, headings at most h3.
   - Blocked cards come from `keel-fires.jsonl` deny rows for the chat's session id.
   - The renderer loads from `app://binnacle/index.html`; the `GrantFileProtocolExtraPrivileges` fuse is off.
   - Switching to a terminal tab no longer focuses it; ⌘L does.
 - Stage 6 review fixes (overnight build, same review status):
   - Accepted limit: allow rules and hooks in agent-writable settings (the worktree's `.claude/settings.json` and `.claude/settings.local.json`) bypass the permission cards. While a terminal or chat runs, the settings watcher compares their `permissions` and `hooks` with the values it saw at the first tick and shows a banner "settings changed: permissions/hooks" on each change. It does not stop the session. Changes in user settings are not flagged.
+  - "Allow for this session" is keyed on the tool plus the canonical JSON (sorted keys) of the whole input, so only an identical call is allowed without a card. A call with no target field to show (command, file path, path, pattern, URL, query, description) gets only Allow once and Deny.
+  - The permission card shows the tool input as JSON, cut to its first 2000 characters, as plain wrapped text below the target.
+  - A question request with no readable question or more than four is denied at once with a notice card.
+  - The data chip says "(default)" when the login-shell `KEEL_DATA_DIR` is unset or dropped.
