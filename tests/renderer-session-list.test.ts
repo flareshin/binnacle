@@ -31,7 +31,7 @@ function view(id: string, worktreeId: string): SessionView {
   return { id, worktreeId, label: id, state: { phase: 'working' } };
 }
 
-test('closing a tab removes it from the latest list, so it stops counting toward the cap at once', () => {
+test('closing a tab removes it from the latest list at once; main keeps its cap slot until the kill finishes', () => {
   const list = [view('a', 'w1'), view('b', 'w1'), view('c', 'w2')];
   assert.deepEqual(withoutSession(list, 'b').map((session) => session.id), ['a', 'c']);
   assert.deepEqual(withoutSession(list, 'zz'), list);
