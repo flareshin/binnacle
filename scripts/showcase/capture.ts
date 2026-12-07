@@ -1,0 +1,135 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import react from '@vitejs/plugin-react';
+import { app, BrowserWindow, nativeTheme, type Rectangle } from 'electron';
+import { createServer } from 'vite';
+
+const USAGE = 'electron scripts/showcase/capture.ts --out <dir> [--set readme|audit]';
+const SHOWCASE_ROOT = import.meta.dirname;
+const REPO_ROOT = path.join(SHOWCASE_ROOT, '../..');
+const THEMES = ['dark', 'light'] as const;
+const SCALE_FACTOR = 2;
+const SETTLE_MS = 700;
+const CLIP_MARGIN_PX = 12;
+
+type Theme = (typeof THEMES)[number];
+
+interface Shot {
+  name: string;
+  scene: string;
+  width: number;
+  height: number;
+  clicks?: string[];
+  clip?: string[];
+}
+
+const README_SHOTS: Shot[] = [
+  { name: 'hero-workspace', scene: 'workspace', width: 1440, height: 900 },
+  { name: 'gate-and-approval', scene: 'workspace', width: 1100, height: 640, clicks: ['.diff-header'] },
+  { name: 'safety-cards', scene: 'cards', width: 1440, height: 900, clicks: ['.diff-header'], clip: ['.chat-pane:not([hidden]) .chat-scroll'] },
+  { name: 'diff-and-terminal', scene: 'terminal', width: 1440, height: 900, clicks: ['.diff-file-row'] },
+];
+
+const AUDIT_SHOTS: Shot[] = [
+  { name: 'tool-expanded', scene: 'workspace', width: 1440, height: 900, clicks: ['.diff-header', '.tool-row'] },
+  { name: 'gate-rail-1000', scene: 'workspace', width: 1000, height: 760 },
+  { name: 'gate-overlay-1000', scene: 'workspace', width: 1000, height: 760, clicks: ['.rail-toggle'] },
+  { name: 'compact-850', scene: 'workspace', width: 850, height: 760 },
+  { name: 'data-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:not(.auth-chip)'] },
+  { name: 'memory-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:last-of-type'] },
+  { name: 'auth-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .auth-chip'] },
+  { name: 'new-session-menu', scene: 'workspace', width: 1440, height: 900, clicks: ['.new-tab-btn'] },
+  { name: 'new-worktree-sheet', scene: 'workspace', width: 1440, height: 900, clicks: ['[aria-label="New worktree in web-app"]'] },
+  { name: 'remove-worktree-sheet', scene: 'workspace', width: 1440, height: 900, clicks: ['[aria-label="Remove worktree feat-login"]'] },
+  { name: 'ungated-ended', scene: 'ungated', width: 1440, height: 900 },
+];
+
+const SHOT_SETS: Readonly<Record<string, Shot[]>> = { readme: README_SHOTS, audit: [...README_SHOTS, ...AUDIT_SHOTS] };
+
+const options = parseOptions(process.argv);
+app.commandLine.appendSwitch('force-device-scale-factor', String(SCALE_FACTOR));
+app.on('window-all-closed', keepRunningBetweenShots);
+void app.whenReady().then(captureAll);
+
+function keepRunningBetweenShots(): void {}
+
+async function captureAll(): Promise<void> {
+  const server = await createServer({
+    configFile: false,
+    root: SHOWCASE_ROOT,
+    plugins: [react()],
+    logLevel: 'warn',
+    server: { port: 0, host: '127.0.0.1', fs: { allow: [REPO_ROOT] } },
+  });
+  try {
+    await server.listen();
+    const origin = server.resolvedUrls?.local[0];
+    if (origin === undefined) throw new Error('the showcase server reported no local URL');
+    mkdirSync(options.out, { recursive: true });
+    for (const theme of THEMES) {
+      nativeTheme.themeSource = theme;
+      for (const shot of options.shots) await capture(origin, shot, theme);
+    }
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  } finally {
+    await server.close();
+    app.quit();
+  }
+}
+
+async function capture(origin: string, shot: Shot, theme: Theme): Promise<void> {
+  const window = new BrowserWindow({ width: shot.width, height: shot.height, useContentSize: true, show: false, enableLargerThanScreen: true });
+  try {
+    await window.loadURL(`${origin}?scene=${shot.scene}`);
+    await sleep(SETTLE_MS);
+    for (const selector of shot.clicks ?? []) {
+      await click(window, selector);
+      await sleep(SETTLE_MS);
+    }
+    const clip = shot.clip ? await unionRect(window, shot.clip) : undefined;
+    const image = await window.webContents.capturePage(clip);
+    const size = image.getSize();
+    if (image.isEmpty() || size.width === 0) throw new Error(`${shot.name} (${theme}) captured an empty image`);
+    const file = path.join(options.out, theme === 'dark' ? `${shot.name}.png` : `${shot.name}-light.png`);
+    writeFileSync(file, image.toPNG());
+    console.log(`${file} ${size.width}x${size.height}`);
+  } finally {
+    window.destroy();
+  }
+}
+
+async function click(window: BrowserWindow, selector: string): Promise<void> {
+  const script = `(() => { const target = document.querySelector(${JSON.stringify(selector)}); target?.click(); return target !== null; })()`;
+  const clicked: unknown = await window.webContents.executeJavaScript(script);
+  if (clicked !== true) throw new Error(`no element matches ${selector}`);
+}
+
+async function unionRect(window: BrowserWindow, selectors: string[]): Promise<Rectangle> {
+  const script = `(${JSON.stringify(selectors)}).map((selector) => { const box = document.querySelector(selector)?.getBoundingClientRect(); return box ? [box.left, box.top, box.right, box.bottom] : null; })`;
+  const boxes = (await window.webContents.executeJavaScript(script)) as Array<[number, number, number, number] | null>;
+  const found = boxes.filter((box) => box !== null);
+  if (found.length !== selectors.length) throw new Error(`a clip selector matched nothing: ${selectors.join(', ')}`);
+  const [viewWidth, viewHeight] = window.getContentSize() as [number, number];
+  const left = Math.max(0, Math.min(...found.map((box) => box[0])) - CLIP_MARGIN_PX);
+  const top = Math.max(0, Math.min(...found.map((box) => box[1])) - CLIP_MARGIN_PX);
+  const right = Math.min(viewWidth, Math.max(...found.map((box) => box[2])) + CLIP_MARGIN_PX);
+  const bottom = Math.min(viewHeight, Math.max(...found.map((box) => box[3])) + CLIP_MARGIN_PX);
+  return { x: Math.round(left), y: Math.round(top), width: Math.round(right - left), height: Math.round(bottom - top) };
+}
+
+function parseOptions(argv: string[]): { out: string; shots: Shot[] } {
+  const value = (flag: string) => {
+    const index = argv.indexOf(flag);
+    return index === -1 ? undefined : argv[index + 1];
+  };
+  const out = value('--out');
+  const shots = SHOT_SETS[value('--set') ?? 'readme'];
+  if (out === undefined || shots === undefined) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+  return { out: path.resolve(out), shots };
+}

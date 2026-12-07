@@ -1,0 +1,58 @@
+import type { BinnacleApi } from '../../src/shared/ipc.ts';
+import { BASES, CHAT_ITEMS, DIFF_SUMMARY, fileDiff, GATE, METRICS, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
+
+const AFTER_FIRST_SNAPSHOT_MS = 400;
+const NO_SUBSCRIPTION = () => () => undefined;
+const REFUSED = { ok: false as const, error: 'The showcase runs no sessions.' };
+
+export function showcaseApi(focus: SceneFocus): BinnacleApi {
+  return {
+    snapshot: async () => SNAPSHOT,
+    metrics: async () => METRICS,
+    gateSnapshot: async () => GATE,
+    chatItems: async (sessionId) => CHAT_ITEMS[sessionId] ?? [],
+    diffSummary: async () => DIFF_SUMMARY,
+    diffFile: async (_worktreeId, path) => fileDiff(path),
+    listBases: async () => BASES,
+    removalPlan: async () => ({ ok: true, changedFiles: 0, runningSessions: [] }),
+    onNoticeFocus: (listener) => {
+      const timer = setTimeout(() => listener({ kind: 'session', ...focus }), AFTER_FIRST_SNAPSHOT_MS);
+      return () => clearTimeout(timer);
+    },
+    onSessionData: (listener) => {
+      for (const [sessionId, output] of Object.entries(TERMINAL_OUTPUT)) listener(sessionId, output);
+      return () => undefined;
+    },
+    onSessionState: NO_SUBSCRIPTION,
+    onAppChanged: NO_SUBSCRIPTION,
+    onGateChanged: NO_SUBSCRIPTION,
+    onMenuCommand: NO_SUBSCRIPTION,
+    onNoticeBanner: NO_SUBSCRIPTION,
+    onChatItem: NO_SUBSCRIPTION,
+    addProject: async () => ({ ok: false, error: 'Cancelled' }),
+    createSession: async () => REFUSED,
+    createChat: async () => REFUSED,
+    createWorktree: async () => REFUSED,
+    removeWorktree: async () => REFUSED,
+    openApproval: async () => REFUSED,
+    installKeel: async () => REFUSED,
+    updateKeel: async () => REFUSED,
+    closeSession: async () => undefined,
+    removeProject: async () => undefined,
+    confirmDataDirs: async () => undefined,
+    dismissKeelSetup: async () => undefined,
+    focusWorktree: async () => undefined,
+    chatStop: async () => undefined,
+    confirmPluginDirs: async () => false,
+    confirmCredentialHelper: async () => false,
+    copyKeelCommands: async () => false,
+    chatSend: async () => false,
+    chatPermission: async () => false,
+    chatAnswer: async () => false,
+    setPaneWidth: async () => true,
+    checkKeel: async () => SNAPSHOT.keelSetup,
+    quit: () => undefined,
+    sendInput: () => undefined,
+    resize: () => undefined,
+  };
+}

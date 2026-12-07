@@ -1,0 +1,313 @@
+import type { ChatAuth } from '../../src/shared/auth.ts';
+import type { ChatItem } from '../../src/shared/chat.ts';
+import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
+import type { GateSnapshot, GateView } from '../../src/shared/gate.ts';
+import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionView } from '../../src/shared/ipc.ts';
+
+const HOME = '/Users/dev';
+const WEB_APP_ROOT = `${HOME}/code/web-app`;
+const DOCS_ROOT = `${HOME}/code/docs-site`;
+
+export const WORKTREE = {
+  webMain: 'wt-web-main',
+  featLogin: 'wt-feat-login',
+  fixCart: 'wt-fix-cart-total',
+  choreDeps: 'wt-chore-deps',
+  spikeSearch: 'wt-spike-search',
+  docsMain: 'wt-docs-main',
+  docsNav: 'wt-docs-nav',
+} as const;
+
+export const SESSION = {
+  loginChat: 'chat-feat-login',
+  loginTerminal: 'term-feat-login',
+  cardsChat: 'chat-cards',
+  cartTerminal: 'term-fix-cart',
+  docsTerminal: 'term-docs-nav',
+} as const;
+
+export interface SceneFocus {
+  worktreeId: string;
+  sessionId: string;
+}
+
+export const SCENES: Readonly<Record<string, SceneFocus>> = {
+  workspace: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat },
+  cards: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.cardsChat },
+  terminal: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal },
+  ungated: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsTerminal },
+};
+
+const AUTH: ChatAuth = {
+  kind: 'account',
+  apiKeySource: 'none',
+  subscriptionType: 'max',
+  apiProvider: 'firstParty',
+  tokenSource: 'claude.ai',
+  email: 'dev@example.com',
+};
+
+const PROJECTS: ProjectView[] = [
+  {
+    id: 'p-web-app',
+    name: 'web-app',
+    root: WEB_APP_ROOT,
+    problem: null,
+    worktrees: [
+      { id: WORKTREE.webMain, path: WEB_APP_ROOT, branch: 'main', head: '3f9a3d5c' },
+      { id: WORKTREE.featLogin, path: `${WEB_APP_ROOT}.worktrees/feat-login`, branch: 'feat-login', head: '7d05dee1' },
+      { id: WORKTREE.fixCart, path: `${WEB_APP_ROOT}.worktrees/fix-cart-total`, branch: 'fix-cart-total', head: '46c2ffc0' },
+      { id: WORKTREE.choreDeps, path: `${WEB_APP_ROOT}.worktrees/chore-deps`, branch: 'chore-deps', head: 'bd303ca9' },
+      { id: WORKTREE.spikeSearch, path: `${WEB_APP_ROOT}.worktrees/spike-search`, branch: 'spike-search', head: '911edb4a' },
+    ],
+  },
+  {
+    id: 'p-docs-site',
+    name: 'docs-site',
+    root: DOCS_ROOT,
+    problem: null,
+    worktrees: [
+      { id: WORKTREE.docsMain, path: DOCS_ROOT, branch: 'main', head: 'cd5bdb62' },
+      { id: WORKTREE.docsNav, path: `${DOCS_ROOT}.worktrees/nav-redesign`, branch: 'nav-redesign', head: '468dad37' },
+    ],
+  },
+];
+
+const SESSIONS: SessionView[] = [
+  { id: SESSION.loginChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false }, auth: AUTH },
+  { id: SESSION.loginTerminal, worktreeId: WORKTREE.featLogin, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } },
+  { id: SESSION.cardsChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 2', state: { phase: 'waiting', estimated: false }, auth: AUTH },
+  { id: SESSION.cartTerminal, worktreeId: WORKTREE.fixCart, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } },
+  { id: SESSION.docsTerminal, worktreeId: WORKTREE.docsNav, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'ended', exitCode: 0 } },
+];
+
+export const SNAPSHOT: AppSnapshot = {
+  isPackaged: true,
+  firstLaunch: { dataDirsConfirmed: true, dataDirChanges: [] },
+  pluginDirs: { pending: null },
+  credentialHelpers: { pending: null },
+  loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: { KEEL_DATA_DIR: `${HOME}/.claude` } },
+  dataDirs: [
+    { name: 'KEEL_DATA_DIR', used: `${HOME}/.claude`, dropped: null },
+    { name: 'KEEL_OVERLAY_DIR', used: `${HOME}/git/keel-overlay`, dropped: null },
+    { name: 'CLAUDE_CONFIG_DIR', used: null, dropped: null },
+  ],
+  binaries: [
+    { name: 'claude', path: `${HOME}/.local/bin/claude`, searched: [] },
+    { name: 'keel', path: `${HOME}/.claude/bin/keel`, searched: [] },
+    { name: 'node', path: '/opt/homebrew/bin/node', searched: [] },
+  ],
+  projects: PROJECTS,
+  sessions: SESSIONS,
+  sessionCap: 8,
+  paneWidths: { sidebar: null, gate: null },
+  keelSetup: {
+    state: 'read',
+    checks: [],
+    missing: false,
+    status: 'installed',
+    registry: { kind: 'rows', count: 3 },
+    update: { kind: 'not_checked' },
+    firstRun: false,
+    dismissed: true,
+    installAvailable: true,
+    updateScriptAvailable: true,
+  },
+};
+
+export const METRICS: AppMetrics = {
+  totalMb: 412,
+  budgetMb: 1536,
+  level: 'normal',
+  app: [
+    { pid: 4102, label: 'main', mb: 96 },
+    { pid: 4117, label: 'renderer', mb: 238 },
+    { pid: 4109, label: 'gpu', mb: 78 },
+  ],
+  agents: {
+    kind: 'read',
+    mb: 655,
+    processes: [
+      { pid: 4388, label: 'feat-login · Agent terminal 1', mb: 342 },
+      { pid: 4421, label: 'fix-cart-total · Agent terminal 1', mb: 313 },
+    ],
+  },
+};
+
+const LOGIN_CHAIN = 'rv-20261207T101712Z-f58ac8';
+const DEPS_CHAIN = 'rv-20261206T163040Z-11c0a9';
+const CART_CHAIN = 'rv-20261207T094455Z-7be2d1';
+const CHECKED_AT = '2026-12-07T10:43:00';
+
+function gated(worktreeId: string, view: Partial<GateView>): GateView {
+  return {
+    worktreeId,
+    checking: false,
+    checkedAt: CHECKED_AT,
+    check: { kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: null, reasons: [] },
+    show: { kind: 'read', repo: 'web-app', chain: null, testsRecorded: true },
+    score: null,
+    denies: { kind: 'read', rows: [] },
+    ...view,
+  };
+}
+
+function ungated(worktreeId: string): GateView {
+  return {
+    worktreeId,
+    checking: false,
+    checkedAt: CHECKED_AT,
+    check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] },
+    show: { kind: 'not_read' },
+    score: null,
+    denies: { kind: 'read', rows: [] },
+  };
+}
+
+export const GATE: GateSnapshot = {
+  gates: [
+    gated(WORKTREE.webMain, {}),
+    gated(WORKTREE.featLogin, {
+      check: { kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: LOGIN_CHAIN, reasons: [{ ruleId: 'approval', text: 'missing' }] },
+      show: { kind: 'read', repo: 'web-app', chain: { id: LOGIN_CHAIN, repo: 'web-app', verdict: 'PASS', headEvidenceId: 'review-20261207T101712Z-41aa07', approved: false }, testsRecorded: true },
+      score: 91,
+      denies: { kind: 'read', rows: [{ at: '2026-12-07T10:42:00', ruleId: 'F-force-push', hook: 'git-guard', sessionId: SESSION.loginChat }] },
+    }),
+    gated(WORKTREE.fixCart, {
+      check: { kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: CART_CHAIN, reasons: [{ ruleId: 'review', text: 'NEEDS_FIXES' }] },
+      show: { kind: 'read', repo: 'web-app', chain: { id: CART_CHAIN, repo: 'web-app', verdict: 'NEEDS_FIXES', headEvidenceId: 'review-20261207T094455Z-0c9254', approved: false }, testsRecorded: true },
+      score: 72,
+    }),
+    gated(WORKTREE.choreDeps, {
+      check: { kind: 'read', ok: true, gated: true, risk: 'standard', rootRunId: DEPS_CHAIN, reasons: [] },
+      show: { kind: 'read', repo: 'web-app', chain: { id: DEPS_CHAIN, repo: 'web-app', verdict: 'PASS', headEvidenceId: 'review-20261206T163040Z-56cf48', approved: true }, testsRecorded: true },
+      score: 94,
+    }),
+    gated(WORKTREE.spikeSearch, { check: { kind: 'read', ok: true, gated: true, risk: 'standard', rootRunId: null, reasons: [] } }),
+    ungated(WORKTREE.docsMain),
+    ungated(WORKTREE.docsNav),
+  ],
+  queue: [{ chainId: LOGIN_CHAIN, repo: 'web-app', worktreeIds: [WORKTREE.featLogin] }],
+  showUnread: [],
+};
+
+const LOGIN_CHAT: ChatItem[] = [
+  { kind: 'message', id: 'm1', author: 'You', text: 'Add rate limiting to the login endpoint: five attempts per minute per account, then a 429 with Retry-After.' },
+  {
+    kind: 'message',
+    id: 'm2',
+    author: 'Claude',
+    text: 'I read the handler and the existing middleware. The plan:\n\n1. Add a sliding-window limiter keyed on the account id in `src/auth/rateLimit.ts`.\n2. Call it from `login()` before the password check, so a locked account costs no hash.\n3. Cover the window edge and the `Retry-After` value with tests.',
+  },
+  { kind: 'tool_call', id: 't1', tool: 'Read', summary: 'src/auth/login.ts', input: 'src/auth/login.ts', status: 'ok', durationMs: 180, output: 'export async function login(request: LoginRequest) { … }' },
+  { kind: 'tool_call', id: 't2', tool: 'Bash', summary: 'npm test -- tests/auth', input: 'npm test -- tests/auth', status: 'ok', durationMs: 2140, output: 'ℹ tests 38\nℹ pass 38\nℹ fail 0' },
+  { kind: 'blocked', id: 'b1', hook: 'git-guard', ruleId: 'F-force-push', command: 'git push --force origin feat-login' },
+  {
+    kind: 'message',
+    id: 'm3',
+    author: 'Claude',
+    text: 'keel blocked the force push, so I left the branch as it is. The limiter and its tests are ready; the last step is wiring it into the handler.',
+  },
+  {
+    kind: 'permission',
+    id: 'p1',
+    tool: 'Edit',
+    target: 'src/auth/login.ts',
+    detail: 'Claude wants to edit this file.',
+    input: '-  if (!account) throw new AuthError();\n+  if (!account) throw new AuthError(\'unknown account\');\n+  await rateLimit.check(account.id);',
+    allowSession: true,
+    resolution: null,
+  },
+];
+
+const CARDS_CHAT: ChatItem[] = [
+  { kind: 'message', id: 'c1', author: 'You', text: 'Clean up the session store and push the branch when the tests pass.' },
+  { kind: 'tool_call', id: 'c2', tool: 'Bash', summary: 'npm test -- tests/session', input: 'npm test -- tests/session', status: 'ok', durationMs: 1840, output: 'ℹ tests 24\nℹ pass 24\nℹ fail 0' },
+  { kind: 'tool_call', id: 'c3', tool: 'Bash', summary: 'npm run lint', input: 'npm run lint', status: 'error', durationMs: 1400, output: "src/session/store.ts:41 'ttl' is never reassigned" },
+  { kind: 'permission', id: 'c4', tool: 'Bash', target: 'npm run lint -- --fix', detail: null, input: 'npm run lint -- --fix', allowSession: true, resolution: 'allow_once' },
+  { kind: 'blocked', id: 'c5', hook: 'git-guard', ruleId: 'F-force-push', command: 'git push --force origin feat-login' },
+  {
+    kind: 'permission',
+    id: 'c6',
+    tool: 'Edit',
+    target: 'src/session/store.ts',
+    detail: 'Claude wants to edit this file.',
+    input: '-  let ttl = DEFAULT_TTL_MS;\n+  const ttl = DEFAULT_TTL_MS;',
+    allowSession: true,
+    resolution: null,
+  },
+  {
+    kind: 'question',
+    id: 'c7',
+    questions: [{ header: 'Session expiry', question: 'Should an expired session be deleted at read time or by a sweep job?', options: ['Delete at read time', 'Sweep job every 5 minutes'] }],
+    answer: null,
+  },
+];
+
+export const CHAT_ITEMS: Readonly<Record<string, ChatItem[]>> = {
+  [SESSION.loginChat]: LOGIN_CHAT,
+  [SESSION.cardsChat]: CARDS_CHAT,
+};
+
+const TERMINAL_LINES = [
+  '\u001b[1m> Add rate limiting to the login endpoint\u001b[0m',
+  '',
+  'Reading src/auth/login.ts and src/auth/middleware.ts.',
+  '',
+  '\u001b[2m● Read(src/auth/login.ts)\u001b[0m',
+  '\u001b[2m  ⎿ 84 lines\u001b[0m',
+  '\u001b[2m● Write(src/auth/rateLimit.ts)\u001b[0m',
+  '\u001b[2m  ⎿ 46 lines\u001b[0m',
+  '\u001b[2m● Bash(npm test -- tests/auth)\u001b[0m',
+  '\u001b[2m  ⎿ tests 38 · pass 38 · fail 0\u001b[0m',
+  '',
+  'The limiter keeps a sliding window per account id. Five attempts in',
+  'sixty seconds return 429 with a Retry-After header.',
+  '',
+  'Wiring it into login() next.',
+];
+
+export const TERMINAL_OUTPUT: Readonly<Record<string, string>> = {
+  [SESSION.loginTerminal]: TERMINAL_LINES.join('\r\n'),
+  [SESSION.cartTerminal]: 'Reading tests/cart/total.test.ts.\r\n',
+  [SESSION.docsTerminal]: 'Navigation draft written to docs/nav.md.\r\n',
+};
+
+const RATE_LIMIT_PATH = 'src/auth/rateLimit.ts';
+const LOGIN_PATH = 'src/auth/login.ts';
+
+export const DIFF_SUMMARY: DiffSummary = {
+  kind: 'read',
+  base: 'refs/remotes/origin/main',
+  files: [
+    { path: LOGIN_PATH, change: 'diffed', added: 4, deleted: 1, binary: false },
+    { path: RATE_LIMIT_PATH, change: 'diffed', added: 46, deleted: 0, binary: false },
+    { path: 'tests/auth/rateLimit.test.ts', change: 'diffed', added: 58, deleted: 0, binary: false },
+    { path: 'docs/login-flow.png', change: 'diffed', added: 0, deleted: 0, binary: true },
+  ],
+  added: 108,
+  deleted: 1,
+};
+
+const LOGIN_PATCH = [
+  'diff --git a/src/auth/login.ts b/src/auth/login.ts',
+  '--- a/src/auth/login.ts',
+  '+++ b/src/auth/login.ts',
+  '@@ -12,7 +12,10 @@ export async function login(request: LoginRequest) {',
+  '   const account = await findAccount(request.email);',
+  '-  if (!account) throw new AuthError();',
+  "+  if (!account) throw new AuthError('unknown account');",
+  '+  await rateLimit.check(account.id);',
+  '+',
+  '+  const attempt = await verifyPassword(account, request.password);',
+  '   return issueSession(account);',
+  ' }',
+];
+
+export function fileDiff(path: string): FileDiff {
+  if (path === LOGIN_PATH) return { kind: 'lines', path, lines: LOGIN_PATCH, totalLines: LOGIN_PATCH.length, limit: null };
+  if (path.endsWith('.png')) return { kind: 'binary', path };
+  return { kind: 'lines', path, lines: [`diff --git a/${path} b/${path}`, '@@ -0,0 +1,2 @@', '+export const WINDOW_MS = 60_000;', '+export const MAX_ATTEMPTS = 5;'], totalLines: 4, limit: null };
+}
+
+export const BASES: BaseBranchList = { ok: true, source: 'remote', bases: ['origin/main', 'origin/develop', 'origin/release-2.4'], fetchFailed: null };

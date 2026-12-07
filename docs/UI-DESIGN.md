@@ -112,7 +112,7 @@ Each worktree row keeps **session activity** (right of the name) separate from *
   - actions: `[Allow once]` `[Allow for this session]` `[Deny]`, with no "Always allow". All three have equal weight; none is a primary or colored button;
   - after a choice it collapses to a read-only neutral line: `Allowed once`, `Allowed for this session` or `Denied`, with no `✓` and no color.
 - **Blocked card** (read-only):
-  - heavy `2px` crimson border on all sides, a shield glyph, and a diagonal-striped header `BLOCKED BY KEEL · read-only`;
+  - heavy `2px` crimson border on all sides, a shield glyph, and a diagonal-striped header `BLOCKED BY KEEL · read-only` whose text is `text-primary` (crimson text is under 4.5:1 on the dark stripe; the shield and the border carry the crimson);
   - content: the hook and rule id (`git-guard · F-force-push`) and the blocked command in monospace;
   - no buttons.
 
