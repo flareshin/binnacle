@@ -1014,16 +1014,16 @@ button.tb-chip.warn[aria-expanded='true'] {
 
 .chat-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
+  gap: 6px 10px;
 }
 
 .chat-control {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
 }
 
 .chat-control-label {
@@ -1034,7 +1034,6 @@ button.tb-chip.warn[aria-expanded='true'] {
 
 .chat-control-select {
   height: 22px;
-  min-width: 0;
   padding: 0 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -1441,9 +1440,13 @@ button.tb-chip.warn[aria-expanded='true'] {
 }
 
 .chat-input {
+  field-sizing: content;
+  min-height: calc(3lh + 13px);
+  max-height: 40vh;
   min-width: 0;
   resize: none;
   padding: 9px 12px 4px;
+  outline-offset: -2px;
   border: 0;
   border-radius: var(--radius-card);
   background: none;
@@ -1463,15 +1466,18 @@ button.tb-chip.warn[aria-expanded='true'] {
 .chat-box-footer {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 6px 8px 8px 12px;
 }
 
 .chat-composer-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   margin-left: auto;
 }
 

@@ -120,7 +120,7 @@ test('no selector list is declared twice, so no later block silently overrides a
 });
 
 test('no rule that targets the chat list, its rows, the composer or the message box sets a max-width', () => {
-  const chatRules = innermostRules(CSS).filter((rule) => /\.chat-(rows?|input|composer|scroll|message|pane)\b/.test(rule.selector));
-  assert.ok(chatRules.length >= 6, `${chatRules.length} chat rules`);
+  const chatRules = innermostRules(CSS).filter((rule) => /\.chat-(rows?|input|composer|box|scroll|message|pane)\b/.test(rule.selector));
+  assert.ok(chatRules.length >= 8, `${chatRules.length} chat rules`);
   for (const rule of chatRules) assert.doesNotMatch(rule.body, /max-width/, rule.selector);
 });

@@ -23,6 +23,7 @@ interface Shot {
   height: number;
   clicks?: string[];
   pasteImageInto?: string;
+  focus?: string;
   clip?: string[];
 }
 
@@ -47,6 +48,7 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'ungated-ended', scene: 'ungated', width: 1440, height: 900 },
   { name: 'tool-group', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'] },
   { name: 'tool-group-open', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header', '.tool-group-row'] },
+  { name: 'message-box-focus-640', scene: 'tools', width: 640, height: 760, focus: '.chat-pane:not([hidden]) .chat-input' },
   { name: 'pasted-image', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], pasteImageInto: '.chat-pane:not([hidden]) .chat-input' },
 ];
 
@@ -98,6 +100,10 @@ async function capture(origin: string, shot: Shot, theme: Theme): Promise<void> 
       await pasteImage(window, shot.pasteImageInto);
       await sleep(SETTLE_MS);
     }
+    if (shot.focus) {
+      await focus(window, shot.focus);
+      await sleep(SETTLE_MS);
+    }
     const clip = shot.clip ? await unionRect(window, shot.clip) : undefined;
     const image = await window.webContents.capturePage(clip);
     const size = image.getSize();
@@ -114,6 +120,13 @@ async function click(window: BrowserWindow, selector: string): Promise<void> {
   const script = `(() => { const target = document.querySelector(${JSON.stringify(selector)}); target?.click(); return target !== null; })()`;
   const clicked: unknown = await window.webContents.executeJavaScript(script);
   if (clicked !== true) throw new Error(`no element matches ${selector}`);
+}
+
+async function focus(window: BrowserWindow, selector: string): Promise<void> {
+  window.webContents.focus();
+  const script = `(() => { const target = document.querySelector(${JSON.stringify(selector)}); target?.focus(); return document.activeElement === target && target !== null; })()`;
+  const focused: unknown = await window.webContents.executeJavaScript(script);
+  if (focused !== true) throw new Error(`could not focus ${selector}`);
 }
 
 async function pasteImage(window: BrowserWindow, selector: string): Promise<void> {
