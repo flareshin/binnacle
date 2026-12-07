@@ -121,8 +121,9 @@ export class GateProvider {
       if (reading.kind === 'unknown') {
         unread.push({ root, failure: showFailureKind(run) });
         this.#deps.log('approval.show_unread', { chainId, root, detail: reading.detail });
+      } else if (reading.chain && !heads.some((head) => head.repo === reading.repo)) {
+        heads.push(reading.chain);
       }
-      else if (reading.chain && !heads.some((head) => head.repo === reading.repo)) heads.push(reading.chain);
     }
     if (!heads.some((head) => head.repo === entry.repo)) return refuse(`keel evidence show no longer lists chain ${chainId} in ${entry.repo}`);
     if (!heads.every(awaitsApproval)) return refuse(`Chain ${chainId} is no longer PASS and unapproved`);
