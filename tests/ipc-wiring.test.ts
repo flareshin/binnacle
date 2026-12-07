@@ -85,3 +85,33 @@ test('diff requests need a worktree id, a repo-relative path and a boolean befor
   await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'src/a.ts', true);
   assert.deepEqual(calls, ['diffSummary("w1")', 'diffFile("w1","src/a.ts",true)']);
 });
+
+test('chat requests need a session id, a request id, a known choice and bounded text before reaching main', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
+  const session = '00000000-0000-4000-8000-0000000000c1';
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.createChat, '/Users/owner/git/keel'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.chatItems, '../x'), []);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, '   '), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, 'x'.repeat(64 * 1024 + 1)), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatSend, 'not-a-uuid', 'hi'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'allow_always'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1; rm', 'deny'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', []), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', ['a', 'b', 'c', 'd', 'e']), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', 'yes'), false);
+  await invoke(INVOKE_CHANNELS.chatStop, 42);
+  assert.deepEqual(calls, []);
+  await invoke(INVOKE_CHANNELS.createChat, 'w1');
+  await invoke(INVOKE_CHANNELS.chatSend, session, 'list the files');
+  await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'deny');
+  await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q2', ['main']);
+  await invoke(INVOKE_CHANNELS.chatStop, session);
+  assert.deepEqual(calls, [
+    'createChat("w1")',
+    `chatSend("${session}","list the files")`,
+    `chatPermission("${session}","p1","deny")`,
+    `chatAnswer("${session}","q2",["main"])`,
+    `chatStop("${session}")`,
+  ]);
+});

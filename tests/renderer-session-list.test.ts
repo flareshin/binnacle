@@ -29,7 +29,7 @@ test('the first fitted size is always sent, later sizes only when they change', 
 });
 
 function view(id: string, worktreeId: string): SessionView {
-  return { id, worktreeId, label: id, state: { phase: 'working' } };
+  return { id, worktreeId, kind: 'terminal', label: id, state: { phase: 'working' } };
 }
 
 test('closing a tab removes it from the latest list at once; main keeps its cap slot until the kill finishes', () => {

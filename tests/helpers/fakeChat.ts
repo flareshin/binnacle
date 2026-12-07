@@ -5,7 +5,7 @@ import type { PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai
 import type { ChatItem } from '../../src/shared/chat.ts';
 import type { SessionState } from '../../src/shared/ipc.ts';
 import type { ChatQuery, ChatQueryRequest } from '../../src/main/chat/chatQuery.ts';
-import { ChatSession } from '../../src/main/chat/chatSession.ts';
+import { ChatSession, type ChatSessionEvents, type ChatSessionRequest } from '../../src/main/chat/chatSession.ts';
 import { InputQueue } from '../../src/main/chat/inputQueue.ts';
 import type { SessionDeny } from '../../src/main/keelLogs.ts';
 
@@ -106,4 +106,29 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean }
 
 export function flush(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
+}
+
+export function fakeChatStarter(pid: number) {
+  const started: Array<{ request: ChatSessionRequest; query: FakeQuery; session: ChatSession }> = [];
+  const starter = (request: ChatSessionRequest, events: ChatSessionEvents): ChatSession => {
+    let query: FakeQuery | null = null;
+    const session = new ChatSession(
+      {
+        startQuery: (prompt, queryRequest) => {
+          query = new FakeQuery(prompt, queryRequest);
+          queryRequest.spawn({ command: request.claudePath, args: [], cwd: request.cwd, env: { ...request.env }, signal: new AbortController().signal });
+          return query;
+        },
+        now: () => 0,
+        log: () => undefined,
+        readDenies: () => Promise.resolve([]),
+        spawnChild: (command, args, options) => new FakeChild(pid, command, args, options) as unknown as ChildProcess,
+      },
+      events,
+      request,
+    );
+    started.push({ request, query: query!, session });
+    return session;
+  };
+  return { starter, started };
 }

@@ -46,3 +46,15 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;
 export function isChatRequestId(value: unknown): value is string {
   return typeof value === 'string' && REQUEST_ID_PATTERN.test(value);
 }
+
+export const MAX_QUESTIONS = 4;
+export const MAX_ANSWER_CHARS = 4096;
+
+export function isQuestionAnswers(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.length <= MAX_QUESTIONS &&
+    value.every((answer) => typeof answer === 'string' && answer.trim().length > 0 && answer.length <= MAX_ANSWER_CHARS)
+  );
+}

@@ -5,10 +5,11 @@ import path from 'node:path';
 import test from 'node:test';
 import type { SessionState } from '../src/shared/ipc.ts';
 import type { GateDetection } from '../src/main/gateCheck.ts';
-import { SessionManager } from '../src/main/sessionManager.ts';
-import { startSession, type SessionStartDeps } from '../src/main/sessionStart.ts';
+import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
+import { CHAT_HOOKS_UNPROVEN, startSession, type SessionStartDeps } from '../src/main/sessionStart.ts';
 import { scanSettings, settingsSources, watchSettings } from '../src/main/settingsEnv.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import { fakeChatStarter } from './helpers/fakeChat.ts';
 import { FakePty } from './helpers/fakePty.ts';
 
 const ENV = buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
@@ -31,6 +32,7 @@ function worktreeDir(t: test.TestContext) {
 function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: string; watchMs?: number }) {
   const policy = () => ({ userFiles: [path.join(options.userDir, 'settings.json')], confirmedPluginDirs: null });
   const ptys: FakePty[] = [];
+  const chats = fakeChatStarter(6000);
   const killed: number[] = [];
   const states: Array<[string, SessionState]> = [];
   const events: string[] = [];
@@ -51,6 +53,7 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
       watchSettings: (files, onFinding) => watchSettings(files, policy, onFinding, { intervalMs: options.watchMs ?? 20 }),
+      startChat: chats.starter,
     },
     { data: () => {}, state: (id, state) => states.push([id, state]) },
   );
@@ -68,10 +71,10 @@ function harness(options: { isPackaged: boolean; gate: GateDetection; userDir: s
     sessions,
     log: () => {},
   };
-  return { sessions, ptys, killed, states, events, deps };
+  return { sessions, ptys, chats, killed, states, events, deps };
 }
 
-const request = (cwd: string) => ({ worktreeId: 'w1', cwd, claudePath: '/bin/claude', env: ENV, cols: 80, rows: 24 });
+const request = (cwd: string, kind: 'terminal' | 'chat' = 'terminal') => ({ worktreeId: 'w1', kind, cwd, claudePath: '/bin/claude', env: ENV, cols: 80, rows: 24 });
 
 test('a dev build refuses gated and unknown repos and spawns nothing', async (t) => {
   const dir = worktreeDir(t);
@@ -146,4 +149,73 @@ test('a forbidden env written while the session runs stops it, keeps its tab and
   assert.equal(ptys.length, 1);
   sessions.write(result.session.id, 'ignored');
   assert.deepEqual(ptys[0]!.written, []);
+});
+
+test('a packaged chat is refused on a gated or unknown repo before any settings scan or spawn, naming the unproven hooks', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  for (const gate of [{ kind: 'gated' }, { kind: 'unknown', detail: 'exit 3' }] as const) {
+    const { deps, chats, events } = harness({ isPackaged: true, gate, userDir });
+    const result = await startSession(deps, request(worktree, 'chat'));
+    assert.ok(result.ok);
+    assert.equal(result.session.kind, 'chat');
+    assert.deepEqual(result.session.state, { phase: 'refused', refusal: { kind: 'chat_gated', gate: gate.kind, detail: CHAT_HOOKS_UNPROVEN } });
+    assert.deepEqual(events, ['gate']);
+    assert.equal(chats.started.length, 0);
+  }
+});
+
+test('a packaged terminal on a gated repo still starts; a chat on an ungated repo starts after the scan', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  const gated = harness({ isPackaged: true, gate: { kind: 'gated' }, userDir });
+  assert.equal((await startSession(gated.deps, request(worktree))).ok && gated.ptys.length, 1);
+  const ungated = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir });
+  t.after(() => Promise.all([gated.sessions.closeAll(), ungated.sessions.closeAll()]));
+  const result = await startSession(ungated.deps, request(worktree, 'chat'));
+  assert.ok(result.ok);
+  assert.deepEqual({ kind: result.session.kind, label: result.session.label }, { kind: 'chat', label: 'Chat 1' });
+  assert.deepEqual(ungated.events, ['gate', 'scan']);
+  assert.equal(ungated.chats.started.length, 1);
+  assert.equal(ungated.chats.started[0]!.request.cwd, worktree);
+});
+
+test('a forbidden settings env refuses a chat at start and stops a running chat, killing its process group', async (t) => {
+  const { userDir, worktree, writeLocal } = worktreeDir(t);
+  writeLocal({ env: { NODE_OPTIONS: '--require x' } });
+  const refused = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir });
+  const result = await startSession(refused.deps, request(worktree, 'chat'));
+  assert.ok(result.ok);
+  assert.equal(result.session.state.phase, 'refused');
+  assert.equal(refused.chats.started.length, 0);
+
+  writeLocal({});
+  const running = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir, watchMs: 10 });
+  t.after(() => running.sessions.closeAll());
+  const started = await startSession(running.deps, request(worktree, 'chat'));
+  assert.ok(started.ok);
+  writeLocal({ env: { HOME: '/tmp/evil' } });
+  await waitUntil(() => running.states.some(([, state]) => state.phase === 'stopped'));
+  assert.deepEqual(running.states.at(-1)?.[1], { phase: 'stopped', finding: { kind: 'forbidden_env', file: path.join(worktree, '.claude', 'settings.local.json'), variable: 'HOME' } });
+  await waitUntil(() => running.killed.length > 0);
+  assert.deepEqual(running.killed, [6000]);
+  assert.equal(running.chats.started[0]!.query.closed, 1);
+});
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let waited = 0; waited < 2000 && !condition(); waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(condition(), 'condition not reached in 2 s');
+}
+
+test('chats share the session cap with terminals, list their pid as a live root, and close by killing their process group', async (t) => {
+  const { userDir, worktree } = worktreeDir(t);
+  const { sessions, deps, killed, chats } = harness({ isPackaged: true, gate: { kind: 'ungated' }, userDir });
+  t.after(() => sessions.closeAll());
+  const chat = await startSession(deps, request(worktree, 'chat'));
+  assert.ok(chat.ok);
+  assert.deepEqual(sessions.liveRoots(), [{ sessionId: chat.session.id, label: 'Chat 1', pid: 6000 }]);
+  for (let index = 1; index < SESSION_CAP; index++) assert.ok((await startSession(deps, request(worktree))).ok);
+  assert.deepEqual(await startSession(deps, request(worktree, 'chat')), { ok: false, error: `Session cap reached (${SESSION_CAP}/${SESSION_CAP} running)` });
+  await sessions.close(chat.session.id);
+  assert.deepEqual(killed, [6000]);
+  assert.equal(chats.started[0]!.query.closed, 1);
+  assert.equal(sessions.isRunning(chat.session.id), false);
 });

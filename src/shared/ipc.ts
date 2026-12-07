@@ -1,3 +1,4 @@
+import type { ChatItem, PermissionChoice } from './chat.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { MenuCommand } from './menu.ts';
@@ -22,6 +23,12 @@ export const INVOKE_CHANNELS = {
   openApproval: 'approval:open',
   diffSummary: 'diff:summary',
   diffFile: 'diff:file',
+  createChat: 'chat:create',
+  chatItems: 'chat:items',
+  chatSend: 'chat:send',
+  chatStop: 'chat:stop',
+  chatPermission: 'chat:permission',
+  chatAnswer: 'chat:answer',
 } as const;
 
 export const SEND_CHANNELS = {
@@ -37,6 +44,7 @@ export const EVENT_CHANNELS = {
   menuCommand: 'menu:command',
   noticeBanner: 'notice:banner',
   noticeFocus: 'notice:focus',
+  chatItem: 'chat:item',
 } as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
@@ -96,7 +104,8 @@ export type GateKind = 'gated' | 'ungated' | 'unknown';
 
 export type StartRefusal =
   | { kind: 'settings'; finding: SettingsFinding }
-  | { kind: 'dev_build'; gate: Exclude<GateKind, 'ungated'>; detail: string };
+  | { kind: 'dev_build'; gate: Exclude<GateKind, 'ungated'>; detail: string }
+  | { kind: 'chat_gated'; gate: Exclude<GateKind, 'ungated'>; detail: string };
 
 export type SessionState =
   | { phase: 'starting' }
@@ -109,9 +118,12 @@ export type SessionState =
 
 export type SessionPhase = SessionState['phase'];
 
+export type SessionKind = 'terminal' | 'chat';
+
 export interface SessionView {
   id: string;
   worktreeId: string;
+  kind: SessionKind;
   label: string;
   state: SessionState;
 }
@@ -198,6 +210,13 @@ export interface BinnacleApi {
   openApproval(chainId: string): Promise<OpenApprovalResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
+  createChat(worktreeId: string): Promise<CreateSessionResult>;
+  chatItems(sessionId: string): Promise<ChatItem[]>;
+  chatSend(sessionId: string, text: string): Promise<boolean>;
+  chatStop(sessionId: string): Promise<void>;
+  chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): Promise<boolean>;
+  chatAnswer(sessionId: string, itemId: string, answers: string[]): Promise<boolean>;
+  onChatItem(listener: (sessionId: string, item: ChatItem) => void): () => void;
   sendInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
   onSessionData(listener: (sessionId: string, data: string) => void): () => void;

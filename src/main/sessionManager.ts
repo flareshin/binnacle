@@ -1,11 +1,14 @@
-import type { CreateSessionResult, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
+import type { ChatItem } from '../shared/chat.ts';
+import type { CreateSessionResult, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
+import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
 import type { KillReport } from './processTree.ts';
 import type { PtyProcess, PtySpawner } from './pty.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const SESSION_CAP = 8;
 const QUITTING_ERROR = 'binnacle is quitting';
+const KIND_LABELS: Record<SessionKind, string> = { terminal: 'Agent terminal', chat: 'Chat' };
 
 export interface SessionManagerDeps {
   spawnPty: PtySpawner;
@@ -15,7 +18,10 @@ export interface SessionManagerDeps {
   log: (event: string, fields: Record<string, unknown>) => void;
   watchSettings?: SettingsWatchStarter;
   records?: SpawnRecords;
+  startChat?: ChatStarter;
 }
+
+export type ChatStarter = (request: ChatSessionRequest, events: ChatSessionEvents) => ChatSession;
 
 export type SettingsWatchStarter = (files: readonly string[], onFinding: (finding: SettingsFinding) => void) => () => void;
 
@@ -27,6 +33,7 @@ export interface SpawnRecords {
 export interface SessionEvents {
   data(sessionId: string, data: string): void;
   state(sessionId: string, state: SessionState): void;
+  chatItem?(sessionId: string, item: ChatItem): void;
 }
 
 export interface CreateSessionRequest {
@@ -39,9 +46,13 @@ export interface CreateSessionRequest {
   settingsFiles?: readonly string[];
 }
 
+export type CreateChatRequest = Omit<CreateSessionRequest, 'cols' | 'rows'>;
+
 interface Session {
   view: SessionView;
   pty: PtyProcess | null;
+  chat: ChatSession | null;
+  transcript: ChatSession | null;
   size: [number, number] | null;
   activity: ActivityEstimate;
   stopWatching: (() => void) | null;
@@ -68,7 +79,7 @@ export class SessionManager {
     const running = this.runningCount();
     if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
 
-    const session = this.#addSession(request.worktreeId, { phase: 'starting' });
+    const session = this.#addSession(request.worktreeId, 'terminal', { phase: 'starting' });
     const id = session.view.id;
 
     try {
@@ -97,16 +108,43 @@ export class SessionManager {
     return { ok: true, session: { ...session.view } };
   }
 
-  createRefused(worktreeId: string, refusal: StartRefusal): CreateSessionResult {
+  createChat(request: CreateChatRequest): CreateSessionResult {
     if (this.#closing) return { ok: false, error: QUITTING_ERROR };
-    const session = this.#addSession(worktreeId, { phase: 'refused', refusal });
+    if (!this.#deps.startChat) return { ok: false, error: 'Chat is not available' };
+    const running = this.runningCount();
+    if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
+
+    const session = this.#addSession(request.worktreeId, 'chat', { phase: 'starting' });
+    const id = session.view.id;
+    session.chat = session.transcript = this.#deps.startChat(
+      { sessionId: id, cwd: request.cwd, claudePath: request.claudePath, env: request.env },
+      {
+        item: (item) => this.#events.chatItem?.(id, item),
+        state: (state) => this.#handleChatState(id, state),
+        started: (pid) => this.#handleChatStarted(id, pid),
+      },
+    );
+    if (request.settingsFiles && this.#deps.watchSettings) {
+      session.stopWatching = this.#deps.watchSettings(request.settingsFiles, (finding) => void this.stopBySettings(id, finding));
+    }
+    this.#deps.log('chat.created', { sessionId: id, cwd: request.cwd });
+    return { ok: true, session: { ...session.view } };
+  }
+
+  chat(sessionId: string): ChatSession | null {
+    return this.#sessions.get(sessionId)?.transcript ?? null;
+  }
+
+  createRefused(worktreeId: string, kind: SessionKind, refusal: StartRefusal): CreateSessionResult {
+    if (this.#closing) return { ok: false, error: QUITTING_ERROR };
+    const session = this.#addSession(worktreeId, kind, { phase: 'refused', refusal });
     this.#deps.log('session.refused', { sessionId: session.view.id, worktreeId, refusal });
     return { ok: true, session: { ...session.view } };
   }
 
   async stopBySettings(sessionId: string, finding: SettingsFinding): Promise<void> {
     const session = this.#sessions.get(sessionId);
-    if (!session?.pty) return;
+    if (!session || !isLive(session)) return;
     this.#deps.log('session.stopped_by_settings', { sessionId, finding });
     this.#setState(sessionId, session, { phase: 'stopped', finding });
     await this.#killPty(sessionId, session);
@@ -117,7 +155,8 @@ export class SessionManager {
   }
 
   isRunning(sessionId: string): boolean {
-    return this.#sessions.get(sessionId)?.pty != null;
+    const session = this.#sessions.get(sessionId);
+    return session !== undefined && isLive(session);
   }
 
   write(sessionId: string, data: string): void {
@@ -157,7 +196,7 @@ export class SessionManager {
   }
 
   runningCount(): number {
-    const live = [...this.#sessions.values()].filter((session) => session.pty !== null).length;
+    const live = [...this.#sessions.values()].filter(isLive).length;
     return live + this.#pendingKills.size;
   }
 
@@ -166,7 +205,10 @@ export class SessionManager {
   }
 
   liveRoots(): Array<{ sessionId: string; label: string; pid: number }> {
-    return [...this.#sessions.values()].flatMap((session) => (session.pty ? [{ sessionId: session.view.id, label: session.view.label, pid: session.pty.pid }] : []));
+    return [...this.#sessions.values()].flatMap((session) => {
+      const pid = session.pty?.pid ?? session.chat?.pid ?? null;
+      return pid === null ? [] : [{ sessionId: session.view.id, label: session.view.label, pid }];
+    });
   }
 
   worktreeOf(sessionId: string): string | undefined {
@@ -177,11 +219,13 @@ export class SessionManager {
     return [...this.#worktreeOfSession].filter(([, owner]) => owner === worktreeId).map(([sessionId]) => sessionId);
   }
 
-  #addSession(worktreeId: string, state: SessionState): Session {
+  #addSession(worktreeId: string, kind: SessionKind, state: SessionState): Session {
     const id = this.#deps.newSessionId();
     const session: Session = {
-      view: { id, worktreeId, label: this.#nextLabel(worktreeId), state },
+      view: { id, worktreeId, kind, label: this.#nextLabel(worktreeId, kind), state },
       pty: null,
+      chat: null,
+      transcript: null,
       size: null,
       activity: new ActivityEstimate(),
       stopWatching: null,
@@ -211,9 +255,23 @@ export class SessionManager {
   #releasePty(session: Session): number | null {
     session.stopWatching?.();
     session.stopWatching = null;
-    const pid = session.pty?.pid ?? null;
+    const pid = session.pty?.pid ?? session.chat?.pid ?? null;
+    session.chat?.close();
     session.pty = null;
+    session.chat = null;
     return pid;
+  }
+
+  #handleChatStarted(sessionId: string, pid: number): void {
+    this.#deps.log('session.spawned', { sessionId, pid, kind: 'chat' });
+    this.#deps.records?.spawned(pid, sessionId);
+  }
+
+  #handleChatState(sessionId: string, state: SessionState): void {
+    const session = this.#sessions.get(sessionId);
+    if (!session || TERMINAL_PHASES.has(session.view.state.phase)) return;
+    this.#setState(sessionId, session, state);
+    if (TERMINAL_PHASES.has(state.phase)) void this.#killPty(sessionId, session);
   }
 
   #handleOutput(sessionId: string, data: string): void {
@@ -245,9 +303,14 @@ export class SessionManager {
     this.#events.state(sessionId, state);
   }
 
-  #nextLabel(worktreeId: string): string {
-    const next = (this.#labelCounters.get(worktreeId) ?? 0) + 1;
-    this.#labelCounters.set(worktreeId, next);
-    return `Agent terminal ${next}`;
+  #nextLabel(worktreeId: string, kind: SessionKind): string {
+    const key = `${kind}\u0000${worktreeId}`;
+    const next = (this.#labelCounters.get(key) ?? 0) + 1;
+    this.#labelCounters.set(key, next);
+    return `${KIND_LABELS[kind]} ${next}`;
   }
+}
+
+function isLive(session: Session): boolean {
+  return session.pty !== null || session.chat !== null;
 }

@@ -21,7 +21,9 @@ import { GateProvider } from './gateProvider.ts';
 import { gitRunnerFor } from './git.ts';
 import { registerIpc, type IpcMainLike } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
-import { keelLogsDir, readLogTail } from './keelLogs.ts';
+import { FIRES_LOG, keelLogsDir, readLogTail, sessionDenies, type SessionDeny } from './keelLogs.ts';
+import { ChatSession } from './chat/chatSession.ts';
+import { startSdkQuery } from './chat/sdkQuery.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
@@ -144,8 +146,11 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
         spawned: (pid, sessionId) => void recordSpawn(appState, sessions, pid, sessionId, log),
         released: (pid) => appState.removeSpawn(pid),
       },
+      startChat: (request, events) =>
+        new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId) }, events, request),
     },
     {
+      chatItem: (sessionId, item) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item),
       data: (sessionId, data) => {
         if (SMOKE_PATH_ENABLED) smokeOutput.set(sessionId, ((smokeOutput.get(sessionId) ?? '') + data).slice(0, 64 * 1024));
         currentWindow()?.webContents.send(EVENT_CHANNELS.sessionData, sessionId, data);
@@ -205,6 +210,11 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     return { worktreePath: location.worktree.path, projectRoot: location.project.root, mainBranch: mainWorktree?.branch ?? null };
   });
   return { runtime, controller, sessions, gate, diff, smokeOutput };
+}
+
+async function readSessionDenies(runtime: Runtime, sessionId: string): Promise<SessionDeny[]> {
+  const tail = await readLogTail(path.join(keelLogsDir(runtime.spawnEnv), FIRES_LOG));
+  return tail.kind === 'read' ? sessionDenies(tail.lines, sessionId) : [];
 }
 
 async function readMetrics(roots: SessionRoot[]): Promise<AppMetrics> {

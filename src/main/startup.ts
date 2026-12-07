@@ -13,6 +13,7 @@ export interface StartedApp {
     | 'snapshot'
     | 'addProjectFrom'
     | 'createSession'
+    | 'createChat'
     | 'closeSession'
     | 'removeProject'
     | 'listBases'
@@ -22,7 +23,7 @@ export interface StartedApp {
     | 'confirmDataDirs'
     | 'confirmPluginDirs'
   >;
-  sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots'>;
+  sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
   diff: Pick<DiffReader, 'summary' | 'file'>;
 }
@@ -70,6 +71,12 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     openApproval: async (chainId) => window.openApproval((await ready()).gate, chainId),
     diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
     diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
+    createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
+    chatItems: (sessionId) => started?.sessions.chat(sessionId)?.items() ?? [],
+    chatSend: (sessionId, text) => started?.sessions.chat(sessionId)?.send(text) ?? false,
+    chatStop: async (sessionId) => started?.sessions.chat(sessionId)?.stop(),
+    chatPermission: (sessionId, itemId, choice) => started?.sessions.chat(sessionId)?.answerPermission(itemId, choice) ?? false,
+    chatAnswer: (sessionId, itemId, answers) => started?.sessions.chat(sessionId)?.answerQuestion(itemId, answers) ?? false,
     writeInput: (sessionId, data) => started?.sessions.write(sessionId, data),
     resize: (sessionId, cols, rows) => started?.sessions.resize(sessionId, cols, rows),
   };

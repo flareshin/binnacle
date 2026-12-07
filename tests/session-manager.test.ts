@@ -254,7 +254,7 @@ test('once closeAll has started, create and createRefused refuse and spawn nothi
   create();
   const closing = manager.closeAll();
   assert.deepEqual(create(), { ok: false, error: 'binnacle is quitting' });
-  assert.deepEqual(manager.createRefused('w1', { kind: 'dev_build', gate: 'gated', detail: 'x' }), { ok: false, error: 'binnacle is quitting' });
+  assert.deepEqual(manager.createRefused('w1', 'terminal', { kind: 'dev_build', gate: 'gated', detail: 'x' }), { ok: false, error: 'binnacle is quitting' });
   assert.equal(ptys.length, 1);
   assert.deepEqual(manager.views(), []);
   void closing;

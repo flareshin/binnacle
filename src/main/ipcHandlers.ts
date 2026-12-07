@@ -1,3 +1,4 @@
+import { isChatMessageText, isChatRequestId, isPermissionChoice, isQuestionAnswers, type ChatItem, type PermissionChoice } from '../shared/chat.ts';
 import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import {
@@ -52,6 +53,12 @@ export interface AppServices {
   openApproval(chainId: string): Promise<OpenApprovalResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
+  createChat(worktreeId: string): Promise<CreateSessionResult>;
+  chatItems(sessionId: string): ChatItem[];
+  chatSend(sessionId: string, text: string): boolean;
+  chatStop(sessionId: string): Promise<void>;
+  chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): boolean;
+  chatAnswer(sessionId: string, itemId: string, answers: string[]): boolean;
   writeInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
 }
@@ -134,6 +141,24 @@ export function registerIpc(
     }
     return services.diffFile(worktreeId, path, full);
   });
+
+  handle(INVOKE_CHANNELS.createChat, (worktreeId) => {
+    if (!isWorktreeId(worktreeId)) return { ok: false, error: INVALID_REQUEST } satisfies CreateSessionResult;
+    return services.createChat(worktreeId);
+  });
+  handle(INVOKE_CHANNELS.chatItems, (sessionId) => (isSessionId(sessionId) ? services.chatItems(sessionId) : []));
+  handle(INVOKE_CHANNELS.chatSend, (sessionId, text) => isSessionId(sessionId) && isChatMessageText(text) && services.chatSend(sessionId, text));
+  handle(INVOKE_CHANNELS.chatStop, async (sessionId) => {
+    if (isSessionId(sessionId)) await services.chatStop(sessionId);
+  });
+  handle(
+    INVOKE_CHANNELS.chatPermission,
+    (sessionId, itemId, choice) => isSessionId(sessionId) && isChatRequestId(itemId) && isPermissionChoice(choice) && services.chatPermission(sessionId, itemId, choice),
+  );
+  handle(
+    INVOKE_CHANNELS.chatAnswer,
+    (sessionId, itemId, answers) => isSessionId(sessionId) && isChatRequestId(itemId) && isQuestionAnswers(answers) && services.chatAnswer(sessionId, itemId, answers),
+  );
 
   listen(SEND_CHANNELS.sessionInput, (sessionId, data) => {
     if (isSessionId(sessionId) && isTerminalInput(data)) services.writeInput(sessionId, data);

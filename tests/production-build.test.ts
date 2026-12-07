@@ -19,3 +19,12 @@ test('the production build compiles the smoke gate to false even when the smoke 
   const gate = /SMOKE_PATH_ENABLED = [^;\n]*/.exec(bundle)?.[0];
   assert.equal(gate, 'SMOKE_PATH_ENABLED = !app.isPackaged || false');
 });
+
+test('the Agent SDK is an exact-pinned runtime dependency loaded from node_modules, and the packaged app leaves out its platform claude', () => {
+  const manifest = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+  assert.equal(manifest.dependencies['@anthropic-ai/claude-agent-sdk'], '0.3.337');
+  const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { files: string[] };
+  assert.ok(builder.files.includes('!node_modules/@anthropic-ai/claude-agent-sdk-*/**'));
+  const config = readFileSync(path.join(REPO, 'electron.vite.config.ts'), 'utf8');
+  assert.match(config, /external: \['node-pty', '@anthropic-ai\/claude-agent-sdk'\]/);
+});

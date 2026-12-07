@@ -24,6 +24,12 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'approval:open',
     'diff:summary',
     'diff:file',
+    'chat:create',
+    'chat:items',
+    'chat:send',
+    'chat:stop',
+    'chat:permission',
+    'chat:answer',
     'session:input',
     'session:resize',
     'session:data',
@@ -33,6 +39,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'menu:command',
     'notice:banner',
     'notice:focus',
+    'chat:item',
   ]);
   for (const channel of channels) assert.doesNotMatch(channel, /approve|push|merge|exec|shell|spawn|env/);
 });

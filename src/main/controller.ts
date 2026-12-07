@@ -10,6 +10,7 @@ import type {
   LoginShellView,
   PluginDirsView,
   RemoveWorktreeResult,
+  SessionKind,
   WorktreeRemovalPlan,
 } from '../shared/ipc.ts';
 import { changedFilesMessage } from '../shared/worktreeFolder.ts';
@@ -24,6 +25,9 @@ import { startSession } from './sessionStart.ts';
 import { scanSettings, settingsSources, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
+
+const CHAT_NOMINAL_COLS = 120;
+const CHAT_NOMINAL_ROWS = 32;
 
 export interface Runtime {
   host: HostIdentity;
@@ -153,10 +157,18 @@ export class AppController {
     return result;
   }
 
-  async createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult> {
+  createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult> {
+    return this.#startSession(worktreeId, 'terminal', cols, rows);
+  }
+
+  createChat(worktreeId: string): Promise<CreateSessionResult> {
+    return this.#startSession(worktreeId, 'chat', CHAT_NOMINAL_COLS, CHAT_NOMINAL_ROWS);
+  }
+
+  async #startSession(worktreeId: string, kind: SessionKind, cols: number, rows: number): Promise<CreateSessionResult> {
     const { runtime, projects, sessions, isPackaged, detectGate, log, firstLaunch } = this.#deps;
     if (!firstLaunch.dataDirsConfirmed) {
-      log('session.refused_data_dirs_unconfirmed', { worktreeId });
+      log('session.refused_data_dirs_unconfirmed', { worktreeId, kind });
       return { ok: false, error: 'Confirm the data directories first' };
     }
     const location = projects.locate(worktreeId);
@@ -172,7 +184,7 @@ export class AppController {
         sessions,
         log,
       },
-      { worktreeId, cwd: location.worktree.path, claudePath: claude, env: runtime.spawnEnv, cols, rows },
+      { worktreeId, kind, cwd: location.worktree.path, claudePath: claude, env: runtime.spawnEnv, cols, rows },
     );
     if (result.ok) this.#deps.notifyChanged();
     return result;

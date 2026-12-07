@@ -53,7 +53,7 @@ test('the keel argv table builds only evidence check and evidence show', () => {
 
 test('only the known modules spawn processes, and every keel call takes its argv from the table', () => {
   const spawners = sourceFiles().filter((file) => PROCESS_SPAWNERS.test(readFileSync(file, 'utf8'))).map((file) => path.relative(SRC, file)).sort();
-  assert.deepEqual(spawners, ['main/gateCheck.ts', 'main/git.ts', 'main/loginShell.ts', 'main/nodePty.ts', 'main/orphans.ts', 'main/processControl.ts']);
+  assert.deepEqual(spawners, ['main/chat/chatProcess.ts', 'main/gateCheck.ts', 'main/git.ts', 'main/loginShell.ts', 'main/nodePty.ts', 'main/orphans.ts', 'main/processControl.ts']);
   for (const file of sourceFiles()) {
     const text = readFileSync(file, 'utf8');
     for (const line of text.split('\n').filter((candidate) => /\b(runKeel|run)\(keelPath/.test(candidate))) {

@@ -10,7 +10,7 @@ export default defineConfig({
       outDir: 'dist/main',
       rollupOptions: {
         input: 'src/main/index.ts',
-        external: ['node-pty'],
+        external: ['node-pty', '@anthropic-ai/claude-agent-sdk'],
       },
     },
   },
