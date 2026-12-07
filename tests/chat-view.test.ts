@@ -15,7 +15,7 @@ test('Enter sends, Shift+Enter makes a newline, and Enter during IME composition
 
 test('items are upserted by id in arrival order', () => {
   const first: ChatItem = { kind: 'message', id: 'u1', author: 'You', text: 'hi' };
-  const card: ChatItem = { kind: 'permission', id: 'p2', tool: 'Bash', target: 'ls', detail: null, resolution: null };
+  const card: ChatItem = { kind: 'permission', id: 'p2', tool: 'Bash', target: 'ls', detail: null, allowSession: true, resolution: null };
   const items = upsertItem(upsertItem([], first), card);
   assert.deepEqual(upsertItem(items, { ...card, resolution: 'deny' }), [first, { ...card, resolution: 'deny' }]);
 });

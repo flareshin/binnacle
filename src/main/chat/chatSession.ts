@@ -3,7 +3,7 @@ import type { ChatItem, PermissionChoice, PermissionResolution } from '../../sha
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
-import { assistantParts, questionsFrom, toolCallItem, toolResults, toolTarget } from './chatItems.ts';
+import { assistantParts, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import { CHAT_PERMISSION_MODE, type ChatQuery, type ChatQueryStarter } from './chatQuery.ts';
 import { InputQueue } from './inputQueue.ts';
@@ -35,7 +35,7 @@ export interface ChatSessionDeps {
 }
 
 type Pending =
-  | { kind: 'permission'; itemId: string; sessionKey: string; resolve: (result: PermissionResult) => void }
+  | { kind: 'permission'; itemId: string; sessionKey: string | null; resolve: (result: PermissionResult) => void }
   | { kind: 'question'; itemId: string; input: Record<string, unknown>; resolve: (result: PermissionResult) => void };
 
 export class ChatSession {
@@ -112,7 +112,10 @@ export class ChatSession {
   answerPermission(itemId: string, choice: PermissionChoice): boolean {
     const pending = this.#pending.get(itemId);
     if (pending?.kind !== 'permission') return false;
-    if (choice === 'allow_session') this.#allowedThisSession.add(pending.sessionKey);
+    if (choice === 'allow_session') {
+      if (pending.sessionKey === null) return false;
+      this.#allowedThisSession.add(pending.sessionKey);
+    }
     this.#settle(itemId, choice, choice === 'deny' ? { behavior: 'deny', message: DENIED_BY_OWNER } : { behavior: 'allow' });
     return true;
   }
@@ -211,13 +214,13 @@ export class ChatSession {
     if (this.#closed) return Promise.resolve({ behavior: 'deny', message: CANCELLED_BY_STOP });
     if (tool === QUESTION_TOOL) return this.#ask(input, signal);
     const target = toolTarget(input);
-    const sessionKey = `${tool}\u0000${target}`;
-    if (this.#allowedThisSession.has(sessionKey)) {
+    const sessionKey = sessionAllowKey(tool, input);
+    if (sessionKey !== null && this.#allowedThisSession.has(sessionKey)) {
       this.#deps.log('chat.permission_session_allowed', { sessionId: this.#request.sessionId, tool, target });
       return Promise.resolve({ behavior: 'allow' });
     }
     const itemId = this.#newId('p');
-    this.#upsert({ kind: 'permission', id: itemId, tool, target, detail: title, resolution: null });
+    this.#upsert({ kind: 'permission', id: itemId, tool, target, detail: title, allowSession: sessionKey !== null, resolution: null });
     return this.#awaitAnswer(signal, itemId, (resolve) => ({ kind: 'permission', itemId, sessionKey, resolve }));
   }
 

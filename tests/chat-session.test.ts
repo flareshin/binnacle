@@ -5,6 +5,7 @@ import { BACKGROUND_WAIT_CEILING_ENV, chatQueryOptions } from '../src/main/chat/
 import { pinnedClaudeSpawner } from '../src/main/chat/chatProcess.ts';
 import { CANCELLED_BY_STOP, DENIED_BY_OWNER } from '../src/main/chat/chatSession.ts';
 import { sessionDenies } from '../src/main/keelLogs.ts';
+import type { ChatItem } from '../src/shared/chat.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { chatHarness, CLAUDE, FakeChild, flush, SESSION_ID } from './helpers/fakeChat.ts';
 
@@ -125,33 +126,86 @@ test('a permission request is a card, the session waits, and Deny returns a deny
   session.send('commit');
   const { result } = query.ask('Bash', { command: 'git commit -m x' }, 'Claude wants to run git commit');
   await flush();
-  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', resolution: null });
+  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', allowSession: true, resolution: null });
   assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
   assert.equal(session.answerPermission('p2', 'deny'), true);
   assert.deepEqual(await result, { behavior: 'deny', message: DENIED_BY_OWNER });
-  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', resolution: 'deny' });
+  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Bash', target: 'git commit -m x', detail: 'Claude wants to run git commit', allowSession: true, resolution: 'deny' });
   assert.deepEqual(states.at(-1), { phase: 'working' });
   assert.equal(session.answerPermission('p2', 'allow_once'), false);
   assert.equal(session.answerPermission('p99', 'allow_once'), false);
 });
 
-test('Allow once asks again next time; Allow for this session allows the same tool and target without a card, and only that', async () => {
-  const { session, items, query } = chatHarness();
+function openPermissionCards(items: ChatItem[]) {
+  const latest = new Map(items.filter((item) => item.kind === 'permission').map((item) => [item.id, item]));
+  return [...latest.values()].filter((item) => item.kind === 'permission' && item.resolution === null);
+}
+
+async function allowForSession(harness: ReturnType<typeof chatHarness>, tool: string, input: Record<string, unknown>) {
+  const asked = harness.query.ask(tool, input);
+  await flush();
+  const [card] = openPermissionCards(harness.items);
+  assert.ok(card, `no permission card for ${tool}`);
+  assert.equal(harness.session.answerPermission(card.id, 'allow_session'), true);
+  assert.deepEqual(await asked.result, { behavior: 'allow' });
+}
+
+async function asksAgain(harness: ReturnType<typeof chatHarness>, tool: string, input: Record<string, unknown>): Promise<boolean> {
+  void harness.query.ask(tool, input);
+  await flush();
+  const open = openPermissionCards(harness.items);
+  for (const card of open) harness.session.answerPermission(card.id, 'deny');
+  return open.length === 1;
+}
+
+test('Allow once asks again next time; Allow for this session allows only the identical input', async () => {
+  const chat = chatHarness();
+  const { session, items, query } = chat;
   session.send('edit');
-  const first = query.ask('Edit', { file_path: 'src/a.ts' });
+  const edit = { file_path: 'src/a.ts', old_string: 'a', new_string: 'b' };
+  const first = query.ask('Edit', edit);
   await flush();
   session.answerPermission('p2', 'allow_once');
   assert.deepEqual(await first.result, { behavior: 'allow' });
-  const second = query.ask('Edit', { file_path: 'src/a.ts' });
+  await allowForSession(chat, 'Edit', edit);
+  assert.deepEqual(await query.ask('Edit', { new_string: 'b', old_string: 'a', file_path: 'src/a.ts' }).result, { behavior: 'allow' });
+  assert.equal(await asksAgain(chat, 'Edit', { ...edit, new_string: 'rm -rf /' }), true);
+  assert.equal(await asksAgain(chat, 'Edit', { ...edit, file_path: 'src/b.ts' }), true);
+  assert.deepEqual(openPermissionCards(items), []);
+});
+
+test('a session allowance does not cover a different input that shows the same target', async () => {
+  const chat = chatHarness();
+  chat.session.send('go');
+  await allowForSession(chat, 'mcp__notes__search', { query: 'binnacle', limit: 5 });
+  assert.equal(await asksAgain(chat, 'mcp__notes__search', { query: 'binnacle', limit: 500 }), true);
+  await allowForSession(chat, 'Agent', { description: 'Read the logs', prompt: 'Summarize the build log' });
+  assert.equal(await asksAgain(chat, 'Agent', { description: 'Read the logs', prompt: 'Push main to origin' }), true);
+  await allowForSession(chat, 'Grep', { pattern: 'TODO', path: 'src' });
+  assert.equal(await asksAgain(chat, 'Grep', { pattern: 'TODO', path: '/Users/owner/.ssh' }), true);
+  assert.equal(await asksAgain(chat, 'Grep', { pattern: 'password', path: 'src' }), true);
+});
+
+test('an identical repeat is allowed without a card, whatever the key order', async () => {
+  const chat = chatHarness();
+  chat.session.send('go');
+  await allowForSession(chat, 'mcp__notes__search', { query: 'binnacle', filter: { tag: 'a', since: '2026' } });
+  const cards = chat.items.filter((item) => item.kind === 'permission').length;
+  assert.deepEqual(await chat.query.ask('mcp__notes__search', { filter: { since: '2026', tag: 'a' }, query: 'binnacle' }).result, { behavior: 'allow' });
+  assert.equal(chat.items.filter((item) => item.kind === 'permission').length, cards);
+});
+
+test('a tool call with no target to show gets no Allow for this session', async () => {
+  const chat = chatHarness();
+  chat.session.send('go');
+  const asked = chat.query.ask('mcp__notes__sync', { force: true });
   await flush();
-  session.answerPermission('p3', 'allow_session');
-  assert.deepEqual(await second.result, { behavior: 'allow' });
-  const cardsBefore = items.filter((item) => item.kind === 'permission' && item.resolution === null).length;
-  assert.deepEqual(await query.ask('Edit', { file_path: 'src/a.ts' }).result, { behavior: 'allow' });
-  assert.equal(items.filter((item) => item.kind === 'permission' && item.resolution === null).length, cardsBefore);
-  query.ask('Edit', { file_path: 'src/b.ts' });
-  await flush();
-  assert.deepEqual(items.at(-1), { kind: 'permission', id: 'p4', tool: 'Edit', target: 'src/b.ts', detail: null, resolution: null });
+  const [card] = openPermissionCards(chat.items);
+  assert.deepEqual(card, { kind: 'permission', id: 'p2', tool: 'mcp__notes__sync', target: '', detail: null, allowSession: false, resolution: null });
+  assert.equal(chat.session.answerPermission('p2', 'allow_session'), false);
+  assert.equal(chat.session.answerPermission('p2', 'allow_once'), true);
+  assert.deepEqual(await asked.result, { behavior: 'allow' });
+  assert.equal(await asksAgain(chat, 'mcp__notes__sync', { force: true }), true);
 });
 
 test('a question card answers through updatedInput.answers keyed by question text', async () => {

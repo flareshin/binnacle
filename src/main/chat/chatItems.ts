@@ -41,6 +41,21 @@ export function toolTarget(input: Record<string, unknown>): string {
   return '';
 }
 
+export function sessionAllowKey(tool: string, input: Record<string, unknown>): string | null {
+  if (toolTarget(input) === '') return null;
+  return `${tool}\u0000${canonicalJson(input)}`;
+}
+
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(sortedKeys(value));
+}
+
+function sortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]));
+}
+
 export function toolCallItem(part: Extract<AssistantPart, { kind: 'tool_use' }>): Extract<ChatItem, { kind: 'tool_call' }> {
   return {
     kind: 'tool_call',
