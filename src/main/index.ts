@@ -1,97 +1,159 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { access, constants } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, session as electronSession, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import {
-  EVENT_CHANNELS,
-  INVOKE_CHANNELS,
-  SEND_CHANNELS,
-  type AddProjectResult,
-  type AppMetrics,
-  type AppSnapshot,
-  type BinaryView,
-  type CreateSessionResult,
-  type LoginShellView,
-} from '../shared/ipc.ts';
+import { app, BrowserWindow, dialog, ipcMain, session as electronSession } from 'electron';
+import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
-import { runGit } from './git.ts';
-import { isSessionId, isTerminalDimension, isTerminalInput, isWorktreeId } from './ipcArgs.ts';
+import { AppController, type Runtime } from './controller.ts';
+import { detectGate, execKeel } from './gateCheck.ts';
+import { gitRunnerFor } from './git.ts';
+import { registerIpc, type IpcMainLike, type IpcSender } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
 import { readLoginShellValues, type ShellRunner } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
+import { ObservedStore } from './observedStore.ts';
+import { processStartTime, psProcessLookup, reapOrphans } from './orphans.ts';
 import { osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
 import { ProjectRegistry } from './projects.ts';
-import { SESSION_CAP, SessionManager } from './sessionManager.ts';
-import { buildSpawnEnv, hostIdentityFrom, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
+import { ProjectStore } from './projectStore.ts';
+import { SessionManager } from './sessionManager.ts';
+import { watchSettings } from './settingsEnv.ts';
+import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
+import { buildSpawnEnv, hostIdentityFrom, type SpawnEnv } from './spawnEnv.ts';
 
 const RENDERER_INDEX = path.join(import.meta.dirname, '../renderer/index.html');
 const PRELOAD_SCRIPT = path.join(import.meta.dirname, '../preload/index.cjs');
 const ESTIMATE_REFRESH_MS = 500;
-const SMOKE_REPO_VARIABLE = 'BINNACLE_SMOKE_REPO';
-const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_OUTPUT_TIMEOUT_MS = 20_000;
-const SMOKE_SETTLE_MS = 4000;
-const SMOKE_OUTPUT_LIMIT = 64 * 1024;
-const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
-
-interface Runtime {
-  host: HostIdentity;
-  binaries: BinaryView[];
-  loginShell: LoginShellView;
-  spawnEnv: SpawnEnv;
-}
 
 const killTree = (pid: number) => killSessionTree(pid, osProcessControl);
 
-void main();
+const smoke = smokeRequest(process.env);
+if (smoke?.userData) app.setPath('userData', smoke.userData);
+
+if (app.requestSingleInstanceLock()) void main();
+else app.quit();
 
 async function main(): Promise<void> {
   await app.whenReady();
   const log = createFileLogger(path.join(app.getPath('logs'), 'main.log'));
-  log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid });
+  const dataDir = app.getPath('userData');
+  log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid, dataDir });
+
+  const observed = new ObservedStore(dataDir);
+  const observedLoad = observed.load();
+  if (!observedLoad.ok) log('observed.load_failed', { file: observed.file, error: observedLoad.error });
+  await reapEarlierSessions(observed, log);
 
   const runtime = await prepareRuntime(log);
-  const projects = new ProjectRegistry();
+  const dataDirChanges = observed.seeDataDirs(runtime.loginShell.status === 'read' ? runtime.loginShell.values : null);
+  const firstLaunch = { dataDirsConfirmed: observed.state().dataDirsConfirmedAt !== null, dataDirChanges };
+  log('first_launch.state', { ...firstLaunch, observedFile: observed.file });
+
   let window: BrowserWindow | null = null;
-  const smokeOutput = new Map<string, string>();
+  const smokeOutput: SmokeOutput = new Map();
   const sessions = new SessionManager(
-    { spawnPty: spawnNodePty, killTree, now: () => performance.now(), newSessionId: randomUUID, log },
+    {
+      spawnPty: spawnNodePty,
+      killTree,
+      now: () => performance.now(),
+      newSessionId: randomUUID,
+      log,
+      watchSettings: (files, onFinding) => watchSettings(files, onFinding),
+      records: {
+        spawned: (pid, sessionId) => void recordSpawn(observed, sessions, pid, sessionId, log),
+        released: (pid) => observed.removeSpawn(pid),
+      },
+    },
     {
       data: (sessionId, data) => {
-        if (SMOKE_PATH_ENABLED) smokeOutput.set(sessionId, ((smokeOutput.get(sessionId) ?? '') + data).slice(0, SMOKE_OUTPUT_LIMIT));
+        if (SMOKE_PATH_ENABLED) smokeOutput.set(sessionId, ((smokeOutput.get(sessionId) ?? '') + data).slice(0, 64 * 1024));
         window?.webContents.send(EVENT_CHANNELS.sessionData, sessionId, data);
       },
       state: (sessionId, state) => {
-        log('session.state', { sessionId, phase: state.phase });
+        log('session.state', { sessionId, state });
         window?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
       },
     },
   );
+
+  const notifyChanged = () => window?.webContents.send(EVENT_CHANNELS.appChanged);
+  const git = gitRunnerFor(runtime.spawnEnv);
+  const controller = new AppController({
+    isPackaged: app.isPackaged,
+    runtime,
+    projects: new ProjectRegistry(),
+    projectStore: new ProjectStore(dataDir),
+    observed,
+    sessions,
+    firstLaunch,
+    git,
+    pathExists: existsSync,
+    detectGate: (cwd) => detectGate(execKeel, binaryPath(runtime.binaries, 'keel'), cwd, runtime.spawnEnv),
+    log,
+    notifyChanged,
+    now: () => new Date(),
+  });
+  await controller.restoreProjects();
 
   denyAllPermissionRequests();
   window = createWindow(log);
   window.on('closed', () => {
     window = null;
   });
-  const notifyChanged = () => window?.webContents.send(EVENT_CHANNELS.appChanged);
-  registerIpc({ runtime, projects, sessions, log, getWindow: () => window, notifyChanged });
+  registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, {
+    snapshot: () => controller.snapshot(),
+    metrics: (): AppMetrics => ({
+      totalMb: Math.round(app.getAppMetrics().reduce((sum, metric) => sum + metric.memory.workingSetSize, 0) / 1024),
+    }),
+    addProject: async () => {
+      const folder = await pickFolder(window);
+      return folder === null ? { ok: false, error: 'Cancelled' } : controller.addProjectFrom(folder);
+    },
+    createSession: (worktreeId, cols, rows) => controller.createSession(worktreeId, cols, rows),
+    closeSession: (sessionId) => controller.closeSession(sessionId),
+    removeProject: (projectId) => controller.removeProject(projectId),
+    listBases: (projectId) => controller.listBases(projectId),
+    createWorktree: (projectId, base, branch) => controller.createWorktree(projectId, base, branch),
+    removalPlan: (worktreeId) => controller.removalPlan(worktreeId),
+    removeWorktree: (worktreeId) => controller.removeWorktree(worktreeId),
+    confirmDataDirs: () => controller.confirmDataDirs(),
+    quit: () => app.quit(),
+    writeInput: (sessionId, data) => sessions.write(sessionId, data),
+    resize: (sessionId, cols, rows) => sessions.resize(sessionId, cols, rows),
+  }, log);
   setInterval(() => sessions.refreshEstimates(), ESTIMATE_REFRESH_MS);
   quitAfterClosingSessions(sessions, log);
   app.on('window-all-closed', () => app.quit());
 
   await probeClaude(runtime, log);
-  const smokeRepo = process.env[SMOKE_REPO_VARIABLE];
-  if (SMOKE_PATH_ENABLED && smokeRepo) {
-    await runSmoke(smokeRepo, { runtime, projects, sessions, log, window, notifyChanged, smokeOutput });
-  } else if (smokeRepo) {
-    log('smoke.ignored', { packaged: app.isPackaged });
+  if (smoke && SMOKE_PATH_ENABLED) await runSmoke(smoke, { controller, sessions, log, window, smokeOutput, quit: () => app.quit() });
+  else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
+}
+
+async function reapEarlierSessions(observed: ObservedStore, log: Logger): Promise<void> {
+  const records = observed.state().spawned;
+  try {
+    const entries = await reapOrphans(records, psProcessLookup, killTree);
+    for (const entry of entries) log(entry.outcome === 'reaped' ? 'orphan.reaped' : 'orphan.left_alone', { ...entry });
+  } catch (error) {
+    log('orphan.scan_failed', { records: records.length, message: error instanceof Error ? error.message : String(error) });
+  }
+  if (records.length > 0) observed.clearSpawns();
+}
+
+async function recordSpawn(observed: ObservedStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {
+  try {
+    const startedAt = await processStartTime(pid);
+    if (startedAt === null || !sessions.isRunning(sessionId)) return;
+    observed.addSpawn({ pid, startedAt, sessionId });
+  } catch (error) {
+    log('observed.record_failed', { pid, message: error instanceof Error ? error.message : String(error) });
   }
 }
 
@@ -125,6 +187,14 @@ async function probeClaude(runtime: Runtime, log: Logger): Promise<void> {
     env: runtime.spawnEnv,
   });
   log('probe.claude_version', { via: 'node-pty', file: claude, ...result });
+}
+
+async function pickFolder(window: BrowserWindow | null): Promise<string | null> {
+  const picked = window
+    ? await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
+    : await dialog.showOpenDialog({ properties: ['openDirectory'] });
+  const folder = picked.filePaths[0];
+  return picked.canceled || folder === undefined ? null : folder;
 }
 
 function createWindow(log: Logger): BrowserWindow {
@@ -168,96 +238,7 @@ function denyAllPermissionRequests(): void {
   electronSession.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 }
 
-interface IpcContext {
-  runtime: Runtime;
-  projects: ProjectRegistry;
-  sessions: SessionManager;
-  log: Logger;
-  getWindow: () => BrowserWindow | null;
-  notifyChanged: () => void;
-}
-
-function registerIpc({ runtime, projects, sessions, log, getWindow, notifyChanged }: IpcContext): void {
-  const handle = <Result>(channel: string, handler: (...args: unknown[]) => Promise<Result> | Result) => {
-    ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
-      if (!isAppFrame(event)) throw new Error(`refused ${channel} from ${event.senderFrame?.url ?? 'unknown frame'}`);
-      return handler(...args);
-    });
-  };
-  const listen = (channel: string, handler: (...args: unknown[]) => void) => {
-    ipcMain.on(channel, (event: IpcMainEvent, ...args: unknown[]) => {
-      if (isAppFrame(event)) handler(...args);
-      else log('ipc.refused', { channel });
-    });
-  };
-
-  handle(INVOKE_CHANNELS.snapshot, (): AppSnapshot => ({
-    isPackaged: app.isPackaged,
-    loginShell: runtime.loginShell,
-    binaries: runtime.binaries,
-    projects: projects.views(),
-    sessions: sessions.views(),
-    sessionCap: SESSION_CAP,
-  }));
-
-  handle(INVOKE_CHANNELS.metrics, (): AppMetrics => {
-    const workingSetKb = app.getAppMetrics().reduce((sum, metric) => sum + metric.memory.workingSetSize, 0);
-    return { totalMb: Math.round(workingSetKb / 1024) };
-  });
-
-  handle(INVOKE_CHANNELS.addProject, async (): Promise<AddProjectResult> => {
-    const window = getWindow();
-    const picked = window
-      ? await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
-      : await dialog.showOpenDialog({ properties: ['openDirectory'] });
-    const folder = picked.filePaths[0];
-    if (picked.canceled || folder === undefined) return { ok: false, error: 'Cancelled' };
-    const result = await projects.addFromFolder(folder, (name, cwd) => runGit(name, cwd, runtime.spawnEnv));
-    log('project.add', result.ok ? { ok: true, root: result.project.root, worktrees: result.project.worktrees.length } : result);
-    if (result.ok) notifyChanged();
-    return result;
-  });
-
-  handle(INVOKE_CHANNELS.createSession, (worktreeId, cols, rows): CreateSessionResult => {
-    if (!isWorktreeId(worktreeId) || !isTerminalDimension(cols) || !isTerminalDimension(rows)) {
-      return { ok: false, error: 'Invalid session request' };
-    }
-    const result = createSessionIn(worktreeId, cols, rows, runtime, projects, sessions);
-    if (result.ok) notifyChanged();
-    return result;
-  });
-
-  handle(INVOKE_CHANNELS.closeSession, async (sessionId) => {
-    if (!isSessionId(sessionId)) return;
-    await sessions.close(sessionId);
-    notifyChanged();
-  });
-
-  listen(SEND_CHANNELS.sessionInput, (sessionId, data) => {
-    if (isSessionId(sessionId) && isTerminalInput(data)) sessions.write(sessionId, data);
-  });
-
-  listen(SEND_CHANNELS.sessionResize, (sessionId, cols, rows) => {
-    if (isSessionId(sessionId) && isTerminalDimension(cols) && isTerminalDimension(rows)) sessions.resize(sessionId, cols, rows);
-  });
-}
-
-function createSessionIn(
-  worktreeId: string,
-  cols: number,
-  rows: number,
-  runtime: Runtime,
-  projects: ProjectRegistry,
-  sessions: SessionManager,
-): CreateSessionResult {
-  const cwd = projects.worktreePath(worktreeId);
-  if (cwd === null) return { ok: false, error: 'Unknown worktree' };
-  const claude = binaryPath(runtime.binaries, 'claude');
-  if (claude === null) return { ok: false, error: 'claude not found' };
-  return sessions.create({ worktreeId, cwd, claudePath: claude, env: runtime.spawnEnv, cols, rows });
-}
-
-function isAppFrame(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+function isAppFrame(event: IpcSender): boolean {
   const url = event.senderFrame?.url;
   if (!url?.startsWith('file:')) return false;
   return fileURLToPath(url) === RENDERER_INDEX;
@@ -275,63 +256,6 @@ function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
       app.quit();
     });
   });
-}
-
-interface SmokeContext {
-  runtime: Runtime;
-  projects: ProjectRegistry;
-  sessions: SessionManager;
-  log: Logger;
-  window: BrowserWindow;
-  notifyChanged: () => void;
-  smokeOutput: Map<string, string>;
-}
-
-async function runSmoke(repo: string, context: SmokeContext): Promise<void> {
-  const { runtime, projects, sessions, log, window, notifyChanged, smokeOutput } = context;
-  await rendererReady(window);
-  const added = await projects.addFromFolder(repo, (name, cwd) => runGit(name, cwd, runtime.spawnEnv));
-  log('smoke.project', added.ok ? { root: added.project.root, worktrees: added.project.worktrees } : added);
-  notifyChanged();
-  const worktree = added.ok ? added.project.worktrees[0] : undefined;
-  const created = worktree ? createSessionIn(worktree.id, 120, 32, runtime, projects, sessions) : null;
-  log('smoke.session', created ?? { ok: false, error: 'no worktree' });
-  notifyChanged();
-  if (created?.ok) {
-    const sessionId = created.session.id;
-    const bytes = await waitForOutput(smokeOutput, sessionId);
-    await sleep(SMOKE_SETTLE_MS);
-    const text = (smokeOutput.get(sessionId) ?? '').replace(ANSI_SEQUENCE, '').replace(/\s+/g, ' ').trim();
-    log('smoke.output', { sessionId, firstOutputBytes: bytes, totalChars: smokeOutput.get(sessionId)?.length ?? 0, excerpt: text.slice(0, 400) });
-    log('smoke.views', { sessions: sessions.views() });
-    await captureWindow(window, 'smoke-session.png', log);
-    await sessions.close(sessionId);
-    notifyChanged();
-    await sleep(1000);
-    await captureWindow(window, 'smoke-closed.png', log);
-  }
-  log('smoke.quit', { running: sessions.runningCount() });
-  app.quit();
-}
-
-function rendererReady(window: BrowserWindow): Promise<void> {
-  if (!window.webContents.isLoading()) return Promise.resolve();
-  return new Promise((resolve) => window.webContents.once('did-finish-load', () => resolve()));
-}
-
-async function waitForOutput(output: Map<string, string>, sessionId: string): Promise<number> {
-  for (let waited = 0; waited < SMOKE_OUTPUT_TIMEOUT_MS; waited += 100) {
-    const received = output.get(sessionId)?.length ?? 0;
-    if (received > 0) return received;
-    await sleep(100);
-  }
-  return 0;
-}
-
-async function captureWindow(window: BrowserWindow, fileName: string, log: Logger): Promise<void> {
-  const file = path.join(app.getPath('logs'), fileName);
-  writeFileSync(file, (await window.webContents.capturePage()).toPNG());
-  log('smoke.capture', { file });
 }
 
 async function isExecutable(file: string): Promise<boolean> {

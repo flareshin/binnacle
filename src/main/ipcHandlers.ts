@@ -1,0 +1,111 @@
+import {
+  INVOKE_CHANNELS,
+  SEND_CHANNELS,
+  type AddProjectResult,
+  type AppMetrics,
+  type AppSnapshot,
+  type BaseBranchList,
+  type CreateSessionResult,
+  type CreateWorktreeResult,
+  type RemoveWorktreeResult,
+  type WorktreeRemovalPlan,
+} from '../shared/ipc.ts';
+import {
+  isProjectId,
+  isRefArg,
+  isSessionId,
+  isTerminalDimension,
+  isTerminalInput,
+  isWorktreeId,
+} from './ipcArgs.ts';
+
+export interface IpcSender {
+  senderFrame?: { url: string } | null;
+}
+
+export interface IpcMainLike {
+  handle(channel: string, listener: (event: IpcSender, ...args: unknown[]) => unknown): void;
+  on(channel: string, listener: (event: IpcSender, ...args: unknown[]) => void): void;
+}
+
+export interface AppServices {
+  snapshot(): AppSnapshot;
+  metrics(): AppMetrics;
+  addProject(): Promise<AddProjectResult>;
+  createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult>;
+  closeSession(sessionId: string): Promise<void>;
+  removeProject(projectId: string): Promise<void>;
+  listBases(projectId: string): Promise<BaseBranchList>;
+  createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult>;
+  removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
+  removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
+  confirmDataDirs(): void;
+  quit(): void;
+  writeInput(sessionId: string, data: string): void;
+  resize(sessionId: string, cols: number, rows: number): void;
+}
+
+export const INVALID_REQUEST = 'Invalid request';
+
+export function registerIpc(
+  ipc: IpcMainLike,
+  isAppFrame: (event: IpcSender) => boolean,
+  services: AppServices,
+  log: (event: string, fields: Record<string, unknown>) => void,
+): void {
+  const handle = (channel: string, handler: (...args: unknown[]) => unknown) => {
+    ipc.handle(channel, (event, ...args) => {
+      if (!isAppFrame(event)) throw new Error(`refused ${channel} from ${event.senderFrame?.url ?? 'unknown frame'}`);
+      return handler(...args);
+    });
+  };
+  const listen = (channel: string, handler: (...args: unknown[]) => void) => {
+    ipc.on(channel, (event, ...args) => {
+      if (isAppFrame(event)) handler(...args);
+      else log('ipc.refused', { channel });
+    });
+  };
+
+  handle(INVOKE_CHANNELS.snapshot, () => services.snapshot());
+  handle(INVOKE_CHANNELS.metrics, () => services.metrics());
+  handle(INVOKE_CHANNELS.addProject, () => services.addProject());
+  handle(INVOKE_CHANNELS.createSession, (worktreeId, cols, rows) => {
+    if (!isWorktreeId(worktreeId) || !isTerminalDimension(cols) || !isTerminalDimension(rows)) {
+      return { ok: false, error: 'Invalid session request' } satisfies CreateSessionResult;
+    }
+    return services.createSession(worktreeId, cols, rows);
+  });
+  handle(INVOKE_CHANNELS.closeSession, async (sessionId) => {
+    if (isSessionId(sessionId)) await services.closeSession(sessionId);
+  });
+  handle(INVOKE_CHANNELS.removeProject, async (projectId) => {
+    if (isProjectId(projectId)) await services.removeProject(projectId);
+  });
+  handle(INVOKE_CHANNELS.listBases, (projectId) => {
+    if (!isProjectId(projectId)) return { ok: false, error: INVALID_REQUEST } satisfies BaseBranchList;
+    return services.listBases(projectId);
+  });
+  handle(INVOKE_CHANNELS.createWorktree, (projectId, base, branch) => {
+    if (!isProjectId(projectId) || !isRefArg(base) || !isRefArg(branch)) {
+      return { ok: false, error: INVALID_REQUEST } satisfies CreateWorktreeResult;
+    }
+    return services.createWorktree(projectId, base, branch);
+  });
+  handle(INVOKE_CHANNELS.removalPlan, (worktreeId) => {
+    if (!isWorktreeId(worktreeId)) return { ok: false, error: INVALID_REQUEST } satisfies WorktreeRemovalPlan;
+    return services.removalPlan(worktreeId);
+  });
+  handle(INVOKE_CHANNELS.removeWorktree, (worktreeId) => {
+    if (!isWorktreeId(worktreeId)) return { ok: false, error: INVALID_REQUEST } satisfies RemoveWorktreeResult;
+    return services.removeWorktree(worktreeId);
+  });
+  handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
+  handle(INVOKE_CHANNELS.quit, () => services.quit());
+
+  listen(SEND_CHANNELS.sessionInput, (sessionId, data) => {
+    if (isSessionId(sessionId) && isTerminalInput(data)) services.writeInput(sessionId, data);
+  });
+  listen(SEND_CHANNELS.sessionResize, (sessionId, cols, rows) => {
+    if (isSessionId(sessionId) && isTerminalDimension(cols) && isTerminalDimension(rows)) services.resize(sessionId, cols, rows);
+  });
+}

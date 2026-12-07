@@ -18,3 +18,14 @@ export function isTerminalDimension(value: unknown): value is number {
 export function isTerminalInput(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_INPUT_CHARS;
 }
+
+const PROJECT_ID_PATTERN = /^p[0-9]{1,9}$/;
+export const MAX_REF_ARG_CHARS = 200;
+
+export function isProjectId(value: unknown): value is string {
+  return typeof value === 'string' && PROJECT_ID_PATTERN.test(value);
+}
+
+export function isRefArg(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_REF_ARG_CHARS;
+}

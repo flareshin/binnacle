@@ -1,0 +1,205 @@
+import path from 'node:path';
+import type {
+  AddProjectResult,
+  AppSnapshot,
+  BaseBranchList,
+  BinaryView,
+  CreateSessionResult,
+  CreateWorktreeResult,
+  FirstLaunchView,
+  LoginShellView,
+  RemoveWorktreeResult,
+  WorktreeRemovalPlan,
+} from '../shared/ipc.ts';
+import { changedFilesMessage } from '../shared/worktreeFolder.ts';
+import { binaryPath } from './binaries.ts';
+import type { GateDetection } from './gateCheck.ts';
+import type { GitRunner } from './git.ts';
+import type { ObservedStore } from './observedStore.ts';
+import type { ProjectRegistry } from './projects.ts';
+import type { ProjectStore } from './projectStore.ts';
+import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
+import { startSession } from './sessionStart.ts';
+import { scanSettings, settingsSources } from './settingsEnv.ts';
+import type { HostIdentity, SpawnEnv } from './spawnEnv.ts';
+import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
+
+export interface Runtime {
+  host: HostIdentity;
+  binaries: BinaryView[];
+  loginShell: LoginShellView;
+  spawnEnv: SpawnEnv;
+}
+
+export interface ControllerDeps {
+  isPackaged: boolean;
+  runtime: Runtime;
+  projects: ProjectRegistry;
+  projectStore: ProjectStore;
+  observed: ObservedStore;
+  sessions: SessionManager;
+  firstLaunch: FirstLaunchView;
+  git: GitRunner;
+  pathExists: PathExists;
+  detectGate: (cwd: string) => Promise<GateDetection>;
+  log: (event: string, fields?: Record<string, unknown>) => void;
+  notifyChanged: () => void;
+  now: () => Date;
+}
+
+export class AppController {
+  readonly #deps: ControllerDeps;
+
+  constructor(deps: ControllerDeps) {
+    this.#deps = deps;
+  }
+
+  snapshot(): AppSnapshot {
+    const { isPackaged, runtime, projects, sessions, firstLaunch } = this.#deps;
+    return {
+      isPackaged,
+      firstLaunch: structuredClone(firstLaunch),
+      loginShell: runtime.loginShell,
+      binaries: runtime.binaries,
+      projects: projects.views(),
+      sessions: sessions.views(),
+      sessionCap: SESSION_CAP,
+    };
+  }
+
+  async restoreProjects(): Promise<void> {
+    const { projectStore, projects, git, log } = this.#deps;
+    const loaded = projectStore.load();
+    log('projects.loaded', loaded.ok ? { file: projectStore.file, roots: loaded.roots.length } : { file: projectStore.file, error: loaded.error });
+    if (!loaded.ok) return;
+    for (const root of loaded.roots) {
+      const project = await projects.restore(root, git);
+      log('project.restored', { root, worktrees: project.worktrees.length, problem: project.problem });
+    }
+  }
+
+  async addProjectFrom(folder: string): Promise<AddProjectResult> {
+    const result = await this.#deps.projects.addFromFolder(folder, this.#deps.git);
+    this.#deps.log('project.add', result.ok ? { ok: true, root: result.project.root, worktrees: result.project.worktrees.length } : result);
+    if (result.ok) this.#persistProjects();
+    return result;
+  }
+
+  async removeProject(projectId: string): Promise<void> {
+    const { projects, sessions, log } = this.#deps;
+    const project = projects.project(projectId);
+    if (!project) return;
+    await this.#closeSessionsIn(project.worktrees.map((worktree) => worktree.id));
+    projects.remove(projectId);
+    this.#persistProjects();
+    log('project.removed', { root: project.root, running: sessions.runningCount() });
+    this.#deps.notifyChanged();
+  }
+
+  async listBases(projectId: string): Promise<BaseBranchList> {
+    const project = this.#deps.projects.project(projectId);
+    if (!project) return { ok: false, error: 'Unknown project' };
+    const result = await fetchBaseBranches(this.#deps.git, project.root);
+    this.#deps.log('worktree.bases', { root: project.root, ...result });
+    return result;
+  }
+
+  async createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult> {
+    const { projects, git, pathExists, log } = this.#deps;
+    const project = projects.project(projectId);
+    if (!project) return { ok: false, error: 'Unknown project' };
+    const result = await createWorktree(git, pathExists, { root: project.root, base, branch });
+    log('worktree.create', { root: project.root, base, branch, ...result });
+    if (result.ok) {
+      await projects.refresh(projectId, git);
+      this.#deps.notifyChanged();
+    }
+    return result;
+  }
+
+  async removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan> {
+    const location = this.#deps.projects.locate(worktreeId);
+    if (!location) return { ok: false, error: 'Unknown worktree' };
+    if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
+    const changedFiles = await countChangedFiles(this.#deps.git, location.worktree.path);
+    if (changedFiles === null) return { ok: false, error: 'Could not read the worktree status' };
+    const runningSessions = this.#deps.sessions
+      .sessionsIn([worktreeId])
+      .filter((view) => this.#deps.sessions.isRunning(view.id))
+      .map((view) => view.label);
+    return { ok: true, changedFiles, runningSessions };
+  }
+
+  async removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult> {
+    const { projects, git, log } = this.#deps;
+    const location = projects.locate(worktreeId);
+    if (!location) return { ok: false, error: 'Unknown worktree' };
+    if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
+    const before = await countChangedFiles(git, location.worktree.path);
+    if (before === null) return { ok: false, error: 'Could not read the worktree status' };
+    if (before > 0) return { ok: false, error: changedFilesMessage(before), changedFiles: before };
+
+    await this.#closeSessionsIn([worktreeId]);
+    const result = await removeWorktree(git, location.project.root, location.worktree.path);
+    log('worktree.remove', { path: location.worktree.path, ...result });
+    await projects.refresh(location.project.id, git);
+    this.#deps.notifyChanged();
+    return result;
+  }
+
+  async createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult> {
+    const { runtime, projects, sessions, isPackaged, detectGate, log } = this.#deps;
+    const location = projects.locate(worktreeId);
+    if (!location) return { ok: false, error: 'Unknown worktree' };
+    const claude = binaryPath(runtime.binaries, 'claude');
+    if (claude === null) return { ok: false, error: 'claude not found' };
+    const result = await startSession(
+      {
+        isPackaged,
+        detectGate,
+        settingsFiles: (cwd) => settingsSources(this.#userConfigDirs(), cwd),
+        scanSettings: (files) => scanSettings(files),
+        sessions,
+        log,
+      },
+      { worktreeId, cwd: location.worktree.path, claudePath: claude, env: runtime.spawnEnv, cols, rows },
+    );
+    if (result.ok) this.#deps.notifyChanged();
+    return result;
+  }
+
+  async closeSession(sessionId: string): Promise<void> {
+    await this.#deps.sessions.close(sessionId);
+    this.#deps.notifyChanged();
+  }
+
+  confirmDataDirs(): void {
+    this.#deps.observed.confirmDataDirs(this.#deps.now());
+    this.#deps.firstLaunch.dataDirsConfirmed = true;
+    this.#deps.log('first_launch.data_dirs_confirmed', { file: this.#deps.observed.file });
+    this.#deps.notifyChanged();
+  }
+
+  settingsFilesFor(cwd: string): string[] {
+    return settingsSources(this.#userConfigDirs(), cwd);
+  }
+
+  #userConfigDirs(): string[] {
+    const { host, spawnEnv } = this.#deps.runtime;
+    const dirs = [path.join(host.home, '.claude')];
+    const configured = spawnEnv.CLAUDE_CONFIG_DIR;
+    if (configured !== undefined && path.isAbsolute(configured)) dirs.push(configured);
+    return dirs;
+  }
+
+  async #closeSessionsIn(worktreeIds: readonly string[]): Promise<void> {
+    const { sessions } = this.#deps;
+    await Promise.all(sessions.sessionsIn(worktreeIds).map((view) => sessions.close(view.id)));
+  }
+
+  #persistProjects(): void {
+    const { projectStore, projects, log } = this.#deps;
+    projectStore.save(projects.roots());
+    log('projects.saved', { file: projectStore.file, roots: projects.roots().length });
+  }
+}

@@ -1,0 +1,157 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { app, type BrowserWindow } from 'electron';
+import type { SessionView } from '../shared/ipc.ts';
+import type { AppController } from './controller.ts';
+import type { Logger } from './log.ts';
+import type { SessionManager } from './sessionManager.ts';
+import { scanSettings } from './settingsEnv.ts';
+
+export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted'] as const;
+type SmokeStep = (typeof SMOKE_STEPS)[number];
+
+const OUTPUT_TIMEOUT_MS = 20_000;
+const DRIVER_TIMEOUT_MS = 60_000;
+const SETTLE_MS = 3000;
+const POLL_MS = 100;
+const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
+
+export type SmokeOutput = Map<string, string>;
+
+export interface SmokeRequest {
+  repo: string;
+  step: SmokeStep;
+  userData: string | null;
+}
+
+export interface SmokeContext {
+  controller: AppController;
+  sessions: SessionManager;
+  log: Logger;
+  window: BrowserWindow;
+  smokeOutput: SmokeOutput;
+  quit: () => void;
+}
+
+export function smokeRequest(env: NodeJS.ProcessEnv): SmokeRequest | null {
+  const repo = env.BINNACLE_SMOKE_REPO;
+  if (!repo) return null;
+  const step = (SMOKE_STEPS as readonly string[]).includes(env.BINNACLE_SMOKE_STEP ?? '') ? (env.BINNACLE_SMOKE_STEP as SmokeStep) : 's2';
+  const userData = SMOKE_PATH_ENABLED && env.BINNACLE_SMOKE_USER_DATA && path.isAbsolute(env.BINNACLE_SMOKE_USER_DATA) ? env.BINNACLE_SMOKE_USER_DATA : null;
+  return { repo, step, userData };
+}
+
+export async function runSmoke(request: SmokeRequest, context: SmokeContext): Promise<void> {
+  const { log, window } = context;
+  await rendererReady(window);
+  log('smoke.begin', { step: request.step, repo: request.repo, userData: app.getPath('userData') });
+  try {
+    if (request.step === 's2') await worktreeAndSettingsScenario(request.repo, context);
+    else if (request.step === 'orphan') await orphanScenario(request.repo, context);
+    else await persistedScenario(context);
+  } catch (error) {
+    log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
+  }
+  if (request.step === 'orphan') return;
+  log('smoke.quit', { running: context.sessions.runningCount() });
+  context.quit();
+}
+
+async function worktreeAndSettingsScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  log('smoke.first_launch', { ...controller.snapshot().firstLaunch });
+  if (!controller.snapshot().firstLaunch.dataDirsConfirmed) controller.confirmDataDirs();
+
+  const project = await projectFor(repo, context);
+  const bases = await controller.listBases(project.id);
+  if (!bases.ok || bases.bases.length === 0) throw new Error(`no base branches: ${JSON.stringify(bases)}`);
+  const branch = `s2-smoke-${Date.now().toString(36)}`;
+  const created = await controller.createWorktree(project.id, bases.bases[0]!, branch);
+  if (!created.ok) throw new Error(`worktree create failed: ${created.error}`);
+  const worktree = controller.snapshot().projects.find((candidate) => candidate.id === project.id)?.worktrees.find((candidate) => candidate.path === created.path);
+  if (!worktree) throw new Error('created worktree not listed');
+  log('smoke.worktree', { worktree });
+
+  const first = await openSession(worktree.id, context);
+  const settingsLocal = path.join(worktree.path, '.claude', 'settings.local.json');
+  log('smoke.session_ready', { sessionId: first.id, settingsLocal });
+
+  const stopped = await waitFor(() => sessionView(sessions, first.id)?.state.phase === 'stopped', DRIVER_TIMEOUT_MS);
+  log('smoke.stopped', { observed: stopped, view: sessionView(sessions, first.id), running: sessions.isRunning(first.id) });
+  await captureWindow(window, 'smoke-s2-stopped.png', log);
+
+  const files = controller.settingsFilesFor(worktree.path);
+  const clean = await waitFor(() => scanSettings(files) === null, DRIVER_TIMEOUT_MS);
+  log('smoke.settings_clean', { observed: clean });
+
+  const second = await openSession(worktree.id, context);
+  log('smoke.second_session', { view: sessionView(sessions, second.id) });
+  await captureWindow(window, 'smoke-s2-second.png', log);
+
+  const plan = await controller.removalPlan(worktree.id);
+  log('smoke.removal_plan', plan);
+  const removed = await controller.removeWorktree(worktree.id);
+  log('smoke.removed', { result: removed, views: sessions.views(), worktrees: controller.snapshot().projects.map((candidate) => candidate.worktrees) });
+}
+
+async function orphanScenario(repo: string, context: SmokeContext): Promise<void> {
+  const project = await projectFor(repo, context);
+  const main = project.worktrees.find((worktree) => worktree.path === project.root);
+  if (!main) throw new Error('main worktree not listed');
+  const session = await openSession(main.id, context);
+  context.log('smoke.orphan_ready', { sessionId: session.id, mainPid: process.pid });
+}
+
+async function persistedScenario(context: SmokeContext): Promise<void> {
+  const snapshot = context.controller.snapshot();
+  context.log('smoke.persisted', { firstLaunch: snapshot.firstLaunch, projects: snapshot.projects });
+  await sleep(SETTLE_MS);
+  await captureWindow(context.window, 'smoke-s2-persisted.png', context.log);
+}
+
+async function projectFor(repo: string, context: SmokeContext) {
+  const added = await context.controller.addProjectFrom(repo);
+  context.log('smoke.project', added.ok ? { added: true, root: added.project.root } : { added: false, error: added.error });
+  const project = context.controller.snapshot().projects.find((candidate) => candidate.root === repo || repo.startsWith(`${candidate.root}/`));
+  if (!project) throw new Error(`project not present: ${added.ok ? '' : added.error}`);
+  return project;
+}
+
+async function openSession(worktreeId: string, context: SmokeContext): Promise<SessionView> {
+  const { controller, log, smokeOutput } = context;
+  const created = await controller.createSession(worktreeId, 120, 32);
+  log('smoke.session', created);
+  if (!created.ok) throw new Error(created.error);
+  if (created.session.state.phase === 'refused') return created.session;
+  const sessionId = created.session.id;
+  await waitFor(() => (smokeOutput.get(sessionId)?.length ?? 0) > 0, OUTPUT_TIMEOUT_MS);
+  await sleep(SETTLE_MS);
+  const text = (smokeOutput.get(sessionId) ?? '').replace(ANSI_SEQUENCE, '').replace(/\s+/g, ' ').trim();
+  log('smoke.output', { sessionId, totalChars: smokeOutput.get(sessionId)?.length ?? 0, excerpt: text.slice(0, 200) });
+  return created.session;
+}
+
+function sessionView(sessions: SessionManager, sessionId: string): SessionView | undefined {
+  return sessions.views().find((view) => view.id === sessionId);
+}
+
+async function waitFor(condition: () => boolean, timeoutMs: number): Promise<boolean> {
+  for (let waited = 0; waited < timeoutMs; waited += POLL_MS) {
+    if (condition()) return true;
+    await sleep(POLL_MS);
+  }
+  return condition();
+}
+
+function rendererReady(window: BrowserWindow): Promise<void> {
+  if (!window.webContents.isLoading()) return Promise.resolve();
+  return new Promise((resolve) => window.webContents.once('did-finish-load', () => resolve()));
+}
+
+async function captureWindow(window: BrowserWindow, fileName: string, log: Logger): Promise<void> {
+  const file = path.join(app.getPath('logs'), fileName);
+  writeFileSync(file, (await window.webContents.capturePage()).toPNG());
+  log('smoke.capture', { file });
+}
