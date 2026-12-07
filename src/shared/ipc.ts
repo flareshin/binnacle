@@ -1,0 +1,96 @@
+export const INVOKE_CHANNELS = {
+  snapshot: 'app:snapshot',
+  metrics: 'app:metrics',
+  addProject: 'project:add',
+  createSession: 'session:create',
+  closeSession: 'session:close',
+} as const;
+
+export const SEND_CHANNELS = {
+  sessionInput: 'session:input',
+  sessionResize: 'session:resize',
+} as const;
+
+export const EVENT_CHANNELS = {
+  sessionData: 'session:data',
+  sessionState: 'session:state',
+} as const;
+
+export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
+export type SendChannel = (typeof SEND_CHANNELS)[keyof typeof SEND_CHANNELS];
+export type EventChannel = (typeof EVENT_CHANNELS)[keyof typeof EVENT_CHANNELS];
+
+export const DATA_DIR_NAMES = ['KEEL_DATA_DIR', 'KEEL_OVERLAY_DIR', 'CLAUDE_CONFIG_DIR'] as const;
+export type DataDirName = (typeof DATA_DIR_NAMES)[number];
+export type DataDirValues = Partial<Record<DataDirName, string>>;
+
+export type LoginShellView =
+  | { status: 'read'; shell: string; values: DataDirValues }
+  | { status: 'failed'; shell: string; error: string };
+
+export interface BinaryView {
+  name: 'claude' | 'keel' | 'node';
+  path: string | null;
+  searched: string[];
+}
+
+export interface WorktreeView {
+  id: string;
+  path: string;
+  branch: string | null;
+  head: string | null;
+}
+
+export interface ProjectView {
+  id: string;
+  name: string;
+  root: string;
+  worktrees: WorktreeView[];
+}
+
+export type SessionState =
+  | { phase: 'starting' }
+  | { phase: 'working' }
+  | { phase: 'waiting'; estimated: true }
+  | { phase: 'ended'; exitCode: number }
+  | { phase: 'error'; message: string };
+
+export type SessionPhase = SessionState['phase'];
+
+export interface SessionView {
+  id: string;
+  worktreeId: string;
+  label: string;
+  state: SessionState;
+}
+
+export interface AppSnapshot {
+  isPackaged: boolean;
+  loginShell: LoginShellView;
+  binaries: BinaryView[];
+  projects: ProjectView[];
+  sessions: SessionView[];
+  sessionCap: number;
+}
+
+export interface AppMetrics {
+  totalMb: number;
+}
+
+export type AddProjectError = 'Not a git repository' | 'Already added' | 'Cancelled' | 'Git failed';
+
+export type AddProjectResult = { ok: true; project: ProjectView } | { ok: false; error: AddProjectError };
+
+export type CreateSessionResult = { ok: true; session: SessionView } | { ok: false; error: string };
+
+export interface BinnacleApi {
+  snapshot(): Promise<AppSnapshot>;
+  metrics(): Promise<AppMetrics>;
+  addProject(): Promise<AddProjectResult>;
+  createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult>;
+  closeSession(sessionId: string): Promise<void>;
+  sendInput(sessionId: string, data: string): void;
+  resize(sessionId: string, cols: number, rows: number): void;
+  onSessionData(listener: (sessionId: string, data: string) => void): () => void;
+  onSessionState(listener: (sessionId: string, state: SessionState) => void): () => void;
+}
