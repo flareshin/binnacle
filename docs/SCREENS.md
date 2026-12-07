@@ -2,98 +2,142 @@
 
 This file lists the screen content and the rules any visual design must keep. The visual design itself is made elsewhere. Source: [DESIGN.md](DESIGN.md) v0.5.
 
+## Glossary
+
+- **keel**: the review and approval harness that binnacle reports on. binnacle only reads keel; it never acts for it.
+- **gated repo**: a repo listed in keel's registry. keel checks its pushes and merges. An unlisted repo is **ungated**.
+- **registry row**: a repo's line in keel's registry, with its gate settings. An agent can edit it, so a change is shown as a warning.
+- **risk class**: the registry's label for how strict the gate is for that repo (for example `standard`).
+- **review chain**: one code review and its follow-up re-reviews. **Links** is the number of reviews in it. **chain id** is its id (8–64 characters, such as `r-11c0a9f2`).
+- **verdict**: a review's result, `PASS` or `NEEDS_FIXES`.
+- **evidence**: records keel keeps (test runs, reviews, approvals). **evidence id** names one record.
+- **`check`** / **`show`**: the two keel commands binnacle reads. `check` says whether a worktree is ready to push and why not. `show` lists review chains and their approval.
+- **approval**: the owner's signed `keel approve <id>`, typed in Terminal.app and confirmed with Touch ID. Only approval and promote evidence are signed; `show` reports both as `approved`.
+- **auto_merge repo**: a repo where PASS plus tests is enough to merge. It never needs the owner's approval.
+- **integration base**: the branch a worktree will merge into, such as `origin/main`.
+- **hook** / **rule id**: the keel hook that blocked a command (`git-guard`) and the rule it applied (`F-force-push`).
+
 ## Full window
 
-One window, full width at every monitor size, with no side margins. `*` marks a reason that needs the keel merge-readiness prerequisite (DESIGN §5); until it lands, `check` reports push readiness only.
+One window, full width at every monitor size, with no side margins. `*` marks a value that needs a keel prerequisite (DESIGN §5): merge readiness (until it lands, `check` reports push readiness only) or the registry `auto_merge` flag in `show` (until it lands, the flag comes from the registry, which an agent can edit). Draw `*` as a small superscript with one of two tooltips: on readiness, "merge readiness is not checked by keel yet"; on `auto-merge PASS*`, "the auto_merge flag comes from the registry, which an agent can edit, until keel's `show` reports it". The mockup tabs leave out their memory for space.
 
 ```
-┌─ binnacle ────────────────────────────── data: <data dir> (login shell) · 412 MB ─┐
-├────────────────┬────────────────────────────────────────────┬─────────────────────┤
-│ PROJECTS     + │ feat-login ▸ [Terminal 1] [Chat 1] [+]     │ GATE · feat-login   │
-│                │ ┌────────────────────────────────────────┐ │ risk   standard     │
-│ ▾ web-app      │ │ Claude                                 │ │ gated  ✓            │
-│   ⎇ feat-login │ │  Tests pass. Running the review.       │ │                     │
-│     ● PASS     │ │ ┌ tool · Bash ───────────────────────┐ │ │ tests  evidence ✓   │
-│   ⎇ fix-cache  │ │ │ npm test                      ✓ 2s │ │ │ review PASS         │
-│     ◌ working  │ │ └────────────────────────────────────┘ │ │  chain r-11c0 (2)   │
-│ ▸ keel         │ │ ┌ permission ────────────────────────┐ │ │  score 91 unverified│
-│   ⎇ measure…   │ │ │ Edit src/gate/panel.ts             │ │ │ approval  waiting   │
-│     PASS·auto  │ │ │ [Allow once] [This session] [Deny] │ │ │                     │
-│ ▸ api          │ │ └────────────────────────────────────┘ │ │ WHY NOT READY       │
-│   ⎇ r-52d9     │ │ ┌ blocked by keel ───────────────────┐ │ │ · approval missing* │
-│     approval   │ │ │ git-guard F-force-push             │ │ │                     │
-│                │ │ │ git push --force origin main       │ │ │ RECENT DENIES       │
-│                │ │ └────────────────────────────────────┘ │ │ 10:42 F-force-push  │
-│                │ │ You                                    │ │   → Chat 1          │
-│                │ │  Run the review.                       │ │                     │
-│                │ └────────────────────────────────────────┘ │ registry ✓ same     │
-│ APPROVAL       │ [ Message…                         ⏎ ]     │                     │
-│ QUEUE (2)      ├────────────────────────────────────────────┤                     │
-│ web-app r-11c0 │ DIFF vs origin/main · 3 files +48 −12   ▾  │                     │
-│ api     r-52d9 │ src/gate/panel.ts                          │                     │
-│                │ - const limit = 64;                        │                     │
-│                │ + const limit = LIMIT_BYTES;               │                     │
-└────────────────┴────────────────────────────────────────────┴─────────────────────┘
+┌─ binnacle ─────────────────────────────────────────── data: <data dir> (login shell) · 412 MB ─┐
+├─────────────────────┬──────────────────────────────────────────────────┬───────────────────────┤
+│ PROJECTS         +  │ [Agent terminal 1 ◌] [Chat 1 ●] [+]              │ GATE · feat-login     │
+│                     │                                                  │ risk     standard     │
+│ ▾ web-app           │ Claude                                           │ gated    yes          │
+│   ⎇ feat-login   ●  │  Tests pass. Running the review.                 │                       │
+│     needs approval  │ ┌ tool · Bash ─────────────────────────────────┐ │ signed   not approved │
+│   ⎇ fix-cache    ◌  │ │ npm test                                ✓ 2s │ │                       │
+│     NEEDS_FIXES     │ └──────────────────────────────────────────────┘ │ review   PASS         │
+│ ▾ keel              │ ┌ permission request ──────────────────────────┐ │ chain    r-11c0a9f2   │
+│   ⎇ measure…        │ │ Edit src/gate/panel.ts                       │ │ links    2            │
+│     auto-merge PASS*│ │ [Allow once] [Allow for this session] [Deny] │ │ tests    recorded     │
+│ ▾ api               │ └──────────────────────────────────────────────┘ │ score 91 unverified   │
+│   ⎇ fix-auth     ●  │ ┏ BLOCKED BY KEEL · read-only ━━━━━━━━━━━━━━━━━┓ │                       │
+│     needs approval  │ ┃ git-guard · F-force-push                     ┃ │ WHY NOT READY         │
+│                     │ ┃ git push --force origin main                 ┃ │ · approval missing*   │
+│                     │ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │                       │
+│                     │ You                                              │ RECENT DENIES         │
+│                     │  Run the review.                                 │ 10:42 F-force-push    │
+│                     │                                                  │   → Chat 1            │
+│                     │ [ Message…                       ] [Send] [Stop] │                       │
+│                     ├──────────────────────────────────────────────────┤ registry unchanged    │
+│ NEEDS YOUR APPROVAL │ DIFF vs origin/main · 3 files +48 −12          ▾ │ checked  10:43        │
+│ in Terminal.app (2) │ src/gate/panel.ts                                │                       │
+│ web-app r-11c0a9f2  │ - const limit = 64;                              │                       │
+│ api     r-52d9e417  │ + const limit = LIMIT_BYTES;                     │                       │
+└─────────────────────┴──────────────────────────────────────────────────┴───────────────────────┘
 ```
 
 ## Regions
 
 ### 1. Title bar
-- The keel data directory in use (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). These come from the login shell and are untrusted, so show them with a neutral mark, never a check; warn when one changed since last launch.
+- The keel data directory in use. Hovering or clicking shows all three values: `KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR` and `CLAUDE_CONFIG_DIR`. They come from the login shell and are untrusted, so show them with a neutral mark, never a check. Warn when one changed since the last launch.
 - binnacle's own memory. Clicking it opens the per-process breakdown.
 
 ### 2. Sidebar (left)
 - **Projects** (repositories) contain **worktrees**, and worktrees contain sessions.
 - **Each worktree shows two separate marks.**
-  - **Session activity** is a dot: `●` waiting for your input (highest priority), `◌` working, none when idle.
-  - **Gate state** is a text badge: PASS, NEEDS_FIXES, approval (waiting for the owner), ready, PASS·auto (auto_merge repo), ungated, unknown.
-  - "Waiting for input" and "waiting for approval" never share a word or a look.
-- **Actions:**
-  - add a project;
-  - add a worktree from a base branch;
-  - remove a worktree, after a confirmation;
-  - add a session.
+  - **Session activity** is a mark at the right of the worktree name. It sums up the worktree's sessions; the first that applies wins:
+    - `●` waiting for your input;
+    - `▲` a session failed (error, refused at start, stopped by settings watcher or restart limit reached);
+    - `◌` working;
+    - none: no session is working, waiting or in error.
+  - **Gate state** is a text badge under the name. When several apply, it shows the first in this list:
+    - `unknown`: `check` failed;
+    - `ungated`: the repo is not in the registry;
+    - `NEEDS_FIXES`: the latest review asks for fixes;
+    - `needs approval`: the review passed and the owner has not approved yet. This worktree's chain is in the approval queue;
+    - `signed approved`: `show` reports the owner's signed approval (the signed level, rule 4);
+    - `auto-merge PASS*`: the review passed in an auto_merge repo. It does not enter the approval queue. Until the `show` prerequisite lands, a repo whose registry row changed since binnacle first saw it is treated as not auto_merge: its chains stay in the queue, its badge stays `needs approval`, and a `registry !` mark shows in the sidebar and the panel. An agent's registry edit never changes a badge to `auto-merge PASS*`;
+    - `push-ready*`: `check` says ready, push readiness only;
+    - `not ready`: none of the above.
+  - "Waiting for input" and "needs approval" never share a word, a color or a shape.
+  - A collapsed project shows `●` when any of its worktrees waits for input.
+- **Actions:** add a project; add a worktree from a base branch; remove a worktree; add a session (see Flows).
 - **Approval queue** (bottom):
-  - Entries are chains that passed review and need the owner's approval, each showing its repo and chain id.
-  - auto_merge repos never appear here.
+  - Header: "Needs your approval in Terminal.app (N)".
+  - Each entry is a plain text row: repo and chain id. It is not a button, has no hover lift and no "done" look when selected.
+  - auto_merge repos do not appear here, except as above while the registry row has changed.
   - Clicking an entry opens the native approval dialog (§6). It never starts anything.
 
 ### 3. Session area (center)
-- **Tabs.** The tab bar shows the sessions of the selected worktree. `[+]` asks which kind to open: Terminal or Chat.
-- **Tab marks.** Each tab shows its state (working, waiting for input, ended, error) and its memory.
-- **Terminal session.** The real Claude Code CLI in a terminal (xterm.js), with Korean input working.
+- **Tabs.** The tab bar shows the sessions of the selected worktree. `[+]` asks which kind to open: Agent terminal or Chat.
+- **Tab marks.** Each tab shows its kind, its state as a shape with a text label on hover and its memory: `starting…`, `◌` working, `●` waiting for input, `■` ended, and `▲` with its own word for each failure ("error", "refused at start", "stopped by settings watcher", "restart limit reached").
+- **Agent terminal.** The real Claude Code CLI in a terminal (xterm.js), with Korean input working. The PTY runs `claude` directly, never a shell. When `claude` exits, the PTY closes and the tab shows a read-only footer "Session ended (exit N)". No prompt is ever shown, so there is nowhere to type a command.
 - **Chat session.** A Claude-app-like conversation bound to this worktree. It has these elements:
 
-| Element | Content | Actions |
-|---|---|---|
-| Message | Claude's or the owner's text, rendered as markdown without raw HTML and without remote images | — |
-| Tool call card | Tool name, input summary, result (✓ or ✗) and duration | Expand to see the full input and output |
-| Permission card | What the tool wants to do | Allow once, Allow for this session, or Deny. There is no "always allow"; nothing is stored past the session. |
-| Question card | A question with options | Pick an option, or type an answer |
-| Blocked card | keel rule id, hook, and the blocked command | None. It must look clearly different from a permission card. |
-| Input | Multiline message box | Send, and stop the running turn |
+| Element | Content | Actions | After the choice |
+|---|---|---|---|
+| Message | Claude's or the owner's text, inside a message block with the author's name. Markdown without raw HTML, without remote images, headings no larger than h3 | — | — |
+| Tool call card | Tool name, input summary, result (✓ or ✗) and duration | Expand to see the full input and output | — |
+| Permission card | What the tool wants to do | `Allow once`, `Allow for this session`, `Deny`. There is no "always allow"; nothing is stored past the session. | Read-only line: "Allowed once", "Allowed for this session" or "Denied" |
+| Question card | Header "Question from Claude", the question, its options | Pick an option, or type an answer | Read-only line: "Answered: <text>" |
+| Blocked card | keel rule id, hook, and the blocked command | None | — |
+| Input | Multiline message box | `Send`; `Stop` while a turn runs | — |
 
 ### 4. Diff (bottom of the center, collapsible)
 - Shows the changes against the integration base: a file list, then line diffs.
 - Read-only.
 
 ### 5. Gate panel (right): the selected worktree
-- **Header:** the risk class, and whether the repo is gated. Unregistered repos show "ungated", never green.
-- **Evidence:** whether tests evidence exists, the review chain (verdict and number of links), and the approval state.
+Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
+- **Header:** the risk class, and whether the repo is gated (`gated yes`). An unregistered repo shows "ungated: this repo is not in keel's registry" and no evidence rows.
+- **Signed:** `signed approved` (key glyph), from `show`. Without it the row reads `signed not approved` in plain text, with no glyph.
+- **keel's judgment:** the review verdict, chain id and number of links; whether tests evidence exists (`tests recorded` or `tests none`).
+- **Unverified:** the review score, finding counts and test counts, with the "unverified" mark.
 - **Why not ready:** the reasons from `keel evidence check`.
-- **Recent denies:** each with its time, rule id and the session tab it came from. Clicking one jumps to that tab.
-- **Unverified data:** scores, findings and test counts carry an "unverified" mark and a muted style.
-- **Registry:** a warning when the repo's registry row changed.
+- **Recent denies:** each with its time, rule id and the session tab it came from. Clicking one jumps to that tab. If the tab is closed, the row says "(session closed)" and does nothing.
+- **Registry:** `registry unchanged`, or a warning when the repo's registry row changed.
+- **Last read:** when keel was last read ("checked 10:43"). While reading, rows show "checking…".
 
 ### 6. Outside the app window
 - **Approval dialog.** A native macOS dialog, not drawn by the app. It shows:
   - the repos, the head verdict and the evidence id;
+  - the check to run first in Terminal.app, `keel evidence show --root <id>`;
   - the command to type in Terminal.app, `keel approve <id>`;
-  - the Touch ID prompt text to expect.
-  
+  - the Touch ID prompt text to expect, exactly as keel shows it: `approve merging review chain <id> in <repos>`, where keel sorts the repos and joins them with ", " (keel `lib/approver/keel-approve-signer.swift`). The evidence id and the chain id are separate fields; samples use different values.
+
   Its only button is Close. It has no copy button and no run button. Only its wording needs design.
 - **External link confirm.** A native dialog that shows the full URL before opening.
-- **Notifications.** macOS notifications when a session waits for input and when a review verdict lands.
+- **Notifications.** macOS notifications. Clicking one only brings that tab or panel to the front.
+  - "feat-login: waiting for your input"
+  - "web-app r-11c0a9f2: review PASS. Still needs your approval in Terminal.app."
+  - "web-app r-11c0a9f2: review NEEDS_FIXES"
+
+## Flows
+
+- **First launch.**
+  1. binnacle looks for `keel` and `claude`. If one is missing, a setup screen names it and the path searched, and links to its install page (through the external link confirm).
+  2. It shows the three data directories from the login shell, with a neutral mark, and asks the owner to confirm them once.
+  3. Then the empty state "Add a project".
+- **Add a project.** A macOS folder picker. Errors: "Not a git repository", "Already added".
+- **Add a worktree.** A form: base branch (from fetched remote branches), new branch name, and the folder it will create. Errors: "Branch exists", "Folder exists", "Fetch failed: <reason>".
+- **Remove a project.** It leaves binnacle's list only; the repository, its worktrees and files stay. The confirmation lists running sessions, which stop first.
+- **Remove a worktree.** A confirmation that lists its running sessions; they stop first. A worktree with uncommitted changes cannot be removed: binnacle never forces git. The dialog says "Commit or discard the N changed files first" and offers only Close.
+- **Session lifecycle.** starting → working / waiting for input → ended or error. An ended or error tab keeps its history read-only and can be closed.
 
 ## States the design must cover
 
@@ -101,23 +145,58 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **Session refused at start.** A settings file sets a forbidden `env` (such as `NODE_OPTIONS`). Show the file path and the variable name. There is no Retry and no automatic restart; after fixing the file, the owner opens a new session.
 - **Session stopped mid-run** by the settings watcher, for the same reason. The tab keeps its history, read-only.
 - **Session cap reached.** `[+]` is disabled and shows how many run and what the cap is.
-- **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why.
-- **Dev build.** Sessions on gated repos are refused, with a note that only the packaged build may host them.
+- **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why ("Renderer reloaded: memory exceeded 1.50 GB").
+- **Dev build.** No session runs on a gated repo: new ones are refused and none is shown as running, with a note that only the packaged build may host them.
 - **keel data directory changed** since the last launch: a warning in the title bar.
 - **Restart limit reached.** A failing session hit its restart cap or backoff; show the count and the last error, and leave it stopped.
 - **Registry changed.** The repo's registry row differs from what binnacle saw before (an agent can edit it); a warning in the gate panel, with the old and new values.
 - **Gate unknown.** `check` failed or exited with a code other than 0 or 1. Show "unknown", never green.
-- **Empty states:** no projects, no worktrees, no sessions, and an empty approval queue.
+- **Empty states:** no projects, no worktrees, no sessions, no worktree selected, an empty approval queue, a diff with no changes.
+
+## Size and long content
+
+- **Long chats** use a virtualized list. Scrolled up, a "Jump to latest" control appears.
+- **Tool output** is collapsed by default. Expanded, it shows the first 200 lines and a "Show full output" control that opens a read-only scrolling view.
+- **Diffs:** a large diff shows the file list and expands one file at a time. A binary file shows "binary file changed". An empty diff says "No changes against <base>".
+- **Many projects:** the sidebar scrolls; projects collapse.
+
+## Layout, theme and accessibility
+
+- **Narrow windows.** Center column at least 440 px. Below 1100 px window width, the gate panel collapses to a toggle that shows the gate badge. Below 900 px, the sidebar collapses to its marks.
+- **Dark and light themes.** Both meet WCAG AA: text at least 4.5:1, including muted "unverified" text, and at least 11 px.
+- **No state by color alone.** Every badge has text and every mark has a shape.
+- **Keyboard.** Every action works from the keyboard, with a visible focus ring. Focus order: title bar, sidebar, tabs, session, diff, gate panel. The designer proposes shortcuts for: switch worktree, switch tab, new session, focus the input, toggle the diff, toggle the gate panel.
+- **VoiceOver.** Each worktree row reads as, for example, "feat-login, waiting for your input, gate: needs approval".
+- **Korean input.** Enter during IME composition never sends. The composition underline shows in chat and in the terminal.
+
+## Not yet in DESIGN.md
+
+These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or the owner's decision:
+- an agent terminal's PTY runs `claude` directly, never a shell;
+- first launch asks the owner to confirm the data directories once;
+- a worktree with uncommitted changes cannot be removed (follows from the git allowlist, which has no force);
+- the markdown renderer cannot draw badges, cards, buttons or trust marks (Rule 8);
+- the gate badge list and its order, and the activity mark order (● before ▲ before ◌);
+- removing a project from binnacle's list (DESIGN §3 names only worktree removal);
+- first launch reporting a missing `keel` or `claude` and the path searched (DESIGN §5 pins the paths);
+- where the previous data directories and registry rows are kept for the change warnings (DESIGN §4 says the settings hold no paths or environment);
+- the chat `Stop` control and IME Enter never sending;
+- the `starting…` session state;
+- recent denies jumping to their tab, and "(session closed)";
+- notification wording and that a click only focuses;
+- the approval dialog showing `keel evidence show --root <id>` and only a Close button;
+- auto_merge chains staying in the queue while the registry row has changed.
 
 ## Rules the visual design must keep
 
 1. **No action anywhere runs approve, push or merge.** The approval queue opens only the native dialog.
-2. **There is no owner terminal in the app.** Every terminal tab is an agent session.
-3. **Badges, the queue and the panel are display-only.** Nothing may look like a basis for approving.
-4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted:
-   - keel reports signed (approval);
-   - keel's judgment (verdict, readiness, denies);
-   - unverified (scores, counts).
-5. **Blocked cards and permission cards are never confusable.**
+2. **There is no owner terminal in the app.** Every terminal tab is an agent terminal running `claude` directly, and it never shows a shell prompt, even after it ends.
+3. **Badges, the approval queue and the panel are display-only.** Nothing may look like a basis for approving. The app uses no `✓` and no success green on gate data, the registry or the data directories.
+4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted. None uses success green.
+   - keel reports signed: only `approved` from `show`. A neutral outline, a key glyph and the words "signed approved". Its absence is plain text, "signed not approved", with no glyph.
+   - keel's judgment: the verdict, readiness, `ungated`, `unknown` and denies. Plain text; color only for problems and owner action (`NEEDS_FIXES` rose, `needs approval` amber, `unknown` and `ungated` gray).
+   - unverified: scores and counts. Muted italic with the word "unverified", still at least 4.5:1 contrast.
+5. **Blocked cards and permission cards are never confusable,** even in grayscale. A blocked card has a heavy border, a shield glyph, the header "BLOCKED BY KEEL · read-only" and no buttons. A permission card has a light border and three buttons.
 6. **Korean input works** in both terminal and chat.
 7. **Full width at every monitor size.**
+8. **Agent content never looks like app chrome.** Messages render only inside message blocks. Markdown cannot produce badges, cards, buttons, trust marks or the blocked-card frame. App cards sit outside message blocks. Question options are answer chips, not primary buttons; even an option that says "Approve" only sends that text to Claude.

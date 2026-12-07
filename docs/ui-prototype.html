@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>binnacle — Refined UX &amp; Visual Design Prototype</title>
+<style>
+  :root {
+    color-scheme: dark;
+    /* Base background from the UI-DESIGN §2 token table; elevation is drawn with rgba overlays on it. */
+    --bg-base: #0D1119;
+    --bg-canvas: rgba(0, 0, 0, 0.20);
+    --bg-sidebar: transparent;
+    --bg-panel: transparent;
+    --bg-surface: rgba(255, 255, 255, 0.035);
+    --bg-surface-2: rgba(255, 255, 255, 0.06);
+    --bg-sunken: rgba(0, 0, 0, 0.28);
+    --bg-hover: rgba(255, 255, 255, 0.045);
+    --bg-active: rgba(255, 255, 255, 0.075);
+    --bg-elevated: linear-gradient(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05)), #0D1119;
+
+    --fill-faint: rgba(255, 255, 255, 0.015);
+    --fill-1: rgba(255, 255, 255, 0.03);
+    --fill-2: rgba(255, 255, 255, 0.05);
+    --fill-3: rgba(255, 255, 255, 0.10);
+    --chrome-strip: rgba(0, 0, 0, 0.35);
+    --terminal-bg: rgba(0, 0, 0, 0.35);
+    --drawer-bg: rgba(0, 0, 0, 0.15);
+    --backdrop: rgba(0, 0, 0, 0.62);
+    --scroll-thumb: rgba(255, 255, 255, 0.10);
+    --scroll-thumb-hover: rgba(255, 255, 255, 0.18);
+    --shadow-pop: 0 20px 48px rgba(0, 0, 0, 0.6);
+    --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.35);
+
+    --hairline: rgba(255, 255, 255, 0.07);
+    --hairline-strong: rgba(255, 255, 255, 0.13);
+    --inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+
+    --text-primary: #E6EDF3;
+    --text-secondary: #A9B4C2;
+    --text-muted: #7D8590;
+
+    /* Trust-tier & Semantic Palette (no success green, UI-DESIGN §2) */
+    --sky: #38BDF8;
+    --sky-soft: rgba(56, 189, 248, 0.10);
+    --sky-strong: rgba(56, 189, 248, 0.24);
+    --sky-border: rgba(56, 189, 248, 0.32);
+    --sky-glow: 0 0 0 3px rgba(56, 189, 248, 0.20), 0 0 10px rgba(56, 189, 248, 0.5);
+
+    --amber: #F59E0B;
+    --amber-text: #F59E0B;
+    --amber-soft: rgba(245, 158, 11, 0.11);
+    --amber-border: rgba(245, 158, 11, 0.34);
+    --amber-glow: 0 0 0 2px var(--amber), 0 0 18px rgba(245, 158, 11, 0.35);
+
+    --rose: #F87171;
+    --rose-border: rgba(248, 113, 113, 0.55);
+
+    --gray: #9CA3AF;
+    --gray-border: rgba(156, 163, 175, 0.55);
+
+    --crimson: #EF4444;
+    --crimson-soft: rgba(239, 68, 68, 0.10);
+    --crimson-border: rgba(239, 68, 68, 0.36);
+    --blocked-stripes: repeating-linear-gradient(135deg, rgba(239, 68, 68, 0.38) 0 6px, rgba(239, 68, 68, 0.12) 6px 12px);
+
+    --indigo: #A5B4FC;
+    --indigo-soft: rgba(165, 180, 252, 0.08);
+    --indigo-border: rgba(165, 180, 252, 0.45);
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 13px;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Inter", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg-base: #FFFFFF;
+    --bg-canvas: transparent;
+    --bg-surface: rgba(0, 0, 0, 0.025);
+    --bg-surface-2: rgba(0, 0, 0, 0.04);
+    --bg-sunken: rgba(0, 0, 0, 0.04);
+    --bg-hover: rgba(0, 0, 0, 0.04);
+    --bg-active: rgba(0, 0, 0, 0.07);
+    --bg-elevated: #FFFFFF;
+
+    --fill-faint: rgba(0, 0, 0, 0.015);
+    --fill-1: rgba(0, 0, 0, 0.03);
+    --fill-2: rgba(0, 0, 0, 0.05);
+    --fill-3: rgba(0, 0, 0, 0.08);
+    --chrome-strip: rgba(0, 0, 0, 0.04);
+    --terminal-bg: rgba(0, 0, 0, 0.03);
+    --drawer-bg: rgba(0, 0, 0, 0.02);
+    --backdrop: rgba(0, 0, 0, 0.28);
+    --scroll-thumb: rgba(0, 0, 0, 0.15);
+    --scroll-thumb-hover: rgba(0, 0, 0, 0.25);
+    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.16);
+    --shadow-soft: 0 4px 14px rgba(0, 0, 0, 0.07);
+
+    --hairline: rgba(0, 0, 0, 0.09);
+    --hairline-strong: rgba(0, 0, 0, 0.18);
+    --inner-glow: inset 0 0 0 0 transparent;
+
+    --text-primary: #1F2328;
+    --text-secondary: #424A53;
+    --text-muted: #59636E;
+
+    --sky: #0969DA;
+    --sky-soft: rgba(9, 105, 218, 0.07);
+    --sky-strong: rgba(9, 105, 218, 0.14);
+    --sky-border: rgba(9, 105, 218, 0.40);
+    --sky-glow: 0 0 0 3px rgba(9, 105, 218, 0.16);
+
+    --amber: #9A5B00;
+    --amber-text: #9A5B00;
+    --amber-soft: rgba(154, 91, 0, 0.07);
+    --amber-border: rgba(154, 91, 0, 0.45);
+    --amber-glow: 0 0 0 2px var(--amber), 0 0 12px rgba(154, 91, 0, 0.25);
+
+    --rose: #B42318;
+    --rose-border: rgba(180, 35, 24, 0.55);
+
+    --gray: #59636E;
+    --gray-border: rgba(89, 99, 110, 0.60);
+
+    --crimson: #B42318;
+    --crimson-soft: rgba(180, 35, 24, 0.06);
+    --crimson-border: rgba(180, 35, 24, 0.40);
+    --blocked-stripes: repeating-linear-gradient(135deg, rgba(180, 35, 24, 0.16) 0 6px, rgba(180, 35, 24, 0.05) 6px 12px);
+
+    --indigo: #4F46E5;
+    --indigo-soft: rgba(79, 70, 229, 0.05);
+    --indigo-border: rgba(79, 70, 229, 0.45);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { display: flex; flex-direction: column; }
+
+  /* Keyboard focus: 2px sky ring (UI-DESIGN §8) */
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+  /* Subtle scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+
+  /* Prototype Switcher (outside the app frame) */
+  .proto-bar {
+    flex-shrink: 0;
+    height: 36px;
+    background: var(--chrome-strip);
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 14px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .proto-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-right: 6px;
+  }
+  .proto-btn, .proto-toggle {
+    background: var(--fill-1);
+    color: var(--text-secondary);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 140ms var(--ease);
+    font-family: var(--font-sans);
+  }
+  .proto-toggle { margin-right: 6px; }
+  .proto-btn:hover, .proto-toggle:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--hairline-strong); }
+  .proto-btn.active, .proto-toggle[aria-pressed="true"] {
+    background: var(--sky-soft);
+    color: var(--sky);
+    border-color: var(--sky-border);
+  }
+  :root[data-theme="light"] .proto-btn.active, :root[data-theme="light"] .proto-toggle[aria-pressed="true"] { color: var(--text-primary); }
+  /* Designer annotations live here, never inside the app frame */
+  .proto-caption {
+    position: relative;
+    z-index: 101;
+    flex-shrink: 0;
+    min-height: 26px;
+    padding: 4px 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: linear-gradient(var(--chrome-strip), var(--chrome-strip)), var(--bg-base);
+    border-bottom: 1px solid var(--hairline-strong);
+  }
+  .proto-caption-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  /* Full-Width Window */
+  .app-window {
+    width: 100vw;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 1. Title Bar (36px, UI-DESIGN §1) */
+  .titlebar {
+    height: 36px;
+    background: var(--fill-faint);
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .titlebar-left { display: flex; align-items: center; gap: 12px; }
+  .traffic-lights { display: flex; gap: 7px; }
+  .tl { width: 11px; height: 11px; border-radius: 50%; opacity: 0.9; }
+  .tl-red { background: #ff5f57; }
+  .tl-yellow { background: #febc2e; }
+  .tl-green { background: #28c840; }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: -0.015em;
+  }
+  .brand-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: linear-gradient(135deg, var(--sky), var(--indigo));
+  }
+  .dev-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--amber-soft);
+    color: var(--amber-text);
+    border: 1px solid var(--amber-border);
+  }
+
+  .titlebar-right { display: flex; align-items: center; gap: 8px; }
+  .tb-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--fill-1);
+    border: 1px solid var(--hairline);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 140ms var(--ease);
+  }
+  .tb-chip:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--hairline-strong); }
+  .tb-chip.warn { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber-text); }
+  .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+  .tb-chip.warn .chip-dot { background: var(--amber); }
+
+  /* Popovers */
+  .popover {
+    position: absolute;
+    top: 40px;
+    right: 16px;
+    width: 360px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-pop), var(--inner-glow);
+    padding: 14px;
+    z-index: 60;
+    display: none;
+  }
+  .popover.open { display: block; animation: fadeDown 140ms var(--ease); }
+  @keyframes fadeDown { from { opacity: 0; } to { opacity: 1; } }
+  .popover-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .kv-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    font-size: 11.5px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .kv-row:last-child { border-bottom: none; }
+  .kv-k { color: var(--text-muted); font-family: var(--font-mono); }
+  .kv-v { color: var(--text-primary); font-family: var(--font-mono); text-align: right; word-break: break-all; }
+  .kv-v.changed { color: var(--amber-text); }
+
+  /* Global Banners */
+  .global-banner {
+    padding: 8px 16px;
+    font-size: 12px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .global-banner.show { display: flex; }
+  .global-banner.amber { background: var(--amber-soft); color: var(--amber); border-bottom-color: var(--amber-border); }
+  .global-banner.info { background: var(--sky-soft); color: var(--sky); border-bottom-color: var(--sky-border); }
+
+  /* 3-Column Workspace: sidebar 248px, center flex (min 440px), gate panel 288px (UI-DESIGN §1) */
+  .workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 248px minmax(440px, 1fr) 288px;
+    min-height: 0;
+    width: 100%;
+  }
+
+  /* 2. Left Sidebar */
+  .sidebar {
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .sidebar-header {
+    padding: 12px 14px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+  }
+  .icon-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--hairline);
+    background: var(--fill-1);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    transition: all 140ms var(--ease);
+  }
+  .icon-btn:hover { background: var(--bg-active); color: var(--text-primary); border-color: var(--hairline-strong); }
+
+  .project-tree { flex: 1; overflow-y: auto; padding: 4px 10px 14px; }
+  .project-group { margin-bottom: 12px; }
+  .project-head { display: flex; align-items: center; gap: 4px; }
+  .project-row {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: none;
+    border: none;
+    font-family: var(--font-sans);
+    text-align: left;
+    padding: 5px 8px;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 120ms var(--ease);
+  }
+  .project-row:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .project-add-wt {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    padding: 1px 5px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .project-head:hover .project-add-wt, .project-add-wt:focus-visible { color: var(--text-secondary); background: var(--fill-2); }
+  .wt-new { margin: 4px 0 2px; font-size: 11.5px; padding: 3px 10px; }
+
+  .wt-list {
+    margin-left: 10px;
+    padding-left: 8px;
+    border-left: 1px solid var(--hairline);
+    margin-top: 2px;
+  }
+  .worktree-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 7px 9px;
+    margin: 2px 0;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 130ms var(--ease);
+  }
+  .worktree-row:hover { background: var(--bg-hover); }
+  .worktree-row.selected {
+    background: var(--bg-surface-2);
+    border-color: var(--hairline-strong);
+    box-shadow: var(--inner-glow);
+  }
+  .wt-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; }
+  .wt-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+  /* Session Activity Mark, right of the name (● sky = input, ▲ crimson = error, ◌ gray ring = working) */
+  .act-slot { width: 8px; height: 8px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .act-error {
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 7px solid var(--crimson);
+  }
+  .act-input {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--sky);
+    box-shadow: var(--sky-glow);
+  }
+  .act-working {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.5px dashed var(--gray);
+    animation: spin 3.2s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .act-working { animation: none; } }
+
+  .wt-name {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Gate State Badges (UI-DESIGN §3; no fill, no green) */
+  .gate-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    letter-spacing: 0.01em;
+    background: none;
+  }
+  .gb-unknown, .gb-ungated { color: var(--gray); border: 1px dashed var(--gray-border); }
+  .gb-fixes { color: var(--rose); border: 1px solid var(--rose-border); }
+  .gb-approval { color: var(--amber-text); border: 1px solid var(--amber-border); }
+  .gb-approved { color: var(--text-secondary); border: 1px solid var(--text-secondary); }
+  .gb-auto, .gb-push { color: var(--text-secondary); border: 1px solid var(--hairline-strong); }
+  .gb-auto sup, .gb-push sup { font-size: 11px; line-height: 0; cursor: help; }
+  .gb-notready { color: var(--text-secondary); border: 1px solid transparent; padding-left: 0; }
+  .glyph { width: 11px; height: 11px; flex-shrink: 0; vertical-align: -1px; }
+
+  /* Registry warning mark: words plus "!", never a dot, triangle or ring */
+  .reg-warn {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--amber-text);
+    cursor: help;
+  }
+
+  /* Approval Queue: plain text rows, display-only */
+  .approval-queue {
+    border-top: 1px solid var(--hairline);
+    padding: 12px 14px;
+  }
+  .aq-header {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--amber-text);
+    margin-bottom: 6px;
+  }
+  .aq-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 3px 0;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .aq-repo { min-width: 56px; }
+  .aq-id { color: var(--text-primary); }
+  .aq-item:hover .aq-id { text-decoration: underline; }
+  .aq-empty { font-size: 11.5px; color: var(--text-muted); }
+
+  /* 3. Center Session Area */
+  .center-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg-canvas);
+  }
+  /* Tab bar 38px (UI-DESIGN §1) */
+  .tab-bar {
+    height: 38px;
+    flex-shrink: 0;
+    background: var(--fill-faint);
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+  }
+  .tabs-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .wt-crumb {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    padding: 2px 9px;
+    border-radius: 6px;
+    background: var(--fill-1);
+    border: 1px solid var(--hairline);
+    margin-right: 4px;
+  }
+  .session-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 11px;
+    border-radius: 8px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    transition: all 130ms var(--ease);
+  }
+  .session-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .session-tab.active {
+    background: var(--bg-surface-2);
+    border-color: var(--hairline-strong);
+    color: var(--text-primary);
+    box-shadow: var(--inner-glow);
+  }
+  .session-tab.highlight {
+    box-shadow: var(--amber-glow);
+  }
+  .tab-mem { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+  /* The active tab's fill is lighter than the base, so its memory label uses text-secondary to stay at or above 4.5:1 */
+  .session-tab.active .tab-mem { color: var(--text-secondary); }
+
+  /* Tab state marks (UI-DESIGN §4): starting…, ◌ working, ● waiting, ■ ended, ▲ error */
+  .tab-mark { font-size: 12px; line-height: 1; }
+  .tab-mark.mark-starting { font-size: 11px; color: var(--text-secondary); font-style: italic; }
+  .tab-mark.mark-working { color: var(--gray); }
+  .tab-mark.mark-waiting { color: var(--sky); }
+  .tab-mark.mark-ended { color: var(--text-muted); }
+  .tab-mark.mark-error { color: var(--crimson); }
+
+  .new-tab-wrap { position: relative; display: inline-flex; align-items: center; gap: 8px; }
+  .new-tab-btn {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--hairline);
+    background: var(--fill-1);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 130ms var(--ease);
+  }
+  .new-tab-btn:hover:not(:disabled) { background: var(--bg-active); color: var(--text-primary); border-color: var(--hairline-strong); }
+  .new-tab-btn:disabled { color: var(--text-muted); border-style: dashed; cursor: not-allowed; }
+  .cap-tag { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); display: none; }
+  .cap-tag.show { display: inline; }
+
+  .new-tab-menu {
+    position: absolute;
+    top: 32px;
+    left: 0;
+    width: 185px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-pop);
+    padding: 5px;
+    z-index: 40;
+    display: none;
+  }
+  .new-tab-menu.open { display: block; animation: fadeDown 120ms var(--ease); }
+  .menu-item {
+    width: 100%;
+    background: none;
+    border: none;
+    font-family: var(--font-sans);
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-primary);
+    display: flex;
+    justify-content: space-between;
+  }
+  .menu-item:hover { background: var(--bg-active); }
+  .tool-header:focus-visible, .diff-header:focus-visible, .menu-item:focus-visible { outline-offset: -2px; }
+  .popover-close {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .popover-close:hover { color: var(--text-primary); background: var(--fill-2); }
+
+  /* Session Canvas */
+  .session-canvas { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+  .session-sticky-banner {
+    padding: 9px 18px;
+    background: var(--crimson-soft);
+    border-bottom: 1px solid var(--crimson-border);
+    color: var(--text-primary);
+    font-size: 12px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .session-sticky-banner.show { display: flex; }
+  .session-sticky-banner code { font-family: var(--font-mono); font-size: 11.5px; }
+
+  .chat-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 22px 24px;
+  }
+  /* Message list fills the center column: no max-width (UI-DESIGN §4, Rule #7) */
+  .chat-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .msg-block { display: flex; flex-direction: column; gap: 4px; }
+  /* Claude's message block: a hairline frame with no fill, so agent text never reads as an app card */
+  .msg-block.claude {
+    align-self: stretch;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 12px 12px 12px 4px;
+    padding: 10px 14px;
+    background: transparent;
+  }
+  .msg-block.you {
+    align-self: flex-end;
+    background: var(--sky-soft);
+    border: 1px solid var(--sky-border);
+    border-radius: 12px 12px 4px 12px;
+    padding: 10px 14px;
+  }
+  .msg-author { font-size: 11px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.02em; }
+  .msg-block.you .msg-author { color: var(--sky); }
+  .msg-body { color: var(--text-primary); font-size: 13.5px; line-height: 1.55; }
+  .msg-body code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--fill-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* Tool Call Card */
+  .tool-card {
+    border-radius: var(--radius-md);
+    border: 1px solid var(--hairline);
+    background: var(--bg-surface);
+    box-shadow: var(--inner-glow);
+    overflow: hidden;
+  }
+  .tool-header {
+    padding: 9px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    transition: background 120ms var(--ease);
+  }
+  .tool-header:hover { background: var(--bg-hover); }
+  .tool-meta { display: flex; align-items: center; gap: 10px; }
+  .tool-pill {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--fill-2);
+    color: var(--text-secondary);
+  }
+  .tool-result { color: var(--text-secondary); font-size: 11.5px; }
+  .tool-body {
+    border-top: 1px solid var(--hairline);
+    padding: 11px 14px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    background: var(--bg-sunken);
+    display: none;
+    white-space: pre-wrap;
+    line-height: 1.5;
+  }
+  .tool-body.open { display: block; }
+
+  /* Permission Card: light 1px sky border, lock-open glyph, plain header, three equal neutral buttons */
+  .perm-card {
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    border: 1px solid var(--sky-border);
+    padding: 12px 14px;
+  }
+  .perm-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .perm-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--sky);
+  }
+  .perm-cmd {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text-primary);
+    margin-bottom: 11px;
+  }
+  .perm-actions { display: flex; gap: 8px; align-items: center; }
+  .btn-ui {
+    padding: 5px 12px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    border: 1px solid var(--hairline-strong);
+    background: var(--bg-surface-2);
+    color: var(--text-primary);
+    transition: all 130ms var(--ease);
+  }
+  .btn-ui:hover:not(:disabled) { background: var(--fill-3); }
+  .btn-ui:disabled { color: var(--text-muted); cursor: not-allowed; border-style: dashed; }
+  .perm-resolved { font-size: 12px; color: var(--text-secondary); }
+
+  /* Resolved permission and question cards: neutral border and header, read-only */
+  .perm-card.resolved,
+  .question-card.resolved {
+    border-color: var(--hairline-strong);
+    background: var(--bg-surface);
+  }
+  .perm-card.resolved .perm-label,
+  .question-card.resolved .q-label { color: var(--text-secondary); }
+
+  /* Blocked Card: heavy 2px crimson border, shield glyph, striped header, no buttons */
+  .blocked-card {
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    border: 2px solid var(--crimson);
+    overflow: hidden;
+  }
+  .blocked-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--text-primary);
+    background: var(--blocked-stripes);
+    border-bottom: 2px solid var(--crimson);
+  }
+  .blocked-body { padding: 10px 14px 12px; }
+  .blocked-rule { font-family: var(--font-mono); font-size: 11.5px; color: var(--rose); margin-bottom: 6px; }
+  .blocked-cmd {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-primary);
+    background: var(--bg-sunken);
+    border: 1px solid var(--crimson-border);
+    padding: 6px 9px;
+    border-radius: 6px;
+  }
+
+  /* Question Card */
+  .question-card {
+    border-radius: var(--radius-md);
+    background: var(--indigo-soft);
+    border: 1px solid var(--indigo-border);
+    padding: 12px 14px;
+  }
+  .q-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--indigo);
+    margin-bottom: 5px;
+  }
+  .q-opts { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
+  /* Answer chips: plain text chips, never primary buttons (Rule #8) */
+  .q-opt {
+    padding: 2px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline-strong);
+    background: none;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .q-opt:hover:not(:disabled) { color: var(--text-primary); text-decoration: underline; }
+  .q-opt:disabled { color: var(--text-muted); cursor: not-allowed; border-style: dashed; }
+  .q-answered { margin-top: 9px; font-size: 12px; color: var(--text-secondary); }
+
+  /* Composer Dock: fills the center column, no max-width */
+  .composer-dock {
+    padding: 10px 24px 14px;
+  }
+  .composer-box {
+    background: var(--bg-surface);
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-soft), var(--inner-glow);
+    padding: 8px 10px 8px 14px;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    transition: border-color 140ms var(--ease);
+  }
+  .composer-box:focus-within { border-color: var(--sky-border); }
+  .composer-box:has(.chat-textarea:focus-visible) { outline: 2px solid var(--sky); outline-offset: 2px; }
+  .chat-textarea {
+    flex: 1;
+    min-height: 24px;
+    max-height: 110px;
+    resize: none;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    padding: 4px 0;
+  }
+  /* The ring is drawn on the composer box around the textarea (rule above). */
+  .chat-textarea:focus-visible { outline: none; }
+  .chat-textarea::placeholder { color: var(--text-muted); }
+  .chat-textarea:disabled { color: var(--text-muted); cursor: not-allowed; }
+  .send-btn {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--sky-border);
+    background: var(--sky-soft);
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 130ms var(--ease);
+  }
+  .send-btn:hover:not(:disabled) { background: var(--sky-strong); }
+  .send-btn:disabled { color: var(--text-muted); background: none; border-color: var(--hairline); cursor: not-allowed; }
+  .stop-btn {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline-strong);
+    background: var(--bg-surface-2);
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .stop-btn:hover { background: var(--fill-3); }
+
+  /* Terminal View */
+  .terminal-view {
+    flex: 1;
+    background: var(--terminal-bg);
+    padding: 18px 22px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--text-primary);
+    display: none;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .terminal-view.show { display: flex; }
+  .term-cursor { background: var(--text-primary); color: var(--bg-base); }
+  .term-ended { font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--hairline-strong); padding-top: 10px; display: none; }
+  .term-ended.show { display: block; }
+
+  /* Center State Box */
+  .state-center { flex: 1; display: none; align-items: center; justify-content: center; padding: 28px; }
+  .state-center.show { display: flex; }
+  .state-box {
+    max-width: 480px;
+    width: 100%;
+    border-radius: var(--radius-lg);
+    padding: 22px 24px;
+    background: var(--bg-surface);
+    border: 1px solid var(--hairline-strong);
+    box-shadow: var(--shadow-pop), var(--inner-glow);
+  }
+  .state-box.danger { border-color: var(--crimson-border); background: linear-gradient(180deg, var(--crimson-soft), var(--bg-surface)); }
+  .state-box h3 { font-size: 15px; margin-bottom: 6px; }
+  .state-box p { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 12px; }
+  .state-box.plain { text-align: center; }
+  .state-box.plain h3 { margin-bottom: 0; font-weight: 500; color: var(--text-secondary); }
+  .mono-pill {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--hairline);
+    padding: 5px 9px;
+    border-radius: 6px;
+    color: var(--crimson);
+  }
+
+  /* 4. Collapsible Diff Drawer: 32px collapsed, 220px expanded (UI-DESIGN §1) */
+  .diff-drawer {
+    border-top: 1px solid var(--hairline);
+    background: var(--drawer-bg);
+    flex-shrink: 0;
+    height: 32px;
+    display: flex;
+    flex-direction: column;
+  }
+  .diff-drawer.open { height: 220px; }
+  .diff-header {
+    height: 31px;
+    flex-shrink: 0;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    transition: background 120ms var(--ease);
+  }
+  .diff-header:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .diff-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border-top: 1px solid var(--hairline);
+    padding: 10px 16px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    display: none;
+  }
+  .diff-drawer.open .diff-body { display: block; }
+  .diff-file { color: var(--text-primary); font-weight: 600; margin-bottom: 5px; }
+  .diff-del { color: var(--rose); background: var(--crimson-soft); padding: 2px 6px; border-left: 2px solid var(--crimson); }
+  .diff-add { color: var(--text-primary); background: var(--fill-2); padding: 2px 6px; border-left: 2px solid var(--text-secondary); }
+  .diff-empty { color: var(--text-secondary); }
+
+  /* 5. Right Gate Panel */
+  .gate-panel {
+    background: var(--bg-panel);
+    border-left: 1px solid var(--hairline);
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .gp-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--inner-glow);
+    padding: 11px 12px;
+  }
+  .gp-section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+  .gp-row { display: flex; justify-content: space-between; align-items: center; padding: 3.5px 0; font-size: 12px; }
+  .gp-k { color: var(--text-secondary); }
+  .gp-v { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-primary); }
+
+  /* Tier 1: keel reports signed. Approved: neutral 1px outline + key glyph. Absent: plain text, no glyph, no outline. */
+  .tier1-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--text-secondary);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+  .tier1-plain {
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+
+  /* Tier 3: Unverified (text-muted italic, no fill) */
+  .unverified-row {
+    color: var(--text-muted);
+    font-style: italic;
+    font-size: 11.5px;
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .unverified-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-style: italic;
+    color: var(--text-muted);
+  }
+  .why-text { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); }
+  .why-text sup { font-size: 11px; line-height: 0; cursor: help; }
+  .gp-empty { color: var(--text-muted); font-size: 12px; padding: 24px 4px; text-align: center; display: none; }
+
+  .deny-item {
+    padding: 7px 9px;
+    border-radius: 7px;
+    background: var(--fill-faint);
+    border: 1px solid var(--hairline);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 130ms var(--ease);
+  }
+  .deny-item:hover { border-color: var(--crimson-border); background: var(--crimson-soft); }
+  .deny-jump { color: var(--text-secondary); margin-top: 2px; }
+
+  .registry-box {
+    margin-top: auto;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--fill-faint);
+    border: 1px solid var(--hairline);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* 6. Native macOS Approval Dialog */
+  .dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--backdrop);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .dialog-backdrop.open { display: flex; }
+  .native-dialog {
+    width: 500px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--hairline-strong);
+    border-radius: 12px;
+    box-shadow: var(--shadow-pop);
+    padding: 20px 22px 16px;
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+  }
+  .nd-message { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .nd-detail { font-size: 12px; font-weight: 400; line-height: 1.5; white-space: pre-line; margin-bottom: 16px; }
+  .nd-footer { display: flex; justify-content: flex-end; }
+  .nd-close {
+    padding: 4px 18px;
+    border-radius: 6px;
+    border: 1px solid var(--hairline-strong);
+    background: var(--fill-3);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+  <div class="proto-bar">
+    <span class="proto-label">UX &amp; State Preview</span>
+    <button class="proto-toggle" id="theme-toggle" aria-pressed="false" onclick="toggleTheme()">Theme: dark</button>
+    <button class="proto-btn active" data-state="normal" onclick="setState('normal', this)">Normal (Chat + Gate)</button>
+    <button class="proto-btn" data-state="terminal" onclick="setState('terminal', this)">Agent Terminal (IME)</button>
+    <button class="proto-btn" data-state="starting" onclick="setState('starting', this)">Session Starting</button>
+    <button class="proto-btn" data-state="ended" onclick="setState('ended', this)">Session Ended</button>
+    <button class="proto-btn" data-state="error" onclick="setState('error', this)">Session Error</button>
+    <button class="proto-btn" data-state="refused" onclick="setState('refused', this)">Refused at Start</button>
+    <button class="proto-btn" data-state="stopped" onclick="setState('stopped', this)">Stopped Mid-Run</button>
+    <button class="proto-btn" data-state="cap" onclick="setState('cap', this)">Session Cap (8/8)</button>
+    <button class="proto-btn" data-state="memory" onclick="setState('memory', this)">Memory Budget</button>
+    <button class="proto-btn" data-state="devbuild" onclick="setState('devbuild', this)">Dev Build</button>
+    <button class="proto-btn" data-state="datachanged" onclick="setState('datachanged', this)">Data Dir Changed</button>
+    <button class="proto-btn" data-state="restartlimit" onclick="setState('restartlimit', this)">Restart Limit</button>
+    <button class="proto-btn" data-state="registrychanged" onclick="setState('registrychanged', this)">Registry Changed</button>
+    <button class="proto-btn" data-state="unknown" onclick="setState('unknown', this)">Gate Unknown</button>
+    <button class="proto-btn" data-state="signed" onclick="setState('signed', this)">Signed Approved</button>
+    <button class="proto-btn" data-state="noprojects" onclick="setState('noprojects', this)">No Projects</button>
+    <button class="proto-btn" data-state="noworktrees" onclick="setState('noworktrees', this)">No Worktrees</button>
+    <button class="proto-btn" data-state="nosessions" onclick="setState('nosessions', this)">No Sessions</button>
+    <button class="proto-btn" data-state="noselect" onclick="setState('noselect', this)">No Worktree Selected</button>
+    <button class="proto-btn" data-state="emptyqueue" onclick="setState('emptyqueue', this)">Empty Queue</button>
+    <button class="proto-btn" data-state="emptydiff" onclick="setState('emptydiff', this)">Empty Diff</button>
+    <button class="proto-btn" onclick="openApprovalDialog('web-app', this)">Native Approval Dialog</button>
+  </div>
+  <div class="proto-caption"><span class="proto-caption-tag">Note</span><span id="proto-caption-text"></span></div>
+
+  <div class="app-window">
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <div class="traffic-lights">
+          <span class="tl tl-red"></span>
+          <span class="tl tl-yellow"></span>
+          <span class="tl tl-green"></span>
+        </div>
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>binnacle</span>
+        </div>
+        <span class="dev-pill" id="dev-pill" style="display:none;">DEV BUILD</span>
+      </div>
+
+      <div class="titlebar-right">
+        <button class="tb-chip" id="data-chip" onclick="toggleChipPopover('data-popover')">
+          <span class="chip-dot"></span>
+          <span id="data-chip-text">data: ~/.keel/data (login shell)</span>
+        </button>
+        <button class="tb-chip" id="mem-chip" onclick="toggleChipPopover('mem-popover')">
+          <span id="mem-chip-text">412 MB</span>
+        </button>
+      </div>
+
+      <div class="popover" id="data-popover">
+        <div class="popover-title">
+          <span>keel &amp; Claude Directories</span>
+          <button class="popover-close" aria-label="Close" onclick="toggleChipPopover('data-popover')">✕</button>
+        </div>
+        <div class="kv-row"><span class="kv-k">KEEL_DATA_DIR</span><span class="kv-v" id="kv-keel-data">~/.keel/data</span></div>
+        <div class="kv-row"><span class="kv-k">KEEL_OVERLAY_DIR</span><span class="kv-v">~/.keel/overlay</span></div>
+        <div class="kv-row"><span class="kv-k">CLAUDE_CONFIG_DIR</span><span class="kv-v">~/.claude</span></div>
+      </div>
+
+      <div class="popover" id="mem-popover">
+        <div class="popover-title">
+          <span>binnacle Process Memory</span>
+          <button class="popover-close" aria-label="Close" onclick="toggleChipPopover('mem-popover')">✕</button>
+        </div>
+        <div class="kv-row"><span class="kv-k">Main process</span><span class="kv-v">118 MB</span></div>
+        <div class="kv-row"><span class="kv-k">Renderer (React)</span><span class="kv-v">246 MB</span></div>
+        <div class="kv-row"><span class="kv-k">GPU / Helper</span><span class="kv-v">48 MB</span></div>
+        <div class="kv-row"><span class="kv-k">Budget</span><span class="kv-v">412 / 1,536 MB</span></div>
+      </div>
+    </header>
+
+    <div class="global-banner amber" id="mem-warn-banner">
+      <span>Memory high: 1.42 GB / 1.50 GB budget</span>
+      <span>Close idle sessions to free memory.</span>
+    </div>
+    <div class="global-banner info" id="mem-reload-banner">
+      <span>Renderer reloaded: memory exceeded 1.50 GB.</span>
+      <button class="proto-btn" onclick="this.parentElement.classList.remove('show')">Dismiss</button>
+    </div>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <span>PROJECTS</span>
+          <button class="icon-btn" title="Add project">+</button>
+        </div>
+
+        <div class="project-tree" id="project-tree-normal">
+          <div class="project-group" data-project="web-app">
+            <div class="project-head">
+              <button class="project-row" aria-expanded="true" onclick="toggleProject(this)"><span><span class="proj-chevron" aria-hidden="true">▾</span> web-app</span><span class="act-slot proj-act"></span></button>
+              <button class="project-add-wt" title="Add worktree" aria-label="Add worktree to web-app" onclick="showAddWorktreeNote('web-app')">+ wt</button>
+            </div>
+            <div class="wt-list">
+              <div class="worktree-row selected" id="wt-feat-login" data-name="feat-login" tabindex="0" role="button" aria-current="true" onclick="selectWorktree(this)" aria-label="feat-login, waiting for your input, gate: needs approval">
+                <div class="wt-line">
+                  <span class="wt-name">feat-login</span>
+                  <span class="act-slot" id="feat-login-act"><span class="act-input" title="Waiting for your input"></span></span>
+                </div>
+                <div class="wt-badges">
+                  <span class="gate-badge gb-approval" id="feat-login-badge">needs approval</span>
+                  <span class="reg-warn" id="feat-login-reg" title="registry row changed since binnacle first saw it" style="display:none;">registry !</span>
+                </div>
+              </div>
+              <div class="worktree-row" id="wt-fix-cache" data-name="fix-cache" tabindex="0" role="button" onclick="selectWorktree(this)" aria-label="fix-cache, working, gate: needs fixes">
+                <div class="wt-line">
+                  <span class="wt-name">fix-cache</span>
+                  <span class="act-slot" id="fix-cache-act"><span class="act-working" title="Working"></span></span>
+                </div>
+                <span class="gate-badge gb-fixes">NEEDS_FIXES</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-group" data-project="keel">
+            <div class="project-head">
+              <button class="project-row" aria-expanded="true" onclick="toggleProject(this)"><span><span class="proj-chevron" aria-hidden="true">▾</span> keel</span><span class="act-slot proj-act"></span></button>
+              <button class="project-add-wt" title="Add worktree" aria-label="Add worktree to keel" onclick="showAddWorktreeNote('keel')">+ wt</button>
+            </div>
+            <div class="wt-list">
+              <div class="worktree-row" data-name="measure-cli" tabindex="0" role="button" onclick="selectWorktree(this)" aria-label="measure-cli, no active session, gate: auto-merge PASS, registry flag unconfirmed">
+                <div class="wt-line">
+                  <span class="wt-name">measure-cli</span>
+                  <span class="act-slot"></span>
+                </div>
+                <span class="gate-badge gb-auto"><span>auto-merge PASS<sup title="the auto_merge flag comes from the registry, which an agent can edit, until keel's `show` reports it">*</sup></span></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-group" data-project="api">
+            <div class="project-head">
+              <button class="project-row" aria-expanded="true" onclick="toggleProject(this)"><span><span class="proj-chevron" aria-hidden="true">▾</span> api</span><span class="act-slot proj-act"></span></button>
+              <button class="project-add-wt" title="Add worktree" aria-label="Add worktree to api" onclick="showAddWorktreeNote('api')">+ wt</button>
+            </div>
+            <div class="wt-list">
+              <div class="worktree-row" id="wt-fix-auth" data-name="fix-auth" tabindex="0" role="button" onclick="selectWorktree(this)" aria-label="fix-auth, waiting for your input, gate: needs approval">
+                <div class="wt-line">
+                  <span class="wt-name">fix-auth</span>
+                  <span class="act-slot" id="fix-auth-act"><span class="act-input" title="Waiting for your input"></span></span>
+                </div>
+                <span class="gate-badge gb-approval" id="fix-auth-badge">needs approval</span>
+              </div>
+              <div class="worktree-row" data-name="scratch-exp" tabindex="0" role="button" onclick="selectWorktree(this)" aria-label="scratch-exp, no active session, gate: ungated">
+                <div class="wt-line">
+                  <span class="wt-name">scratch-exp</span>
+                  <span class="act-slot"></span>
+                </div>
+                <span class="gate-badge gb-ungated">ungated</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="project-tree" id="project-tree-empty" style="display:none; padding: 24px 14px;">
+          <button class="btn-ui">+ Add project</button>
+        </div>
+
+        <div class="approval-queue" id="aq-normal">
+          <div class="aq-header" id="aq-header">Needs your approval in Terminal.app (2)</div>
+          <div class="aq-item" id="aq-row-web-app" tabindex="0" role="button" aria-label="web-app r-11c0a9f2, opens the approval dialog" onclick="openApprovalDialog('web-app', this)">
+            <span class="aq-repo">web-app</span>
+            <span class="aq-id">r-11c0a9f2</span>
+          </div>
+          <div class="aq-item" id="aq-row-api" tabindex="0" role="button" aria-label="api r-52d9e417, opens the approval dialog" onclick="openApprovalDialog('api', this)">
+            <span class="aq-repo">api</span>
+            <span class="aq-id">r-52d9e417</span>
+          </div>
+        </div>
+        <div class="approval-queue" id="aq-empty" style="display:none;">
+          <div class="aq-empty">Nothing needs your approval</div>
+        </div>
+      </aside>
+
+      <main class="center-pane">
+        <div class="tab-bar">
+          <div class="tabs-left" id="tabs-left">
+            <span class="wt-crumb" id="wt-crumb">⎇ feat-login</span>
+            <button class="session-tab" id="tab-term" onclick="switchSessionTab('term')" aria-label="Agent terminal 1, working, 94 MB">
+              <span class="tab-mark mark-working" id="tab-term-mark" title="working">◌</span>
+              <span>Agent terminal 1</span>
+              <span class="tab-mem">94 MB</span>
+            </button>
+            <button class="session-tab active" id="tab-chat" onclick="switchSessionTab('chat')" aria-label="Chat 1, waiting for your input, 118 MB">
+              <span class="tab-mark mark-waiting" id="tab-chat-mark" title="waiting for your input">●</span>
+              <span>Chat 1</span>
+              <span class="tab-mem">118 MB</span>
+            </button>
+            <div class="new-tab-wrap">
+              <button class="new-tab-btn" id="new-tab-btn" title="New session" aria-haspopup="menu" aria-expanded="false" onclick="toggleNewTabMenu()">+</button>
+              <span class="cap-tag" id="cap-tag">8/8 running</span>
+              <div class="new-tab-menu" id="new-tab-menu" role="menu">
+                <button class="menu-item" role="menuitem" onclick="openNewSession('term')"><span>New Agent Terminal</span><span style="color:var(--text-muted);">⌘T</span></button>
+                <button class="menu-item" role="menuitem" onclick="openNewSession('chat')"><span>New Chat</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="session-canvas">
+          <div class="session-sticky-banner" id="stopped-banner">
+            <span>Session stopped by settings watcher · NODE_OPTIONS in .claude/settings.local.json</span>
+          </div>
+
+          <div class="chat-scroll" id="chat-view">
+            <div class="chat-inner">
+              <div class="msg-block claude">
+                <div class="msg-author">Claude</div>
+                <div class="msg-body">Tests pass. Running the review and checking gate readiness for <code>feat-login</code>.</div>
+              </div>
+
+              <div class="tool-card">
+                <div class="tool-header" tabindex="0" role="button" aria-expanded="false" aria-controls="tool-body-1" onclick="toggleExpanded(this, 'tool-body-1', 'open')">
+                  <div class="tool-meta">
+                    <span class="tool-pill">Bash</span>
+                    <span>npm test</span>
+                  </div>
+                  <div class="tool-meta">
+                    <span class="tool-result">✓ 2.1s</span>
+                    <span style="color:var(--text-muted);">▾</span>
+                  </div>
+                </div>
+                <div class="tool-body" id="tool-body-1">$ npm test
+> web-app@0.5.0 test
+> node --test tests/**/*.test.ts
+
+✔ auth/login.test.ts (14 tests)
+✔ gate/panel.test.ts (9 tests)
+23 passed, 0 failed</div>
+              </div>
+
+              <div class="perm-card" id="perm-card-demo">
+                <div class="perm-header">
+                  <span class="perm-label"><svg class="glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5.5 7V4.5a2.5 2.5 0 0 1 5 0"/></svg>PERMISSION REQUEST</span>
+                </div>
+                <div class="perm-cmd">Edit <code>src/gate/panel.ts</code> (lines 42–58)</div>
+                <div class="perm-actions" id="perm-actions">
+                  <button class="btn-ui" onclick="resolvePerm('Allowed once')">Allow once</button>
+                  <button class="btn-ui" onclick="resolvePerm('Allowed for this session')">Allow for this session</button>
+                  <button class="btn-ui" onclick="resolvePerm('Denied')">Deny</button>
+                </div>
+              </div>
+
+              <div class="blocked-card">
+                <div class="blocked-label">
+                  <svg class="glyph" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1l6 2.2v4.3c0 3.6-2.5 6.3-6 7.5-3.5-1.2-6-3.9-6-7.5V3.2z"/></svg>
+                  <span>BLOCKED BY KEEL · read-only</span>
+                </div>
+                <div class="blocked-body">
+                  <div class="blocked-rule">git-guard · F-force-push</div>
+                  <div class="blocked-cmd">git push --force origin main</div>
+                </div>
+              </div>
+
+              <div class="question-card" id="question-card-demo">
+                <div class="q-label">Question from Claude</div>
+                <div class="msg-body">Should unverified review scores also appear in the compact sidebar tooltip?</div>
+                <div class="q-opts" id="q-opts">
+                  <button class="q-opt" data-answer="No, Gate panel only" onclick="chooseOpt(this)">Answer: "No, Gate panel only"</button>
+                  <button class="q-opt" data-answer="Yes, with unverified tag" onclick="chooseOpt(this)">Answer: "Yes, with unverified tag"</button>
+                </div>
+              </div>
+
+              <div class="msg-block you">
+                <div class="msg-author">You</div>
+                <div class="msg-body">Run the review.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="terminal-view" id="terminal-view">
+            <div>
+              <div style="color:var(--text-primary);">Checking the tests and the review chain on branch feat-login.</div>
+              <div style="margin-top:6px; color:var(--text-secondary);">[keel] precheck passed · 23 tests</div>
+              <div style="margin-top:6px;" id="term-live-line"><span style="color:var(--text-secondary);">Running Bash(npm run lint)…</span></div>
+            </div>
+            <div>
+              <div class="term-ended" id="term-ended">Session ended (exit 0)</div>
+            </div>
+          </div>
+
+          <div class="state-center" id="center-state-box">
+            <div class="state-box danger" id="state-box-inner">
+              <h3 id="state-box-title">Session refused at start</h3>
+              <p id="state-box-desc">Settings file sets a forbidden environment variable:</p>
+              <div id="state-box-pills" style="display:flex; flex-direction:column; gap:7px; margin-bottom:12px;">
+                <span class="mono-pill" id="state-box-file">.claude/settings.local.json</span>
+                <span class="mono-pill" id="state-box-var">NODE_OPTIONS=--require ./hook.js</span>
+              </div>
+              <p id="state-box-hint" style="font-size:11.5px; color:var(--text-muted); margin-bottom:0;">No Retry and no automatic restart. After fixing the file, open a new session.</p>
+            </div>
+          </div>
+
+          <div class="composer-dock" id="chat-input-wrap">
+            <div class="composer-box">
+              <textarea class="chat-textarea" id="chat-textarea" rows="1" placeholder="Message Claude…" aria-label="Message Claude"></textarea>
+              <button class="send-btn" id="send-btn">Send</button>
+              <button class="stop-btn" id="stop-btn" title="Stop the running turn">Stop</button>
+            </div>
+          </div>
+        </div>
+
+        <section class="diff-drawer open" id="diff-drawer">
+          <div class="diff-header" id="diff-header" tabindex="0" role="button" aria-expanded="true" aria-controls="diff-body" onclick="toggleExpanded(this, 'diff-drawer', 'open')">
+            <span id="diff-summary">DIFF vs origin/main · 3 files +48 −12</span>
+            <span>▾</span>
+          </div>
+          <div class="diff-body" id="diff-body">
+            <div class="diff-file">src/gate/panel.ts</div>
+            <div class="diff-del">- const limit = 64;</div>
+            <div class="diff-add">+ const limit = LIMIT_BYTES;</div>
+            <div class="diff-add">+ const trustTier = classifyEvidence(row);</div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="gate-panel" id="gate-panel">
+        <div class="gp-empty" id="gp-empty">Select a worktree</div>
+        <div id="gp-content" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+        <div class="gp-card">
+          <div class="gp-section-title" id="gp-title">GATE · feat-login</div>
+          <div class="gp-row"><span class="gp-k">risk</span><span class="gp-v">standard</span></div>
+          <div class="gp-row"><span class="gp-k">gated</span><span class="gp-v" id="gp-gated">yes</span></div>
+        </div>
+
+        <div class="gp-card">
+          <div class="gp-section-title">SIGNED</div>
+          <span class="tier1-plain" id="gp-signed">signed not approved</span>
+        </div>
+
+        <div class="gp-card">
+          <div class="gp-section-title">KEEL'S JUDGMENT</div>
+          <div class="gp-row"><span class="gp-k">review</span><span class="gp-v" id="gp-review">PASS</span></div>
+          <div class="gp-row"><span class="gp-k">chain</span><span class="gp-v" id="gp-chain">r-11c0a9f2</span></div>
+          <div class="gp-row"><span class="gp-k">links</span><span class="gp-v" id="gp-links">2</span></div>
+          <div class="gp-row"><span class="gp-k">tests</span><span class="gp-v" id="gp-tests">recorded</span></div>
+        </div>
+
+        <div class="gp-card">
+          <div class="gp-section-title">UNVERIFIED</div>
+          <div class="unverified-row" aria-label="score 91, unverified">
+            <span>score 91</span>
+            <span class="unverified-tag">unverified</span>
+          </div>
+        </div>
+
+        <div class="gp-card" id="gp-why-card">
+          <div class="gp-section-title">WHY NOT READY</div>
+          <div class="why-text" id="gp-why-text">· approval missing<sup title="merge readiness is not checked by keel yet">*</sup></div>
+        </div>
+
+        <div class="gp-card">
+          <div class="gp-section-title">RECENT DENIES</div>
+          <div class="deny-item" id="deny-row" tabindex="0" role="button" aria-label="10:42 F-force-push, jump to Chat 1" onclick="jumpToChatTab()">
+            <div>10:42 F-force-push</div>
+            <div class="deny-jump" id="deny-jump">→ Chat 1</div>
+          </div>
+        </div>
+
+        <div class="registry-box" id="registry-box" style="flex-direction:column; gap:6px;">
+          <div style="display:flex; justify-content:space-between; width:100%;">
+            <span id="registry-status" style="color:var(--text-secondary);">registry unchanged</span>
+            <span>checked 10:43</span>
+          </div>
+          <div id="registry-diff" style="display:none; font-size:11px; border-top:1px solid var(--hairline); padding-top:6px;">
+            <div style="color:var(--text-secondary);">- old: auto_merge=false, gated=true</div>
+            <div style="color:var(--amber-text);">+ new: auto_merge=true, gated=true</div>
+            <div style="color:var(--text-secondary); margin-top:4px;">treated as not auto_merge until keel's show reports the flag</div>
+          </div>
+        </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="approval-dialog">
+    <div class="native-dialog" role="alertdialog" aria-modal="true" aria-labelledby="nd-message" aria-describedby="nd-detail">
+      <div class="nd-message" id="nd-message"></div>
+      <div class="nd-detail" id="nd-detail"></div>
+      <div class="nd-footer">
+        <button class="nd-close" id="nd-close" onclick="closeApprovalDialog()">Close</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const KEY_GLYPH = '<svg class="glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="5" cy="8" r="3"/><path d="M8 8h7M12 8v3M14.5 8v2"/></svg>';
+  const READY_STAR_TIP = 'merge readiness is not checked by keel yet';
+  const READY_STAR = '<sup title="' + READY_STAR_TIP + '">*</sup>';
+
+  const TABS = {
+    term: { label: 'Agent terminal 1', memory: '94 MB' },
+    chat: { label: 'Chat 1', memory: '118 MB' },
+  };
+  const TAB_MARKS = {
+    starting: { glyph: 'starting…', word: 'starting' },
+    working: { glyph: '◌', word: 'working' },
+    waiting: { glyph: '●', word: 'waiting for your input' },
+    ended: { glyph: '■', word: 'ended' },
+    error: { glyph: '▲', word: 'error', failed: true },
+    refused: { glyph: '▲', word: 'refused at start', failed: true },
+    stopped: { glyph: '▲', word: 'stopped by settings watcher', failed: true },
+    restartlimit: { glyph: '▲', word: 'restart limit reached', failed: true },
+  };
+  const CENTER_BOX_TAB_STATES = ['starting', 'refused'];
+  const ACTIVITY_MARKS = {
+    waiting: { html: '<span class="act-input" title="Waiting for your input"></span>', word: 'waiting for your input' },
+    working: { html: '<span class="act-working" title="Working"></span>', word: 'working' },
+    none: { html: '', word: 'no active session' },
+  };
+  const PROJECT_WAITING_MARK = '<span class="act-input" role="img" aria-label="a worktree waits for your input" title="A worktree waits for your input"></span>';
+  const BADGES = {
+    approval: { cls: 'gb-approval', html: 'needs approval', word: 'needs approval' },
+    approved: { cls: 'gb-approved', html: KEY_GLYPH + 'signed approved', word: 'signed approved' },
+    unknown: { cls: 'gb-unknown', html: 'unknown', word: 'unknown' },
+  };
+  const QUEUE = {
+    'web-app': { repos: 'web-app', chain: 'r-11c0a9f2', evidence: 'ev-3d81c7a0' },
+    api: { repos: 'api', chain: 'r-52d9e417', evidence: 'ev-9b27e5f4' },
+  };
+  const DIALOG_CAPTION = 'The real approval dialog is a native plain-text showMessageBox: a bold message line and plain detail text, with no color and no monospace. Only its wording is designed here. Close is its only button; Return and Escape both close it.';
+
+  const CAPTIONS = {
+    normal: 'If Chat 1 is closed, the recent-deny row reads "→ Chat 1 (session closed)" and does nothing. Worktree rows, queue rows and deny rows take keyboard focus (Tab, then Enter or Space). IME test: Korean input composes in the message box, the composition underline shows, and Enter does not send while composing.',
+    terminal: 'claude runs directly in this PTY (xterm.js). No shell prompt; no owner terminal inside binnacle. The [y/N] prompt makes the terminal tab ● waiting. IME test: Korean input composes at the cursor, the composition underline shows in the terminal too, and Enter does not send while composing.',
+    starting: 'Chat 1 is starting. The sidebar sums the worktree as working (◌): nothing waits for input and nothing failed.',
+    ended: 'claude exited, so the PTY closed: read-only history and a footer, no input line.',
+    error: 'Chat 1 failed: its tab shows ▲ "error". Its history is read-only: permission buttons, answer chips and the composer are disabled.',
+    refused: 'Chat 1 was refused at start, so its tab shows ▲ "refused at start" and the sidebar sums the worktree as ▲.',
+    stopped: 'The settings watcher stopped Chat 1: its tab shows ▲ "stopped by settings watcher", no ● remains for it, and history is read-only.',
+    cap: '[+] is disabled at the session cap; the count shows inline and in its tooltip.',
+    memory: 'Both memory banners shown together for review; in the app the reload banner appears only after a reload.',
+    devbuild: 'Dev build: no session in a gated repo runs. Both feat-login tabs and the sessions of fix-cache (web-app) and fix-auth (api) read ▲ "refused at start"; [+] is disabled for web-app.',
+    datachanged: 'The data chip turns into the amber warning and its popover shows previous and current values.',
+    restartlimit: 'Chat 1 hit its restart limit: tab ▲ "restart limit reached", sidebar ▲ (no session waits for input), history read-only.',
+    registrychanged: "web-app's registry row changed (auto_merge false → true). Until keel's show reports the flag, web-app is treated as not auto_merge: feat-login keeps needs approval, gains the registry ! mark and its chain stays in the queue. The gate panel shows the old and new values.",
+    unknown: 'keel evidence check failed: only gated and the badge turn unknown; the review row keeps what show reported.',
+    signed: 'show reports a signed approval for r-11c0a9f2: tier 1 gets the key glyph and outline, and feat-login leaves the approval queue.',
+    noprojects: 'No projects yet: no tabs, no diff and no gate data.',
+    noworktrees: 'Projects exist but have no worktrees: each project offers + New worktree. No tabs, no diff and no gate data.',
+    nosessions: 'feat-login has no sessions: the center offers Open Agent Terminal or Chat through [+]. Diff and gate data stay.',
+    noselect: 'Sessions keep running; nothing is selected, so the center and the gate panel wait for a choice.',
+    emptyqueue: 'show reports signed approvals for r-11c0a9f2 and r-52d9e417, so nothing needs approval. Sessions, diff and gate data stay.',
+    emptydiff: 'The worktree has no changes against its integration base.',
+  };
+
+  const appWindow = document.querySelector('.app-window');
+  const pristineApp = appWindow.innerHTML;
+  let currentState = 'normal';
+  let feat = null;
+  let dialogOpener = null;
+  let captionBeforeDialog = '';
+
+  const $ = (id) => document.getElementById(id);
+
+  function toggleTheme() {
+    const root = document.documentElement;
+    const light = root.dataset.theme !== 'light';
+    if (light) root.dataset.theme = 'light';
+    else delete root.dataset.theme;
+    $('theme-toggle').setAttribute('aria-pressed', String(light));
+    $('theme-toggle').textContent = light ? 'Theme: light' : 'Theme: dark';
+  }
+
+  function resolvePerm(label) {
+    const line = document.createElement('span');
+    line.className = 'perm-resolved';
+    line.textContent = label;
+    $('perm-actions').replaceChildren(line);
+    $('perm-card-demo').classList.add('resolved');
+  }
+  function chooseOpt(el) {
+    const answered = document.createElement('div');
+    answered.className = 'q-answered';
+    answered.textContent = 'Answered: ' + el.dataset.answer;
+    el.parentElement.replaceWith(answered);
+    $('question-card-demo').classList.add('resolved');
+  }
+
+  // Document-level delegation survives the pristine-HTML restore in setState.
+  function isRoleButton(el) {
+    return el.getAttribute && el.getAttribute('role') === 'button' && el.tagName !== 'BUTTON';
+  }
+  document.addEventListener('keydown', (event) => {
+    if (isDialogOpen()) { handleDialogKey(event); return; }
+    const target = event.target;
+    if (target.id === 'chat-textarea') {
+      if (event.key !== 'Enter' || event.shiftKey) return;
+      event.preventDefault();
+      if (event.isComposing || event.keyCode === 229) return;
+      // Prototype: Send is a no-op here; the app sends the message at this point.
+      return;
+    }
+    if (event.key === 'Escape') { closeMenus(); return; }
+    if (!isRoleButton(target)) return;
+    if (event.key === 'Enter') { event.preventDefault(); target.click(); }
+    if (event.key === ' ') event.preventDefault();
+  });
+  // Space activates on keyup, matching a native <button>.
+  document.addEventListener('keyup', (event) => {
+    if (event.key === ' ' && isRoleButton(event.target)) { event.preventDefault(); event.target.click(); }
+  });
+
+  function toggleChipPopover(id) {
+    const el = $(id);
+    const wasOpen = el.classList.contains('open');
+    document.querySelectorAll('.popover').forEach(p => p.classList.remove('open'));
+    if (!wasOpen) el.classList.add('open');
+  }
+  function toggleNewTabMenu() {
+    const open = $('new-tab-menu').classList.toggle('open');
+    $('new-tab-btn').setAttribute('aria-expanded', String(open));
+  }
+  function closeMenus() {
+    document.querySelectorAll('.popover').forEach(p => p.classList.remove('open'));
+    $('new-tab-menu').classList.remove('open');
+    $('new-tab-btn').setAttribute('aria-expanded', 'false');
+  }
+  function toggleExpanded(control, targetId, openClass) {
+    const open = $(targetId).classList.toggle(openClass);
+    control.setAttribute('aria-expanded', String(open));
+  }
+  function toggleProject(button) {
+    const expanded = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(expanded));
+    button.querySelector('.proj-chevron').textContent = expanded ? '▾' : '▸';
+    const list = button.closest('.project-group').querySelector('.wt-list');
+    list.hidden = !expanded;
+    const anyWaiting = !expanded && list.querySelector('.act-input') !== null;
+    button.querySelector('.proj-act').innerHTML = anyWaiting ? PROJECT_WAITING_MARK : '';
+  }
+  function showAddWorktreeNote(project) {
+    $('proto-caption-text').textContent = 'Prototype: this opens the Add worktree sheet for ' + project + ' (base branch, new branch name, folder preview); the sheet is not drawn here.';
+  }
+
+  function switchSessionTab(kind) {
+    if (!feat[kind]) return;
+    const other = kind === 'term' ? 'chat' : 'term';
+    $('tab-' + kind).classList.add('active');
+    $('tab-' + other).classList.remove('active');
+    const showsBox = CENTER_BOX_TAB_STATES.includes(feat[kind]);
+    $('center-state-box').classList.toggle('show', showsBox);
+    $('terminal-view').classList.toggle('show', kind === 'term' && !showsBox);
+    const chatVisible = kind === 'chat' && !showsBox ? 'block' : 'none';
+    $('chat-view').style.display = chatVisible;
+    $('chat-input-wrap').style.display = chatVisible;
+  }
+  function openNewSession(kind) {
+    toggleNewTabMenu();
+    if (!feat[kind]) {
+      feat[kind] = 'starting';
+      renderFeatLogin();
+      showCenterBox({ danger: false, title: 'Starting claude…' });
+    }
+    switchSessionTab(kind);
+  }
+  function jumpToChatTab() {
+    if (!feat.chat) return;
+    switchSessionTab('chat');
+    const tab = $('tab-chat');
+    tab.classList.add('highlight');
+    setTimeout(() => tab.classList.remove('highlight'), 1400);
+  }
+  function selectWorktree(row) {
+    const name = row.dataset.name;
+    if (currentState === 'noselect') {
+      setState('normal', document.querySelector('[data-state="normal"]'));
+      row = document.querySelector('.worktree-row[data-name="' + name + '"]');
+    }
+    document.querySelectorAll('.worktree-row').forEach(r => { r.classList.remove('selected'); r.removeAttribute('aria-current'); });
+    row.classList.add('selected');
+    row.setAttribute('aria-current', 'true');
+    if (name !== 'feat-login') $('proto-caption-text').textContent = 'Prototype: only feat-login carries session and gate data, so the center and the gate panel keep showing feat-login.';
+  }
+
+  function isDialogOpen() { return $('approval-dialog').classList.contains('open'); }
+  function openApprovalDialog(queueKey, opener) {
+    const entry = QUEUE[queueKey];
+    $('nd-message').textContent = 'Review chain ' + entry.chain + ' needs your approval';
+    $('nd-detail').textContent = [
+      'Repos: ' + entry.repos,
+      'Head verdict: PASS',
+      'Evidence id: ' + entry.evidence,
+      '',
+      'First check: keel evidence show --root ' + entry.chain,
+      'Then type in Terminal.app: keel approve ' + entry.chain,
+      'Touch ID will show: approve merging review chain ' + entry.chain + ' in ' + entry.repos,
+      '',
+      'binnacle never runs approve, push or merge.',
+    ].join('\n');
+    dialogOpener = opener || null;
+    captionBeforeDialog = $('proto-caption-text').textContent;
+    $('proto-caption-text').textContent = DIALOG_CAPTION;
+    setBackgroundInert(true);
+    $('approval-dialog').classList.add('open');
+    $('nd-close').focus();
+  }
+  function closeApprovalDialog() {
+    if (!isDialogOpen()) return;
+    $('approval-dialog').classList.remove('open');
+    setBackgroundInert(false);
+    $('proto-caption-text').textContent = captionBeforeDialog;
+    if (dialogOpener && dialogOpener.isConnected) dialogOpener.focus();
+    dialogOpener = null;
+  }
+  function handleDialogKey(event) {
+    if (event.key === 'Enter' || event.key === 'Escape') {
+      event.preventDefault();
+      closeApprovalDialog();
+    } else if (event.key === 'Tab') {
+      event.preventDefault();
+      $('nd-close').focus();
+    }
+  }
+  function setBackgroundInert(inert) {
+    document.querySelectorAll('.proto-bar, .proto-caption, .app-window').forEach(el => { el.inert = inert; });
+  }
+
+  // One source for activity: each session's state drives its tab mark, the sidebar mark (● > ▲ > ◌) and the row label.
+  function worktreeActivity(sessionStates) {
+    if (sessionStates.includes('waiting')) return ACTIVITY_MARKS.waiting;
+    const failed = sessionStates.find(state => TAB_MARKS[state].failed);
+    if (failed) {
+      const word = 'session ' + TAB_MARKS[failed].word;
+      return { html: '<span class="act-error" title="' + word + '"></span>', word };
+    }
+    if (sessionStates.includes('working') || sessionStates.includes('starting')) return ACTIVITY_MARKS.working;
+    return ACTIVITY_MARKS.none;
+  }
+  function renderActivity(name, sessionStates, gateWord) {
+    const activity = worktreeActivity(sessionStates);
+    $(name + '-act').innerHTML = activity.html;
+    $('wt-' + name).setAttribute('aria-label', name + ', ' + activity.word + ', gate: ' + gateWord);
+  }
+  function renderTab(kind, state) {
+    const mark = TAB_MARKS[state];
+    const tab = TABS[kind];
+    const markEl = $('tab-' + kind + '-mark');
+    markEl.textContent = mark.glyph;
+    markEl.title = mark.word;
+    markEl.className = 'tab-mark mark-' + (mark.failed ? 'error' : state);
+    const tabEl = $('tab-' + kind);
+    tabEl.style.display = '';
+    tabEl.title = tab.label + ' · ' + mark.word;
+    tabEl.setAttribute('aria-label', tab.label + ', ' + mark.word + ', ' + tab.memory);
+  }
+  function renderFeatLogin() {
+    for (const kind of ['term', 'chat']) {
+      if (feat[kind]) renderTab(kind, feat[kind]);
+      else $('tab-' + kind).style.display = 'none';
+    }
+    const badge = BADGES[feat.badge];
+    $('feat-login-badge').className = 'gate-badge ' + badge.cls;
+    $('feat-login-badge').innerHTML = badge.html;
+    $('feat-login-reg').style.display = feat.registryChanged ? '' : 'none';
+    const regWord = feat.registryChanged ? ', registry changed' : '';
+    renderActivity('feat-login', [feat.term, feat.chat].filter(Boolean), badge.word + regWord);
+    if (feat.term === 'waiting') {
+      $('term-live-line').innerHTML = '<span style="color:var(--sky);">?</span> Allow Bash(npm run lint)? [y/N] <span class="term-cursor">&nbsp;</span>';
+    }
+    if (feat.term === 'ended') {
+      $('term-live-line').style.display = 'none';
+      $('term-ended').classList.add('show');
+    }
+  }
+  function setHistoryReadOnly(bannerHtml) {
+    $('stopped-banner').innerHTML = bannerHtml;
+    $('stopped-banner').classList.add('show');
+    $('chat-textarea').disabled = true;
+    $('send-btn').disabled = true;
+    $('stop-btn').style.display = 'none';
+    document.querySelectorAll('#perm-actions button, #q-opts button').forEach(b => { b.disabled = true; });
+  }
+  function showCenterBox({ danger, title, desc, file, variable, hint }) {
+    $('chat-view').style.display = 'none';
+    $('chat-input-wrap').style.display = 'none';
+    $('terminal-view').classList.remove('show');
+    $('center-state-box').classList.add('show');
+    $('state-box-inner').className = 'state-box' + (danger ? ' danger' : ' plain');
+    $('state-box-title').textContent = title;
+    $('state-box-desc').style.display = desc ? '' : 'none';
+    $('state-box-desc').textContent = desc || '';
+    $('state-box-pills').style.display = file ? 'flex' : 'none';
+    $('state-box-file').textContent = file || '';
+    $('state-box-var').textContent = variable || '';
+    $('state-box-hint').style.display = hint ? '' : 'none';
+    $('state-box-hint').textContent = hint || '';
+  }
+  function hideWorktreeView() {
+    $('tabs-left').style.display = 'none';
+    $('chat-view').style.display = 'none';
+    $('chat-input-wrap').style.display = 'none';
+    $('diff-drawer').style.display = 'none';
+    $('gp-content').style.display = 'none';
+  }
+  function showGatePanelEmpty(text) {
+    $('gp-empty').textContent = text;
+    $('gp-empty').style.display = 'block';
+  }
+  function showQueueEmpty() {
+    $('aq-normal').style.display = 'none';
+    $('aq-empty').style.display = 'block';
+  }
+  function showSignedApproval() {
+    $('gp-signed').className = 'tier1-pill';
+    $('gp-signed').innerHTML = KEY_GLYPH + 'signed approved';
+    $('gp-why-card').style.display = 'none';
+  }
+
+  function setState(state, btn) {
+    currentState = state;
+    closeApprovalDialog();
+    appWindow.innerHTML = pristineApp;
+    document.querySelectorAll('.proto-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    $('proto-caption-text').textContent = CAPTIONS[state] || '';
+    $('gp-why-text').innerHTML = '· approval missing' + READY_STAR;
+
+    feat = { term: 'working', chat: 'waiting', badge: 'approval', registryChanged: false };
+    if (state === 'terminal') feat.term = 'waiting';
+    if (state === 'ended') feat.term = 'ended';
+    if (state === 'starting') feat.chat = 'starting';
+    if (['error', 'refused', 'stopped', 'restartlimit'].includes(state)) feat.chat = state;
+    if (state === 'devbuild') { feat.term = 'refused'; feat.chat = 'refused'; }
+    if (state === 'nosessions') { feat.term = null; feat.chat = null; }
+    if (state === 'unknown') feat.badge = 'unknown';
+    if (state === 'signed' || state === 'emptyqueue') feat.badge = 'approved';
+    if (state === 'registrychanged') feat.registryChanged = true;
+    renderFeatLogin();
+
+    if (feat.term || feat.chat) switchSessionTab(['terminal', 'ended'].includes(state) ? 'term' : 'chat');
+
+    if (state === 'starting') {
+      showCenterBox({ danger: false, title: 'Starting claude…' });
+    } else if (state === 'error') {
+      setHistoryReadOnly('<span><strong>Session error.</strong> Last error: <code>claude exited with code 1 (ECONNRESET)</code></span>');
+    } else if (state === 'refused') {
+      showCenterBox({
+        danger: true,
+        title: 'Session refused at start',
+        desc: 'A settings file sets a forbidden environment variable:',
+        file: '.claude/settings.local.json',
+        variable: 'NODE_OPTIONS=--require ./hook.js',
+        hint: 'No Retry and no automatic restart. After fixing the file, open a new session.',
+      });
+    } else if (state === 'stopped') {
+      setHistoryReadOnly('<span>Session stopped by settings watcher · NODE_OPTIONS in .claude/settings.local.json</span>');
+    } else if (state === 'restartlimit') {
+      setHistoryReadOnly('<span><strong>Restart limit reached (3/3):</strong> Session stopped after repeated failures. Last error: <code>claude exited with code 1 (ECONNRESET)</code>.</span>');
+    } else if (state === 'registrychanged') {
+      $('registry-box').style.borderColor = 'var(--amber-border)';
+      $('registry-status').textContent = 'registry ! changed';
+      $('registry-status').style.color = 'var(--amber-text)';
+      $('registry-diff').style.display = 'block';
+    } else if (state === 'cap') {
+      $('new-tab-btn').disabled = true;
+      $('cap-tag').classList.add('show');
+      $('new-tab-btn').title = '8/8 running';
+    } else if (state === 'memory') {
+      $('mem-chip').classList.add('warn');
+      $('mem-chip-text').textContent = '1,454 MB !';
+      $('mem-warn-banner').classList.add('show');
+      $('mem-reload-banner').classList.add('show');
+    } else if (state === 'devbuild') {
+      $('dev-pill').style.display = 'inline-block';
+      $('new-tab-btn').disabled = true;
+      renderActivity('fix-cache', ['refused'], 'needs fixes');
+      renderActivity('fix-auth', ['refused'], 'needs approval');
+      showCenterBox({
+        danger: true,
+        title: 'Session refused at start',
+        desc: 'Dev build cannot host sessions on gated repos. Use the packaged build.',
+        file: 'repo: web-app (gated)',
+        variable: 'Only the packaged build may host gated repos',
+        hint: 'No Retry and no automatic restart. Open the session from the packaged binnacle.app.',
+      });
+    } else if (state === 'datachanged') {
+      $('data-chip').classList.add('warn');
+      $('data-chip-text').textContent = 'data ! changed';
+      $('kv-keel-data').className = 'kv-v changed';
+      $('kv-keel-data').textContent = '/tmp/keel-alt (was ~/.keel/data)';
+      $('data-popover').classList.add('open');
+    } else if (state === 'unknown') {
+      $('gp-gated').textContent = 'unknown';
+      $('gp-gated').style.color = 'var(--gray)';
+      $('gp-why-text').textContent = '· keel evidence check exited with code 2';
+    } else if (state === 'signed') {
+      showSignedApproval();
+      $('aq-row-web-app').remove();
+      $('aq-header').textContent = 'Needs your approval in Terminal.app (1)';
+    } else if (state === 'emptyqueue') {
+      showSignedApproval();
+      $('fix-auth-badge').className = 'gate-badge ' + BADGES.approved.cls;
+      $('fix-auth-badge').innerHTML = BADGES.approved.html;
+      renderActivity('fix-auth', ['waiting'], BADGES.approved.word);
+      showQueueEmpty();
+    } else if (state === 'noprojects') {
+      hideWorktreeView();
+      $('project-tree-normal').style.display = 'none';
+      $('project-tree-empty').style.display = 'block';
+      showQueueEmpty();
+    } else if (state === 'noworktrees') {
+      hideWorktreeView();
+      document.querySelectorAll('.project-group').forEach(group => {
+        const project = group.dataset.project;
+        group.querySelector('.wt-list').innerHTML = '<button class="btn-ui wt-new" onclick="showAddWorktreeNote(\'' + project + '\')">+ New worktree</button>';
+      });
+      showCenterBox({ danger: false, title: 'No worktrees yet' });
+      showGatePanelEmpty('No worktrees yet');
+      showQueueEmpty();
+    } else if (state === 'nosessions') {
+      showCenterBox({ danger: false, title: 'Open Agent Terminal or Chat' });
+      $('deny-jump').textContent = '→ Chat 1 (session closed)';
+      $('deny-row').removeAttribute('onclick');
+      $('deny-row').setAttribute('aria-disabled', 'true');
+      $('deny-row').setAttribute('aria-label', '10:42 F-force-push, Chat 1, session closed');
+    } else if (state === 'noselect') {
+      hideWorktreeView();
+      $('wt-feat-login').classList.remove('selected');
+      $('wt-feat-login').removeAttribute('aria-current');
+      showCenterBox({ danger: false, title: 'Select a worktree' });
+      showGatePanelEmpty('Select a worktree');
+    } else if (state === 'emptydiff') {
+      $('diff-summary').textContent = 'DIFF vs origin/main · 0 files';
+      $('diff-body').innerHTML = '<div class="diff-empty">No changes against origin/main</div>';
+    }
+  }
+
+  setState('normal', document.querySelector('[data-state="normal"]'));
+</script>
+</body>
+</html>

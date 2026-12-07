@@ -1,0 +1,225 @@
+# binnacle — Initial UI Layout & Visual Design (v0.2)
+
+Based on [SCREENS.md](SCREENS.md) and [DESIGN.md](DESIGN.md) v0.5. Rule numbers (#1–#8) refer to SCREENS.md "Rules the visual design must keep". Prototype: [ui-prototype.html](ui-prototype.html).
+
+---
+
+## 1. Window & Grid Architecture
+
+- **Full-width macOS desktop frame (`100vw × 100vh`)**: zero side margins at every monitor size (13" laptop to 32" 6K display).
+- **Title bar (`36px` height)**:
+  - Left: macOS traffic lights, the `binnacle` wordmark, and a `DEV BUILD` pill shown only in unpackaged dev builds.
+  - Right:
+    - Data directory chip `data: <data dir> (login shell)` with a **neutral mark, never a check or a colored dot**, since login-shell rc files are untrusted. Its popover lists `KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR` and `CLAUDE_CONFIG_DIR`. It turns into the `data ! changed` warning when any of them changed since the last launch.
+    - Memory chip (`412 MB`), which opens the per-process breakdown.
+- **Three-column split (`height: calc(100vh - 36px)`)**:
+  1. **Left sidebar (`248px`, resizable `210–320px`)**: the projects and worktrees tree, with the approval queue pinned at the bottom.
+  2. **Center workspace (`flex: 1`, min `440px`)**:
+     - session tab bar (`38px`);
+     - session canvas (`flex: 1`, agent terminal or chat);
+     - diff drawer at the bottom (`32px` collapsed, `220px–45%` expanded, drag-resizable).
+  3. **Right gate panel (`288px`, resizable `248–360px`)**.
+- **Narrow windows:**
+  - Below `1100px` window width, the gate panel collapses to a `32px` rail. The rail shows the gate badge and a toggle that opens the panel as an overlay.
+  - Below `900px`, the sidebar collapses to a `56px` rail that shows each worktree's activity mark and a two-letter gate code, with the full text in a tooltip: `??` unknown, `--` ungated, `NF` NEEDS_FIXES, `NA` needs approval, `SA` signed approved, `AM*` auto-merge PASS, `PR*` push-ready, `NR` not ready.
+
+---
+
+## 2. Visual System
+
+Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **The app has no success green** (Rule #3): no `✓` or green on gate data, the registry or the data directories. `✓` / `✗` appear only as tool-call results in chat, in neutral text color.
+
+### Color tokens (all text tokens ≥ 4.5:1, measured on the base background)
+
+| Token | Dark (on `#0D1119`) | Light (on `#FFFFFF`) | Used for |
+|---|---|---|---|
+| text-primary | `#E6EDF3` (16.0:1) | `#1F2328` (15.8:1) | body text |
+| text-secondary | `#A9B4C2` (9.0:1) | `#424A53` (9.0:1) | labels, neutral badges |
+| text-muted | `#7D8590` (5.1:1) | `#59636E` (6.1:1) | unverified data, hints |
+| rose | `#F87171` (6.8:1) | `#B42318` (6.6:1) | `NEEDS_FIXES` |
+| amber | `#F59E0B` (8.8:1) | `#9A5B00` (5.4:1) | `needs approval`, warnings |
+| sky | `#38BDF8` (8.8:1) | `#0969DA` (5.2:1) | waiting for input, permission card |
+| gray | `#9CA3AF` (7.4:1) | `#59636E` (6.1:1) | `ungated`, `unknown` |
+| crimson | `#EF4444` (5.0:1) | `#B42318` (6.6:1) | blocked card, errors |
+| indigo | `#A5B4FC` (9.5:1) | `#4F46E5` (6.3:1) | question card |
+
+Minimum text size is `11px`. Opacity is never used to mute text; muted text uses `text-muted` at full opacity.
+
+### Trust-tier visual grammar (Rule #4)
+
+None of the three tiers may look like proof, since the renderer is untrusted. None uses green.
+
+| Tier | What belongs here | Treatment |
+|---|---|---|
+| **1. keel reports signed** | Only `approved` from `keel evidence show` (approval or promote evidence) | Neutral `1px` `text-secondary` outline, a key glyph, the words `signed approved`. Its absence is plain text `signed not approved`, no glyph, no outline. |
+| **2. keel's judgment** | Verdict (`PASS`, `NEEDS_FIXES`), `needs approval`, `push-ready*`, `not ready`, `auto-merge PASS*`, `ungated`, `unknown`, why-not-ready reasons, recent denies, the blocked card | Plain text or a `1px` pill. Color only for problems or owner action: rose, amber, gray. Everything else is `text-secondary`. |
+| **3. Unverified** | Review scores, finding counts, test counts | `text-muted` italic, no fill, a trailing `unverified` tag in `11px` monospace. Never colors a badge. |
+
+---
+
+## 3. Two-Mark Worktree System (Sidebar)
+
+Each worktree row keeps **session activity** (right of the name) separate from **gate state** (badge under the name). "Waiting for input" and "needs approval" never share a word, color or shape.
+
+1. **Session activity mark (`8px`).** It sums up the worktree's sessions; the first that applies wins:
+   - `●` waiting for your input: solid sky dot.
+   - `▲` a session failed (error, refused at start, stopped by settings watcher, restart limit reached): crimson triangle; its tooltip names the failure.
+   - `◌` working: gray ring, slowly rotating (static when "reduce motion" is on).
+   - none: no session is working, waiting or in error. An empty `8px` slot keeps alignment.
+
+   A collapsed project row shows `●` when any of its worktrees waits for input.
+2. **Gate badge (text pill).** When several apply, the first in this list shows:
+
+   | Badge | Meaning | Style |
+   |---|---|---|
+   | `unknown` | `check` failed | gray dashed |
+   | `ungated` | repo not in keel's registry | gray dashed |
+   | `NEEDS_FIXES` | latest review asks for fixes | rose outline |
+   | `needs approval` | review PASS, not approved, not an auto_merge repo | amber outline, amber text (never sky) |
+   | `signed approved` | `show` reports signed approval | tier 1: neutral outline + key glyph |
+   | `auto-merge PASS*` | PASS in an auto_merge repo; not in the queue. `*`: until keel's `show` reports the registry flag, a repo whose registry row changed is treated as not auto_merge: it keeps `needs approval`, stays in the queue and gets a `registry !` mark | neutral outline |
+   | `push-ready*` | `check` exit 0, push readiness only | neutral outline, superscript `*` with tooltip "merge readiness is not checked by keel yet" |
+   | `not ready` | none of the above | neutral text, no outline |
+
+`ungated` and `unknown` share one style; only the text differs.
+
+### Approval queue (bottom of the sidebar)
+- Header: `Needs your approval in Terminal.app (N)`.
+- Entries are plain text rows (`repo  chain-id`). They have no button styling, no hover lift and no colored hover border; hover only underlines the chain id. A selected entry is never drawn as "done".
+- Clicking an entry opens the native approval dialog (§6).
+
+---
+
+## 4. Center Session Area & Chat Cards
+
+### Tab bar
+- Shows the selected worktree's sessions: `[Agent terminal 1]`, `[Chat 1]`, `[+]`.
+- Each tab displays:
+  - its kind icon (`>_` agent terminal, chat bubble);
+  - its state: `starting…`, `◌` working, `●` waiting for input (sky), `■` ended (muted), `▲` failure (crimson); the state's word is in the tooltip and the accessibility label, with a distinct word per failure: `error`, `refused at start`, `stopped by settings watcher`, `restart limit reached`;
+  - its memory (e.g. `118 MB`).
+- `[+]` opens a two-item popover: **New Agent Terminal** | **New Chat**. At the session cap it is disabled and shows `8/8 running` inline and in its tooltip.
+
+### Agent terminal (Rule #2)
+- The PTY runs `claude` directly; no shell prompt is ever drawn.
+- When `claude` exits, the PTY closes, the terminal goes read-only and a footer reads `Session ended (exit N)`. There is no input line.
+
+### Chat cards (Rule #5, Rule #8)
+- **Message.** It sits inside a message block with an author line (`Claude` / `You`). Markdown is rendered without raw HTML or remote images, and headings are capped at h3 size. The sanitizer strips anything that would draw a badge, card, button, trust mark or the blocked-card frame.
+- **Tool call card.** A compact collapsible row: `tool · Bash`, the command summary, `✓ 2s` or `✗ 1.4s` in neutral text, and an expand chevron. Expanded output shows the first 200 lines, then `Show full output`, which opens a read-only scrolling view.
+- **Permission card** (interactive):
+  - light `1px` sky border, a lock-open icon and the header `PERMISSION REQUEST`, followed by the target (`Edit src/gate/panel.ts`);
+  - actions: `[Allow once]` `[Allow for this session]` `[Deny]`, with no "Always allow". All three have equal weight; none is a primary or colored button;
+  - after a choice it collapses to a read-only neutral line: `Allowed once`, `Allowed for this session` or `Denied`, with no `✓` and no color.
+- **Blocked card** (read-only):
+  - heavy `2px` crimson border on all sides, a shield glyph, and a diagonal-striped header `BLOCKED BY KEEL · read-only`;
+  - content: the hook and rule id (`git-guard · F-force-push`) and the blocked command in monospace;
+  - no buttons.
+
+  It must stay distinct from a permission card in grayscale: heavy versus light border, shield versus lock-open, a striped versus a plain header, and no buttons versus three.
+- **Question card:**
+  - indigo `1px` border and the header `Question from Claude`;
+  - options are answer chips (`Answer: "<text>"`), not primary buttons, plus a free-text reply;
+  - after a choice it becomes a read-only line, `Answered: <text>`.
+- **Input:**
+  - a multiline box with `Send`, and `Stop` while a turn runs;
+  - Enter while the IME is composing (`isComposing`) never sends;
+  - the composition underline is visible in chat and in the terminal.
+- **Width:** the message list and the composer fill the center column; no `max-width` (Rule #7).
+- **Long chats** use a virtualized list. When scrolled up, a `Jump to latest` pill appears.
+
+### Diff drawer
+- A file list, then line diffs. Read-only.
+- Added lines use a neutral left bar with a `+` prefix, not green.
+- One file is expanded at a time in large diffs.
+- A binary file shows `binary file changed`.
+- With no changes it shows `No changes against <base>`.
+
+---
+
+## 5. Gate Panel (Rule #3, Rule #4)
+
+Rows are grouped by trust tier and use words only:
+
+| Group | Rows (example) |
+|---|---|
+| Header | `GATE · feat-login`, `risk standard`, `gated yes` |
+| Tier 1 | `signed not approved` (plain text; `signed approved` gets the key glyph and outline) |
+| Tier 2 | `review PASS`, `chain r-11c0a9f2`, `links 2`, `tests recorded` |
+| Tier 3 | `score 91 unverified` |
+| Why not ready | `· approval missing*` |
+| Recent denies | `10:42 F-force-push → Chat 1`. Clicking jumps to that tab; if the tab is closed, the row says `(session closed)` and does nothing. |
+| Footer | `registry unchanged`, `checked 10:43`; while reading, rows show `checking…` |
+
+- An ungated repo shows `ungated: this repo is not in keel's registry` and no evidence rows.
+- When no worktree is selected, the panel shows `Select a worktree`.
+
+---
+
+## 6. Flows
+
+| Flow | Surface |
+|---|---|
+| First launch: `keel` or `claude` missing | A full-window setup screen. It names the missing binary and the path searched, and links to the install page through the external link confirm. |
+| First launch: data directories | A one-time sheet listing the three directories with neutral marks; `Use these` / `Quit`. |
+| Add project | macOS folder picker; inline errors `Not a git repository`, `Already added`. |
+| Add worktree | A sheet with base branch (fetched remote branches), new branch name and folder preview. Errors: `Branch exists`, `Folder exists`, `Fetch failed: <reason>`. |
+| Remove project | Leaves binnacle's list only; repository and files stay. Confirmation lists running sessions, which stop first. |
+| Remove worktree | A confirmation listing running sessions, which stop first. With uncommitted changes: `Commit or discard the N changed files first` and only `Close`; binnacle never forces git. |
+| Session lifecycle | `starting…` canvas, then working or waiting, then ended or error with read-only history and a close button on the tab. |
+
+---
+
+## 7. Required States & Native Dialogs
+
+All 10 states from SCREENS.md, plus the native surfaces:
+
+1. **Session refused at start (forbidden `env`).**
+   - A centered crimson-bordered panel replaces the empty canvas. It shows the settings file path (e.g. `.claude/settings.local.json`) and the variable (`NODE_OPTIONS`).
+   - Text: `No Retry and no automatic restart. After fixing the file, open a new session.`
+2. **Session stopped mid-run (settings watcher).** A sticky banner reads `Session stopped by settings watcher · NODE_OPTIONS in .claude/settings.local.json`. History stays read-only and the input is disabled.
+3. **Session cap reached.** `[+]` is disabled and shows `8/8 running`.
+4. **Memory budget.**
+   - Warning: an amber banner, `Memory high: 1.42 GB / 1.50 GB budget`.
+   - After a reload: a dismissible banner, `Renderer reloaded: memory exceeded 1.50 GB`.
+5. **Dev build.** The title bar shows the `DEV BUILD` pill; each refused session's panel reads `Dev build cannot host sessions on gated repos. Use the packaged build.`, `[+]` is disabled for that repo, and no session in a gated repo is shown running: each reads `▲ refused at start`.
+6. **keel data directory changed.** The amber `data ! changed` chip opens a popover with the previous and current values of the three variables.
+7. **Restart limit reached.** The panel shows the restart count (`3/3`) and the last error. The session stays stopped and read-only.
+8. **Registry changed.** A warning card in the gate panel shows the old and new values.
+9. **Gate unknown.** A gray dashed `unknown` badge (never green) with the exit code or error from `keel evidence check`.
+10. **Empty states.**
+    - No projects: `+ Add project`.
+    - No worktrees: `+ New worktree`.
+    - No sessions: `Open Agent Terminal or Chat`.
+    - No worktree selected: `Select a worktree`.
+    - Empty queue: `Nothing needs your approval`.
+    - Empty diff: `No changes against <base>`.
+
+Native surfaces (drawn by the main process, not the renderer):
+- **Approval dialog.** It shows the repos, the head verdict, the evidence id, the check to run first (`keel evidence show --root <id>`), the command to type in Terminal.app (`keel approve <id>`) and the Touch ID prompt text exactly as keel shows it: `approve merging review chain <id> in <repos>` (keel `lib/approver/keel-approve-signer.swift`). Its single button is `Close`; there is no Copy and no Run. Return and Escape both close it (`defaultId` and `cancelId` 0). It is a plain-text `showMessageBox` (message plus detail), so the design is its wording only: no color or monospace; only the system's bold message line.
+- **External link confirm.** It shows the full URL before opening.
+- **Notifications.**
+  - `feat-login: waiting for your input`
+  - `web-app r-11c0a9f2: review PASS. Still needs your approval in Terminal.app.`
+  - `web-app r-11c0a9f2: review NEEDS_FIXES`
+
+  A click only focuses the tab or panel.
+
+---
+
+## 8. Accessibility
+
+- **Focus order:** title bar, sidebar, tab bar, session, diff, gate panel. A `2px` sky focus ring is always visible on keyboard focus.
+- **Shortcuts:**
+  - `⌘1–9` switch tab;
+  - `⌘T` new session;
+  - `⌘L` focus the input;
+  - `⌘⇧D` toggle the diff;
+  - `⌘⇧G` toggle the gate panel;
+  - `⌘⌥↑/↓` switch worktree.
+- **VoiceOver labels:**
+  - worktree row: `feat-login, waiting for your input, gate: needs approval`;
+  - badge: `gate: needs fixes`;
+  - unverified value: `score 91, unverified`.
+- **No state by color alone.** Every badge has text, and every mark has a distinct shape.
+- **Reduce motion:** the working ring and the waiting pulse are static.
