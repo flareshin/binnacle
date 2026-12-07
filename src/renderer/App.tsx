@@ -4,6 +4,8 @@ import type { ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeOpener, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
+import { CommandPalette } from './components/CommandPalette.tsx';
+import { paletteEntries, type PaletteEntry } from './state/palette.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
@@ -52,6 +54,9 @@ export function App({ api }: { api: BinnacleApi }) {
   const [diffRefresh, setDiffRefresh] = useState(0);
   const [newSessionSignal, setNewSessionSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
+  const [newChatSignal, setNewChatSignal] = useState(0);
+  const [findSignal, setFindSignal] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [noticeBanners, setNoticeBanners] = useState<Notice[]>([]);
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [], showUnread: [] });
@@ -197,6 +202,9 @@ export function App({ api }: { api: BinnacleApi }) {
     } else if (command === 'toggle-diff') setDiffOpen((open) => !open);
     else if (command === 'toggle-gate-panel') setGateExpanded((expanded) => !expanded);
     else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
+    else if (command === 'new-chat') setNewChatSignal((count) => count + 1);
+    else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
+    else if (command === 'command-palette') setPaletteOpen(true);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
     else if (command === 'open-keel-setup') setKeelSheetRequested(true);
     else {
@@ -205,6 +213,17 @@ export function App({ api }: { api: BinnacleApi }) {
     }
   };
   useEffect(() => api.onMenuCommand((command) => runMenuCommand.current(command)), [api]);
+
+  const runPaletteEntry = (entry: PaletteEntry) => {
+    const action = entry.action;
+    if (action.kind === 'menu') runMenuCommand.current(action.command);
+    else if (action.kind === 'add-project') void addProject();
+    else if (action.kind === 'worktree') selectWorktree(action.worktreeId);
+    else {
+      setSelectedWorktreeId(action.worktreeId);
+      setActiveSessionId(action.sessionId);
+    }
+  };
 
   const createSession = useCallback(async (kind: SessionKind, size: TerminalSize) => {
     if (selectedWorktreeId === null) return;
@@ -382,6 +401,7 @@ export function App({ api }: { api: BinnacleApi }) {
           onDone={closeSheet}
         />
       )}
+      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div className="banners" role="status">
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {noticeBanners.map((notice) => (
@@ -447,7 +467,9 @@ export function App({ api }: { api: BinnacleApi }) {
             sessionCap={snapshot?.sessionCap ?? 0}
             createError={createError}
             newSessionSignal={newSessionSignal}
+            newChatSignal={newChatSignal}
             focusSignal={focusSignal}
+            findSignal={findSignal}
             onSelectSession={setActiveSessionId}
             onCreateSession={(kind, size) => void createSession(kind, size)}
             onCloseSession={(sessionId) => void closeSession(sessionId)}

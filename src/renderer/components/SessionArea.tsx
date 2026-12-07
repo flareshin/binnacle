@@ -18,7 +18,9 @@ interface SessionAreaProps {
   sessionCap: number;
   createError: string | null;
   newSessionSignal: number;
+  newChatSignal: number;
   focusSignal: number;
+  findSignal: number;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (kind: SessionKind, size: TerminalSize) => void;
   onCloseSession: (sessionId: string) => void;
@@ -50,6 +52,11 @@ export function SessionArea(props: SessionAreaProps) {
   useEffect(() => {
     if (props.newSessionSignal > 0) createFromShortcut.current();
   }, [props.newSessionSignal]);
+  const createChatFromShortcut = useRef(() => undefined as void);
+  createChatFromShortcut.current = worktreeSelected && gate.allowed ? () => create('chat') : () => undefined;
+  useEffect(() => {
+    if (props.newChatSignal > 0) createChatFromShortcut.current();
+  }, [props.newChatSignal]);
 
   return (
     <div className="center-session">
@@ -109,7 +116,7 @@ export function SessionArea(props: SessionAreaProps) {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;
           if (session.state.phase === 'refused') return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} />;
           if (session.kind === 'chat') {
-            return <ChatView key={session.id} api={api} sessionId={session.id} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={session.resumable === true} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} />;
+            return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={session.resumable === true} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} />;
           }
           return (
             <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={session.resumable === true} onResume={() => resume(session)} visible={visible} focusSignal={props.focusSignal} />

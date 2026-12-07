@@ -58,7 +58,10 @@ test('the shortcuts follow UI-DESIGN §8', () => {
   assert.deepEqual(accelerators, {
     'Toggle Diff': 'CmdOrCtrl+Shift+D',
     'Toggle Gate Panel': 'CmdOrCtrl+Shift+G',
+    'Command Palette…': 'CmdOrCtrl+Shift+P',
+    'Find in Chat…': 'CmdOrCtrl+F',
     'New Agent Terminal': 'CmdOrCtrl+T',
+    'New Chat': 'CmdOrCtrl+Shift+T',
     'Focus Terminal': 'CmdOrCtrl+L',
     'Previous Worktree': 'CmdOrCtrl+Alt+Up',
     'Next Worktree': 'CmdOrCtrl+Alt+Down',

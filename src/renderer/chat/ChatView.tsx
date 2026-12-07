@@ -1,11 +1,17 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
 import { USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
 import { ChatControlsBar } from './ChatControlsBar.tsx';
+import { ChatFindBar } from './ChatFindBar.tsx';
+import { matchingRowIndexes } from './chatSearch.ts';
+import { ComposerMenu, composerOptionId, type ComposerMenuOption } from './ComposerMenu.tsx';
+import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, fileMenuNote, matchingCommands, matchingFiles } from './composerMenu.ts';
+import { steppedIndex } from '../state/palette.ts';
+import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import { attachmentProblem, chatRows, composerKeyAction, imageDataUrl, imageFromDataUrl } from './chatView.ts';
 
@@ -15,6 +21,7 @@ const AT_BOTTOM_SLACK_PX = 24;
 interface ChatViewProps {
   api: BinnacleApi;
   sessionId: string;
+  worktreeId: string;
   state: SessionState;
   auth: ChatAuth | undefined;
   controls: ChatControls | undefined;
@@ -24,12 +31,13 @@ interface ChatViewProps {
   items: ChatItem[];
   visible: boolean;
   focusSignal: number;
+  findSignal: number;
 }
 
 export const AUTH_NOT_READ_TEXT = 'claude: sign-in not read yet';
 export const RESUME_CHAT_LABEL = 'Resume chat';
 
-export function ChatView({ api, sessionId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal }: ChatViewProps) {
+export function ChatView({ api, sessionId, worktreeId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal, findSignal }: ChatViewProps) {
   const live = state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -43,6 +51,58 @@ export function ChatView({ api, sessionId, state, auth, controls, usage, resumab
   const [full, setFull] = useState<{ title: string; text: string } | null>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   const rows = useMemo(() => chatRows(items), [items]);
+
+  const menuId = useId();
+  const [caret, setCaret] = useState(0);
+  const caretAfterPick = useRef<number | null>(null);
+  const [menuClosedForDraft, setMenuClosedForDraft] = useState<string | null>(null);
+  const [menuIndex, setMenuIndex] = useState(0);
+  const [files, setFiles] = useState<WorktreeFiles | null>(null);
+  const trigger = useMemo(() => (menuClosedForDraft === draft ? null : composerTrigger(draft, caret)), [draft, caret, menuClosedForDraft]);
+  const fileMenuOpen = trigger?.kind === 'file';
+  const commands = controls?.commands;
+  const menuOptions = useMemo((): ComposerMenuOption[] => {
+    if (trigger === null) return [];
+    if (trigger.kind === 'command') return matchingCommands(commands ?? [], trigger.query).map((command) => ({ key: command.name, label: `/${command.name}`, detail: commandDetail(command), insert: commandInsert(command.name) }));
+    return matchingFiles(files?.kind === 'read' ? files.files : [], trigger.query).map((file) => ({ key: file, label: file, detail: '', insert: fileInsert(file) }));
+  }, [trigger, commands, files]);
+  const menuNote = fileMenuOpen ? fileMenuNote(files, menuOptions.length) : null;
+  const menuOpen = menuOptions.length > 0;
+  const activeOption = menuOptions[Math.min(menuIndex, menuOptions.length - 1)];
+
+  useEffect(() => {
+    if (!fileMenuOpen) return;
+    let stale = false;
+    setFiles(null);
+    void api.worktreeFiles(worktreeId).then((read) => {
+      if (!stale) setFiles(read);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [fileMenuOpen, api, worktreeId]);
+
+  useEffect(() => setMenuIndex(0), [trigger?.kind, trigger?.query]);
+
+  useLayoutEffect(() => {
+    if (caretAfterPick.current === null) return;
+    inputRef.current?.setSelectionRange(caretAfterPick.current, caretAfterPick.current);
+    caretAfterPick.current = null;
+  }, [draft]);
+
+  const pick = (option: ComposerMenuOption | undefined) => {
+    if (!option || trigger === null) return;
+    const picked = applyPick(draft, trigger, option.insert);
+    caretAfterPick.current = picked.caret;
+    setDraft(picked.draft);
+    setCaret(picked.caret);
+  };
+
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findPosition, setFindPosition] = useState(0);
+  const hits = useMemo(() => (findOpen ? matchingRowIndexes(rows, findQuery) : []), [findOpen, rows, findQuery]);
+  const currentHit = hits[Math.min(findPosition, hits.length - 1)];
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -61,6 +121,20 @@ export function ChatView({ api, sessionId, state, auth, controls, usage, resumab
   }, [items, atBottom, visible, jumpToLatest]);
 
   useFocusOnSignal(focusSignal, visible, () => inputRef.current?.focus());
+  useFocusOnSignal(findSignal, visible, () => setFindOpen(true));
+
+  useEffect(() => {
+    if (currentHit === undefined) return;
+    const row = rows[currentHit];
+    if (row?.kind === 'tool_group') setOpenGroups((current) => new Set(current).add(row.id));
+    setAtBottom(false);
+    virtualizer.scrollToIndex(currentHit, { align: 'center' });
+  }, [currentHit, findQuery]);
+
+  const closeFind = () => {
+    setFindOpen(false);
+    inputRef.current?.focus();
+  };
 
   useEffect(() => {
     if (full) fullRef.current?.showModal();
@@ -113,6 +187,20 @@ export function ChatView({ api, sessionId, state, auth, controls, usage, resumab
 
   return (
     <div className="chat-pane" hidden={!visible}>
+      {findOpen && (
+        <ChatFindBar
+          query={findQuery}
+          position={Math.min(findPosition, Math.max(hits.length - 1, 0))}
+          count={hits.length}
+          focusSignal={findSignal}
+          onQuery={(query) => {
+            setFindQuery(query);
+            setFindPosition(0);
+          }}
+          onStep={(step) => setFindPosition((current) => steppedIndex(Math.min(current, hits.length - 1), hits.length, step))}
+          onClose={closeFind}
+        />
+      )}
       <div className="chat-scroll" ref={scrollRef} onScroll={onScroll} role="log" aria-label="Chat messages" aria-live="polite">
         {items.length === 0 && <p className="chat-empty">{state.phase === 'starting' ? 'starting…' : 'Send a message to start.'}</p>}
         <div className="chat-rows" style={{ height: virtualizer.getTotalSize() }}>
@@ -120,7 +208,7 @@ export function ChatView({ api, sessionId, state, auth, controls, usage, resumab
             const row = rows[virtualRow.index];
             if (!row) return null;
             return (
-              <div key={virtualRow.key} data-index={virtualRow.index} ref={virtualizer.measureElement} className="chat-row" style={{ transform: `translateY(${virtualRow.start}px)` }}>
+              <div key={virtualRow.key} data-index={virtualRow.index} ref={virtualizer.measureElement} className={`chat-row${virtualRow.index === currentHit ? ' chat-row-current' : hits.includes(virtualRow.index) ? ' chat-row-match' : ''}`} style={{ transform: `translateY(${virtualRow.start}px)` }}>
                 {row.kind === 'tool_group' ? (
                   <ToolGroupCard calls={row.calls} open={openGroups.has(row.id)} onToggle={() => toggleGroup(row.id)} actions={actions} />
                 ) : (
@@ -154,14 +242,25 @@ export function ChatView({ api, sessionId, state, auth, controls, usage, resumab
                 ))}
               </ul>
             )}
+            {(menuOpen || menuNote !== null) && (
+              <ComposerMenu id={menuId} label={fileMenuOpen ? 'Files' : 'Slash commands'} options={menuOptions} activeIndex={Math.min(menuIndex, menuOptions.length - 1)} note={menuNote} onPick={pick} />
+            )}
             <textarea
               ref={inputRef}
               className="chat-input"
+              role="combobox"
               aria-label="Message"
-              placeholder="Message…"
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? menuId : undefined}
+              aria-activedescendant={menuOpen ? composerOptionId(menuId, Math.min(menuIndex, menuOptions.length - 1)) : undefined}
+              placeholder="Message… (/ for commands, @ for files)"
               rows={3}
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setCaret(event.target.selectionStart);
+              }}
+              onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
               onPaste={(event) => {
                 const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
                 if (files.length === 0) return;
@@ -169,11 +268,13 @@ export function ChatView({ api, sessionId, state, auth, controls, usage, resumab
                 void attachPasted(files);
               }}
               onKeyDown={(event) => {
-                const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode });
-                if (action === 'send') {
-                  event.preventDefault();
-                  void send();
-                }
+                const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode }, menuOpen);
+                if (action === 'none' || action === 'newline') return;
+                event.preventDefault();
+                if (action === 'send') void send();
+                else if (action === 'menu-pick') pick(activeOption);
+                else if (action === 'menu-close') setMenuClosedForDraft(draft);
+                else setMenuIndex((current) => steppedIndex(Math.min(current, menuOptions.length - 1), menuOptions.length, action === 'menu-next' ? 1 : -1));
               }}
             />
             <div className="chat-box-footer">

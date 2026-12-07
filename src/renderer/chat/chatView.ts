@@ -9,12 +9,26 @@ export interface ComposerKey {
   keyCode: number;
 }
 
-export type ComposerKeyAction = 'send' | 'newline' | 'none';
+export type ComposerKeyAction = 'send' | 'newline' | 'none' | 'menu-next' | 'menu-previous' | 'menu-pick' | 'menu-close';
 
-export function composerKeyAction(event: ComposerKey): ComposerKeyAction {
+const MENU_KEY_ACTIONS: Partial<Record<string, ComposerKeyAction>> = {
+  ArrowDown: 'menu-next',
+  ArrowUp: 'menu-previous',
+  Tab: 'menu-pick',
+  Enter: 'menu-pick',
+  Escape: 'menu-close',
+};
+
+export function composerKeyAction(event: ComposerKey, menuOpen: boolean = false): ComposerKeyAction {
+  if (isImeKey(event)) return 'none';
+  const menuAction = menuOpen && !event.shiftKey ? MENU_KEY_ACTIONS[event.key] : undefined;
+  if (menuAction) return menuAction;
   if (event.key !== 'Enter') return 'none';
-  if (event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE) return 'none';
   return event.shiftKey ? 'newline' : 'send';
+}
+
+export function isImeKey(event: Pick<ComposerKey, 'isComposing' | 'keyCode'>): boolean {
+  return event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE;
 }
 
 export function upsertItem(items: readonly ChatItem[], item: ChatItem): ChatItem[] {

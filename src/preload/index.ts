@@ -39,6 +39,7 @@ const api: BinnacleApi = {
   openApproval: (chainId) => ipcRenderer.invoke(INVOKE_CHANNELS.openApproval, chainId),
   diffSummary: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.diffSummary, worktreeId),
   diffFile: (worktreeId, path, full) => ipcRenderer.invoke(INVOKE_CHANNELS.diffFile, worktreeId, path, full),
+  worktreeFiles: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.worktreeFiles, worktreeId),
   createChat: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.createChat, worktreeId),
   chatItems: (sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.chatItems, sessionId),
   chatSend: (sessionId, text, images) => ipcRenderer.invoke(INVOKE_CHANNELS.chatSend, sessionId, text, images),

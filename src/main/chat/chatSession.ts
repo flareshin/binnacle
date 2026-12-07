@@ -5,7 +5,7 @@ import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
-import { assistantParts, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
+import { assistantParts, chatCommands, commandNames, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import { CHAT_PERMISSION_MODE, type ChatQuery, type ChatQueryStarter } from './chatQuery.ts';
 import { InputQueue } from './inputQueue.ts';
@@ -70,7 +70,9 @@ export class ChatSession {
   #authFailed = false;
   #turnAuthFailed = false;
   #notSignedInShown = false;
-  #controls: ChatControls = { models: [], model: null, effort: null, runningModel: null };
+  #controls: ChatControls = { models: [], commands: [], model: null, effort: null, runningModel: null };
+  #listedCommands: unknown = [];
+  #terminalCommands: ReadonlySet<string> = new Set();
   #controlChange: Promise<boolean> = Promise.resolve(true);
 
   constructor(deps: ChatSessionDeps, events: ChatSessionEvents, request: ChatSessionRequest) {
@@ -100,6 +102,7 @@ export class ChatSession {
     this.#query = deps.startQuery(this.#inputs, { sessionId, cwd, claudePath, env, resume: request.resume !== undefined, canUseTool, spawn });
     void this.#consume();
     void this.#readModels();
+    void this.#readCommands();
   }
 
   get pid(): number | null {
@@ -229,7 +232,10 @@ export class ChatSession {
       this.#onUsage(message.total_cost_usd, message.modelUsage);
       this.#onResult(message.subtype, 'errors' in message ? message.errors : [], message.is_error);
     }
-    else if (message.type === 'system' && message.subtype === 'init') this.#onInit(message.permissionMode, message.apiKeySource ?? null, message.model);
+    else if (message.type === 'system' && message.subtype === 'init') {
+      this.#showCommands(this.#listedCommands, commandNames(message.terminal_slash_commands));
+      this.#onInit(message.permissionMode, message.apiKeySource ?? null, message.model);
+    } else if (message.type === 'system' && message.subtype === 'commands_changed') this.#showCommands(message.commands, this.#terminalCommands);
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
 
@@ -286,6 +292,27 @@ export class ChatSession {
     if (this.#closed) return;
     this.#deps.log('chat.models', { sessionId: this.#request.sessionId, count: models.length });
     this.#setControls({ ...this.#controls, models: models.map(modelOption) });
+  }
+
+  async #readCommands(): Promise<void> {
+    let listed: unknown;
+    try {
+      listed = await this.#query.supportedCommands();
+    } catch (error) {
+      if (!this.#closed) this.#deps.log('chat.commands_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
+      return;
+    }
+    if (this.#closed) return;
+    this.#showCommands(listed, this.#terminalCommands);
+  }
+
+  #showCommands(listed: unknown, terminalOnly: ReadonlySet<string>): void {
+    this.#listedCommands = listed;
+    this.#terminalCommands = terminalOnly;
+    const commands = chatCommands(listed, terminalOnly);
+    if (JSON.stringify(commands) === JSON.stringify(this.#controls.commands)) return;
+    this.#deps.log('chat.commands', { sessionId: this.#request.sessionId, count: commands.length });
+    this.#setControls({ ...this.#controls, commands });
   }
 
   #setControls(controls: ChatControls): void {

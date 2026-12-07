@@ -1,6 +1,8 @@
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
+import { isMenuCommand } from '../../src/shared/menu.ts';
 import { BASES, CHAT_ITEMS, DIFF_SUMMARY, fileDiff, GATE, METRICS, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
+export const SHOWCASE_MENU_EVENT = 'showcase-menu';
 const AFTER_FIRST_SNAPSHOT_MS = 400;
 const NO_SUBSCRIPTION = () => () => undefined;
 const REFUSED = { ok: false as const, error: 'The showcase runs no sessions.' };
@@ -12,6 +14,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     gateSnapshot: async () => GATE,
     chatItems: async (sessionId) => CHAT_ITEMS[sessionId] ?? [],
     diffSummary: async () => DIFF_SUMMARY,
+    worktreeFiles: async () => ({ kind: 'read', files: DIFF_SUMMARY.kind === 'read' ? DIFF_SUMMARY.files.map((file) => file.path) : [], truncated: false }),
     diffFile: async (_worktreeId, path) => fileDiff(path),
     listBases: async () => BASES,
     worktreeTitles: async () => ({}),
@@ -27,7 +30,14 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     onSessionState: NO_SUBSCRIPTION,
     onAppChanged: NO_SUBSCRIPTION,
     onGateChanged: NO_SUBSCRIPTION,
-    onMenuCommand: NO_SUBSCRIPTION,
+    onMenuCommand: (listener) => {
+      const forward = (event: Event) => {
+        const command = (event as CustomEvent<unknown>).detail;
+        if (isMenuCommand(command)) listener(command);
+      };
+      window.addEventListener(SHOWCASE_MENU_EVENT, forward);
+      return () => window.removeEventListener(SHOWCASE_MENU_EVENT, forward);
+    },
     onNoticeBanner: NO_SUBSCRIPTION,
     onChatItem: NO_SUBSCRIPTION,
     addProject: async () => ({ ok: false, error: 'Cancelled' }),

@@ -71,6 +71,11 @@ export class FakeQuery implements ChatQuery {
   supportedModels(): Promise<ModelInfo[]> {
     return Promise.resolve(this.models);
   }
+  commands: unknown[] = [];
+  commandsFailure: Error | null = null;
+  supportedCommands(): Promise<never[]> {
+    return this.commandsFailure ? Promise.reject(this.commandsFailure) : Promise.resolve(this.commands as never[]);
+  }
   setModel(model?: string): Promise<void> {
     if (this.rejectControl) return Promise.reject(this.rejectControl);
     this.modelCalls.push(model);
@@ -98,7 +103,7 @@ export class FakeQuery implements ChatQuery {
   }
 }
 
-export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean; models?: ModelInfo[] } = {}) {
+export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean; models?: ModelInfo[]; commands?: unknown[]; commandsFailure?: Error } = {}) {
   let clock = 0;
   const items: ChatItem[] = [];
   const states: SessionState[] = [];
@@ -113,6 +118,8 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean; 
       startQuery: (prompt, request) => {
         const query = new FakeQuery(prompt, request);
         query.models = options.models ?? [];
+        query.commands = options.commands ?? [];
+        query.commandsFailure = options.commandsFailure ?? null;
         queries.push(query);
         if (options.spawn !== false) request.spawn({ command: CLAUDE, args: ['--output-format', 'stream-json'], cwd: '/repos/scratch', env: { HOME: '/Users/owner', EMPTY: undefined }, signal: new AbortController().signal });
         return query;

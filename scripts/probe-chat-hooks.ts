@@ -51,6 +51,7 @@ const tapped: ChatQueryStarter = (prompt, request) => {
     close: () => query.close(),
     accountInfo: () => query.accountInfo(),
     supportedModels: () => query.supportedModels(),
+    supportedCommands: () => query.supportedCommands(),
     setModel: (model) => query.setModel(model),
     applyFlagSettings: (settings) => query.applyFlagSettings(settings),
     async *[Symbol.asyncIterator]() {

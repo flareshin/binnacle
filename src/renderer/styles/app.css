@@ -2226,3 +2226,139 @@ dialog.sheet .inline-error {
     transition: none !important;
   }
 }
+
+.composer-menu {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-overlay);
+  margin-bottom: 6px;
+  overflow: hidden;
+}
+
+.composer-menu-list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.composer-menu-option {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.composer-menu-option[aria-selected='true'],
+.palette-option[aria-selected='true'] {
+  background: var(--bg-hover);
+}
+
+.composer-menu-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-menu-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.composer-menu-note {
+  margin: 0;
+  padding: 4px 12px 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.chat-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.chat-find-input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.chat-row-match > *,
+.chat-row-current > * {
+  outline: 1px dashed var(--border-strong);
+  outline-offset: 2px;
+}
+
+.chat-row-current > * {
+  outline: 2px solid var(--sky);
+}
+
+.palette {
+  width: min(560px, calc(100vw - 48px));
+  margin: 12vh auto 0;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-overlay);
+}
+
+.palette::backdrop {
+  background: rgb(0 0 0 / 0.25);
+}
+
+.palette-input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.palette-list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.palette-option {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  cursor: default;
+}
+
+.palette-hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.palette-empty {
+  padding: 6px 10px;
+  color: var(--text-muted);
+}

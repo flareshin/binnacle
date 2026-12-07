@@ -10,6 +10,8 @@ import type { ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate } from './appMenu.ts';
 import { DiffReader } from './diff.ts';
+import { readWorktreeFiles } from './worktreeFiles.ts';
+import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
 import { KeelUpdateNotices, VerdictNotices, WaitingNotices } from './notices.ts';
@@ -128,6 +130,7 @@ interface Services extends StartedApp {
   sessions: SessionManager;
   gate: GateProvider;
   diff: DiffReader;
+  worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   smokeOutput: SmokeOutput;
 }
 
@@ -281,7 +284,8 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     readsSessionConfigDir: readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv),
     log,
   });
-  return { runtime, controller, sessions, gate, diff, titles, smokeOutput };
+  const worktreeFiles = (worktreeId: string) => readWorktreeFiles(git, projects.locate(worktreeId)?.worktree.path ?? null);
+  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput };
 }
 
 async function readSessionDenies(runtime: Runtime, sessionId: string): Promise<SessionDeny[]> {

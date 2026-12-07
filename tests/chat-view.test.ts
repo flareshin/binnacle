@@ -87,7 +87,7 @@ test('effort choices follow the chosen model; with the default model they follow
     { value: 'opus', label: 'Opus', resolvedModel: 'claude-opus-x', effortLevels: ['low', 'high'] as EffortLevel[] },
     { value: 'haiku', label: 'Haiku', resolvedModel: null, effortLevels: [] },
   ];
-  const base = { models, model: null, effort: null, runningModel: null };
+  const base = { models, commands: [], model: null, effort: null, runningModel: null };
   assert.deepEqual(effortLevelsFor({ ...base, model: 'opus' }), ['low', 'high']);
   assert.deepEqual(effortLevelsFor({ ...base, model: 'haiku' }), []);
   assert.deepEqual(effortLevelsFor({ ...base, model: 'gone' }), []);
@@ -98,7 +98,7 @@ test('effort choices follow the chosen model; with the default model they follow
 });
 
 test('the default model option names the running model only while the default is the choice', () => {
-  const base = { models: [], model: null, effort: null, runningModel: 'claude-opus-x' };
+  const base = { models: [], commands: [], model: null, effort: null, runningModel: 'claude-opus-x' };
   assert.equal(defaultModelLabel(base), 'default · claude-opus-x');
   assert.equal(defaultModelLabel({ ...base, runningModel: null }), 'default');
   assert.equal(defaultModelLabel({ ...base, model: 'haiku' }), 'default');

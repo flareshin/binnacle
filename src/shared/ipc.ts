@@ -1,4 +1,5 @@
 import type { ChatAuth } from './auth.ts';
+import type { WorktreeFiles } from './worktreeFiles.ts';
 import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice } from './chat.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
@@ -36,6 +37,7 @@ export const INVOKE_CHANNELS = {
   openApproval: 'approval:open',
   diffSummary: 'diff:summary',
   diffFile: 'diff:file',
+  worktreeFiles: 'worktree:files',
   createChat: 'chat:create',
   chatItems: 'chat:items',
   chatSend: 'chat:send',
@@ -268,6 +270,7 @@ export interface BinnacleApi {
   openApproval(chainId: string): Promise<OpenApprovalResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
+  worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): Promise<ChatItem[]>;
   chatSend(sessionId: string, text: string, images: ChatImage[]): Promise<boolean>;

@@ -27,8 +27,19 @@ export interface ChatModelOption {
   effortLevels: EffortLevel[];
 }
 
+export const MAX_CHAT_COMMANDS = 500;
+export const MAX_COMMAND_NAME_CHARS = 100;
+export const MAX_COMMAND_DESCRIPTION_CHARS = 200;
+
+export interface ChatCommand {
+  name: string;
+  description: string;
+  argumentHint: string;
+}
+
 export interface ChatControls {
   models: ChatModelOption[];
+  commands: ChatCommand[];
   model: string | null;
   effort: EffortLevel | null;
   runningModel: string | null;

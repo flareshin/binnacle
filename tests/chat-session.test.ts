@@ -370,6 +370,7 @@ test('the model list is read when claude starts, before any turn, and the runnin
       { value: 'opus', label: 'Opus', resolvedModel: 'claude-opus-x', effortLevels: ['low', 'medium', 'high', 'max'] },
       { value: 'haiku', label: 'Haiku', resolvedModel: null, effortLevels: [] },
     ],
+    commands: [],
     model: null,
     effort: null,
     runningModel: null,
@@ -500,4 +501,45 @@ test('images alone are sent with no empty text block, and a plain message is sti
   assert.deepEqual(query.prompts.at(-2)!.message.content, [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }]);
   assert.equal(query.prompts.at(-1)!.message.content, 'hello');
   assert.equal('imageCount' in items.at(-1)!, false);
+});
+
+const LISTED_COMMANDS = [
+  { name: 'compact', description: 'Clear history but keep a summary', argumentHint: '<instructions>', builtin: true },
+  { name: 'doctor', description: 'Terminal only', argumentHint: '' },
+  { name: 'keel:lens-review', description: 'Review\na candidate‮', argumentHint: '' },
+  { name: 'two words', description: 'cannot be sent as /name', argumentHint: '' },
+  { name: 'compact', description: 'a second row of the same name', argumentHint: '' },
+  { name: 'bad\u001bname', description: '', argumentHint: '' },
+  { description: 'no name' },
+  'not a row',
+];
+
+test('the slash command list is read when claude starts: one row per sendable name, shown as single-line text', async () => {
+  const { controls, logs } = chatHarness({ commands: LISTED_COMMANDS });
+  await flush();
+  assert.deepEqual(controls.at(-1)!.commands, [
+    { name: 'compact', description: 'Clear history but keep a summary', argumentHint: '<instructions>' },
+    { name: 'doctor', description: 'Terminal only', argumentHint: '' },
+    { name: 'keel:lens-review', description: 'Review a candidate', argumentHint: '' },
+  ]);
+  assert.deepEqual(logs.filter(([event]) => event === 'chat.commands').map(([, fields]) => fields.count), [3]);
+});
+
+test('commands the init message marks as terminal-only leave the list, and a later full list from claude replaces it', async () => {
+  const { controls, query } = chatHarness({ commands: LISTED_COMMANDS });
+  await flush();
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-opus-x', terminal_slash_commands: ['doctor'] });
+  await flush();
+  assert.deepEqual(controls.at(-1)!.commands.map((command) => command.name), ['compact', 'keel:lens-review']);
+  query.emit({ type: 'system', subtype: 'commands_changed', commands: [{ name: 'doctor', description: '', argumentHint: '' }, { name: 'new-skill', description: 'Found later', argumentHint: '' }] });
+  await flush();
+  assert.deepEqual(controls.at(-1)!.commands, [{ name: 'new-skill', description: 'Found later', argumentHint: '' }]);
+});
+
+test('a command list that cannot be read is logged and leaves the menu empty; the chat goes on', async () => {
+  const { controls, logs, session } = chatHarness({ commandsFailure: new Error('control request timed out') });
+  await flush();
+  assert.deepEqual(logs.filter(([event]) => event === 'chat.commands_unread').map(([, fields]) => fields.message), ['control request timed out']);
+  assert.deepEqual(controls.every((value) => value.commands.length === 0), true);
+  assert.equal(session.send('hello'), true);
 });

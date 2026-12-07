@@ -1,3 +1,4 @@
+import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS } from '../shared/paneWidths.ts';
@@ -37,6 +38,7 @@ export interface StartedApp {
   sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat' | 'chatItems'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
   diff: Pick<DiffReader, 'summary' | 'file'>;
+  worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   titles: Pick<WorktreeTitleReader, 'read'>;
 }
 
@@ -93,6 +95,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     openApproval: async (chainId) => window.openApproval((await ready()).gate, chainId),
     diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
     diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
+    worktreeFiles: async (worktreeId) => (await ready()).worktreeFiles(worktreeId),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
     chatItems: (sessionId) => started?.sessions.chatItems(sessionId) ?? [],
     chatSend: (sessionId, text, images) => started?.sessions.chat(sessionId)?.send(text, images) ?? false,

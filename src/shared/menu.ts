@@ -1,17 +1,36 @@
 export const TAB_SHORTCUT_COUNT = 9;
 
+export const MENU_ITEMS = {
+  'toggle-diff': { label: 'Toggle Diff', accelerator: 'CmdOrCtrl+Shift+D' },
+  'toggle-gate-panel': { label: 'Toggle Gate Panel', accelerator: 'CmdOrCtrl+Shift+G' },
+  'command-palette': { label: 'Command Palette…', accelerator: 'CmdOrCtrl+Shift+P' },
+  'find-in-chat': { label: 'Find in Chat…', accelerator: 'CmdOrCtrl+F' },
+  'new-session': { label: 'New Agent Terminal', accelerator: 'CmdOrCtrl+T' },
+  'new-chat': { label: 'New Chat', accelerator: 'CmdOrCtrl+Shift+T' },
+  'focus-terminal': { label: 'Focus Terminal', accelerator: 'CmdOrCtrl+L' },
+  'previous-worktree': { label: 'Previous Worktree', accelerator: 'CmdOrCtrl+Alt+Up' },
+  'next-worktree': { label: 'Next Worktree', accelerator: 'CmdOrCtrl+Alt+Down' },
+  'open-keel-setup': { label: 'keel Setup and Updates…', accelerator: null },
+} as const satisfies Record<string, { label: string; accelerator: string | null }>;
+
+export type NamedMenuCommand = keyof typeof MENU_ITEMS;
+
 export const MENU_COMMANDS = [
-  'toggle-diff',
-  'toggle-gate-panel',
-  'new-session',
-  'focus-terminal',
-  'previous-worktree',
-  'next-worktree',
-  'open-keel-setup',
+  ...(Object.keys(MENU_ITEMS) as NamedMenuCommand[]),
   ...Array.from({ length: TAB_SHORTCUT_COUNT }, (_, index) => `select-tab-${index + 1}` as const),
 ] as const;
 
 export type MenuCommand = (typeof MENU_COMMANDS)[number];
+
+const KEY_SYMBOLS: Record<string, string> = { CmdOrCtrl: '⌘', Shift: '⇧', Alt: '⌥', Up: '↑', Down: '↓' };
+const SYMBOL_ORDER = ['⌥', '⇧', '⌘'];
+
+export function shortcutText(accelerator: string | null): string {
+  if (accelerator === null) return '';
+  const keys = accelerator.split('+').map((key) => KEY_SYMBOLS[key] ?? key);
+  const modifiers = SYMBOL_ORDER.filter((symbol) => keys.includes(symbol));
+  return [...modifiers, ...keys.filter((key) => !SYMBOL_ORDER.includes(key))].join('');
+}
 
 export function isMenuCommand(value: unknown): value is MenuCommand {
   return typeof value === 'string' && (MENU_COMMANDS as readonly string[]).includes(value);

@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { ProjectView, SessionView } from '../src/shared/ipc.ts';
+import { MENU_ITEMS, shortcutText } from '../src/shared/menu.ts';
+import { matchingEntries, paletteEntries, steppedIndex } from '../src/renderer/state/palette.ts';
+
+const PROJECTS: ProjectView[] = [
+  { id: 'p1', name: 'web-app', root: '/repos/web-app', problem: null, worktrees: [{ id: 'w1', path: '/repos/web-app', branch: 'main', head: 'a' }, { id: 'w2', path: '/repos/web-app-detached', branch: null, head: 'b' }] },
+  { id: 'p2', name: 'api', root: '/repos/api', problem: null, worktrees: [{ id: 'w3', path: '/repos/api', branch: 'feat/‮login\nsecond line', head: 'c' }] },
+];
+const SESSIONS: SessionView[] = [
+  { id: 's1', worktreeId: 'w1', kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false } },
+  { id: 's2', worktreeId: 'gone', kind: 'terminal', label: 'Terminal 1', state: { phase: 'ended', exitCode: 0 } },
+];
+
+test('the palette lists menu commands with the menu shortcut, Add Project, every worktree and every tab of a listed worktree', () => {
+  const entries = paletteEntries(PROJECTS, SESSIONS);
+  assert.deepEqual(entries.map((entry) => [entry.label, entry.hint]), [
+    ['New Agent Terminal', '⌘T'],
+    ['New Chat', '⇧⌘T'],
+    ['Find in Chat…', '⌘F'],
+    ['Toggle Diff', '⇧⌘D'],
+    ['Toggle Gate Panel', '⇧⌘G'],
+    ['Focus Terminal', '⌘L'],
+    ['Previous Worktree', '⌥⌘↑'],
+    ['Next Worktree', '⌥⌘↓'],
+    ['keel Setup and Updates…', ''],
+    ['Add Project…', ''],
+    ['Go to worktree: web-app / main', ''],
+    ['Go to worktree: web-app / web-app-detached', ''],
+    ['Go to worktree: api / feat/login second line', ''],
+    ['Go to tab: Chat 1 in web-app / main', ''],
+  ]);
+  assert.deepEqual(entries.at(-1)!.action, { kind: 'session', worktreeId: 'w1', sessionId: 's1' });
+  assert.deepEqual(entries[10]!.action, { kind: 'worktree', worktreeId: 'w1' });
+});
+
+test('no palette entry approves, pushes, merges, removes or closes anything', () => {
+  for (const entry of paletteEntries(PROJECTS, SESSIONS)) assert.doesNotMatch(entry.label, /approve|push|merge|remove|delete|close/i);
+});
+
+test('every typed word must appear in the label, in any order and case', () => {
+  const entries = paletteEntries(PROJECTS, SESSIONS);
+  assert.deepEqual(matchingEntries(entries, 'main WEB').map((entry) => entry.label), ['Go to worktree: web-app / main', 'Go to tab: Chat 1 in web-app / main']);
+  assert.deepEqual(matchingEntries(entries, 'toggle').map((entry) => entry.label), ['Toggle Diff', 'Toggle Gate Panel']);
+  assert.equal(matchingEntries(entries, '').length, 12);
+  assert.deepEqual(matchingEntries(entries, 'zzz'), []);
+});
+
+test('stepping wraps at both ends and stays at zero for an empty list', () => {
+  assert.equal(steppedIndex(0, 3, 1), 1);
+  assert.equal(steppedIndex(2, 3, 1), 0);
+  assert.equal(steppedIndex(0, 3, -1), 2);
+  assert.equal(steppedIndex(0, 0, 1), 0);
+});
+
+test('a shortcut reads in macOS order: option, shift, command, then the key', () => {
+  assert.equal(shortcutText(MENU_ITEMS['command-palette'].accelerator), '⇧⌘P');
+  assert.equal(shortcutText('CmdOrCtrl+Alt+Up'), '⌥⌘↑');
+  assert.equal(shortcutText(null), '');
+});

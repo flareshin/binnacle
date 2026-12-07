@@ -4,6 +4,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import react from '@vitejs/plugin-react';
 import { app, BrowserWindow, nativeTheme, type Rectangle } from 'electron';
 import { createServer } from 'vite';
+import type { MenuCommand } from '../../src/shared/menu.ts';
+import { SHOWCASE_MENU_EVENT } from './showcaseApi.ts';
 
 const USAGE = 'electron scripts/showcase/capture.ts --out <dir> [--set readme|audit]';
 const SHOWCASE_ROOT = import.meta.dirname;
@@ -24,6 +26,8 @@ interface Shot {
   clicks?: string[];
   pasteImageInto?: string;
   focus?: string;
+  typed?: string;
+  menuCommand?: MenuCommand;
   clip?: string[];
 }
 
@@ -50,6 +54,10 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'tool-group', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'] },
   { name: 'tool-group-open', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header', '.tool-group-row'] },
   { name: 'message-box-focus-640', scene: 'tools', width: 640, height: 760, focus: '.chat-pane:not([hidden]) .chat-input' },
+  { name: 'slash-menu', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], focus: '.chat-pane:not([hidden]) .chat-input', typed: '/co' },
+  { name: 'file-menu', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], focus: '.chat-pane:not([hidden]) .chat-input', typed: 'look at @src' },
+  { name: 'find-in-chat', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], menuCommand: 'find-in-chat', typed: 'test' },
+  { name: 'command-palette', scene: 'workspace', width: 1440, height: 900, menuCommand: 'command-palette', typed: 'go web' },
   { name: 'pasted-image', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], pasteImageInto: '.chat-pane:not([hidden]) .chat-input' },
 ];
 
@@ -103,6 +111,15 @@ async function capture(origin: string, shot: Shot, theme: Theme): Promise<void> 
     }
     if (shot.focus) {
       await focus(window, shot.focus);
+      await sleep(SETTLE_MS);
+    }
+    if (shot.menuCommand) {
+      await window.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent(${JSON.stringify(SHOWCASE_MENU_EVENT)}, { detail: ${JSON.stringify(shot.menuCommand)} }))`);
+      await sleep(SETTLE_MS);
+    }
+    if (shot.typed) {
+      window.webContents.focus();
+      await window.webContents.insertText(shot.typed);
       await sleep(SETTLE_MS);
     }
     const clip = shot.clip ? await unionRect(window, shot.clip) : undefined;

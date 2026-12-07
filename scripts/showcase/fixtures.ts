@@ -78,6 +78,13 @@ const PROJECTS: ProjectView[] = [
 ];
 
 const CONTROLS: ChatControls = {
+  commands: [
+    { name: 'compact', description: 'Clear conversation history but keep a summary in context', argumentHint: '<optional instructions>' },
+    { name: 'context', description: 'Show what is using the context window', argumentHint: '' },
+    { name: 'cost', description: 'Show the total cost and duration of this chat', argumentHint: '' },
+    { name: 'keel:lens-review', description: 'Code review of a ready candidate', argumentHint: '' },
+    { name: 'security-review', description: 'Complete a security review of the pending changes', argumentHint: '' },
+  ],
   models: [
     { value: 'opus', label: 'Opus', resolvedModel: 'claude-opus-5-5', effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
     { value: 'sonnet', label: 'Sonnet', resolvedModel: 'claude-sonnet-5-5', effortLevels: ['low', 'medium', 'high'] },

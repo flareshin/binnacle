@@ -87,6 +87,16 @@ test('diff requests need a worktree id, a repo-relative path and a boolean befor
   assert.deepEqual(calls, ['diffSummary("w1")', 'diffFile("w1","src/a.ts",true)']);
 });
 
+test('a file list request needs a worktree id and carries nothing else to main', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.worktreeFiles, '/Users/owner/git/keel'), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.worktreeFiles, 42), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(calls, []);
+  await invoke(INVOKE_CHANNELS.worktreeFiles, 'w1', '--others', '/etc');
+  assert.deepEqual(calls, ['worktreeFiles("w1")']);
+});
+
 test('chat requests need a session id, a request id, a known choice and bounded text before reaching main', async () => {
   const { handlers, calls } = wired();
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);

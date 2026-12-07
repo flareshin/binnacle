@@ -4,7 +4,7 @@ import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
 export const GIT_GLOBAL_ARGS = ['-c', 'core.fsmonitor=false'] as const;
-export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base'] as const;
+export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files'] as const;
 
 export const GIT_COMMAND_TABLE = {
   worktreeList: ['worktree', 'list', '--porcelain'],
@@ -26,6 +26,7 @@ export const GIT_COMMAND_TABLE = {
   headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
   branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
   recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
+  listedFiles: ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate'],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
 export type GitCommandName = keyof typeof GIT_COMMAND_TABLE;
@@ -38,6 +39,7 @@ export const GIT_COMMAND_CONFIG = {
   diffFile: ['--literal-pathspecs'],
   changedFiles: ['--no-optional-locks'],
   branchStatus: ['--no-optional-locks'],
+  listedFiles: ['--no-optional-locks'],
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 
 const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {

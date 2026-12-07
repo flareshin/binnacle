@@ -217,7 +217,8 @@ Native surfaces (drawn by the main process, not the renderer):
 - **Focus order:** title bar, sidebar, tab bar, session, diff, gate panel. A `2px` sky focus ring is always visible on keyboard focus.
 - **Shortcuts:**
   - `⌘1–9` switch tab;
-  - `⌘T` new session;
+  - `⌘T` new agent terminal; `⌘⇧T` new chat;
+  - `⌘F` find in the chat; `⌘⇧P` command palette;
   - `⌘L` focus the input;
   - `⌘⇧D` toggle the diff;
   - `⌘⇧G` toggle the gate panel;

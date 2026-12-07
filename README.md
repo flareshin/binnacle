@@ -13,6 +13,7 @@ The screenshots on this page show the real renderer filled with sample data by `
 
 - **Worktrees first.** Projects, their worktrees and one or more sessions per worktree. A session is either an agent terminal (a real PTY running `claude`) or a chat built on the Claude Agent SDK, with model and effort selects, pasted images and long tool runs folded into one line.
 - **Sessions survive a relaunch.** Open tabs come back read-only with the chat history claude saved; `Resume` continues the same conversation, and only when you press it.
+- **Keyboard first.** `/` lists claude's slash commands and `@` the worktree's files in the message box, `⌘F` finds text in a chat, and `⇧⌘P` opens a command palette for commands, worktrees and tabs.
 - **Open in Terminal and Show in Finder** for the selected worktree, and a usage note per chat (claude's own cost estimate and token counts).
 - **A gate panel per worktree**, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies. Below it, the worktree's git state: branch, upstream, changed-file counts and the last commits, also for repos keel does not gate.
 - **An approval queue** of passed review chains that wait for the owner. binnacle shows the chain and opens a Close-only dialog with the `keel approve` command; the owner types it in a terminal.

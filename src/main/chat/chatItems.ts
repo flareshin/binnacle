@@ -1,5 +1,6 @@
 import { canonicalJson } from '../canonicalJson.ts';
-import { MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
+import { MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
+import { singleLine } from '../../shared/singleLine.ts';
 
 export type AssistantPart =
   | { kind: 'text'; text: string }
@@ -84,6 +85,32 @@ export function usageFrom(totalCostUsd: unknown, modelUsage: unknown): ChatUsage
   const sumOf = (field: string) => models.reduce((sum, model) => sum + (isCount(model[field]) ? model[field] : 0), 0);
   const inputTokens = INPUT_TOKEN_FIELDS.reduce((sum, field) => sum + sumOf(field), 0);
   return { costUsd: totalCostUsd, inputTokens, outputTokens: sumOf('outputTokens') };
+}
+
+const SENDABLE_COMMAND_NAME = /^[^\s/]+$/;
+
+export function chatCommands(listed: unknown, terminalOnly: ReadonlySet<string>): ChatCommand[] {
+  if (!Array.isArray(listed)) return [];
+  const commands: ChatCommand[] = [];
+  const seen = new Set<string>();
+  for (const entry of listed) {
+    if (commands.length === MAX_CHAT_COMMANDS) break;
+    if (!isRecord(entry) || typeof entry.name !== 'string') continue;
+    const name = entry.name;
+    if (!SENDABLE_COMMAND_NAME.test(name) || name.length > MAX_COMMAND_NAME_CHARS || singleLine(name) !== name) continue;
+    if (terminalOnly.has(name) || seen.has(name)) continue;
+    seen.add(name);
+    commands.push({
+      name,
+      description: singleLine(typeof entry.description === 'string' ? entry.description : '', MAX_COMMAND_DESCRIPTION_CHARS),
+      argumentHint: singleLine(typeof entry.argumentHint === 'string' ? entry.argumentHint : '', MAX_COMMAND_NAME_CHARS),
+    });
+  }
+  return commands;
+}
+
+export function commandNames(value: unknown): ReadonlySet<string> {
+  return new Set(Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []);
 }
 
 function isCount(value: unknown): value is number {

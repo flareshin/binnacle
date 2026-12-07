@@ -1,3 +1,4 @@
+import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice } from '../shared/chat.ts';
 import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
@@ -69,6 +70,7 @@ export interface AppServices {
   openApproval(chainId: string): Promise<OpenApprovalResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
+  worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): ChatItem[];
   chatSend(sessionId: string, text: string, images: ChatImage[]): boolean;
@@ -176,6 +178,10 @@ export function registerIpc(
       return { kind: 'failed', path: typeof path === 'string' ? path.slice(0, 200) : '', error: INVALID_REQUEST } satisfies FileDiff;
     }
     return services.diffFile(worktreeId, path, full);
+  });
+  handle(INVOKE_CHANNELS.worktreeFiles, (worktreeId) => {
+    if (!isWorktreeId(worktreeId)) return { kind: 'failed', error: INVALID_REQUEST } satisfies WorktreeFiles;
+    return services.worktreeFiles(worktreeId);
   });
 
   handle(INVOKE_CHANNELS.createChat, (worktreeId) => {
