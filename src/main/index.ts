@@ -280,8 +280,9 @@ function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
       log('app.quit_running', { running: sessions.runningCount() });
       return sessions.closeAll();
     },
-    quit: () => app.quit(),
+    exit: (code) => app.exit(code),
     log,
+    now: () => performance.now(),
   });
   app.on('before-quit', handler);
 }
