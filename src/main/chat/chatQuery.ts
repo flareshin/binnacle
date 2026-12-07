@@ -24,6 +24,7 @@ export function chatQueryOptions(request: ChatQueryRequest): Options {
     sessionId: request.sessionId,
     pathToClaudeCodeExecutable: request.claudePath,
     env: { ...request.env, [BACKGROUND_WAIT_CEILING_ENV]: '0' },
+    systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
     settingSources: [...CHAT_SETTING_SOURCES],
     permissionMode: CHAT_PERMISSION_MODE,
     canUseTool: request.canUseTool,

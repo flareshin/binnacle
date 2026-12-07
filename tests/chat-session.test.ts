@@ -44,6 +44,10 @@ test('query options pin claude, pass only the allowlist plus the background ceil
   assert.equal(options.allowDangerouslySkipPermissions, undefined);
 });
 
+test('chat runs with Claude Code\'s own system prompt, recorded for the conversation, instead of the SDK\'s empty default', () => {
+  assert.deepEqual(chatQueryOptions(request()).systemPrompt, { type: 'preset', preset: 'claude_code', snapshot: true });
+});
+
 test('the spawner starts only the pinned claude, in its own process group, without undefined env values', () => {
   const spawned: Array<{ command: string; options: Record<string, unknown> }> = [];
   const started: Array<[number, string[]]> = [];
