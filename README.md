@@ -100,11 +100,6 @@ And also:
 
 binnacle shows gate state. It never runs `push`, `merge` or `keel approve`, never writes keel evidence, and its own process never edits settings or hooks. The optional Install keel button opens Terminal.app and runs the bundled install script, which installs the keel plugin and links its hooks.
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/safety-cards-light.png">
-  <img src="docs/images/safety-cards.png" alt="Chat cards: a blocked card with a striped header and no buttons, a permission request with three equal buttons, and a question card with answer chips">
-</picture>
-
 - **A blocked card has no buttons.** When a keel hook denies a tool call the card shows the guard, the rule and the command. Nothing in the app can override it.
 - **A permission request offers Allow once, Allow for this session and Deny**, drawn as three equal buttons. There is no "Always allow".
 - **Cards differ by shape as well as colour**, so they stay distinct in grayscale: border weight, glyph and header pattern.

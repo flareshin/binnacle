@@ -116,8 +116,8 @@ Any visual change **must** pass these invariants:
 Create `docs/images/` and save crisp (2x Retina if possible) screenshots with no sensitive paths or personal tokens visible:
 1. `docs/images/hero-workspace.png` — Full 3-column window showing multiple worktrees, an active Claude session with cards, Gate Panel, and Approval Queue.
 2. `docs/images/gate-and-approval.png` — Close-up of the Trust-tier Gate Panel + sidebar Approval Queue (`Needs your approval in Terminal.app`).
-3. `docs/images/safety-cards.png` — Close-up of chat safety cards (`PERMISSION REQUEST` vs `BLOCKED BY KEEL · read-only`).
-4. *(Optional)* `docs/images/diff-and-terminal.png` — Agent terminal + expanded Diff Drawer.
+3. `docs/images/feature-cards.png` — Close-up of chat safety cards (`PERMISSION REQUEST` vs `BLOCKED BY KEEL · read-only`).
+4. *(Optional)* `docs/images/feature-session.png` — Agent terminal + expanded Diff Drawer.
 
 #### 4.2 Rewrite `README.md`
 Replace the current `"Status: design ... No code yet."` stub with:
@@ -125,7 +125,7 @@ Replace the current `"Status: design ... No code yet."` stub with:
 2. **Key Features**:
    - Parallel worktree sessions (real terminal + structured chat)
    - Trust-tier Gate Panel & manual Approval Queue (`gate-and-approval.png`)
-   - Explicit safety cards & diff visibility (`safety-cards.png`)
+   - Explicit safety cards & diff visibility (`feature-cards.png`)
 3. **Safety & Trust Model**: Clear statement of what `binnacle` does **not** do (never executes `approve`, `push`, or `merge`; never edits code or modifies `keel` evidence/hooks).
 4. **Requirements & Getting Started**:
    - Prerequisites: macOS, `keel`, `claude`
