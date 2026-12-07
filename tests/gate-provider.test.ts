@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { gateBadge, type GateView } from '../src/shared/gate.ts';
 import { approvalDialogText } from '../src/main/approvalDialog.ts';
+import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
 import { execKeel, type KeelRunner } from '../src/main/gateCheck.ts';
 import { GateProvider, type GateProviderDeps } from '../src/main/gateProvider.ts';
 import { keelLogsDir, readLogTail } from '../src/main/keelLogs.ts';
@@ -245,10 +246,10 @@ test('an unread repo reaches the approval dialog as its root and exit code or fa
   await provider.refreshAll('test');
   const confirmed = await provider.confirmChain(ROOT);
   assert.ok(confirmed.ok);
-  const detail = approvalDialogText(confirmed).detail;
+  const detail = ownerWindowText(approvalDialogText(confirmed).blocks);
   assert.deepEqual(
-    detail.split('\n').filter((line) => line.startsWith('Not read:')),
-    ['Not read: /repos/other (exit 2)', 'Not read: /repos/slow (keel call timed out)', 'Not read: /repos/gone (keel could not run)'],
+    detail.split('\n').filter((line) => line.startsWith('not read:')),
+    ['not read: /repos/other (exit 2)', 'not read: /repos/slow (keel call timed out)', 'not read: /repos/gone (keel could not run)'],
   );
   for (const keelText of ['STDOUT-TEXT', 'STDERR-TEXT', 'PARTIAL-TEXT', 'SPAWN-TEXT']) assert.doesNotMatch(detail, new RegExp(keelText));
 });

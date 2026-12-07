@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
 import { APPROVAL_DIALOG_BUTTONS, approvalDialogText, openApprovalDialog, touchIdPromptText, type ApprovalDialogOptions } from '../src/main/approvalDialog.ts';
 
 const SIGNER = path.join(os.homedir(), 'git/keel/lib/approver/keel-approve-signer.swift');
@@ -19,23 +20,21 @@ test('the dialog text is exact: repos, verdicts, evidence ids, the check, the co
     unread: [{ root: '/repos/scratch', failure: 'exit 2' }],
   });
   assert.equal(text.message, `Approve review chain ${CHAIN} in Terminal.app`);
-  assert.equal(
-    text.detail,
-    [
-      'Repos: flareshin/binnacle, flareshin/keel',
-      'flareshin/binnacle: head verdict PASS, evidence id review-20261207T110000Z-0000aaaa',
-      'flareshin/keel: head verdict PASS, evidence id review-20261207T103906Z-04bdb856',
-      '',
-      `First check: keel evidence show --root ${CHAIN}`,
-      `Then type: keel approve ${CHAIN}`,
-      '',
-      'Touch ID text:',
-      `approve merging review chain ${CHAIN} in flareshin/binnacle, flareshin/keel`,
-      '',
-      'binnacle read only the repos open in it. If Touch ID names other repos, a chain with this id exists there too.',
-      'Not read: /repos/scratch (exit 2)',
-    ].join('\n'),
-  );
+  assert.deepEqual(text.blocks, [
+    {
+      kind: 'rows',
+      rows: [
+        { key: 'repos', value: 'flareshin/binnacle, flareshin/keel' },
+        { key: 'flareshin/binnacle', value: 'head verdict PASS, evidence id review-20261207T110000Z-0000aaaa' },
+        { key: 'flareshin/keel', value: 'head verdict PASS, evidence id review-20261207T103906Z-04bdb856' },
+        { key: 'first check', value: `keel evidence show --root ${CHAIN}` },
+        { key: 'then type', value: `keel approve ${CHAIN}` },
+        { key: 'Touch ID text', value: `approve merging review chain ${CHAIN} in flareshin/binnacle, flareshin/keel` },
+      ],
+    },
+    { kind: 'text', text: 'binnacle read only the repos open in it. If Touch ID names other repos, a chain with this id exists there too.' },
+    { kind: 'rows', rows: [{ key: 'not read', value: '/repos/scratch (exit 2)' }] },
+  ]);
   assert.deepEqual(APPROVAL_DIALOG_BUTTONS, ['Close']);
 });
 
@@ -50,7 +49,7 @@ test('the Touch ID text matches the format in keel-approve-signer.swift', { skip
 
 test('the approval dialog is shown with only the Close button, and whatever it returns changes nothing', async () => {
   const shown: ApprovalDialogOptions[] = [];
-  const logged: string[] = [];
+  const logged: Array<[string, unknown]> = [];
   const heads = [{ id: CHAIN, repo: 'flareshin/binnacle', verdict: 'PASS' as const, headEvidenceId: 'review-20261207T110000Z-0000aaaa', approved: false }];
   for (const answer of [{ response: 0 }, { response: 7, checkboxChecked: true }, undefined]) {
     const result = await openApprovalDialog(
@@ -60,18 +59,27 @@ test('the approval dialog is shown with only the Close button, and whatever it r
           shown.push(options);
           return answer;
         },
-        log: (event) => logged.push(event),
+        log: (event, fields) => logged.push([event, fields]),
       },
       CHAIN,
     );
     assert.deepEqual(result, { ok: true });
   }
+  const shownText = [
+    'repos: flareshin/binnacle',
+    'flareshin/binnacle: head verdict PASS, evidence id review-20261207T110000Z-0000aaaa',
+    `first check: keel evidence show --root ${CHAIN}`,
+    `then type: keel approve ${CHAIN}`,
+    `Touch ID text: approve merging review chain ${CHAIN} in flareshin/binnacle`,
+    'binnacle read only the repos open in it. If Touch ID names other repos, a chain with this id exists there too.',
+  ].join('\n');
   assert.equal(shown.length, 3);
   for (const options of shown) {
+    assert.equal(ownerWindowText(options.blocks), shownText);
     assert.deepEqual(options.buttons, [...APPROVAL_DIALOG_BUTTONS]);
     assert.deepEqual([options.type, options.defaultId, options.cancelId], ['none', 0, 0]);
   }
-  assert.deepEqual(logged, ['approval.dialog_shown', 'approval.dialog_shown', 'approval.dialog_shown']);
+  assert.deepEqual(logged, Array(3).fill(['approval.dialog_shown', { chainId: CHAIN, message: `Approve review chain ${CHAIN} in Terminal.app`, detail: shownText }]));
 });
 
 test('a chain that is no longer confirmed shows no dialog and returns the refusal', async () => {

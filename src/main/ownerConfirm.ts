@@ -1,4 +1,4 @@
-import type { OwnerWindowOptions } from './ownerWindowPage.ts';
+import { ownerWindowBlocks, type OwnerWindowBlock, type OwnerWindowOptions, type OwnerWindowRow } from './ownerWindowPage.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
 
 export const DIGEST_PREFIX_CHARS = 12;
@@ -8,6 +8,7 @@ const REFUSED_BUTTONS = ['Close'];
 const TOKEN_CHARS = '[A-Za-z0-9._~+/=-]';
 const ENCODED_WARNING = 'Contains a long encoded string that may be a secret.';
 const NON_ASCII_WARNING = 'Contains non-ASCII characters (shown escaped). Check the path carefully.';
+const EDGE_SPACE_WARNING = 'Starts or ends with a space (shown escaped).';
 const MAX_REVIEWABLE_CHARS = 1024;
 const FIRST_PRINTABLE = 0x20;
 const LAST_PRINTABLE = 0x7e;
@@ -57,53 +58,55 @@ export function assessValue(value: string): ValueAssessment {
 }
 
 export function credentialHelperDialog(pending: PendingCredentialHelper): OwnerDialog {
-  return ownerDialog(pending.key, pending.file, pending.value, [
-    `Key: ${pending.key}`,
-  ], 'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.');
+  return ownerDialog(pending.key, pending.file, pending.value, [{ key: 'key', value: pending.key }], 'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.');
 }
 
 export function pluginDirsDialog(pending: { file: string; value: string }): OwnerDialog {
   return ownerDialog('CLAUDE_CODE_PLUGIN_DIRS', pending.file, pending.value, [], 'Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is yours.');
 }
 
-function ownerDialog(name: string, file: string, value: string, extraLines: string[], confirmText: string): OwnerDialog {
+function ownerDialog(name: string, file: string, value: string, extraRows: OwnerWindowRow[], confirmText: string): OwnerDialog {
+  const fileRows = [{ key: 'file', value: file }, ...extraRows];
   const assessed = assessValue(value);
   if (assessed.kind === 'too_long') {
-    return refusedDialog(name, [`File: ${file}`, ...extraLines, '', `Value too long to review here (${assessed.length} chars). Shorten it in settings.`]);
+    return refusedDialog(name, ownerWindowBlocks(...fileRows, `Value too long to review here (${assessed.length} chars). Shorten it in settings.`));
   }
   if (assessed.kind === 'refuse') {
     const shown = escapedForReview(assessed.shown);
-    return refusedDialog(name, [
-      `File: ${file}`,
-      ...extraLines,
-      `Value: ${shown.text}`,
-      ...(shown.escaped ? [NON_ASCII_WARNING] : []),
-      '',
-      `This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`,
-    ]);
+    return refusedDialog(
+      name,
+      ownerWindowBlocks(
+        ...fileRows,
+        { key: 'value', value: shown.text },
+        ...reviewWarnings(shown),
+        `This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`,
+      ),
+    );
   }
   const shown = escapedForReview(value);
   return {
     pinnable: true,
-    options: dialogOptions(`Confirm ${name}`, CONFIRM_BUTTONS, [
-      `File: ${file}`,
-      ...extraLines,
-      `Value: ${shown.text}`,
-      ...(shown.escaped ? [NON_ASCII_WARNING] : []),
-      ...(assessed.mayBeEncodedSecret ? [ENCODED_WARNING] : []),
-      `SHA-256: ${digestPrefix(value)}…`,
-      '',
-      confirmText,
-    ]),
+    options: dialogOptions(
+      `Confirm ${name}`,
+      CONFIRM_BUTTONS,
+      ownerWindowBlocks(
+        ...fileRows,
+        { key: 'value', value: shown.text },
+        ...reviewWarnings(shown),
+        ...(assessed.mayBeEncodedSecret ? [ENCODED_WARNING] : []),
+        { key: 'SHA-256', value: `${digestPrefix(value)}…` },
+        confirmText,
+      ),
+    ),
   };
 }
 
-function refusedDialog(name: string, lines: string[]): OwnerDialog {
-  return { pinnable: false, options: dialogOptions(`${name} cannot be pinned`, REFUSED_BUTTONS, lines) };
+function refusedDialog(name: string, blocks: OwnerWindowBlock[]): OwnerDialog {
+  return { pinnable: false, options: dialogOptions(`${name} cannot be pinned`, REFUSED_BUTTONS, blocks) };
 }
 
-function dialogOptions(message: string, buttons: readonly string[], lines: string[]): OwnerDialogOptions {
-  return { type: 'warning', message, detail: lines.join('\n'), buttons: [...buttons], defaultId: 0, cancelId: 0 };
+function dialogOptions(message: string, buttons: readonly string[], blocks: OwnerWindowBlock[]): OwnerDialogOptions {
+  return { type: 'warning', message, blocks, buttons: [...buttons], defaultId: 0, cancelId: 0 };
 }
 
 interface SecretSpan {
@@ -145,17 +148,34 @@ function hasLongEncodedRun(value: string): boolean {
   return [...value.matchAll(LONG_ENCODED_RUN)].some(([run]) => /[0-9]/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run));
 }
 
-function escapedForReview(text: string): { text: string; escaped: boolean } {
+interface ReviewText {
+  text: string;
+  escaped: boolean;
+  edgeSpace: boolean;
+}
+
+function reviewWarnings(shown: ReviewText): string[] {
+  return [...(shown.escaped ? [NON_ASCII_WARNING] : []), ...(shown.edgeSpace ? [EDGE_SPACE_WARNING] : [])];
+}
+
+function escapedForReview(text: string): ReviewText {
+  const innerStart = text.length - text.replace(/^ +/, '').length;
+  const innerEnd = text.replace(/ +$/, '').length;
   let shown = '';
   let escaped = false;
+  let edgeSpace = false;
+  let at = 0;
   for (const char of text) {
     const codePoint = char.codePointAt(0)!;
-    if (codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE && char !== '\\') {
+    const atEdge = char === ' ' && (at < innerStart || at >= innerEnd);
+    at += char.length;
+    if (!atEdge && codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE && char !== '\\') {
       shown += char;
       continue;
     }
-    escaped = true;
+    if (atEdge) edgeSpace = true;
+    else escaped = true;
     shown += `\\u{${codePoint.toString(16).toUpperCase().padStart(4, '0')}}`;
   }
-  return { text: shown, escaped };
+  return { text: shown, escaped, edgeSpace };
 }

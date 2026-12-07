@@ -16,6 +16,7 @@ import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keel
 import { KEEL_UPDATE_RECHECK_MS } from '../src/main/keelUpdate.ts';
 import { installKeelFixture, type KeelInstall } from './helpers/keelFixture.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
+import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
 import { AppStateStore } from '../src/main/appStateStore.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
@@ -249,7 +250,7 @@ test('the user plugin dirs refuse a session until the owner presses Use this val
 
   assert.equal(await controller.confirmPluginDirs(), false);
   assert.equal(dialog.shown.length, 1);
-  assert.match(dialog.shown[0]!.detail, /Value: \/Users\/owner\/plugins/);
+  assert.match(ownerWindowText(dialog.shown[0]!.blocks), /value: \/Users\/owner\/plugins/);
   assert.deepEqual(controller.snapshot().pluginDirs, { pending: { file: userSettings, value: '/Users/owner/plugins' } });
 
   dialog.answer = () => Promise.resolve(CONFIRM_BUTTON);
@@ -288,7 +289,7 @@ test('a user apiKeyHelper is pinned only when the owner window returns the confi
   assert.equal(dialog.shown.length, 0);
   assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), false);
   assert.equal(dialog.shown.length, 1);
-  assert.match(dialog.shown[0]!.detail, /^Value: \/Users\/owner\/bin\/OWNERHELPER --profile work$/m);
+  assert.match(ownerWindowText(dialog.shown[0]!.blocks), /^value: \/Users\/owner\/bin\/OWNERHELPER --profile work$/m);
   assert.equal(appState.state().confirmedCredentialHelpers.length, 0);
   assert.notEqual(controller.snapshot().credentialHelpers.pending, null);
 

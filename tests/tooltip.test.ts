@@ -68,13 +68,25 @@ test('the message box grows with its text between three lines and 40% of the win
   assert.match(rule('.chat-input'), /min-height: calc\(3lh \+ 16px\);\n  max-height: 40vh;\n  field-sizing: content;\n  resize: none;/);
 });
 
-test('the owner window keeps its buttons in view while the detail scrolls, and its text cannot be selected or copied', () => {
+test('the owner window keeps its buttons in view while the rows and prose scroll, and its text cannot be selected or copied', () => {
   assert.match(rule('body.owner-window'), /display: flex;\n  flex-direction: column;/);
   assert.match(rule('body.owner-window'), /user-select: none;/);
-  const detail = rule('.owner-window-detail');
-  assert.match(detail, /flex: 1;\n  min-height: 0;\n  overflow-y: auto;/);
-  assert.match(detail, /white-space: pre-wrap;\n  overflow-wrap: anywhere;/);
-  assert.doesNotMatch(detail, /text-overflow|line-clamp|overflow: hidden/);
+  const content = rule('.owner-window-content');
+  assert.match(content, /flex: 1;\n  min-height: 0;\n  overflow-y: auto;/);
+  assert.doesNotMatch(content, /text-overflow|line-clamp|overflow: hidden/);
+});
+
+test('an owner window value keeps the spaces inside it, breaks at a space or a hyphen before it breaks inside a run, and a long key cannot squeeze it below half the row', () => {
+  const value = rule('.owner-window-content .kv-v');
+  assert.match(value, /min-width: 0;\n  white-space: pre-wrap;\n  word-break: normal;\n  overflow-wrap: anywhere;/);
+  assert.match(rule('.owner-window-content .kv-k'), /flex: none;\n  max-width: 50%;\n  white-space: normal;\n  word-break: break-all;/);
+  assert.doesNotMatch(value, /text-overflow|line-clamp|overflow: hidden/);
+  assert.doesNotMatch(CSS, /\.owner-window-detail/);
+});
+
+test('the owner window has the sheet padding, so its title, rows and buttons sit where a sheet puts them', () => {
+  assert.match(rule('dialog.sheet'), /padding: 20px 22px 18px;/);
+  assert.match(rule('body.owner-window'), /padding: 20px 22px 18px;/);
 });
 
 test('the terminal scrollbar thumb is the app scroll thumb color in both themes', async () => {
