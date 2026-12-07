@@ -1,18 +1,19 @@
 import { useState } from 'react';
-import { DATA_DIR_NAMES, type AppMetrics, type DataDirChange, type LoginShellState, type LoginShellView, type MemoryLevel } from '../../shared/ipc.ts';
+import type { AppMetrics, DataDirChange, DataDirUse, LoginShellState, MemoryLevel } from '../../shared/ipc.ts';
 import { formatGb } from '../state/memory.ts';
+import { dataChipText, KEEL_DEFAULT } from '../state/dataDirs.ts';
 
-export const KEEL_DEFAULT = 'keel default';
 const READING_LOGIN_SHELL = 'reading login shell…';
 
 interface TitleBarProps {
   isDevBuild: boolean;
   loginShell: LoginShellState | null;
+  dataDirs: DataDirUse[];
   dataDirChanges: DataDirChange[];
   metrics: AppMetrics | null;
 }
 
-export function TitleBar({ isDevBuild, loginShell, dataDirChanges, metrics }: TitleBarProps) {
+export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, metrics }: TitleBarProps) {
   const [dataOpen, setDataOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -36,7 +37,7 @@ export function TitleBar({ isDevBuild, loginShell, dataDirChanges, metrics }: Ti
             aria-expanded={dataOpen}
             onClick={() => setDataOpen(!dataOpen)}
           >
-            {dataChipText(loginShell)}
+            {dataChipText(loginShell, dataDirs)}
           </button>
         )}
         {dataDirChanges.length > 0 && (
@@ -73,12 +74,15 @@ export function TitleBar({ isDevBuild, loginShell, dataDirChanges, metrics }: Ti
               <span className="kv-v">{loginShell.error}</span>
             </div>
           ) : (
-            DATA_DIR_NAMES.map((name) => (
-              <div className="kv-row" key={name}>
+            dataDirs.map((use) => (
+              <div className="kv-row" key={use.name}>
                 <span className="kv-k">
-                  <span className="neutral-mark" aria-hidden="true">◇</span> {name}
+                  <span className="neutral-mark" aria-hidden="true">◇</span> {use.name}
                 </span>
-                <span className="kv-v">{loginShell.values[name] ?? KEEL_DEFAULT}</span>
+                <span className="kv-v">
+                  {use.used ?? KEEL_DEFAULT}
+                  {use.dropped !== null && <span className="kv-dropped"> (dropped {use.dropped}: not an absolute path)</span>}
+                </span>
               </div>
             ))
           )}
@@ -107,10 +111,6 @@ export function TitleBar({ isDevBuild, loginShell, dataDirChanges, metrics }: Ti
   );
 }
 
-function dataChipText(loginShell: LoginShellView): string {
-  if (loginShell.status === 'failed') return 'data ! login shell unread';
-  return `◇ data: ${loginShell.values.KEEL_DATA_DIR ?? KEEL_DEFAULT} (login shell)`;
-}
 
 function MemoryPopover({ metrics, onClose }: { metrics: AppMetrics; onClose: () => void }) {
   const agents = metrics.agents;

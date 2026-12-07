@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import { worktreeFolder } from '../../shared/worktreeFolder.ts';
-import { KEEL_DEFAULT } from './TitleBar.tsx';
+import { KEEL_DEFAULT } from '../state/dataDirs.ts';
 import { Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 

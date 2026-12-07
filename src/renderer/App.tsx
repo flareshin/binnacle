@@ -219,6 +219,7 @@ export function App({ api }: { api: BinnacleApi }) {
     <TitleBar
       isDevBuild={snapshot !== null && !snapshot.isPackaged}
       loginShell={snapshot?.loginShell ?? null}
+      dataDirs={snapshot?.dataDirs ?? []}
       dataDirChanges={snapshot?.firstLaunch.dataDirChanges ?? []}
       metrics={metrics}
     />
