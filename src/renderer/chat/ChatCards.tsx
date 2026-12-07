@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BLOCKED_HEADER, QUESTION_HEADER, type ChatItem, type PermissionChoice } from '../../shared/chat.ts';
-import { answeredLine, outputPreview, permissionLine, toolStatusText } from './chatView.ts';
+import { answeredLine, outputPreview, permissionLine, toolGroupNames, toolGroupSummary, toolStatusText, type ToolCallItem } from './chatView.ts';
 import { MarkdownView } from './MarkdownView.tsx';
 
 type Item<Kind extends ChatItem['kind']> = Extract<ChatItem, { kind: Kind }>;
@@ -34,6 +34,27 @@ function MessageBlock({ item }: { item: Item<'message'> }) {
       <div className="chat-author">{item.author}</div>
       {item.author === 'You' ? <p className="chat-owner-text">{item.text}</p> : <MarkdownView source={item.text} />}
     </article>
+  );
+}
+
+export function ToolGroupCard({ calls, open, onToggle, actions }: { calls: ToolCallItem[]; open: boolean; onToggle: () => void; actions: ChatCardActions }) {
+  return (
+    <section className="tool-group" aria-label={toolGroupSummary(calls)}>
+      <button type="button" className="tool-row tool-group-row" aria-expanded={open} onClick={onToggle}>
+        <span className="tool-name">{toolGroupSummary(calls)}</span>
+        <span className="tool-summary mono">{toolGroupNames(calls)}</span>
+        <span className="tool-chevron" aria-hidden="true">
+          {open ? '▾' : '▸'}
+        </span>
+      </button>
+      {open && (
+        <div className="tool-group-calls">
+          {calls.map((call) => (
+            <ToolCallCard key={call.id} item={call} actions={actions} />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

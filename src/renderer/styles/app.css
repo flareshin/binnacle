@@ -1141,14 +1141,16 @@ button.tb-chip.warn[aria-expanded='true'] {
   border-top: 1px solid var(--border);
 }
 
-.tool-card {
+.tool-card,
+.tool-group {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--bg-app);
   transition: border-color var(--ease-quick);
 }
 
-.tool-card:hover {
+.tool-card:hover,
+.tool-group:hover {
   border-color: var(--border-strong);
 }
 
@@ -1161,6 +1163,17 @@ button.tb-chip.warn[aria-expanded='true'] {
   padding: 4px 12px;
   border-radius: var(--radius-card);
   text-align: left;
+}
+
+.tool-group-row .tool-summary {
+  color: var(--text-muted);
+}
+
+.tool-group-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 8px 8px;
 }
 
 .tool-name {

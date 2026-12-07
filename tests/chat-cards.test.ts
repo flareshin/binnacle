@@ -93,3 +93,17 @@ test('chat headings are no larger than body text and chat columns have no max-wi
   assert.match(rule('.md-h3,\n.md-h4,\n.md-h5'), /font-size: 13px/);
   for (const selector of ['.chat-scroll', '.chat-composer', '.chat-message', '.chat-pane']) assert.doesNotMatch(rule(selector), /max-width/, selector);
 });
+
+test('a closed tool group shows one line and no call rows; opened, it shows every call and marks no success', async () => {
+  const { ToolGroupCard } = await importTsx<{ ToolGroupCard: FunctionComponent<Record<string, unknown>> }>('src/renderer/chat/ChatCards.tsx');
+  const calls = ['Bash', 'Read', 'Bash'].map((tool, index) => ({ kind: 'tool_call', id: `t${index}`, tool, summary: `call ${index}`, input: '{}', status: index === 1 ? 'error' : 'ok', durationMs: 100, output: '' }));
+  const render = (open: boolean) => renderToStaticMarkup(createElement(ToolGroupCard, { calls, open, onToggle: () => {}, actions: NO_ACTIONS }));
+  const closed = render(false);
+  assert.match(closed, /aria-expanded="false"/);
+  assert.match(closed, /3 tool calls · 1 failed · 300 ms/);
+  assert.match(closed, /Bash ×2, Read/);
+  assert.doesNotMatch(closed, /call 0/);
+  const opened = render(true);
+  for (const index of [0, 1, 2]) assert.match(opened, new RegExp(`call ${index}`));
+  assert.doesNotMatch(opened, /[✓✔☑]/);
+});

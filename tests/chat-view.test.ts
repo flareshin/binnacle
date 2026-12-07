@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
-import { answeredLine, composerKeyAction, isAwaitingOwner, outputPreview, permissionLine, toolStatusText, upsertItem } from '../src/renderer/chat/chatView.ts';
+import { answeredLine, composerKeyAction, isAwaitingOwner, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -40,4 +40,44 @@ test('tool status, permission and answer lines use the design wording', () => {
   assert.equal(answeredLine('develop'), 'Answered: develop');
   assert.equal(isAwaitingOwner({ kind: 'question', id: 'q', questions: [], answer: null }), true);
   assert.equal(isAwaitingOwner({ kind: 'question', id: 'q', questions: [], answer: 'x' }), false);
+});
+
+function call(id: string, status: 'running' | 'ok' | 'error' = 'ok', durationMs: number | null = 100, tool = 'Bash'): Extract<ChatItem, { kind: 'tool_call' }> {
+  return { kind: 'tool_call', id, tool, summary: id, input: '{}', status, durationMs, output: status === 'running' ? null : '' };
+}
+
+test('three or more tool calls in a row become one group row; one or two stay as their own rows', () => {
+  const message: ChatItem = { kind: 'message', id: 'm1', author: 'Claude', text: 'done' };
+  const rows = chatRows([call('t1'), call('t2'), message, call('t3'), call('t4'), call('t5')]);
+  assert.deepEqual(
+    rows.map((row) => (row.kind === 'tool_group' ? [row.id, row.calls.map((item) => item.id)] : row.id)),
+    ['t1', 't2', 'm1', ['group-t3', ['t3', 't4', 't5']]],
+  );
+});
+
+test('a blocked card, a permission card, a question and a notice each end a run, so none is ever hidden inside a group', () => {
+  const breakers: ChatItem[] = [
+    { kind: 'blocked', id: 'b1', hook: 'git-guard', ruleId: 'F-force-push', command: 'git push --force' },
+    { kind: 'permission', id: 'p1', tool: 'Bash', target: 'ls', detail: null, input: '{}', allowSession: true, resolution: 'allow_once' },
+    { kind: 'question', id: 'q1', questions: [{ header: 'h', question: 'q', options: ['a'] }], answer: null },
+    { kind: 'notice', id: 'n1', text: 'Turn ended' },
+  ];
+  for (const breaker of breakers) {
+    const rows = chatRows([call('t1'), call('t2'), breaker, call('t3'), call('t4')]);
+    assert.deepEqual(rows.map((row) => `${row.kind}:${row.id}`), ['item:t1', 'item:t2', `item:${breaker.id}`, 'item:t3', 'item:t4'], breaker.kind);
+  }
+});
+
+test('a group keeps its id while calls are added to it, so an open group stays open as the turn goes on', () => {
+  const before = chatRows([call('t1'), call('t2'), call('t3')]);
+  const after = chatRows([call('t1'), call('t2'), call('t3'), call('t4', 'running', null)]);
+  assert.equal(before[0]!.id, after[0]!.id);
+  assert.equal(after.length, 1);
+});
+
+test('the group line counts calls and failures, sums the durations and says running while a call is unfinished', () => {
+  assert.equal(toolGroupSummary([call('a', 'ok', 147), call('b', 'error', 221), call('c', 'ok', 737)]), '3 tool calls · 1 failed · 1.1s');
+  assert.equal(toolGroupSummary([call('a'), call('b'), call('c')]), '3 tool calls · 300 ms');
+  assert.equal(toolGroupSummary([call('a'), call('b', 'error'), call('c', 'running', null)]), '3 tool calls · 1 failed · running…');
+  assert.equal(toolGroupNames([call('a'), call('b', 'ok', 1, 'Read'), call('c'), call('d', 'ok', 1, 'ToolSearch')]), 'Bash ×2, Read, ToolSearch');
 });

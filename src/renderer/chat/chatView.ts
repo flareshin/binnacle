@@ -23,6 +23,48 @@ export function upsertItem(items: readonly ChatItem[], item: ChatItem): ChatItem
   return items.map((existing, position) => (position === index ? item : existing));
 }
 
+export const MIN_TOOL_GROUP_CALLS = 3;
+
+export type ToolCallItem = Extract<ChatItem, { kind: 'tool_call' }>;
+
+export type ChatRow = { kind: 'item'; id: string; item: ChatItem } | { kind: 'tool_group'; id: string; calls: ToolCallItem[] };
+
+export function chatRows(items: readonly ChatItem[]): ChatRow[] {
+  const rows: ChatRow[] = [];
+  let run: ToolCallItem[] = [];
+  const closeRun = () => {
+    if (run.length >= MIN_TOOL_GROUP_CALLS) rows.push({ kind: 'tool_group', id: `group-${run[0]!.id}`, calls: run });
+    else for (const call of run) rows.push({ kind: 'item', id: call.id, item: call });
+    run = [];
+  };
+  for (const item of items) {
+    if (item.kind === 'tool_call') {
+      run.push(item);
+      continue;
+    }
+    closeRun();
+    rows.push({ kind: 'item', id: item.id, item });
+  }
+  closeRun();
+  return rows;
+}
+
+export function toolGroupSummary(calls: readonly ToolCallItem[]): string {
+  const failed = calls.filter((call) => call.status === 'error').length;
+  const running = calls.some((call) => call.status === 'running');
+  const totalMs = calls.reduce((sum, call) => sum + (call.durationMs ?? 0), 0);
+  const parts = [`${calls.length} tool calls`];
+  if (failed > 0) parts.push(`${failed} failed`);
+  parts.push(running ? 'running…' : formatDuration(totalMs));
+  return parts.join(' · ');
+}
+
+export function toolGroupNames(calls: readonly ToolCallItem[]): string {
+  const counts = new Map<string, number>();
+  for (const call of calls) counts.set(call.tool, (counts.get(call.tool) ?? 0) + 1);
+  return [...counts].map(([tool, count]) => (count === 1 ? tool : `${tool} ×${count}`)).join(', ');
+}
+
 export interface OutputPreview {
   text: string;
   hiddenLines: number;

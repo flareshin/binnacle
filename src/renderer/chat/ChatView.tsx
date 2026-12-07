@@ -1,12 +1,12 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
 import type { ChatItem } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
-import { ChatCard, type ChatCardActions } from './ChatCards.tsx';
+import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { composerKeyAction } from './chatView.ts';
+import { chatRows, composerKeyAction } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 const AT_BOTTOM_SLACK_PX = 24;
@@ -32,18 +32,20 @@ export function ChatView({ api, sessionId, state, auth, items, visible, focusSig
   const [draft, setDraft] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const [full, setFull] = useState<{ title: string; text: string } | null>(null);
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
+  const rows = useMemo(() => chatRows(items), [items]);
 
   const virtualizer = useVirtualizer({
-    count: items.length,
+    count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ESTIMATED_ROW_PX,
     overscan: 6,
-    getItemKey: (index) => items[index]?.id ?? index,
+    getItemKey: (index) => rows[index]?.id ?? index,
   });
 
   const jumpToLatest = useCallback(() => {
-    if (items.length > 0) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
-  }, [items.length, virtualizer]);
+    if (rows.length > 0) virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
+  }, [rows.length, virtualizer]);
 
   useLayoutEffect(() => {
     if (atBottom && visible) jumpToLatest();
@@ -71,6 +73,13 @@ export function ChatView({ api, sessionId, state, auth, items, visible, focusSig
     } else setSendError('Not sent: this chat is not running.');
   };
 
+  const toggleGroup = (groupId: string) =>
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (!next.delete(groupId)) next.add(groupId);
+      return next;
+    });
+
   const actions: ChatCardActions = {
     permission: (itemId, choice) => void api.chatPermission(sessionId, itemId, choice),
     answer: (itemId, answers) => void api.chatAnswer(sessionId, itemId, answers),
@@ -83,12 +92,16 @@ export function ChatView({ api, sessionId, state, auth, items, visible, focusSig
       <div className="chat-scroll" ref={scrollRef} onScroll={onScroll} role="log" aria-label="Chat messages" aria-live="polite">
         {items.length === 0 && <p className="chat-empty">{state.phase === 'starting' ? 'starting…' : 'Send a message to start.'}</p>}
         <div className="chat-rows" style={{ height: virtualizer.getTotalSize() }}>
-          {virtualizer.getVirtualItems().map((row) => {
-            const item = items[row.index];
-            if (!item) return null;
+          {virtualizer.getVirtualItems().map((virtualRow) => {
+            const row = rows[virtualRow.index];
+            if (!row) return null;
             return (
-              <div key={row.key} data-index={row.index} ref={virtualizer.measureElement} className="chat-row" style={{ transform: `translateY(${row.start}px)` }}>
-                <ChatCard item={item} actions={actions} readOnly={!live} />
+              <div key={virtualRow.key} data-index={virtualRow.index} ref={virtualizer.measureElement} className="chat-row" style={{ transform: `translateY(${virtualRow.start}px)` }}>
+                {row.kind === 'tool_group' ? (
+                  <ToolGroupCard calls={row.calls} open={openGroups.has(row.id)} onToggle={() => toggleGroup(row.id)} actions={actions} />
+                ) : (
+                  <ChatCard item={row.item} actions={actions} readOnly={!live} />
+                )}
               </div>
             );
           })}
