@@ -1,0 +1,152 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ChatItem } from '../../shared/chat.ts';
+import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
+import { ChatCard, type ChatCardActions } from './ChatCards.tsx';
+import { composerKeyAction } from './chatView.ts';
+
+const ESTIMATED_ROW_PX = 72;
+const AT_BOTTOM_SLACK_PX = 24;
+
+interface ChatViewProps {
+  api: BinnacleApi;
+  sessionId: string;
+  state: SessionState;
+  items: ChatItem[];
+  visible: boolean;
+  focusSignal: number;
+}
+
+export function ChatView({ api, sessionId, state, items, visible, focusSignal }: ChatViewProps) {
+  const live = state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fullRef = useRef<HTMLDialogElement>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const [draft, setDraft] = useState('');
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [full, setFull] = useState<{ title: string; text: string } | null>(null);
+
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ESTIMATED_ROW_PX,
+    overscan: 6,
+    getItemKey: (index) => items[index]?.id ?? index,
+  });
+
+  const jumpToLatest = useCallback(() => {
+    if (items.length > 0) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
+  }, [items.length, virtualizer]);
+
+  useLayoutEffect(() => {
+    if (atBottom && visible) jumpToLatest();
+  }, [items, atBottom, visible, jumpToLatest]);
+
+  useEffect(() => {
+    if (visible && focusSignal > 0) inputRef.current?.focus();
+  }, [focusSignal]);
+
+  useEffect(() => {
+    if (full) fullRef.current?.showModal();
+  }, [full]);
+
+  const onScroll = () => {
+    const element = scrollRef.current;
+    if (element) setAtBottom(element.scrollHeight - element.scrollTop - element.clientHeight <= AT_BOTTOM_SLACK_PX);
+  };
+
+  const send = async () => {
+    const text = draft;
+    if (text.trim() === '') return;
+    const accepted = await api.chatSend(sessionId, text);
+    if (accepted) {
+      setDraft('');
+      setSendError(null);
+      setAtBottom(true);
+    } else setSendError('Not sent: this chat is not running.');
+  };
+
+  const actions: ChatCardActions = {
+    permission: (itemId, choice) => void api.chatPermission(sessionId, itemId, choice),
+    answer: (itemId, answers) => void api.chatAnswer(sessionId, itemId, answers),
+    showFull: (title, text) => setFull({ title, text }),
+  };
+
+  return (
+    <div className="chat-pane" hidden={!visible}>
+      <div className="chat-scroll" ref={scrollRef} onScroll={onScroll} role="log" aria-label="Chat messages" aria-live="polite">
+        {items.length === 0 && <p className="chat-empty">{state.phase === 'starting' ? 'starting…' : 'Send a message to start.'}</p>}
+        <div className="chat-rows" style={{ height: virtualizer.getTotalSize() }}>
+          {virtualizer.getVirtualItems().map((row) => {
+            const item = items[row.index];
+            if (!item) return null;
+            return (
+              <div key={row.key} data-index={row.index} ref={virtualizer.measureElement} className="chat-row" style={{ transform: `translateY(${row.start}px)` }}>
+                <ChatCard item={item} actions={actions} readOnly={!live} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {!atBottom && (
+        <button type="button" className="jump-latest" onClick={() => {
+          setAtBottom(true);
+          jumpToLatest();
+        }}>
+          Jump to latest
+        </button>
+      )}
+      {live ? (
+        <div className="chat-composer">
+          <textarea
+            ref={inputRef}
+            className="chat-input"
+            aria-label="Message"
+            placeholder="Message…"
+            rows={3}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode });
+              if (action === 'send') {
+                event.preventDefault();
+                void send();
+              }
+            }}
+          />
+          <div className="chat-composer-actions">
+            <button type="button" className="btn-ui" onClick={() => void send()} disabled={draft.trim() === ''}>
+              Send
+            </button>
+            {state.phase === 'working' && (
+              <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
+                Stop
+              </button>
+            )}
+          </div>
+          {sendError && (
+            <p className="inline-error" role="alert">
+              {sendError}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="terminal-footer">{state.phase === 'ended' ? 'Chat ended' : 'Chat stopped'} · read-only</p>
+      )}
+      {full && (
+        <dialog ref={fullRef} className="full-output" aria-label={full.title} onClose={() => setFull(null)}>
+          <header className="full-output-header">
+            <span>{full.title}</span>
+            <form method="dialog">
+              <button type="submit" className="btn-ui">
+                Close
+              </button>
+            </form>
+          </header>
+          <pre className="full-output-text">{full.text}</pre>
+        </dialog>
+      )}
+    </div>
+  );
+}

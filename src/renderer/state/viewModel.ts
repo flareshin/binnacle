@@ -1,6 +1,6 @@
+import type { ChatItemKind } from '../../shared/chat.ts';
 import type { SessionState, SettingsFinding, StartRefusal } from '../../shared/ipc.ts';
 import type {
-  ChatItemKind,
   DataDirEntry,
   GateBadge,
   TrustTier,
@@ -36,7 +36,7 @@ export function sessionTabMark(state: SessionState): { mark: string; label: stri
     case 'working':
       return { mark: '◌', label: 'working' };
     case 'waiting':
-      return { mark: '●', label: 'waiting for input (estimated)' };
+      return { mark: '●', label: state.estimated ? 'waiting for input (estimated)' : 'waiting for input' };
     case 'ended':
       return { mark: '■', label: `ended (exit ${state.exitCode})` };
     case 'error':
@@ -71,6 +71,10 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
   if (refusal.kind === 'dev_build') {
     const gate = refusal.gate === 'gated' ? 'a gated repo' : `a repo whose gate is unknown (${refusal.detail})`;
     return { title: 'Dev build cannot host sessions on gated repos. Use the packaged build.', detail: `This worktree is in ${gate}.` };
+  }
+  if (refusal.kind === 'chat_gated') {
+    const gate = refusal.gate === 'gated' ? 'a gated repo' : 'a repo whose gate is unknown';
+    return { title: 'Chat is refused on gated repos.', detail: `This worktree is in ${gate}: ${refusal.detail}.` };
   }
   const finding = refusal.finding;
   switch (finding.kind) {

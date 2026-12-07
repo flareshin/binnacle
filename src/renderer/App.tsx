@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
-import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionView, WorktreeView } from '../shared/ipc.ts';
+import type { ChatItem } from '../shared/chat.ts';
+import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeView } from '../shared/ipc.ts';
+import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
@@ -30,6 +32,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [projects, setProjects] = useState<ProjectView[]>([]);
   const [sessions, setSessions] = useState<SessionView[]>([]);
+  const [chatItems, setChatItems] = useState<Record<string, ChatItem[]>>({});
   const [selectedWorktreeId, setSelectedWorktreeId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
@@ -54,6 +57,11 @@ export function App({ api }: { api: BinnacleApi }) {
         setSnapshot(latest);
         setProjects(latest.projects);
         setSessions(latest.sessions);
+        for (const session of latest.sessions.filter((candidate) => candidate.kind === 'chat')) {
+          void api.chatItems(session.id).then((fetched) =>
+            setChatItems((current) => ({ ...current, [session.id]: (current[session.id] ?? []).reduce(upsertItem, fetched) })),
+          );
+        }
       });
     load();
     const stopData = api.onSessionData((sessionId, data) => router.push(sessionId, data));
@@ -66,7 +74,9 @@ export function App({ api }: { api: BinnacleApi }) {
       }
     });
     const stopChanged = api.onAppChanged(load);
+    const stopChat = api.onChatItem((sessionId, item) => setChatItems((current) => ({ ...current, [sessionId]: upsertItem(current[sessionId] ?? [], item) })));
     return () => {
+      stopChat();
       stopData();
       stopState();
       stopChanged();
@@ -165,9 +175,9 @@ export function App({ api }: { api: BinnacleApi }) {
   };
   useEffect(() => api.onMenuCommand((command) => runMenuCommand.current(command)), [api]);
 
-  const createSession = useCallback(async (size: TerminalSize) => {
+  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize) => {
     if (selectedWorktreeId === null) return;
-    const result = await api.createSession(selectedWorktreeId, size.cols, size.rows);
+    const result = kind === 'chat' ? await api.createChat(selectedWorktreeId) : await api.createSession(selectedWorktreeId, size.cols, size.rows);
     if (!result.ok) {
       setCreateError(result.error);
       return;
@@ -184,6 +194,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const closeSession = useCallback(
     async (sessionId: string) => {
       setSessions((current) => withoutSession(current, sessionId));
+      setChatItems(({ [sessionId]: _closed, ...rest }) => rest);
       router.forget(sessionId);
       await api.closeSession(sessionId);
     },
@@ -313,13 +324,14 @@ export function App({ api }: { api: BinnacleApi }) {
             router={router}
             selectedWorktreeId={selectedWorktreeId}
             sessions={sessions}
+            chatItems={chatItems}
             activeSessionId={activeSessionId}
             sessionCap={snapshot?.sessionCap ?? 0}
             createError={createError}
             newSessionSignal={newSessionSignal}
             focusSignal={focusSignal}
             onSelectSession={setActiveSessionId}
-            onCreateSession={(size) => void createSession(size)}
+            onCreateSession={(kind, size) => void createSession(kind, size)}
             onCloseSession={(sessionId) => void closeSession(sessionId)}
           />
           <DiffDrawer api={api} worktreeId={selectedWorktreeId} open={diffOpen} refreshSignal={diffRefresh} onToggle={() => setDiffOpen((open) => !open)} />

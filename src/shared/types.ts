@@ -18,5 +18,3 @@ export interface DataDirEntry {
   current: string | null;
   previous?: string | null;
 }
-
-export type ChatItemKind = 'message' | 'tool_call' | 'permission' | 'blocked' | 'question';
