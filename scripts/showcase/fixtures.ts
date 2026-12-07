@@ -1,5 +1,5 @@
 import type { ChatAuth } from '../../src/shared/auth.ts';
-import type { ChatItem } from '../../src/shared/chat.ts';
+import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
 import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
 import type { GateSnapshot, GateView } from '../../src/shared/gate.ts';
 import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionView } from '../../src/shared/ipc.ts';
@@ -23,6 +23,7 @@ export const SESSION = {
   loginTerminal: 'term-feat-login',
   cardsChat: 'chat-cards',
   cartTerminal: 'term-fix-cart',
+  cartChat: 'chat-fix-cart',
   docsTerminal: 'term-docs-nav',
 } as const;
 
@@ -36,6 +37,7 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   cards: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.cardsChat },
   terminal: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal },
   ungated: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsTerminal },
+  tools: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.cartChat },
 };
 
 const AUTH: ChatAuth = {
@@ -73,11 +75,23 @@ const PROJECTS: ProjectView[] = [
   },
 ];
 
+const CONTROLS: ChatControls = {
+  models: [
+    { value: 'opus', label: 'Opus', resolvedModel: 'claude-opus-5-5', effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    { value: 'sonnet', label: 'Sonnet', resolvedModel: 'claude-sonnet-5-5', effortLevels: ['low', 'medium', 'high'] },
+    { value: 'haiku', label: 'Haiku', resolvedModel: 'claude-haiku-5-5', effortLevels: [] },
+  ],
+  model: null,
+  effort: null,
+  runningModel: 'claude-opus-5-5',
+};
+
 const SESSIONS: SessionView[] = [
-  { id: SESSION.loginChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false }, auth: AUTH },
+  { id: SESSION.loginChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false }, auth: AUTH, controls: CONTROLS },
   { id: SESSION.loginTerminal, worktreeId: WORKTREE.featLogin, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } },
-  { id: SESSION.cardsChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 2', state: { phase: 'waiting', estimated: false }, auth: AUTH },
+  { id: SESSION.cardsChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 2', state: { phase: 'waiting', estimated: false }, auth: AUTH, controls: { ...CONTROLS, model: 'sonnet', effort: 'high' } },
   { id: SESSION.cartTerminal, worktreeId: WORKTREE.fixCart, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } },
+  { id: SESSION.cartChat, worktreeId: WORKTREE.fixCart, kind: 'chat', label: 'Chat 1', state: { phase: 'working' }, auth: AUTH, controls: CONTROLS },
   { id: SESSION.docsTerminal, worktreeId: WORKTREE.docsNav, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'ended', exitCode: 0 } },
 ];
 
@@ -244,9 +258,27 @@ const CARDS_CHAT: ChatItem[] = [
   },
 ];
 
+const CART_TOOL_CALLS: Array<[tool: string, summary: string, status: 'ok' | 'error', durationMs: number]> = [
+  ['Grep', 'roundTotal', 'ok', 147],
+  ['Bash', 'npm test -- tests/cart', 'error', 221],
+  ['Read', 'src/cart/total.ts', 'ok', 66],
+  ['Read', 'tests/cart/total.test.ts', 'ok', 58],
+  ['Bash', 'git log --oneline -5 -- src/cart', 'ok', 261],
+  ['Edit', 'src/cart/total.ts', 'ok', 92],
+  ['Bash', 'npm test -- tests/cart', 'ok', 737],
+];
+
+const CART_CHAT: ChatItem[] = [
+  { kind: 'message', id: 'c1', author: 'You', text: 'The cart total is off by a cent for three items at 0.10. Here is what the checkout shows.', imageCount: 1 },
+  ...CART_TOOL_CALLS.map(([tool, summary, status, durationMs], index): ChatItem => ({ kind: 'tool_call', id: `ct${index}`, tool, summary, input: summary, status, durationMs, output: status === 'ok' ? 'ok' : 'not ok 3 - total of three items' })),
+  { kind: 'message', id: 'c2', author: 'Claude', text: 'The total summed floats before rounding. It now sums integer cents; the failing test passes.' },
+  { kind: 'tool_call', id: 'ct8', tool: 'Bash', summary: 'npm run lint', input: 'npm run lint', status: 'running', durationMs: null, output: null },
+];
+
 export const CHAT_ITEMS: Readonly<Record<string, ChatItem[]>> = {
   [SESSION.loginChat]: LOGIN_CHAT,
   [SESSION.cardsChat]: CARDS_CHAT,
+  [SESSION.cartChat]: CART_CHAT,
 };
 
 const TERMINAL_LINES = [

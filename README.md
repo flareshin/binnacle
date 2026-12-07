@@ -11,7 +11,7 @@ The screenshots on this page show the real renderer filled with sample data by `
 
 ## Key features
 
-- **Worktrees first.** Projects, their worktrees and one or more sessions per worktree. A session is either an agent terminal (a real PTY running `claude`) or a chat built on the Claude Agent SDK.
+- **Worktrees first.** Projects, their worktrees and one or more sessions per worktree. A session is either an agent terminal (a real PTY running `claude`) or a chat built on the Claude Agent SDK, with model and effort selects, pasted images and long tool runs folded into one line.
 - **A gate panel per worktree**, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies.
 - **An approval queue** of passed review chains that wait for the owner. binnacle shows the chain and opens a Close-only dialog with the `keel approve` command; the owner types it in a terminal.
 - **A read-only diff drawer** against the integration base, next to the session that produced it.

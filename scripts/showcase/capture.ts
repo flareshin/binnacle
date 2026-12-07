@@ -12,6 +12,7 @@ const THEMES = ['dark', 'light'] as const;
 const SCALE_FACTOR = 2;
 const SETTLE_MS = 700;
 const CLIP_MARGIN_PX = 12;
+const ONE_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 type Theme = (typeof THEMES)[number];
 
@@ -21,6 +22,7 @@ interface Shot {
   width: number;
   height: number;
   clicks?: string[];
+  pasteImageInto?: string;
   clip?: string[];
 }
 
@@ -43,6 +45,9 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'new-worktree-sheet', scene: 'workspace', width: 1440, height: 900, clicks: ['[aria-label="New worktree in web-app"]'] },
   { name: 'remove-worktree-sheet', scene: 'workspace', width: 1440, height: 900, clicks: ['[aria-label="Remove worktree feat-login"]'] },
   { name: 'ungated-ended', scene: 'ungated', width: 1440, height: 900 },
+  { name: 'tool-group', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'] },
+  { name: 'tool-group-open', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header', '.tool-group-row'] },
+  { name: 'pasted-image', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-header'], pasteImageInto: '.chat-pane:not([hidden]) .chat-input' },
 ];
 
 const SHOT_SETS: Readonly<Record<string, Shot[]>> = { readme: README_SHOTS, audit: [...README_SHOTS, ...AUDIT_SHOTS] };
@@ -89,6 +94,10 @@ async function capture(origin: string, shot: Shot, theme: Theme): Promise<void> 
       await click(window, selector);
       await sleep(SETTLE_MS);
     }
+    if (shot.pasteImageInto) {
+      await pasteImage(window, shot.pasteImageInto);
+      await sleep(SETTLE_MS);
+    }
     const clip = shot.clip ? await unionRect(window, shot.clip) : undefined;
     const image = await window.webContents.capturePage(clip);
     const size = image.getSize();
@@ -105,6 +114,20 @@ async function click(window: BrowserWindow, selector: string): Promise<void> {
   const script = `(() => { const target = document.querySelector(${JSON.stringify(selector)}); target?.click(); return target !== null; })()`;
   const clicked: unknown = await window.webContents.executeJavaScript(script);
   if (clicked !== true) throw new Error(`no element matches ${selector}`);
+}
+
+async function pasteImage(window: BrowserWindow, selector: string): Promise<void> {
+  const script = `(() => {
+    const target = document.querySelector(${JSON.stringify(selector)});
+    if (!target) return false;
+    const bytes = Uint8Array.from(atob(${JSON.stringify(ONE_PIXEL_PNG)}), (char) => char.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], 'pixel.png', { type: 'image/png' }));
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    return true;
+  })()`;
+  const pasted: unknown = await window.webContents.executeJavaScript(script);
+  if (pasted !== true) throw new Error(`no element matches ${selector}`);
 }
 
 async function unionRect(window: BrowserWindow, selectors: string[]): Promise<Rectangle> {

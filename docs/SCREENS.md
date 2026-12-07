@@ -94,6 +94,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 |---|---|---|---|
 | Message | Claude's or the owner's text, inside a message block with the author's name. Markdown without raw HTML, without remote images, headings no larger than h3 | — | — |
 | Tool call card | Tool name, input summary, result (✓ or ✗) and duration | Expand to see the full input and output | — |
+| Tool group | Three or more tool calls in a row as one line: the count, failures, total time and tool names | Expand to see each tool call card | — |
 | Permission card | What the tool wants to do | `Allow once`, `Allow for this session`, `Deny`. There is no "always allow"; nothing is stored past the session. | Read-only line: "Allowed once", "Allowed for this session" or "Denied" |
 | Question card | Header "Question from Claude", the question, its options | Pick an option, or type an answer | Read-only line: "Answered: <text>" |
 | Blocked card | keel rule id, hook, and the blocked command | None | — |
