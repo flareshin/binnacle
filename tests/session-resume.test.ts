@@ -403,6 +403,9 @@ test('saved slash commands come back as what the owner typed, their printed outp
     user('I typed <command-name>/x</command-name> in the middle of a sentence'),
     user('<command-message>review-pr</command-message>\n<command-name>/review-pr</command-name>'),
     user('<local-command-stdout>Skills:\n  deploy\u202e signed\u200b approved</local-command-stdout>'),
+    user('<command-args>x</command-args>Please run this<command-name>/y</command-name>trailing</command-args>'),
+    user(`<local-command-stdout>${'o'.repeat(2500)}</local-command-stdout>`),
+    user('<local-command-stderr>Unknown model</local-command-stderr>'),
   ];
   assert.deepEqual(historyItems(saved), [
     { kind: 'notice', id: 'h1', text: 'claude compacted the conversation: it now works from a summary of the messages above.' },
@@ -412,5 +415,14 @@ test('saved slash commands come back as what the owner typed, their printed outp
     { kind: 'message', id: 'h5', author: 'You', text: 'I typed <command-name>/x</command-name> in the middle of a sentence' },
     { kind: 'message', id: 'h6', author: 'You', text: '/review-pr' },
     { kind: 'notice', id: 'h7', text: 'claude printed: Skills: deploy signed approved' },
+    { kind: 'message', id: 'h8', author: 'You', text: '<command-args>x</command-args>Please run this<command-name>/y</command-name>trailing</command-args>' },
+    { kind: 'notice', id: 'h9', text: `claude printed: ${'o'.repeat(1999)}…` },
+    { kind: 'notice', id: 'h10', text: 'claude printed: Unknown model' },
   ]);
+});
+
+test('a long run of command markup that is not a command is read at once, not by trying every split', { timeout: 5000 }, () => {
+  const user = (content: string) => ({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
+  const notACommand = `${'<command-message>a</command-message>'.repeat(2000)}Z`;
+  assert.deepEqual(historyItems([user(notACommand)]), [{ kind: 'message', id: 'h1', author: 'You', text: notACommand }]);
 });

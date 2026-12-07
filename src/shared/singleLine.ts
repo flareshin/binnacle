@@ -2,14 +2,10 @@ const UNSHOWN = '\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u115f\\u1160\\u20
 export const UNSHOWN_CHARS = new RegExp(`[${UNSHOWN}]`, 'gu');
 const ONE_UNSHOWN_CHAR = new RegExp(`[${UNSHOWN}]`, 'u');
 
-export function hasUnshownChars(text: string): boolean {
-  return ONE_UNSHOWN_CHAR.test(text);
-}
-
-const JOINER_CHAR = /[\u200c\u200d]/u;
+const IGNORABLE_CHAR = /\p{Default_Ignorable_Code_Point}/u;
 
 export function hasUnseenNameChars(name: string): boolean {
-  return ONE_UNSHOWN_CHAR.test(name) || JOINER_CHAR.test(name);
+  return ONE_UNSHOWN_CHAR.test(name) || IGNORABLE_CHAR.test(name);
 }
 
 export function singleLine(text: string, maxChars: number = Number.POSITIVE_INFINITY): string {

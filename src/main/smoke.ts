@@ -12,7 +12,7 @@ import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -24,6 +24,8 @@ const POLL_MS = 100;
 const NOTICE_SETTLE_MS = 5000;
 const LAYOUT_WIDTHS = [1000, 850] as const;
 const LAYOUT_HEIGHT = 800;
+const CHAT_TURN_TIMEOUT_MS = 180_000;
+const CHAT_INPUT = '.chat-input:not(:disabled)';
 const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
 export type SmokeOutput = Map<string, string>;
@@ -65,6 +67,8 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's3') await gateScenario(request.repo, context);
     else if (request.step === 's4') await diffNoticeLayoutScenario(request.repo, context);
     else if (request.step === 's5') await chatEntryScenario(request.repo, context);
+    else if (request.step === 's15') await liveChatScenario(request.repo, context);
+    else if (request.step === 's15-restore') await restoredChatScenario(context);
     else await persistedScenario(context);
   } catch (error) {
     log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
@@ -217,6 +221,138 @@ async function chatEntryScenario(repo: string, context: SmokeContext): Promise<v
   log('smoke.chat_attempt', { inlineError: await pageText(window, '.inline-error'), sessions: sessions.views().map(({ auth: _auth, ...view }) => view) });
   await captureWindow(window, 'smoke-s5-chat-refused.png', log);
   log('smoke.s5_done', {});
+}
+
+async function liveChatScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  confirmPendingPluginDirs(context);
+  controller.dismissKeelSetup();
+  window.focus();
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  await clickByLabelPrefix(window, 'New session');
+  await clickByLabelPrefix(window, 'New Chat');
+  const opened = await waitForElement(window, '.chat-pane');
+  const inputReady = await waitForElement(window, CHAT_INPUT);
+  log('smoke.s15_chat', { packaged: app.isPackaged, opened, inputReady, inlineError: await pageText(window, '.inline-error'), sessions: sessions.views().map(({ auth: _auth, controls: _controls, ...view }) => view) });
+  if (!inputReady) throw new Error('chat input never became ready');
+
+  await typeInChat(window, '/');
+  const listed = await waitFor(() => (chatView(sessions)?.controls?.commands.length ?? 0) > 0, DRIVER_TIMEOUT_MS);
+  await sleep(1000);
+  const commandNames = chatView(sessions)?.controls?.commands.map((command) => command.name) ?? [];
+  log('smoke.s15_slash_menu', {
+    listed,
+    count: commandNames.length,
+    shownRows: await pageEval(window, `document.querySelectorAll('.composer-menu-option').length`),
+    firstRows: await pageEval(window, `[...document.querySelectorAll('.composer-menu-label')].slice(0, 5).map((row) => row.innerText)`),
+    offersNewConversation: commandNames.filter((name) => ['clear', 'reset', 'new'].includes(name)),
+    offersTerminalOnly: commandNames.filter((name) => ['doctor', 'color', 'focus'].includes(name)),
+  });
+  await captureWindow(window, 'smoke-s15-slash.png', log);
+  await emptyChatBox(window);
+
+  await typeInChat(window, '@');
+  log('smoke.s15_file_menu', { observed: await waitForElement(window, '.composer-menu-option'), rows: await pageEval(window, `[...document.querySelectorAll('.composer-menu-label')].map((row) => row.innerText)`), note: await pageText(window, '.composer-menu-note') });
+  await typeInChat(window, 'sp');
+  await sleep(500);
+  await pressKey(window, 'Tab');
+  log('smoke.s15_file_picked', { box: await chatBoxValue(window) });
+  await typeInChat(window, 'Which fruit does this file name? Answer with that one word only.');
+  await pressKey(window, 'Enter');
+  log('smoke.s15_file_turn', { answered: await waitForChatText(window, /mango/i), rows: await pageText(window, '.chat-rows') });
+
+  await typeInChat(window, '/clear');
+  await pressKey(window, 'Enter');
+  await sleep(1000);
+  log('smoke.s15_clear_refused', { inlineError: await pageText(window, '.inline-error'), box: await chatBoxValue(window), phase: chatView(sessions)?.state.phase });
+  await emptyChatBox(window);
+
+  await waitFor(() => chatView(sessions)?.state.phase !== 'working', CHAT_TURN_TIMEOUT_MS);
+  await typeInChat(window, '/compact');
+  await pressKey(window, 'Enter');
+  log('smoke.s15_compact', { noticed: await waitForChatText(window, /claude compacted the conversation/), phase: chatView(sessions)?.state.phase });
+  await waitFor(() => chatView(sessions)?.state.phase !== 'working', CHAT_TURN_TIMEOUT_MS);
+
+  menuItem('Find in Chat…').click();
+  await waitForElement(window, '.chat-find-input');
+  await window.webContents.insertText('mango');
+  await sleep(800);
+  log('smoke.s15_find', { count: await pageText(window, '.chat-find .chat-box-note'), marked: await pageEval(window, `document.querySelectorAll('.chat-row-match, .chat-row-current').length`) });
+  await captureWindow(window, 'smoke-s15-find.png', log);
+  await pressKey(window, 'Escape');
+
+  menuItem('Command Palette…').click();
+  await waitForElement(window, '.palette-input');
+  await window.webContents.insertText('toggle diff');
+  await sleep(500);
+  const drawerBefore = await pageEval(window, `document.querySelector('.diff-drawer')?.className ?? null`);
+  await pressKey(window, 'Enter');
+  await sleep(800);
+  log('smoke.s15_palette', { drawerBefore, drawerAfter: await pageEval(window, `document.querySelector('.diff-drawer')?.className ?? null`), paletteOpen: await pageEval(window, `Boolean(document.querySelector('.palette[open]'))`) });
+  await captureWindow(window, 'smoke-s15-end.png', log);
+  log('smoke.s15_done', { rows: await pageText(window, '.chat-rows'), usage: chatView(sessions)?.usage ?? null });
+}
+
+async function restoredChatScenario(context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  controller.dismissKeelSetup();
+  window.focus();
+  const restored = await waitForElement(window, '.chat-rows');
+  log('smoke.s15_restored', { restored, rows: await pageText(window, '.chat-rows'), views: sessions.views().map(({ auth: _auth, controls: _controls, ...view }) => view) });
+  await captureWindow(window, 'smoke-s15-restored.png', log);
+  await clickButtonByText(window, '.btn-ui', 'Resume chat');
+  const inputReady = await waitForElement(window, CHAT_INPUT);
+  log('smoke.s15_resumed', { inputReady, inlineError: await pageText(window, '.inline-error'), phase: chatView(sessions)?.state.phase });
+  if (!inputReady) throw new Error('resumed chat input never became ready');
+  await typeInChat(window, 'What is 17 + 25? Reply with the number only.');
+  await pressKey(window, 'Enter');
+  log('smoke.s15_resumed_turn', { answered: await waitForChatText(window, /\b42\b/), rows: await pageText(window, '.chat-rows'), views: sessions.views().map(({ auth: _auth, controls: _controls, ...view }) => view) });
+  await captureWindow(window, 'smoke-s15-resumed.png', log);
+  log('smoke.s15-restore_done', {});
+}
+
+function chatView(sessions: SessionManager): SessionView | undefined {
+  return sessions.views().find((view) => view.kind === 'chat');
+}
+
+async function typeInChat(window: BrowserWindow, text: string): Promise<void> {
+  await pageEval(window, `document.querySelector(${JSON.stringify(CHAT_INPUT)})?.focus()`);
+  await window.webContents.insertText(text);
+  await sleep(300);
+}
+
+async function chatBoxValue(window: BrowserWindow): Promise<unknown> {
+  return pageEval(window, `document.querySelector('.chat-input')?.value ?? null`);
+}
+
+async function emptyChatBox(window: BrowserWindow): Promise<void> {
+  const length = String((await chatBoxValue(window)) ?? '').length;
+  for (let pressed = 0; pressed < length; pressed += 1) await pressKey(window, 'Backspace', 20);
+}
+
+async function pressKey(window: BrowserWindow, keyCode: string, settleMs = 300): Promise<void> {
+  window.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+  window.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+  await sleep(settleMs);
+}
+
+async function waitForElement(window: BrowserWindow, selector: string): Promise<boolean> {
+  for (let waited = 0; waited < DRIVER_TIMEOUT_MS; waited += POLL_MS * 5) {
+    if ((await pageEval(window, `Boolean(document.querySelector(${JSON.stringify(selector)}))`)) === true) return true;
+    await sleep(POLL_MS * 5);
+  }
+  return false;
+}
+
+async function waitForChatText(window: BrowserWindow, pattern: RegExp): Promise<boolean> {
+  for (let waited = 0; waited < CHAT_TURN_TIMEOUT_MS; waited += POLL_MS * 5) {
+    if (pattern.test((await pageText(window, '.chat-rows')) ?? '')) return true;
+    await sleep(POLL_MS * 5);
+  }
+  return false;
 }
 
 async function focusRingScenario({ log, window }: SmokeContext): Promise<void> {

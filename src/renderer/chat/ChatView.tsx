@@ -9,7 +9,7 @@ import { ChatControlsBar } from './ChatControlsBar.tsx';
 import { ChatFindBar } from './ChatFindBar.tsx';
 import { matchingRowIndexes } from './chatSearch.ts';
 import { ComposerMenu, composerOptionId, type ComposerMenuOption } from './ComposerMenu.tsx';
-import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, fileMenuNote, matchingCommands, matchingFiles } from './composerMenu.ts';
+import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, fileMenuNote, matchingCommands, matchingFiles, isWholeCommandTyped } from './composerMenu.ts';
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
@@ -284,7 +284,8 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
                 const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode }, menuOpen ? 'options' : menuNote !== null ? 'note' : 'closed');
                 if (action === 'none' || action === 'newline') return;
                 event.preventDefault();
-                if (action === 'send') void send();
+                const sendsTypedCommand = action === 'menu-pick' && event.key === 'Enter' && trigger?.kind === 'command' && isWholeCommandTyped(draft, activeOption?.label);
+                if (action === 'send' || sendsTypedCommand) void send();
                 else if (action === 'menu-pick') pick(activeOption);
                 else if (action === 'menu-close') setMenuClosedForDraft(draft);
                 else setMenuIndex((current) => steppedIndex(Math.min(current, menuOptions.length - 1), menuOptions.length, action === 'menu-next' ? 1 : -1));

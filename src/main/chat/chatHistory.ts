@@ -3,14 +3,13 @@ import { singleLine } from '../../shared/singleLine.ts';
 import { assistantParts, isRecord, QUESTION_TOOL, toolCallItem, toolResults } from './chatItems.ts';
 
 export const NO_SAVED_RESULT = 'No result was saved for this tool call.';
-export const COMMAND_PRINTED_PREFIX = 'claude printed: ';
+const COMMAND_PRINTED_PREFIX = 'claude printed: ';
 const MAX_COMMAND_OUTPUT_CHARS = 2000;
 const INTERRUPT_MARKER = /^\[Request interrupted by user[^\]]*\]$/;
 const COMPACT_SUMMARY_START = 'This session is being continued from a previous conversation that ran out of context.';
-const COMMAND_NAME = /<command-name>(\/[^<\s]+)<\/command-name>/;
-const COMMAND_ARGS = /<command-args>([\s\S]*?)<\/command-args>/;
-const COMMAND_MARKUP = /^(?:\s*<command-(name|message|args)>[\s\S]*?<\/command-\1>)+\s*$/;
-const COMMAND_OUTPUT = /^<local-command-stdout>([\s\S]*)<\/local-command-stdout>$/;
+const COMMAND_ELEMENT = /\s*<command-(name|message|args)>((?:(?!<\/command-)[\s\S])*)<\/command-\1>/y;
+const SENDABLE_NAME = /^\/[^<\s]+$/;
+const COMMAND_OUTPUT = /^<local-command-(stdout|stderr)>([\s\S]*)<\/local-command-\1>$/;
 
 export interface SavedMessage {
   type: string;
@@ -78,12 +77,19 @@ function savedUserEntry(text: string): SavedUserEntry {
   if (typed !== null) return { kind: 'typed', text: typed };
   const output = COMMAND_OUTPUT.exec(text);
   if (!output) return null;
-  const printed = output[1]!.trim();
+  const printed = output[2]!.trim();
   return printed === '' ? { kind: 'hidden' } : { kind: 'notice', text: `${COMMAND_PRINTED_PREFIX}${singleLine(printed, MAX_COMMAND_OUTPUT_CHARS)}` };
 }
 
 function typedCommand(text: string): string | null {
-  const name = COMMAND_MARKUP.test(text) ? COMMAND_NAME.exec(text) : null;
-  if (!name) return null;
-  return `${name[1]!} ${COMMAND_ARGS.exec(text)?.[1]?.trim() ?? ''}`.trim();
+  const elements = new Map<string, string>();
+  let markupEnd = 0;
+  COMMAND_ELEMENT.lastIndex = 0;
+  for (let element = COMMAND_ELEMENT.exec(text); element; element = COMMAND_ELEMENT.exec(text)) {
+    elements.set(element[1]!, element[2]!);
+    markupEnd = COMMAND_ELEMENT.lastIndex;
+  }
+  const name = elements.get('name');
+  if (text.slice(markupEnd).trim() !== '' || name === undefined || !SENDABLE_NAME.test(name)) return null;
+  return `${name} ${(elements.get('args') ?? '').trim()}`.trim();
 }

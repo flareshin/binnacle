@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { composerKeyAction } from '../src/renderer/chat/chatView.ts';
-import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, fileMenuNote, matchingCommands, matchingFiles } from '../src/renderer/chat/composerMenu.ts';
+import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, fileMenuNote, matchingCommands, matchingFiles, isWholeCommandTyped } from '../src/renderer/chat/composerMenu.ts';
 
 const command = (name: string, description = '', argumentHint = '') => ({ name, description, argumentHint });
 
@@ -86,4 +86,17 @@ test('with a menu open, arrows move, Enter and Tab pick and Escape closes; an IM
   assert.equal(composerKeyAction(key('Enter'), 'note'), 'send');
   assert.equal(composerKeyAction(key('ArrowDown'), 'note'), 'none');
   assert.equal(composerKeyAction(key('Escape', { isComposing: true }), 'note'), 'none');
+});
+
+test('Enter sends a command typed in full; a partly typed one is completed first', () => {
+  assert.equal(isWholeCommandTyped('/compact', '/compact'), true);
+  assert.equal(isWholeCommandTyped('  /compact ', '/compact'), true);
+  assert.equal(isWholeCommandTyped('/comp', '/compact'), false);
+  assert.equal(isWholeCommandTyped('/compact', '/compact-keeper'), false);
+  assert.equal(isWholeCommandTyped('/compact', undefined), false);
+});
+
+test('a command typed in full is the first row of the menu, ahead of longer names that start the same way', () => {
+  const named = (name: string) => ({ name, description: '', argumentHint: '' });
+  assert.equal(matchingCommands([named('compact-keeper'), named('recompact'), named('compact')], 'compact')[0]!.name, 'compact');
 });

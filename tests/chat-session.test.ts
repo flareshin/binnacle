@@ -609,7 +609,7 @@ test('of two rows with one name the one marked builtin is shown, and the termina
 
 test('the command list is cut at 500 rows, and a name with a slash, a zero-width character or over 100 characters is left out', async () => {
   const many = Array.from({ length: 501 }, (_, index) => ({ name: `skill-${index}`, description: '', argumentHint: 'h'.repeat(150) }));
-  const { controls } = chatHarness({ commands: [{ name: 'a/b', description: '' }, { name: 'compact​', description: '' }, { name: 'com\u200dpact', description: '' }, { name: 'n'.repeat(101), description: '' }, ...many] });
+  const { controls } = chatHarness({ commands: [{ name: 'a/b', description: '' }, { name: 'compact​', description: '' }, { name: 'com\u200dpact', description: '' }, { name: 'compact\u206f', description: '' }, { name: 'CLEAR', description: '' }, { name: 'n'.repeat(101), description: '' }, ...many] });
   await flush();
   const shown = controls.at(-1)!.commands;
   assert.equal(shown.length, 500);

@@ -25,9 +25,10 @@ export function composerTrigger(draft: string, caret: number): ComposerTrigger |
 
 export function matchingCommands(commands: readonly ChatCommand[], query: string, limit: number = MENU_ROWS): ChatCommand[] {
   const wanted = query.toLowerCase();
-  const starting = commands.filter((command) => command.name.toLowerCase().startsWith(wanted));
-  const containing = commands.filter((command) => !starting.includes(command) && command.name.toLowerCase().includes(wanted));
-  return [...starting, ...containing].slice(0, limit);
+  const exact = commands.filter((command) => command.name.toLowerCase() === wanted);
+  const starting = commands.filter((command) => !exact.includes(command) && command.name.toLowerCase().startsWith(wanted));
+  const containing = commands.filter((command) => !exact.includes(command) && !starting.includes(command) && command.name.toLowerCase().includes(wanted));
+  return [...exact, ...starting, ...containing].slice(0, limit);
 }
 
 export function matchingFiles(files: readonly string[], query: string, limit: number = MENU_ROWS): string[] {
@@ -45,6 +46,10 @@ export function matchingFiles(files: readonly string[], query: string, limit: nu
 
 function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
+}
+
+export function isWholeCommandTyped(draft: string, activeCommandLabel: string | undefined): boolean {
+  return activeCommandLabel !== undefined && draft.trim() === activeCommandLabel;
 }
 
 export function commandInsert(name: string): string {

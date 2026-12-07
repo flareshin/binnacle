@@ -10,7 +10,7 @@ export async function readWorktreeFiles(git: GitRunner, worktreePath: string | n
   if (trackedPaths === null) return { kind: 'failed', error: listFailure(tracked) };
   const untrackedPaths = listedPaths(untracked);
   if (untrackedPaths === null) return { kind: 'failed', error: listFailure(untracked) };
-  const trackedFirst = [...trackedPaths.paths, ...untrackedPaths.paths];
+  const trackedFirst = [...new Set([...trackedPaths.paths, ...untrackedPaths.paths])];
   const overCap = trackedFirst.length > MAX_WORKTREE_FILES;
   const files = trackedFirst.slice(0, MAX_WORKTREE_FILES).filter(isOfferedPath).sort();
   return { kind: 'read', files, truncated: overCap || trackedPaths.cut || untrackedPaths.cut };
