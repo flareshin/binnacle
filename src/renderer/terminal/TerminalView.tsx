@@ -67,13 +67,12 @@ export function TerminalView({ api, router, sessionId, state, visible, focusSign
     const terminal = terminalRef.current;
     if (!terminal) return;
     terminal.options.disableStdin = ended;
-    if (visible && !ended) terminal.focus();
     if (visible && hostRef.current && hostRef.current.offsetWidth > 0) fitRef.current?.();
   }, [ended, visible]);
 
   useEffect(() => {
     if (focusSignal > 0 && visible) terminalRef.current?.focus();
-  }, [focusSignal, visible]);
+  }, [focusSignal]);
 
   return (
     <div className="terminal-pane" hidden={!visible}>
