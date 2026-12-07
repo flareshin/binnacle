@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { createWorktree, fetchBaseBranches, parseStatusEntries, removeWorktree } from '../src/main/worktreeOps.ts';
+import { worktreeFolder } from '../src/shared/worktreeFolder.ts';
+import { gitSandbox } from './helpers/gitFixture.ts';
+
+test('a repo without a remote offers its local branches as bases', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('solo');
+  box.fixtureGit(repo, 'branch', 'develop');
+  assert.deepEqual(await fetchBaseBranches(box.git, repo), { ok: true, source: 'local', bases: ['develop', 'main'] });
+});
+
+test('a cloned repo offers fetched remote branches without origin/HEAD', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
+  box.fixtureGit(upstream, 'branch', 'release');
+  const result = await fetchBaseBranches(box.git, path.join(box.dir, 'clone'));
+  assert.deepEqual(result, { ok: true, source: 'remote', bases: ['origin/main', 'origin/release'] });
+});
+
+test('an unreachable remote reports Fetch failed with git\'s reason', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
+  renameSync(upstream, `${upstream}-moved`);
+  const result = await fetchBaseBranches(box.git, path.join(box.dir, 'clone'));
+  assert.equal(result.ok, false);
+  assert.match(!result.ok ? result.error : '', /^Fetch failed: .+/);
+});
+
+test('a worktree is created next to the repo on a new branch from the chosen base', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  const result = await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'feat/login' });
+  assert.deepEqual(result, { ok: true, path: path.join(box.dir, 'web-app-feat-login') });
+  assert.equal(box.fixtureGit(path.join(box.dir, 'web-app-feat-login'), 'rev-parse', '--abbrev-ref', 'HEAD').trim(), 'feat/login');
+});
+
+test('an existing branch, an existing folder and an unlisted base are refused', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  box.fixtureGit(repo, 'branch', 'taken');
+  assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'taken' }), { ok: false, error: 'Branch exists' });
+  mkdirSync(worktreeFolder(repo, 'fresh'));
+  assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'fresh' }), { ok: false, error: 'Folder exists' });
+  assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'nope', branch: 'other' }), { ok: false, error: 'Unknown base branch' });
+  assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: '--force' }), { ok: false, error: 'Invalid branch name' });
+});
+
+test('a dirty worktree is not removed and reports its changed file count', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  const created = await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'dirty' });
+  assert.ok(created.ok);
+  writeFileSync(path.join(created.path, 'README.md'), 'changed\n');
+  mkdirSync(path.join(created.path, '.claude'));
+  writeFileSync(path.join(created.path, '.claude', 'settings.local.json'), '{}\n');
+  assert.deepEqual(await removeWorktree(box.git, repo, created.path), {
+    ok: false,
+    error: 'Commit or discard the 2 changed files first',
+    changedFiles: 2,
+  });
+  assert.equal(existsSync(created.path), true);
+});
+
+test('a clean worktree is removed and its branch stays', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  const created = await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'clean' });
+  assert.ok(created.ok);
+  assert.deepEqual(await removeWorktree(box.git, repo, created.path), { ok: true });
+  assert.equal(existsSync(created.path), false);
+  assert.equal(box.fixtureGit(repo, 'rev-parse', '--verify', '--quiet', 'refs/heads/clean').length > 0, true);
+});
+
+test('status -z entries count renames once', () => {
+  assert.equal(parseStatusEntries(''), 0);
+  assert.equal(parseStatusEntries(' M a.txt\0?? b.txt\0'), 2);
+  assert.equal(parseStatusEntries('R  new.txt\0old.txt\0 M c.txt\0'), 2);
+});
+
+test('the folder preview sits next to the repo with slashes flattened', () => {
+  assert.equal(worktreeFolder('/repos/web-app', 'feat/login'), '/repos/web-app-feat-login');
+  assert.equal(worktreeFolder('/web-app', 'x'), '/web-app-x');
+});

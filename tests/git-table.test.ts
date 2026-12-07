@@ -11,21 +11,61 @@ test('the command table is pinned', () => {
   assert.deepEqual(GIT_COMMAND_TABLE, {
     worktreeList: ['worktree', 'list', '--porcelain'],
     showToplevel: ['rev-parse', '--show-toplevel'],
+    fetchAll: ['fetch', '--all', '--quiet'],
+    remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
+    localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
+    branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
+    changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+    worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
+    worktreeRemove: ['worktree', 'remove', '--', '<path>'],
   });
 });
 
+test('the only worktree writes are add and remove, and neither forces', () => {
+  const worktreeEntries = Object.values(GIT_COMMAND_TABLE).filter((argv) => argv[0] === 'worktree');
+  assert.deepEqual(worktreeEntries.map((argv) => argv[1]).sort(), ['add', 'list', 'remove']);
+  for (const argv of worktreeEntries) {
+    assert.equal(argv.includes('--force' as never), false);
+    assert.equal(argv.includes('-f' as never), false);
+  }
+});
+
+const PARAMS = { branch: 'feat/login', path: '/repos/web-app-feat-login', base: 'origin/main' };
+
 test('every built argv disables fsmonitor first and uses an allowed subcommand', () => {
   for (const name of Object.keys(GIT_COMMAND_TABLE) as GitCommandName[]) {
-    const argv = gitArgv(name);
+    const argv = gitArgv(name, PARAMS);
     assert.deepEqual(argv.slice(0, 2), ['-c', 'core.fsmonitor=false'], name);
     assert.ok((ALLOWED_GIT_SUBCOMMANDS as readonly string[]).includes(argv[2] ?? ''), name);
   }
 });
 
+test('placeholders are filled only after the end of options', () => {
+  assert.deepEqual(gitArgv('worktreeAdd', PARAMS), [
+    '-c', 'core.fsmonitor=false', 'worktree', 'add', '-b', 'feat/login', '--', '/repos/web-app-feat-login', 'origin/main',
+  ]);
+  assert.deepEqual(gitArgv('worktreeRemove', PARAMS), ['-c', 'core.fsmonitor=false', 'worktree', 'remove', '--', '/repos/web-app-feat-login']);
+  assert.deepEqual(gitArgv('branchExists', PARAMS).slice(2), ['rev-parse', '--verify', '--quiet', 'refs/heads/feat/login']);
+});
+
 test('push, merge and approve cannot be built', () => {
-  for (const name of ['push', 'merge', 'approve', 'commit', 'reset', 'checkout', 'config', 'toString', '__proto__']) {
-    assert.throws(() => gitArgv(name as GitCommandName), /not in table/, name);
+  for (const name of ['push', 'merge', 'approve', 'commit', 'reset', 'checkout', 'config', 'branch', 'toString', '__proto__']) {
+    assert.throws(() => gitArgv(name as GitCommandName, PARAMS), /not in table/, name);
   }
+});
+
+test('hostile parameter values cannot add an option or force', () => {
+  const hostileBranches = ['--force', '-f', '-D', 'a/-f', 'a..b', '.hidden', 'a//b', 'a.lock', 'refs/heads/x', 'a b', 'a;rm', ''];
+  for (const branch of hostileBranches) {
+    assert.throws(() => gitArgv('worktreeAdd', { ...PARAMS, branch }), /refused/, branch);
+  }
+  for (const base of ['--force', '-f', '--upload-pack=x', 'origin/../x']) {
+    assert.throws(() => gitArgv('worktreeAdd', { ...PARAMS, base }), /refused/, base);
+  }
+  for (const folder of ['--force', 'relative/dir', '/repos/../etc', '/', '/repos/x/']) {
+    assert.throws(() => gitArgv('worktreeRemove', { path: folder }), /refused/, folder);
+  }
+  assert.throws(() => gitArgv('worktreeRemove', {}), /missing/);
 });
 
 test('no table entry carries a forcing, hook-skipping or command-running argument', () => {

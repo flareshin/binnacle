@@ -1,0 +1,88 @@
+import type { BaseBranchList, CreateWorktreeResult, RemoveWorktreeResult } from '../shared/ipc.ts';
+import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts';
+import { isBranchName, isWorktreeFolder, type GitResult, type GitRunner } from './git.ts';
+
+const REMOTE_PREFIX = 'refs/remotes/';
+const LOCAL_PREFIX = 'refs/heads/';
+
+export type PathExists = (file: string) => boolean;
+
+export async function fetchBaseBranches(git: GitRunner, root: string): Promise<BaseBranchList> {
+  const fetched = await git('fetchAll', root);
+  if (!fetched.ok) return { ok: false, error: `Fetch failed: ${firstLine(fetched)}` };
+  return listBaseBranches(git, root);
+}
+
+export async function listBaseBranches(git: GitRunner, root: string): Promise<BaseBranchList> {
+  const remote = await git('remoteBranches', root);
+  if (!remote.ok) return { ok: false, error: `Git failed: ${firstLine(remote)}` };
+  const remoteBases = refNames(remote.stdout, REMOTE_PREFIX);
+  if (remoteBases.length > 0) return { ok: true, source: 'remote', bases: remoteBases };
+
+  const local = await git('localBranches', root);
+  if (!local.ok) return { ok: false, error: `Git failed: ${firstLine(local)}` };
+  return { ok: true, source: 'local', bases: refNames(local.stdout, LOCAL_PREFIX) };
+}
+
+export interface CreateWorktreeRequest {
+  root: string;
+  base: string;
+  branch: string;
+}
+
+export async function createWorktree(git: GitRunner, exists: PathExists, request: CreateWorktreeRequest): Promise<CreateWorktreeResult> {
+  const { root, base, branch } = request;
+  if (!isBranchName(branch)) return { ok: false, error: 'Invalid branch name' };
+  const folder = worktreeFolder(root, branch);
+  if (!isWorktreeFolder(folder)) return { ok: false, error: 'Invalid folder' };
+
+  const listed = await listBaseBranches(git, root);
+  if (!listed.ok) return listed;
+  if (!listed.bases.includes(base)) return { ok: false, error: 'Unknown base branch' };
+  if ((await git('branchExists', root, { branch })).ok) return { ok: false, error: 'Branch exists' };
+  if (exists(folder)) return { ok: false, error: 'Folder exists' };
+
+  const added = await git('worktreeAdd', root, { branch, path: folder, base });
+  if (!added.ok) return { ok: false, error: `git worktree add failed: ${firstLine(added)}` };
+  return { ok: true, path: folder };
+}
+
+export async function countChangedFiles(git: GitRunner, worktreePath: string): Promise<number | null> {
+  const status = await git('changedFiles', worktreePath);
+  if (!status.ok) return null;
+  return parseStatusEntries(status.stdout);
+}
+
+export function parseStatusEntries(porcelainZ: string): number {
+  const fields = porcelainZ.split('\0').filter((field) => field.length > 0);
+  let count = 0;
+  for (let index = 0; index < fields.length; index++) {
+    const code = fields[index]!.slice(0, 2);
+    count++;
+    if (code.includes('R') || code.includes('C')) index++;
+  }
+  return count;
+}
+
+export async function removeWorktree(git: GitRunner, root: string, worktreePath: string): Promise<RemoveWorktreeResult> {
+  const changed = await countChangedFiles(git, worktreePath);
+  if (changed === null) return { ok: false, error: 'Could not read the worktree status' };
+  if (changed > 0) return { ok: false, error: changedFilesMessage(changed), changedFiles: changed };
+  const removed = await git('worktreeRemove', root, { path: worktreePath });
+  if (!removed.ok) return { ok: false, error: `git worktree remove failed: ${firstLine(removed)}` };
+  return { ok: true };
+}
+
+function refNames(stdout: string, prefix: string): string[] {
+  return stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith(prefix))
+    .map((line) => line.slice(prefix.length))
+    .filter((name, index, names) => names.indexOf(name) === index);
+}
+
+function firstLine(result: Extract<GitResult, { ok: false }>): string {
+  const line = result.stderr.split('\n').find((candidate) => candidate.trim().length > 0)?.trim();
+  return line ?? `exit ${String(result.code)}`;
+}

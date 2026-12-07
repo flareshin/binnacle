@@ -4,6 +4,13 @@ export const INVOKE_CHANNELS = {
   addProject: 'project:add',
   createSession: 'session:create',
   closeSession: 'session:close',
+  removeProject: 'project:remove',
+  listBases: 'worktree:bases',
+  createWorktree: 'worktree:create',
+  removalPlan: 'worktree:removal-plan',
+  removeWorktree: 'worktree:remove',
+  confirmDataDirs: 'first-launch:confirm',
+  quit: 'app:quit',
 } as const;
 
 export const SEND_CHANNELS = {
@@ -46,15 +53,28 @@ export interface ProjectView {
   id: string;
   name: string;
   root: string;
+  problem: string | null;
   worktrees: WorktreeView[];
 }
+
+export type SettingsFinding =
+  | { kind: 'forbidden_env'; file: string; variable: string }
+  | { kind: 'unreadable'; file: string; detail: string };
+
+export type GateKind = 'gated' | 'ungated' | 'unknown';
+
+export type StartRefusal =
+  | { kind: 'settings'; finding: SettingsFinding }
+  | { kind: 'dev_build'; gate: Exclude<GateKind, 'ungated'>; detail: string };
 
 export type SessionState =
   | { phase: 'starting' }
   | { phase: 'working' }
   | { phase: 'waiting'; estimated: true }
   | { phase: 'ended'; exitCode: number }
-  | { phase: 'error'; message: string };
+  | { phase: 'error'; message: string }
+  | { phase: 'refused'; refusal: StartRefusal }
+  | { phase: 'stopped'; finding: SettingsFinding };
 
 export type SessionPhase = SessionState['phase'];
 
@@ -65,8 +85,20 @@ export interface SessionView {
   state: SessionState;
 }
 
+export interface DataDirChange {
+  name: DataDirName;
+  previous: string | null;
+  current: string | null;
+}
+
+export interface FirstLaunchView {
+  dataDirsConfirmed: boolean;
+  dataDirChanges: DataDirChange[];
+}
+
 export interface AppSnapshot {
   isPackaged: boolean;
+  firstLaunch: FirstLaunchView;
   loginShell: LoginShellView;
   binaries: BinaryView[];
   projects: ProjectView[];
@@ -84,12 +116,29 @@ export type AddProjectResult = { ok: true; project: ProjectView } | { ok: false;
 
 export type CreateSessionResult = { ok: true; session: SessionView } | { ok: false; error: string };
 
+export type BaseBranchList = { ok: true; source: 'remote' | 'local'; bases: string[] } | { ok: false; error: string };
+
+export type CreateWorktreeResult = { ok: true; path: string } | { ok: false; error: string };
+
+export type WorktreeRemovalPlan =
+  | { ok: true; changedFiles: number; runningSessions: string[] }
+  | { ok: false; error: string };
+
+export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number };
+
 export interface BinnacleApi {
   snapshot(): Promise<AppSnapshot>;
   metrics(): Promise<AppMetrics>;
   addProject(): Promise<AddProjectResult>;
   createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   closeSession(sessionId: string): Promise<void>;
+  removeProject(projectId: string): Promise<void>;
+  listBases(projectId: string): Promise<BaseBranchList>;
+  createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult>;
+  removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
+  removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
+  confirmDataDirs(): Promise<void>;
+  quit(): void;
   sendInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
   onSessionData(listener: (sessionId: string, data: string) => void): () => void;

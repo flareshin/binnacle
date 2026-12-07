@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import path from 'node:path';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
@@ -8,23 +9,87 @@ export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fe
 export const GIT_COMMAND_TABLE = {
   worktreeList: ['worktree', 'list', '--porcelain'],
   showToplevel: ['rev-parse', '--show-toplevel'],
+  fetchAll: ['fetch', '--all', '--quiet'],
+  remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
+  localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
+  branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
+  changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+  worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
+  worktreeRemove: ['worktree', 'remove', '--', '<path>'],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
 export type GitCommandName = keyof typeof GIT_COMMAND_TABLE;
 
-export function gitArgv(name: GitCommandName): string[] {
+export interface GitParams {
+  branch?: string;
+  path?: string;
+  base?: string;
+}
+
+type ParamName = keyof GitParams;
+
+const PLACEHOLDER = /<(branch|path|base)>/g;
+const REF_CHARACTERS = /^[A-Za-z0-9._\/-]+$/;
+const MAX_REF_LENGTH = 200;
+
+export function gitArgv(name: GitCommandName, params: GitParams = {}): string[] {
   if (!Object.hasOwn(GIT_COMMAND_TABLE, name)) throw new Error(`git command not in table: ${String(name)}`);
-  return [...GIT_GLOBAL_ARGS, ...GIT_COMMAND_TABLE[name]];
+  const args = GIT_COMMAND_TABLE[name].map((token) =>
+    token.replace(PLACEHOLDER, (_match, param: ParamName) => checkedParam(param, params[param])),
+  );
+  return [...GIT_GLOBAL_ARGS, ...args];
+}
+
+function checkedParam(name: ParamName, value: string | undefined): string {
+  if (value === undefined) throw new Error(`git parameter missing: ${name}`);
+  const valid = name === 'path' ? isWorktreeFolder(value) : name === 'branch' ? isBranchName(value) : isRefName(value);
+  if (!valid) throw new Error(`git parameter refused: ${name}`);
+  return value;
+}
+
+export function isBranchName(value: string): boolean {
+  return isRefName(value) && !value.startsWith('refs/');
+}
+
+export function isRefName(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= MAX_REF_LENGTH &&
+    REF_CHARACTERS.test(value) &&
+    !value.startsWith('-') &&
+    !value.startsWith('/') &&
+    !value.endsWith('/') &&
+    !value.endsWith('.') &&
+    !value.endsWith('.lock') &&
+    !value.includes('..') &&
+    !value.includes('//') &&
+    !value.split('/').some((part) => part.startsWith('.') || part.startsWith('-'))
+  );
+}
+
+export function isWorktreeFolder(value: string): boolean {
+  return path.isAbsolute(value) && path.normalize(value) === value && !value.includes('\0') && value !== '/' && !value.endsWith('/');
 }
 
 export type GitResult = { ok: true; stdout: string } | { ok: false; code: number | string | null; stderr: string };
 
-export function runGit(name: GitCommandName, cwd: string, env: SpawnEnv): Promise<GitResult> {
-  const argv = gitArgv(name);
+export type GitRunner = (name: GitCommandName, cwd: string, params?: GitParams) => Promise<GitResult>;
+
+export function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams = {}): Promise<GitResult> {
+  let argv: string[];
+  try {
+    argv = gitArgv(name, params);
+  } catch (error) {
+    return Promise.resolve({ ok: false, code: 'refused', stderr: error instanceof Error ? error.message : String(error) });
+  }
   return new Promise((resolve) => {
-    execFile(GIT_BINARY, argv, { cwd, env, timeout: 30_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(GIT_BINARY, argv, { cwd, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) resolve({ ok: false, code: error.code ?? null, stderr: String(stderr) });
       else resolve({ ok: true, stdout: String(stdout) });
     });
   });
+}
+
+export function gitRunnerFor(env: SpawnEnv): GitRunner {
+  return (name, cwd, params) => runGit(name, cwd, env, params);
 }

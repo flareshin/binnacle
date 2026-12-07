@@ -1,4 +1,4 @@
-import type { SessionState } from '../../shared/ipc.ts';
+import type { SessionState, SettingsFinding, StartRefusal } from '../../shared/ipc.ts';
 import type {
   ChatItemKind,
   DataDirEntry,
@@ -56,7 +56,7 @@ export type ActivityMark = { mark: '●'; label: 'waiting for your input' }
 
 export function worktreeActivityMark(states: readonly SessionState[]): ActivityMark {
   if (states.some((state) => state.phase === 'waiting')) return { mark: '●', label: 'waiting for your input' };
-  if (states.some((state) => state.phase === 'error')) return { mark: '▲', label: 'a session failed' };
+  if (states.some(isFailedSession)) return { mark: '▲', label: 'a session failed' };
   if (states.some((state) => state.phase === 'working' || state.phase === 'starting')) return { mark: '◌', label: 'working' };
   return { mark: '', label: 'no session activity' };
 }
@@ -73,12 +73,39 @@ export function sessionTabMark(state: SessionState): { mark: string; label: stri
       return { mark: '■', label: `ended (exit ${state.exitCode})` };
     case 'error':
       return { mark: '▲', label: 'error' };
+    case 'refused':
+      return { mark: '▲', label: 'refused at start' };
+    case 'stopped':
+      return { mark: '▲', label: 'stopped by settings watcher' };
   }
 }
 
-export function isLiveSession(state: SessionState): boolean {
-  return state.phase !== 'ended' && state.phase !== 'error';
+export function isFailedSession(state: SessionState): boolean {
+  return state.phase === 'error' || state.phase === 'refused' || state.phase === 'stopped';
 }
+
+export function isLiveSession(state: SessionState): boolean {
+  return state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
+}
+
+export function settingsFindingText(finding: SettingsFinding): string {
+  return finding.kind === 'forbidden_env'
+    ? `${finding.variable} in ${finding.file}`
+    : `${finding.file} could not be read (${finding.detail})`;
+}
+
+export function refusalText(refusal: StartRefusal): { title: string; detail: string } {
+  if (refusal.kind === 'dev_build') {
+    const gate = refusal.gate === 'gated' ? 'a gated repo' : `a repo whose gate is unknown (${refusal.detail})`;
+    return { title: 'Dev build cannot host sessions on gated repos. Use the packaged build.', detail: `This worktree is in ${gate}.` };
+  }
+  const finding = refusal.finding;
+  return finding.kind === 'forbidden_env'
+    ? { title: `A settings file sets ${finding.variable}`, detail: `${finding.variable} in ${finding.file}` }
+    : { title: 'A settings file could not be read', detail: settingsFindingText(finding) };
+}
+
+export const NO_RETRY_TEXT = 'No Retry and no automatic restart. After fixing the file, open a new session.';
 
 export function canCreateSession(
   runningSessions: number,

@@ -7,6 +7,7 @@ import {
   classifyTrustTier,
   GATE_BADGE_CODES,
   hasChangedDataDir,
+  refusalText,
   memoryStatusLevel,
   resolveGateBadge,
   sessionTabMark,
@@ -104,6 +105,30 @@ test('the worktree activity mark follows ● before ▲ before ◌', () => {
   assert.equal(worktreeActivityMark([working, failed]).mark, '▲');
   assert.equal(worktreeActivityMark([{ phase: 'starting' }]).mark, '◌');
   assert.equal(worktreeActivityMark([{ phase: 'ended', exitCode: 0 }]).mark, '');
+});
+
+test('each failure has its own word under one ▲ shape', () => {
+  const finding = { kind: 'forbidden_env', file: '/wt/.claude/settings.local.json', variable: 'NODE_OPTIONS' } as const;
+  assert.deepEqual(sessionTabMark({ phase: 'error', message: 'x' }), { mark: '▲', label: 'error' });
+  assert.deepEqual(sessionTabMark({ phase: 'refused', refusal: { kind: 'settings', finding } }), { mark: '▲', label: 'refused at start' });
+  assert.deepEqual(sessionTabMark({ phase: 'stopped', finding }), { mark: '▲', label: 'stopped by settings watcher' });
+});
+
+test('refused and stopped sessions mark the worktree ▲ unless one waits', () => {
+  const finding = { kind: 'forbidden_env', file: '/f', variable: 'PATH' } as const;
+  const stopped = { phase: 'stopped', finding } as const;
+  const refused = { phase: 'refused', refusal: { kind: 'dev_build', gate: 'gated', detail: 'x' } } as const;
+  assert.equal(worktreeActivityMark([{ phase: 'working' }, stopped]).mark, '▲');
+  assert.equal(worktreeActivityMark([refused]).mark, '▲');
+  assert.equal(worktreeActivityMark([refused, { phase: 'waiting', estimated: true }]).mark, '●');
+});
+
+test('refusal text names the file and variable, or the dev build rule', () => {
+  const settings = refusalText({ kind: 'settings', finding: { kind: 'forbidden_env', file: '/wt/.claude/settings.local.json', variable: 'NODE_OPTIONS' } });
+  assert.equal(settings.detail, 'NODE_OPTIONS in /wt/.claude/settings.local.json');
+  const dev = refusalText({ kind: 'dev_build', gate: 'unknown', detail: 'exit 2: usage' });
+  assert.equal(dev.title, 'Dev build cannot host sessions on gated repos. Use the packaged build.');
+  assert.match(dev.detail, /unknown \(exit 2: usage\)/);
 });
 
 test('the tab mark labels the waiting state as estimated and the ended state with its exit code', () => {
