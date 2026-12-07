@@ -4,36 +4,36 @@ This file lists the screen content and the rules any visual design must keep. Th
 
 ## Full window
 
-One window, full width at every monitor size, with no side margins.
+One window, full width at every monitor size, with no side margins. `*` marks a reason that needs the keel merge-readiness prerequisite (DESIGN §5); until it lands, `check` reports push readiness only.
 
 ```
-┌─ title bar ── binnacle ──────────────── data: ~/.claude ✓ · binnacle 412 MB ─┐
-├──────────────┬──────────────────────────────────────────┬───────────────────┤
-│ PROJECTS   + │ feat-login ▸ [Terminal 1] [Chat 1] [Chat 2] [+]│ GATE · feat-login │
-│              │ ┌────────────────────────────────────────┐ │ risk  standard    │
-│ ▾ web-app    │ │ Claude                                 │ │ gated ✓           │
-│  ⎇ feat-login│ │  Tests pass. Running the review.       │ │                   │
-│     ● waiting│ │ ┌ tool · Bash ──────────────────────┐  │ │ tests  evidence ✓ │
-│   ⎇ fix-cache │ │ │ npm test                     ✓ 2s │  │ │ review PASS       │
-│     ◌ working│ │ └───────────────────────────────────┘  │ │  chain r-11c0 (2) │
-│ ▸ keel       │ │ ┌ permission ───────────────────────┐  │ │  score 91 ·unverif│
-│   ⎇ measure… │ │ │ Edit src/gate/panel.ts            │  │ │ approval  waiting │
-│     PASS·auto│ │ │        [Allow once]   [Deny]      │  │ │                   │
-│ ▸ api        │ │ └───────────────────────────────────┘  │ │ WHY NOT READY     │
-│   ⎇ r-52d9   │ │ ┌ blocked by keel ──────────────────┐  │ │ · approval missing│
-│     waiting  │ │ │ git-guard F-force-push            │  │ │                   │
-│              │ │ │ git push --force origin main      │  │ │ RECENT DENIES     │
-│              │ │ └───────────────────────────────────┘  │ │ 10:42 F-force-push│
-│              │ │ You                                    │ │   Chat 1          │
-│              │ │  Run the review.                        │ │                   │
-│──────────────│ └────────────────────────────────────────┘ │ registry ✓ same   │
-│ APPROVAL     │ [ Message…                          ⏎ ]   │                   │
-│ QUEUE (2)    ├──────────────────────────────────────────┤                   │
-│ web-app r-11c0│ DIFF vs origin/main · 3 files +48 −12   ▾ │                   │
-│ api    r-52d9│ src/gate/panel.ts                          │                   │
-│              │ - const limit = 64;                        │                   │
-│              │ + const limit = LIMIT_BYTES;               │                   │
-└──────────────┴──────────────────────────────────────────┴───────────────────┘
+┌─ binnacle ────────────────────────────────────────────────────── data ✓ · 412 MB ─┐
+├────────────────┬────────────────────────────────────────────┬─────────────────────┤
+│ PROJECTS     + │ feat-login ▸ [Terminal 1] [Chat 1] [+]     │ GATE · feat-login   │
+│                │ ┌────────────────────────────────────────┐ │ risk   standard     │
+│ ▾ web-app      │ │ Claude                                 │ │ gated  ✓            │
+│   ⎇ feat-login │ │  Tests pass. Running the review.       │ │                     │
+│     ● PASS     │ │ ┌ tool · Bash ───────────────────────┐ │ │ tests  evidence ✓   │
+│   ⎇ fix-cache  │ │ │ npm test                      ✓ 2s │ │ │ review PASS         │
+│     ◌ working  │ │ └────────────────────────────────────┘ │ │  chain r-11c0 (2)   │
+│ ▸ keel         │ │ ┌ permission ────────────────────────┐ │ │  score 91 unverified│
+│   ⎇ measure…   │ │ │ Edit src/gate/panel.ts             │ │ │ approval  waiting   │
+│     PASS·auto  │ │ │ [Allow once] [This session] [Deny] │ │ │                     │
+│ ▸ api          │ │ └────────────────────────────────────┘ │ │ WHY NOT READY       │
+│   ⎇ r-52d9     │ │ ┌ blocked by keel ───────────────────┐ │ │ · approval missing* │
+│     approval   │ │ │ git-guard F-force-push             │ │ │                     │
+│                │ │ │ git push --force origin main       │ │ │ RECENT DENIES       │
+│                │ │ └────────────────────────────────────┘ │ │ 10:42 F-force-push  │
+│                │ │ You                                    │ │   → Chat 1          │
+│                │ │  Run the review.                       │ │                     │
+│                │ └────────────────────────────────────────┘ │ registry ✓ same     │
+│ APPROVAL       │ [ Message…                         ⏎ ]     │                     │
+│ QUEUE (2)      ├────────────────────────────────────────────┤                     │
+│ web-app r-11c0 │ DIFF vs origin/main · 3 files +48 −12   ▾  │                     │
+│ api     r-52d9 │ src/gate/panel.ts                          │                     │
+│                │ - const limit = 64;                        │                     │
+│                │ + const limit = LIMIT_BYTES;               │                     │
+└────────────────┴────────────────────────────────────────────┴─────────────────────┘
 ```
 
 ## Regions
@@ -44,16 +44,10 @@ One window, full width at every monitor size, with no side margins.
 
 ### 2. Sidebar (left)
 - **Projects** (repositories) contain **worktrees**, and worktrees contain sessions.
-- **Worktree badge** states, each needing a distinct look:
-  - working
-  - waiting for input
-  - PASS
-  - NEEDS_FIXES
-  - waiting for approval
-  - ready
-  - PASS · auto_merge
-  - ungated
-  - unknown
+- **Each worktree shows two separate marks.**
+  - **Session activity** is a dot: `●` waiting for your input (highest priority), `◌` working, none when idle.
+  - **Gate state** is a text badge: PASS, NEEDS_FIXES, approval (waiting for the owner), ready, PASS·auto (auto_merge repo), ungated, unknown.
+  - "Waiting for input" and "waiting for approval" never share a word or a look.
 - **Actions:**
   - add a project;
   - add a worktree from a base branch;
@@ -74,7 +68,7 @@ One window, full width at every monitor size, with no side margins.
 |---|---|---|
 | Message | Claude's or the owner's text, rendered as markdown without raw HTML and without remote images | — |
 | Tool call card | Tool name, input summary, result (✓ or ✗) and duration | Expand to see the full input and output |
-| Permission card | What the tool wants to do | Allow once, or Deny. There is no "always allow". |
+| Permission card | What the tool wants to do | Allow once, Allow for this session, or Deny. There is no "always allow"; nothing is stored past the session. |
 | Question card | A question with options | Pick an option, or type an answer |
 | Blocked card | keel rule id, hook, and the blocked command | None. It must look clearly different from a permission card. |
 | Input | Multiline message box | Send, and stop the running turn |
@@ -100,6 +94,18 @@ One window, full width at every monitor size, with no side margins.
   Its only button is Close. It has no copy button and no run button. Only its wording needs design.
 - **External link confirm.** A native dialog that shows the full URL before opening.
 - **Notifications.** macOS notifications when a session waits for input and when a review verdict lands.
+
+## States the design must cover
+
+Each state below needs its own screen or banner, showing the reason in words:
+- **Session refused at start.** A settings file sets a forbidden `env` (such as `NODE_OPTIONS`). Show the file path and the variable name, with no Retry button until the file changes.
+- **Session stopped mid-run** by the settings watcher, for the same reason. The tab keeps its history, read-only.
+- **Session cap reached.** `[+]` is disabled and shows how many run and what the cap is.
+- **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why.
+- **Dev build.** Sessions on gated repos are refused, with a note that only the packaged build may host them.
+- **keel data directory changed** since the last launch: a warning in the title bar.
+- **Gate unknown.** `check` failed or exited with a code other than 0 or 1. Show "unknown", never green.
+- **Empty states:** no projects, no worktrees, no sessions, and an empty approval queue.
 
 ## Rules the visual design must keep
 

@@ -71,7 +71,7 @@ interface GateProvider {
 - **Start.** Use the Agent SDK with `pathToClaudeCodeExecutable` (a pinned path) and `env` (the allowlist). Set `settingSources` explicitly, so keel's plugin hooks load. Spike ④ verifies that on a real plugin install.
 - **Fallback.** If hooks do not fire, use `claude -p --input-format stream-json --output-format stream-json` instead. keel already runs `claude -p` with hooks on.
 - **Background ceiling.** Set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` in the allowlisted environment and let binnacle enforce its own timeout. Print mode otherwise stops background tasks 10 minutes after the last turn.
-- **Permission cards.** Render permissions from `canUseTool`. An approval lasts for that session only; binnacle never stores "always allow".
+- **Permission cards.** Render permissions from `canUseTool`. A card allows once or for the rest of this session; binnacle never stores "always allow" past the session.
 - **Blocked cards.** Hooks run before `canUseTool`, so a keel deny appears as its own "blocked" card.
 - **Rendering.** Markdown has no raw HTML. The CSP is `default-src 'self'; img-src 'self' data:`. `setWindowOpenHandler` denies new windows, and external links open only after a confirmation that shows the URL.
 
