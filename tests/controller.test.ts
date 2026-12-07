@@ -684,6 +684,10 @@ test('a record whose worktree is gone or whose conversation was never saved is d
   const worktreePath = added.project.worktrees[0]!.path;
   const unsaved = '33333333-3333-4333-8333-333333333333';
   appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: '/repos/removed', kind: 'chat', label: 'Chat 1' });
+  await controller.restoreSessions();
+  assert.equal(appState.state().openSessions.length, 1, 'kept while the project list was not read');
+  await controller.restoreProjects();
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: '/repos/removed', kind: 'chat', label: 'Chat 1' });
   appState.rememberOpenSession({ sessionId: unsaved, worktreePath, kind: 'terminal', label: 'Agent terminal 1' });
   saved.ids.add(SAVED_ID);
 

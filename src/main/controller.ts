@@ -74,6 +74,7 @@ export interface ControllerDeps {
 export class AppController {
   readonly #deps: ControllerDeps;
   #ownerDialogOpen = false;
+  #projectListRead = false;
 
   constructor(deps: ControllerDeps) {
     this.#deps = deps;
@@ -102,6 +103,7 @@ export class AppController {
     const loaded = projectStore.load();
     log('projects.loaded', loaded.ok ? { file: projectStore.file, roots: loaded.roots.length } : { file: projectStore.file, error: loaded.error });
     if (!loaded.ok) return;
+    this.#projectListRead = true;
     for (const root of loaded.roots) {
       const project = await projects.restore(root, git);
       log('project.restored', { root, worktrees: project.worktrees.length, problem: project.problem });
@@ -117,7 +119,7 @@ export class AppController {
     const alreadyOpen = new Set(sessions.views().map((view) => view.id));
     for (const record of appState.state().openSessions.filter((candidate) => !alreadyOpen.has(candidate.sessionId))) {
       const worktreeId = this.#worktreeIdAt(record.worktreePath);
-      const saved = worktreeId === null ? { kind: 'none' as const } : await this.#savedConversation(record, this.#deps.savedSessions);
+      const saved = worktreeId === null ? this.#unlistedWorktree() : await this.#savedConversation(record, this.#deps.savedSessions);
       log('session.restore', { sessionId: record.sessionId, worktreePath: record.worktreePath, worktreeListed: worktreeId !== null, saved: saved.kind });
       if (worktreeId !== null && saved.kind === 'read') sessions.restore({ sessionId: record.sessionId, worktreeId, kind: record.kind, label: record.label, history: saved.history });
       else if (saved.kind === 'none') appState.forgetOpenSession(record.sessionId);
@@ -133,6 +135,11 @@ export class AppController {
       this.#deps.log('session.saved_unread', { sessionId: record.sessionId, message: error instanceof Error ? error.message : String(error) });
       return { kind: 'unread' };
     }
+  }
+
+  #unlistedWorktree(): { kind: 'none' } | { kind: 'unread' } {
+    const listingComplete = this.#projectListRead && this.#deps.projects.views().every((project) => project.problem === null);
+    return { kind: listingComplete ? 'none' : 'unread' };
   }
 
   #worktreeIdAt(worktreePath: string): string | null {

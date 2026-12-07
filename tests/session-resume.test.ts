@@ -336,7 +336,7 @@ test('the open-session list keeps the newest 64 records, on write and on load', 
   assert.equal(loaded.state().openSessions.at(-1)?.label, 'Chat 199');
 });
 
-test('an interrupt marker claude saved is not shown as an owner message, a huge restored label number is ignored, and a count just under a million reads in M', () => {
+test('an interrupt marker claude saved is not shown as an owner message, a huge restored label number does not make later tabs share a name, and a count just under a million reads in M', () => {
   const saved = [
     { type: 'user', parent_tool_use_id: null, message: { content: 'Check the tests' } },
     { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } },
