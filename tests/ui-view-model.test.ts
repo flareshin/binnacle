@@ -7,7 +7,6 @@ import {
   GATE_BADGE_CODES,
   hasChangedDataDir,
   refusalText,
-  memoryStatusLevel,
   sessionTabMark,
   worktreeActivityMark,
 } from '../src/renderer/state/viewModel.ts';
@@ -98,7 +97,4 @@ test('trust tiers, data dir changes and the memory warning follow their threshol
   assert.equal(hasChangedDataDir([{ name: 'KEEL_DATA_DIR', current: null }]), false);
   assert.equal(hasChangedDataDir([{ name: 'KEEL_DATA_DIR', current: null, previous: null }]), false);
   assert.equal(hasChangedDataDir([{ name: 'KEEL_DATA_DIR', current: '/a', previous: null }]), true);
-
-  assert.equal(memoryStatusLevel({ totalMb: 1399, warningThresholdMb: 1400 }), 'normal');
-  assert.equal(memoryStatusLevel({ totalMb: 1400, warningThresholdMb: 1400 }), 'warning');
 });

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { parsePsMemoryRows, type PsMemoryRow } from './memory.ts';
 import { isNoSuchProcess, parsePsRows, type ProcessControl } from './processTree.ts';
 
 const PS_BINARY = '/bin/ps';
@@ -24,3 +25,12 @@ export const osProcessControl: ProcessControl = {
   },
   sleep: (ms) => sleep(ms),
 };
+
+export function listProcessMemory(): Promise<PsMemoryRow[]> {
+  return new Promise((resolve, reject) => {
+    execFile(PS_BINARY, ['-A', '-o', 'pid=,ppid=,rss=,comm='], { env: { LC_ALL: 'C' }, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+      if (error) reject(error);
+      else resolve(parsePsMemoryRows(stdout));
+    });
+  });
+}

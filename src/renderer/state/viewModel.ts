@@ -3,7 +3,6 @@ import type {
   ChatItemKind,
   DataDirEntry,
   GateBadge,
-  MemoryReading,
   TrustTier,
 } from '../../shared/types.ts';
 
@@ -101,10 +100,6 @@ export function canCreateSession(
 
 export function hasChangedDataDir(entries: readonly DataDirEntry[]): boolean {
   return entries.some((entry) => entry.previous !== undefined && entry.previous !== entry.current);
-}
-
-export function memoryStatusLevel(memory: MemoryReading): 'normal' | 'warning' {
-  return memory.totalMb >= memory.warningThresholdMb ? 'warning' : 'normal';
 }
 
 export function classifyTrustTier(field: 'approval' | 'verdict' | 'readiness' | 'deny' | 'score' | 'count'): TrustTier {

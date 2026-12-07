@@ -19,9 +19,4 @@ export interface DataDirEntry {
   previous?: string | null;
 }
 
-export interface MemoryReading {
-  totalMb: number;
-  warningThresholdMb: number;
-}
-
 export type ChatItemKind = 'message' | 'tool_call' | 'permission' | 'blocked' | 'question';
