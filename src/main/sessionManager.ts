@@ -52,6 +52,7 @@ export class SessionManager {
   readonly #events: SessionEvents;
   readonly #sessions = new Map<string, Session>();
   readonly #labelCounters = new Map<string, number>();
+  readonly #pendingKills = new Set<Promise<void>>();
 
   constructor(deps: SessionManagerDeps, events: SessionEvents) {
     this.#deps = deps;
@@ -137,7 +138,8 @@ export class SessionManager {
   async closeAll(): Promise<void> {
     const sessions = [...this.#sessions.entries()];
     this.#sessions.clear();
-    await Promise.all(sessions.map(([id, session]) => this.#killPty(id, session)));
+    for (const [id, session] of sessions) void this.#killPty(id, session);
+    await Promise.allSettled([...this.#pendingKills]);
   }
 
   runningCount(): number {
@@ -160,12 +162,21 @@ export class SessionManager {
     return session;
   }
 
-  async #killPty(sessionId: string, session: Session): Promise<void> {
+  #killPty(sessionId: string, session: Session): Promise<void> {
     const pid = this.#releasePty(session);
-    if (pid === null) return;
-    const report = await this.#deps.killTree(pid);
-    this.#deps.log('session.killed', { sessionId, pid, ...report });
-    this.#deps.records?.released(pid);
+    if (pid === null) return Promise.resolve();
+    const kill: Promise<void> = this.#deps
+      .killTree(pid)
+      .then(
+        (report) => this.#deps.log('session.killed', { sessionId, pid, ...report }),
+        (error: unknown) => this.#deps.log('session.kill_failed', { sessionId, pid, message: error instanceof Error ? error.message : String(error) }),
+      )
+      .finally(() => {
+        this.#deps.records?.released(pid);
+        this.#pendingKills.delete(kill);
+      });
+    this.#pendingKills.add(kill);
+    return kill;
   }
 
   #releasePty(session: Session): number | null {
@@ -188,10 +199,7 @@ export class SessionManager {
     const session = this.#sessions.get(sessionId);
     this.#deps.log('session.exited', { sessionId, exitCode, signal: signal ?? null, open: session !== undefined });
     if (!session) return;
-    if (session.pty?.pid === pid) {
-      this.#releasePty(session);
-      this.#deps.records?.released(pid);
-    }
+    if (session.pty?.pid === pid) void this.#killPty(sessionId, session);
     if (!TERMINAL_PHASES.has(session.view.state.phase)) this.#setState(sessionId, session, { phase: 'ended', exitCode });
   }
 

@@ -132,14 +132,85 @@ test('closing a tab kills its process tree and removes it', async () => {
   assert.equal(manager.runningCount(), 0);
 });
 
-test('quitting kills every running tree once and leaves ended sessions alone', async () => {
-  const { manager, ptys, killed, create } = harness();
-  create();
-  create('w2');
-  create('w2');
-  ptys[1]!.exit(0);
+test('a session that exits on its own has its process group killed once', async () => {
+  const { manager, ptys, killed, states, create } = harness();
+  const result = create();
+  assert.ok(result.ok);
+  ptys[0]!.exit(0);
   await manager.closeAll();
-  assert.deepEqual(killed.sort(), [ptys[0]!.pid, ptys[2]!.pid].sort());
+  assert.deepEqual(killed, [ptys[0]!.pid]);
+  assert.deepEqual(states.at(-1)?.[1], { phase: 'ended', exitCode: 0 });
+  assert.equal(manager.runningCount(), 0);
+});
+
+test('quitting kills each live tree once and waits for kills already in flight', async () => {
+  const pending = new Map<number, () => void>();
+  const killed: number[] = [];
+  let nextPid = 1;
+  let nextId = 0;
+  const ptys: FakePty[] = [];
+  const manager = new SessionManager(
+    {
+      spawnPty: (file, args, options) => {
+        const pty = new FakePty(nextPid++, file, args, options);
+        ptys.push(pty);
+        return pty;
+      },
+      killTree: (pid) =>
+        new Promise<KillReport>((resolve) => {
+          killed.push(pid);
+          pending.set(pid, () => resolve({ targets: [pid], escalated: false, survivors: [] }));
+        }),
+      now: () => 0,
+      newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
+      log: () => {},
+    },
+    { data: () => {}, state: () => {} },
+  );
+  const request = { worktreeId: 'w1', cwd: '/x', claudePath: '/c', env: ENV, cols: 80, rows: 24 };
+  const first = manager.create(request);
+  manager.create(request);
+  manager.create(request);
+  assert.ok(first.ok);
+  void manager.close(first.session.id);
+  ptys[1]!.exit(0);
+
+  let quitDone = false;
+  const quitting = manager.closeAll().then(() => (quitDone = true));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([...killed].sort(), [1, 2, 3]);
+  pending.get(3)!();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(quitDone, false);
+  pending.get(1)!();
+  pending.get(2)!();
+  await quitting;
+  assert.equal(quitDone, true);
+});
+
+test('one failing kill does not stop closeAll from killing and waiting for the rest', async () => {
+  const killed: number[] = [];
+  let nextPid = 1;
+  let nextId = 0;
+  const manager = new SessionManager(
+    {
+      spawnPty: (file, args, options) => new FakePty(nextPid++, file, args, options),
+      killTree: async (pid) => {
+        killed.push(pid);
+        if (pid === 1) throw new Error('ps failed');
+        return { targets: [pid], escalated: false, survivors: [] };
+      },
+      now: () => 0,
+      newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
+      log: () => {},
+    },
+    { data: () => {}, state: () => {} },
+  );
+  const request = { worktreeId: 'w1', cwd: '/x', claudePath: '/c', env: ENV, cols: 80, rows: 24 };
+  manager.create(request);
+  manager.create(request);
+  await manager.closeAll();
+  assert.deepEqual(killed, [1, 2]);
   assert.equal(manager.runningCount(), 0);
 });
 
