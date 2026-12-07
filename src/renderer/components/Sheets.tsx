@@ -89,8 +89,8 @@ export function CredentialHelperSheet({ file, settingKey, digestPrefix, onReview
   return (
     <Sheet title={`Confirm ${settingKey}`} onDismiss={onClose} dismissible>
       <p className="sheet-text">
-        Claude runs this command for credentials. Sessions stay refused until you confirm it. binnacle shows the command only in the system dialog, with
-        parts that look like secrets hidden. An agent can edit settings files, so check it is yours.
+        Claude runs this command for credentials. Sessions stay refused until you confirm it. binnacle shows the command in full only in the system dialog, and
+        will not pin a value that contains a credential. An agent can edit settings files, so check it is yours.
       </p>
       <div className="kv-row">
         <span className="kv-k">

@@ -1,19 +1,33 @@
+import { MAX_SETTINGS_VALUE_CHARS } from './ipcArgs.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
 
 export const DIGEST_PREFIX_CHARS = 12;
 export const CONFIRM_BUTTON = 1;
-const BUTTONS = ['Not now', 'Use this value'];
-const HIDDEN_MARK = '[hidden';
-const LONG_RUN_CHARS = 32;
-const MASK_END_CHARS = 4;
-const MASK_KEEPS_ENDS_FROM = 16;
-const TOKEN_CHAR = 'A-Za-z0-9._~+/=-';
-const KEY_PREFIX_RUN = new RegExp(`(?<![A-Za-z0-9])(sk-ant-|glpat-|xox[abposr]-|api_?key_)([${TOKEN_CHAR}]+)`, 'gi');
-const BEARER_TOKEN = new RegExp(`\\b(Bearer)([ \\t]+)([${TOKEN_CHAR}]+)`, 'gi');
-const URL_PASSWORD = /(\b[a-z][a-z0-9+.-]*:\/\/[A-Za-z0-9._~+%-]+:)([A-Za-z0-9._~+=-]+)(?=@)/gi;
-const LONG_HEX_RUN = new RegExp(`(?<![${TOKEN_CHAR}])[A-Fa-f0-9]{${LONG_RUN_CHARS},}(?![${TOKEN_CHAR}])`, 'g');
-const LONG_TOKEN_RUN = new RegExp(`(?<![${TOKEN_CHAR}])[${TOKEN_CHAR}]{${LONG_RUN_CHARS},}(?![${TOKEN_CHAR}])`, 'g');
+const CONFIRM_BUTTONS = ['Not now', 'Use this value'];
+const REFUSED_BUTTONS = ['Close'];
+const TOKEN_CHARS = '[A-Za-z0-9._~+/=-]';
+const ENCODED_WARNING = 'Contains a long encoded string that may be a secret.';
+const OVER_LONG = `over ${MAX_SETTINGS_VALUE_CHARS} characters`;
 const INVISIBLE_OR_CONTROL = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]', 'g');
+
+interface SecretShape {
+  kind: string;
+  pattern: RegExp;
+  group: number;
+}
+
+const SECRET_SHAPES: readonly SecretShape[] = [
+  { kind: 'Anthropic API key', pattern: new RegExp(`sk-ant-${TOKEN_CHARS}*`, 'gi'), group: 0 },
+  { kind: 'GitLab token', pattern: new RegExp(`glpat-${TOKEN_CHARS}+`, 'gi'), group: 0 },
+  { kind: 'Slack token', pattern: new RegExp(`xox[a-z]-${TOKEN_CHARS}+`, 'gi'), group: 0 },
+  { kind: 'API key', pattern: new RegExp(`api_?key_${TOKEN_CHARS}{16,}`, 'gi'), group: 0 },
+  { kind: 'Bearer token', pattern: new RegExp(`\\bBearer[ \\t]+(${TOKEN_CHARS}+)`, 'gid'), group: 1 },
+  { kind: 'URL password', pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s/@]+)@/gid, group: 1 },
+  { kind: 'JWT', pattern: /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/gi, group: 0 },
+];
+
+const LONG_HEX_RUN = /[A-Fa-f0-9]{32,}/;
+const LONG_ENCODED_RUN = /[A-Za-z0-9+/=_-]{32,}/g;
 
 export interface OwnerDialogOptions {
   type: 'warning';
@@ -25,57 +39,107 @@ export interface OwnerDialogOptions {
   noLink: boolean;
 }
 
+export interface OwnerDialog {
+  options: OwnerDialogOptions;
+  pinnable: boolean;
+}
+
 export type AskOwner = (options: OwnerDialogOptions) => Promise<number>;
+
+export type ValueAssessment = { kind: 'verbatim'; mayBeEncodedSecret: boolean } | { kind: 'refuse'; kinds: string[]; shown: string };
 
 export function digestPrefix(value: string): string {
   return credentialHelperDigest(value).slice(0, DIGEST_PREFIX_CHARS);
 }
 
-export function redactSecrets(text: string): string {
-  return text
-    .replace(KEY_PREFIX_RUN, (_match, prefix: string, body: string) => `${prefix}${masked(body)}`)
-    .replace(BEARER_TOKEN, (_match, word: string, space: string, token: string) => `${word}${space}${masked(token)}`)
-    .replace(URL_PASSWORD, (_match, userPart: string, password: string) => `${userPart}${masked(password)}`)
-    .replace(LONG_HEX_RUN, masked)
-    .replace(LONG_TOKEN_RUN, (run) => (looksLikeEncodedSecret(run) ? masked(run) : run));
+export function assessValue(value: string): ValueAssessment {
+  if (value.length > MAX_SETTINGS_VALUE_CHARS) return { kind: 'refuse', kinds: [OVER_LONG], shown: '' };
+  const spans = secretSpans(value);
+  if (spans.length === 0) return { kind: 'verbatim', mayBeEncodedSecret: hasLongEncodedRun(value) };
+  return { kind: 'refuse', kinds: [...new Set(spans.map((span) => span.kind))], shown: withSpansHidden(value, spans) };
 }
 
-function masked(run: string): string {
-  if (run.length < MASK_KEEPS_ENDS_FROM) return `${HIDDEN_MARK} ${run.length} chars]`;
-  const hidden = run.length - 2 * MASK_END_CHARS;
-  return `${run.slice(0, MASK_END_CHARS)}…${HIDDEN_MARK} ${hidden} chars]…${run.slice(-MASK_END_CHARS)}`;
-}
-
-export function credentialHelperDialog(pending: PendingCredentialHelper): OwnerDialogOptions {
-  const shown = shownValue(pending.value);
-  return confirmDialog(`Confirm ${pending.key}`, [
-    `File: ${pending.file}`,
+export function credentialHelperDialog(pending: PendingCredentialHelper): OwnerDialog {
+  return ownerDialog(pending.key, pending.file, pending.value, [
     `Key: ${pending.key}`,
-    `Value: ${shown}`,
-    `SHA-256: ${digestPrefix(pending.value)}…`,
-    ...(shown.includes(HIDDEN_MARK) ? ['Parts that look like secrets are hidden.'] : []),
-    '',
-    'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.',
-  ]);
+  ], 'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.');
 }
 
-export function pluginDirsDialog(pending: { file: string; value: string }): OwnerDialogOptions {
-  return confirmDialog('Confirm CLAUDE_CODE_PLUGIN_DIRS', [
-    `File: ${pending.file}`,
-    `Value: ${shownValue(pending.value)}`,
-    '',
-    'Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is yours.',
-  ]);
+export function pluginDirsDialog(pending: { file: string; value: string }): OwnerDialog {
+  return ownerDialog('CLAUDE_CODE_PLUGIN_DIRS', pending.file, pending.value, [], 'Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is yours.');
 }
 
-function confirmDialog(message: string, lines: string[]): OwnerDialogOptions {
-  return { type: 'warning', message, detail: lines.join('\n'), buttons: [...BUTTONS], defaultId: 0, cancelId: 0, noLink: true };
+function ownerDialog(name: string, file: string, value: string, extraLines: string[], confirmText: string): OwnerDialog {
+  const assessed = assessValue(value);
+  if (assessed.kind === 'refuse') {
+    return {
+      pinnable: false,
+      options: dialogOptions(`${name} cannot be pinned`, REFUSED_BUTTONS, [
+        `File: ${file}`,
+        ...extraLines,
+        `Value: ${visibleControls(assessed.shown)}`,
+        '',
+        `This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`,
+      ]),
+    };
+  }
+  return {
+    pinnable: true,
+    options: dialogOptions(`Confirm ${name}`, CONFIRM_BUTTONS, [
+      `File: ${file}`,
+      ...extraLines,
+      `Value: ${visibleControls(value)}`,
+      ...(assessed.mayBeEncodedSecret ? [ENCODED_WARNING] : []),
+      `SHA-256: ${digestPrefix(value)}…`,
+      '',
+      confirmText,
+    ]),
+  };
 }
 
-function shownValue(value: string): string {
-  return redactSecrets(value).replace(INVISIBLE_OR_CONTROL, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+function dialogOptions(message: string, buttons: readonly string[], lines: string[]): OwnerDialogOptions {
+  return { type: 'warning', message, detail: lines.join('\n'), buttons: [...buttons], defaultId: 0, cancelId: 0, noLink: true };
 }
 
-function looksLikeEncodedSecret(run: string): boolean {
-  return !/[/.]/.test(run) && /[0-9]/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run);
+interface SecretSpan {
+  kind: string;
+  start: number;
+  end: number;
+}
+
+function secretSpans(value: string): SecretSpan[] {
+  const found: SecretSpan[] = [];
+  for (const shape of SECRET_SHAPES) {
+    for (const match of value.matchAll(shape.pattern)) {
+      const [start, end] = shape.group === 0 ? [match.index, match.index + match[0].length] : match.indices![shape.group]!;
+      found.push({ kind: shape.kind, start, end });
+    }
+  }
+  found.sort((a, b) => a.start - b.start || b.end - a.end);
+  const spans: SecretSpan[] = [];
+  for (const span of found) {
+    const last = spans.at(-1);
+    if (last !== undefined && span.start < last.end) continue;
+    spans.push(span);
+  }
+  return spans;
+}
+
+function withSpansHidden(value: string, spans: readonly SecretSpan[]): string {
+  let shown = '';
+  let at = 0;
+  for (const span of spans) {
+    shown += `${value.slice(at, span.start)}[${span.kind} hidden]`;
+    at = span.end;
+  }
+  return shown + value.slice(at);
+}
+
+function hasLongEncodedRun(value: string): boolean {
+  if (LONG_HEX_RUN.test(value)) return true;
+  return [...value.matchAll(LONG_ENCODED_RUN)].some(([run]) => /[0-9]/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run));
+}
+
+function visibleControls(text: string): string {
+  return text.replace(INVISIBLE_OR_CONTROL, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }

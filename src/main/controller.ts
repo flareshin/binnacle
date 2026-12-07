@@ -218,9 +218,11 @@ export class AppController {
       this.#deps.log('plugin_dirs.confirm', { pending: pending !== null, opened: false, confirmed: false });
       return false;
     }
-    const confirmed = await this.#askOwner(pluginDirsDialog(pending));
-    this.#deps.log('plugin_dirs.confirm', { file: pending.file, value: pending.value, opened: confirmed !== null, confirmed: confirmed === true });
-    if (confirmed !== true) return false;
+    const dialog = pluginDirsDialog(pending);
+    const pressed = await this.#askOwner(dialog.options);
+    const confirmed = dialog.pinnable && pressed === true;
+    this.#deps.log('plugin_dirs.confirm', { file: pending.file, opened: pressed !== null, refusedSecretShape: !dialog.pinnable, confirmed });
+    if (!confirmed) return false;
     this.#deps.appState.confirmPluginDirs(pending.value);
     this.#deps.notifyChanged();
     return true;
@@ -232,9 +234,11 @@ export class AppController {
       this.#deps.log('credential_helper.confirm', { key, file: pending?.file ?? null, opened: false, confirmed: false });
       return false;
     }
-    const confirmed = await this.#askOwner(credentialHelperDialog(pending));
-    this.#deps.log('credential_helper.confirm', { key, file: pending.file, opened: confirmed !== null, confirmed: confirmed === true });
-    if (confirmed !== true) return false;
+    const dialog = credentialHelperDialog(pending);
+    const pressed = await this.#askOwner(dialog.options);
+    const confirmed = dialog.pinnable && pressed === true;
+    this.#deps.log('credential_helper.confirm', { key, file: pending.file, opened: pressed !== null, refusedSecretShape: !dialog.pinnable, confirmed });
+    if (!confirmed) return false;
     this.#deps.appState.pinCredentialHelper({ file: pending.file, key: pending.key, sha256: credentialHelperDigest(pending.value) });
     this.#deps.notifyChanged();
     return true;

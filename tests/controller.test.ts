@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fakeAnthropicKey } from './helpers/fakeSecrets.ts';
+import { fakeAnthropicKey, fakeJwt } from './helpers/fakeSecrets.ts';
+import { registerIpc, type AppServices, type IpcSender } from '../src/main/ipcHandlers.ts';
+import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import { AppController } from '../src/main/controller.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
 import { AppStateStore } from '../src/main/appStateStore.ts';
@@ -191,11 +193,11 @@ test('a user apiKeyHelper is pinned only when the native dialog returns the conf
   const worktreeId = added.project.worktrees[0]!.id;
   const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
   mkdirSync(path.dirname(userSettings), { recursive: true });
-  const helper = `echo ${fakeAnthropicKey('api03', 'OWNERSECRET')}`;
+  const helper = '/Users/owner/bin/OWNERHELPER --profile work';
   writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: helper }));
 
   assert.deepEqual(controller.snapshot().credentialHelpers, { pending: { file: userSettings, key: 'apiKeyHelper', digestPrefix: digestPrefix(helper) } });
-  assert.doesNotMatch(JSON.stringify(controller.snapshot()), /OWNERSECRET|sk-ant/);
+  assert.doesNotMatch(JSON.stringify(controller.snapshot()), /OWNERHELPER/);
   const refused = await controller.createSession(worktreeId, 80, 24);
   assert.ok(refused.ok);
   assert.deepEqual(refused.session.state, {
@@ -207,8 +209,7 @@ test('a user apiKeyHelper is pinned only when the native dialog returns the conf
   assert.equal(dialog.shown.length, 0);
   assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), false);
   assert.equal(dialog.shown.length, 1);
-  assert.match(dialog.shown[0]!.detail, /Value: echo sk-ant-api0…\[hidden 9 chars\]…CRET/);
-  assert.doesNotMatch(dialog.shown[0]!.detail, /OWNERSECRET/);
+  assert.match(dialog.shown[0]!.detail, /^Value: \/Users\/owner\/bin\/OWNERHELPER --profile work$/m);
   assert.equal(appState.state().confirmedCredentialHelpers.length, 0);
   assert.notEqual(controller.snapshot().credentialHelpers.pending, null);
 
@@ -218,7 +219,7 @@ test('a user apiKeyHelper is pinned only when the native dialog returns the conf
   const started = await controller.createSession(worktreeId, 80, 24);
   assert.ok(started.ok);
   assert.equal(started.session.state.phase, 'starting');
-  assert.doesNotMatch(readFileSync(appState.file, 'utf8'), /OWNERSECRET|sk-ant/);
+  assert.doesNotMatch(readFileSync(appState.file, 'utf8'), /OWNERHELPER/);
 
   writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: '/tmp/agent-helper' }));
   const reasked = await controller.createSession(worktreeId, 80, 24);
@@ -229,6 +230,45 @@ test('a user apiKeyHelper is pinned only when the native dialog returns the conf
   const reloaded = new AppStateStore(dataDir);
   reloaded.load();
   assert.equal(reloaded.state().confirmedCredentialHelpers.length, 1);
+});
+
+test('a value with a secret shape cannot be pinned through any IPC route, even when the dialog reports the confirm button', async (t) => {
+  const { box, controller, dialog, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
+  mkdirSync(path.dirname(userSettings), { recursive: true });
+  const handlers = new Map<string, (event: IpcSender, ...args: unknown[]) => unknown>();
+  const services = new Proxy({} as AppServices, {
+    get: (_target, name) => (...args: unknown[]) => (controller as unknown as Record<string, (...rest: unknown[]) => unknown>)[String(name)]!.apply(controller, args),
+  });
+  registerIpc({ handle: (channel, listener) => void handlers.set(channel, listener), on: () => undefined }, () => true, services, () => undefined);
+  dialog.answer = () => Promise.resolve(CONFIRM_BUTTON);
+  const frame: IpcSender = { senderFrame: { url: 'app://binnacle/index.html' } };
+
+  const secretHelper = `echo ${fakeAnthropicKey('api03', 'OWNERSECRET')}`;
+  writeFileSync(userSettings, JSON.stringify({ apiKeyHelper: secretHelper }));
+  for (const args of [['apiKeyHelper'], ['apiKeyHelper', secretHelper], ['apiKeyHelper', digestPrefix(secretHelper)]]) {
+    assert.equal(await handlers.get(INVOKE_CHANNELS.confirmCredentialHelper)!(frame, ...args), false);
+  }
+  assert.equal(dialog.shown.length, 3);
+  const refused = await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
+  assert.ok(refused.ok);
+  assert.equal(refused.session.state.phase, 'refused');
+
+  writeFileSync(userSettings, JSON.stringify({ env: { CLAUDE_CODE_PLUGIN_DIRS: `/plugins/${fakeJwt()}` } }));
+  for (const args of [[], [`/plugins/${fakeJwt()}`]]) {
+    assert.equal(await handlers.get(INVOKE_CHANNELS.confirmPluginDirs)!(frame, ...args), false);
+  }
+  assert.equal(dialog.shown.length, 5);
+  for (const shown of dialog.shown) assert.deepEqual(shown.buttons, ['Close']);
+  assert.doesNotMatch(JSON.stringify(dialog.shown), /OWNERSECRET/);
+  assert.deepEqual(appState.state().confirmedCredentialHelpers, []);
+  assert.equal(appState.state().confirmedPluginDirs, null);
+  const stillRefused = await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
+  assert.ok(stillRefused.ok);
+  assert.equal(stillRefused.session.state.phase, 'refused');
 });
 
 test('the pin covers the value the dialog showed: a settings change while the dialog is open stays pending', async (t) => {
