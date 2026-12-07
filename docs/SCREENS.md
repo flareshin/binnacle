@@ -82,7 +82,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
   - Header: "Needs your approval in Terminal.app (N)".
   - Each entry is a plain text row: repo and chain id. It is not a button, has no hover lift and no "done" look when selected.
   - auto_merge repos do not appear here, except as above while the registry row has changed.
-  - Clicking an entry opens the native approval dialog (§6). It never starts anything.
+  - Clicking an entry opens the approval window (§6). It never starts anything.
 
 ### 3. Session area (center)
 - **Tabs.** The tab bar shows the sessions of the selected worktree. `[+]` asks which kind to open: Agent terminal or Chat.
@@ -115,7 +115,7 @@ Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **Last read:** when keel was last read ("checked 10:43"). While reading, rows show "checking…".
 
 ### 6. Outside the app window
-- **Approval dialog.** A native macOS dialog, not drawn by the app. It shows:
+- **Approval dialog.** A window the main process owns and draws in the app theme; the app's renderer cannot draw into it. It shows:
   - the repos, the head verdict and the evidence id;
   - the check to run first in Terminal.app, `keel evidence show --root <id>`;
   - the command to type in Terminal.app, `keel approve <id>`;
@@ -190,7 +190,7 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 
 ## Rules the visual design must keep
 
-1. **No action anywhere runs approve, push or merge.** The approval queue opens only the native dialog.
+1. **No action anywhere runs approve, push or merge.** The approval queue opens only the approval window.
 2. **There is no owner terminal in the app.** Every terminal tab is an agent terminal running `claude` directly, and it never shows a shell prompt, even after it ends.
 3. **Badges, the approval queue and the panel are display-only.** Nothing may look like a basis for approving. The app uses no `✓` and no success green on gate data, the registry or the data directories.
 4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted. None uses success green.

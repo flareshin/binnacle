@@ -220,7 +220,7 @@ test('the settings sources include CLAUDE_CONFIG_DIR when the spawn env sets it'
   ]);
 });
 
-test('the user plugin dirs refuse a session until the owner presses Use this value in the native dialog, which then persists', async (t) => {
+test('the user plugin dirs refuse a session until the owner presses Use this value in the owner window, which then persists', async (t) => {
   const { box, dataDir, controller, dialog } = controllerFor(t);
   const repo = box.initRepo('web-app');
   const added = await controller.addProjectFrom(repo);
@@ -254,7 +254,7 @@ test('the user plugin dirs refuse a session until the owner presses Use this val
   assert.equal(reloaded.state().confirmedPluginDirs, '/Users/owner/plugins');
 });
 
-test('a user apiKeyHelper is pinned only when the native dialog returns the confirm button; the renderer sees no value and state.json keeps only the digest', async (t) => {
+test('a user apiKeyHelper is pinned only when the owner window returns the confirm button; the renderer sees no value and state.json keeps only the digest', async (t) => {
   const { box, dataDir, controller, appState, dialog } = controllerFor(t);
   const repo = box.initRepo('web-app');
   const added = await controller.addProjectFrom(repo);

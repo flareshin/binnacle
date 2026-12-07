@@ -1,4 +1,5 @@
 import { worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
+import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
@@ -33,7 +34,7 @@ export function Sidebar(props: SidebarProps) {
     <aside className="sidebar" aria-label="Projects">
       <div className="sidebar-header">
         <span>PROJECTS</span>
-        <button type="button" className="icon-btn" title="Add project" aria-label="Add project" onClick={onAddProject}>
+        <button type="button" className="icon-btn" {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
           +
         </button>
       </div>
@@ -137,13 +138,13 @@ function ProjectGroup({ project, sessions, worktreeTitles, gates, keelLessBadge,
   const linkedWorktrees = project.worktrees.filter((worktree) => worktree.path !== project.root);
   return (
     <div className="project-group">
-      <div className="project-row" title={project.root}>
+      <div className="project-row" {...describedTip(project.root)}>
         <span className="project-name">▾ {project.name}</span>
         <span className="row-actions">
-          <button type="button" className="icon-btn" title="New worktree" aria-label={`New worktree in ${project.name}`} onClick={onNewWorktree}>
+          <button type="button" className="icon-btn" {...tip('New worktree')} aria-label={`New worktree in ${project.name}`} onClick={onNewWorktree}>
             +
           </button>
-          <button type="button" className="icon-btn" title="Remove project" aria-label={`Remove project ${project.name}`} onClick={onRemoveProject}>
+          <button type="button" className="icon-btn" {...tip('Remove project')} aria-label={`Remove project ${project.name}`} onClick={onRemoveProject}>
             ×
           </button>
         </span>
@@ -203,15 +204,15 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessB
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
         aria-label={`${name}, ${activity.label}, ${gateBadgeLabel(badge)}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
-        title={worktree.path}
+        {...describedTip(worktree.path)}
         onClick={onSelect}
       >
         <span className="wt-name">⎇ {name}</span>
-        <span className={`act-mark act-${activityClass(activity.mark)}`} title={activity.label} aria-hidden="true">
+        <span className={`act-mark act-${activityClass(activity.mark)}`} {...tip(activity.label)} aria-hidden="true">
           {activity.mark}
         </span>
         {sessionTitle !== null && (
-          <span className="wt-title" title={sessionTitle}>
+          <span className="wt-title" {...tip(sessionTitle)}>
             {sessionTitle}
           </span>
         )}
@@ -220,7 +221,7 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessB
             {parts.style === 'signed' && '⚿ '}
             {parts.text}
             {parts.starred && (
-              <sup className="star" title={badge === 'auto-merge PASS*' ? AUTO_MERGE_TOOLTIP : MERGE_READINESS_TOOLTIP}>
+              <sup className="star" {...tip(badge === 'auto-merge PASS*' ? AUTO_MERGE_TOOLTIP : MERGE_READINESS_TOOLTIP)}>
                 *
               </sup>
             )}
@@ -228,7 +229,7 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessB
         </span>
       </button>
       {!isMain && (
-        <button type="button" className="icon-btn wt-remove" title="Remove worktree" aria-label={`Remove worktree ${name}`} onClick={onRemove}>
+        <button type="button" className="icon-btn wt-remove" {...tip('Remove worktree')} aria-label={`Remove worktree ${name}`} onClick={onRemove}>
           ×
         </button>
       )}

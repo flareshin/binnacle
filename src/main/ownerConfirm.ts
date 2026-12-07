@@ -1,3 +1,4 @@
+import type { OwnerWindowOptions } from './ownerWindowPage.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
 
 export const DIGEST_PREFIX_CHARS = 12;
@@ -30,15 +31,7 @@ const SECRET_SHAPES: readonly SecretShape[] = [
 const LONG_HEX_RUN = /[A-Fa-f0-9]{32,}/;
 const LONG_ENCODED_RUN = /[A-Za-z0-9+/=_-]{32,}/g;
 
-export interface OwnerDialogOptions {
-  type: 'warning';
-  message: string;
-  detail: string;
-  buttons: string[];
-  defaultId: number;
-  cancelId: number;
-  noLink: boolean;
-}
+export type OwnerDialogOptions = OwnerWindowOptions & { type: 'warning' };
 
 export interface OwnerDialog {
   options: OwnerDialogOptions;
@@ -110,7 +103,7 @@ function refusedDialog(name: string, lines: string[]): OwnerDialog {
 }
 
 function dialogOptions(message: string, buttons: readonly string[], lines: string[]): OwnerDialogOptions {
-  return { type: 'warning', message, detail: lines.join('\n'), buttons: [...buttons], defaultId: 0, cancelId: 0, noLink: true };
+  return { type: 'warning', message, detail: lines.join('\n'), buttons: [...buttons], defaultId: 0, cancelId: 0 };
 }
 
 interface SecretSpan {

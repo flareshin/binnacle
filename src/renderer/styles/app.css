@@ -1,5 +1,7 @@
 :root {
   color-scheme: light dark;
+  accent-color: var(--sky);
+  caret-color: var(--sky);
 
   --bg-app: light-dark(#ffffff, #0d1119);
   --bg-sidebar: light-dark(#f6f8fa, #0a0d13);
@@ -21,6 +23,7 @@
   --crimson: light-dark(#b42318, #ef4444);
   --indigo: light-dark(#4f46e5, #a5b4fc);
 
+  --selection: light-dark(#cfe3fb, #1d4468);
   --scroll-thumb: light-dark(#8c959f, #5b6470);
   --shadow-color: light-dark(rgb(31 35 40 / 0.16), rgb(0 0 0 / 0.55));
   --shadow-overlay: 0 1px 2px var(--shadow-color), 0 12px 32px var(--shadow-color);
@@ -78,6 +81,11 @@ button:disabled {
   cursor: default;
 }
 
+::selection {
+  background: var(--selection);
+  color: var(--text-primary);
+}
+
 :focus-visible {
   outline: 2px solid var(--sky);
   outline-offset: 1px;
@@ -93,6 +101,11 @@ button:disabled {
 }
 
 .project-tree,
+.approval-queue,
+.chat-input,
+dialog.sheet,
+.owner-window-detail,
+.field select::picker(select),
 .chat-scroll,
 .diff-body,
 .diff-lines,
@@ -1379,7 +1392,10 @@ button.tb-chip.warn[aria-expanded='true'] {
 .chat-input {
   flex: 1;
   min-width: 0;
-  resize: vertical;
+  min-height: calc(3lh + 16px);
+  max-height: 40vh;
+  field-sizing: content;
+  resize: none;
   padding: 7px 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
@@ -2086,4 +2102,46 @@ dialog.sheet .inline-error {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.tooltip {
+  position-area: block-end;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: 6px;
+  max-width: 320px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-overlay);
+}
+
+body.owner-window {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px 16px;
+  background: var(--bg-panel);
+  border-top: 2px solid transparent;
+  user-select: none;
+  cursor: default;
+}
+
+body.owner-window-warning {
+  border-top-color: var(--amber);
+}
+
+.owner-window-detail {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

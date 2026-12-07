@@ -1,6 +1,7 @@
 import type { OpenApprovalResult } from '../shared/ipc.ts';
 import type { ChainConfirmation } from './gateProvider.ts';
 import type { Logger } from './log.ts';
+import type { OwnerWindowOptions } from './ownerWindowPage.ts';
 
 type ConfirmedChain = Extract<ChainConfirmation, { ok: true }>;
 
@@ -11,19 +12,11 @@ export interface ApprovalDialogText {
 
 export const APPROVAL_DIALOG_BUTTONS = ['Close'] as const;
 
-export interface ApprovalDialogOptions {
-  type: 'none';
-  message: string;
-  detail: string;
-  buttons: string[];
-  defaultId: number;
-  cancelId: number;
-  noLink: boolean;
-}
+export type ApprovalDialogOptions = OwnerWindowOptions & { type: 'none' };
 
 export interface ApprovalDialogDeps {
   confirmChain(chainId: string): Promise<ChainConfirmation>;
-  showMessageBox(options: ApprovalDialogOptions): Promise<unknown>;
+  showOwnerWindow(options: ApprovalDialogOptions): Promise<unknown>;
   log: Logger;
 }
 
@@ -32,7 +25,7 @@ export async function openApprovalDialog(deps: ApprovalDialogDeps, chainId: stri
   if (!confirmed.ok) return confirmed;
   const { message, detail } = approvalDialogText(confirmed);
   deps.log('approval.dialog_shown', { chainId, message, detail });
-  await deps.showMessageBox({ type: 'none', message, detail, buttons: [...APPROVAL_DIALOG_BUTTONS], defaultId: 0, cancelId: 0, noLink: true });
+  await deps.showOwnerWindow({ type: 'none', message, detail, buttons: [...APPROVAL_DIALOG_BUTTONS], defaultId: 0, cancelId: 0 });
   return { ok: true };
 }
 

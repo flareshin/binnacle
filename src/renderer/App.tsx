@@ -16,6 +16,7 @@ import { CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet
 import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
 import { TitleBar } from './components/TitleBar.tsx';
+import { TooltipLayer } from './components/Tooltip.tsx';
 import { memoryBannerText } from './state/memory.ts';
 import { DEFAULT_PANE_WIDTHS, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
 import { PaneSplitter } from './components/PaneSplitter.tsx';
@@ -312,6 +313,7 @@ export function App({ api }: { api: BinnacleApi }) {
     return (
       <div className="app-window">
         {titleBar}
+        <TooltipLayer />
         <SetupScreen missing={missing} />
       </div>
     );
@@ -320,6 +322,7 @@ export function App({ api }: { api: BinnacleApi }) {
   return (
     <div className="app-window">
       {titleBar}
+      <TooltipLayer />
       {snapshot && snapshot.loginShell.status !== 'reading' && !snapshot.firstLaunch.dataDirsConfirmed && (
         <DataDirsSheet loginShell={snapshot.loginShell} dataDirs={snapshot.dataDirs} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
       )}

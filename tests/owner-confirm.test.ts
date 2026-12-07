@@ -101,7 +101,6 @@ test('the credential helper dialog names the key and file, shows the digest pref
   assert.equal(options.buttons[CONFIRM_BUTTON], 'Use this value');
   assert.equal(options.defaultId, 0);
   assert.equal(options.cancelId, 0);
-  assert.equal(options.noLink, true);
   assert.match(options.detail, /^File: \/Users\/owner\/\.claude\/settings\.json$/m);
   assert.match(options.detail, /^Value: \/Users\/owner\/bin\/key-helper --profile work$/m);
   assert.match(options.detail, new RegExp(`^SHA-256: ${digestPrefix(value)}…$`, 'm'));

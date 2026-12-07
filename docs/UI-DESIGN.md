@@ -88,7 +88,7 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
 ### Approval queue (bottom of the sidebar)
 - Header: `Needs your approval in Terminal.app (N)`.
 - Entries are plain text rows (`repo  chain-id`). They have no button styling, no hover lift and no colored hover border; hover only underlines the chain id. A selected entry is never drawn as "done".
-- Clicking an entry opens the native approval dialog (§6).
+- Clicking an entry opens the approval window (§7).
 
 ---
 
@@ -174,7 +174,7 @@ Rows are grouped by trust tier and use words only:
 
 ## 7. Required States & Native Dialogs
 
-All 10 states from SCREENS.md, plus the native surfaces:
+All 10 states from SCREENS.md, plus the surfaces main draws:
 
 1. **Session refused at start (forbidden `env`).**
    - A centered crimson-bordered panel replaces the empty canvas. It shows the settings file path (e.g. `.claude/settings.local.json`) and the variable (`NODE_OPTIONS`).
@@ -197,8 +197,10 @@ All 10 states from SCREENS.md, plus the native surfaces:
     - Empty queue: `Nothing needs your approval`.
     - Empty diff: `No changes against <base>`.
 
-Native surfaces (drawn by the main process, not the renderer):
-- **Approval dialog.** It shows the repos, the head verdict, the evidence id, the check to run first (`keel evidence show --root <id>`), the command to type in Terminal.app (`keel approve <id>`) and the Touch ID prompt text exactly as keel shows it: `approve merging review chain <id> in <repos>` (keel `lib/approver/keel-approve-signer.swift`). Its single button is `Close`; there is no Copy and no Run. Return and Escape both close it (`defaultId` and `cancelId` 0). It is a plain-text `showMessageBox` (message plus detail), so the design is its wording only: no color or monospace; only the system's bold message line.
+Tooltips: no element has a `title` attribute, so the system tooltip never shows. An element carries `data-tip`, and one `popover="hint"` element shows it as plain text below the trigger (above when there is no room) after a 500 ms hover or on keyboard focus. A tip that is not the element's label or text is also its `aria-description`.
+
+Surfaces drawn by the main process, not the renderer:
+- **Approval dialog.** It shows the repos, the head verdict, the evidence id, the check to run first (`keel evidence show --root <id>`), the command to type in Terminal.app (`keel approve <id>`) and the Touch ID prompt text exactly as keel shows it: `approve merging review chain <id> in <repos>` (keel `lib/approver/keel-approve-signer.swift`). Its single button is `Close`; there is no Copy and no Run. Return and Escape both close it (`defaultId` and `cancelId` 0). It opens in an owner window: a frameless modal window centred on the app window, in the app theme, with the message as a sheet title, the detail in monospace and `btn-ui` buttons. The detail wraps and scrolls in full while the buttons stay in view; its text cannot be selected. A credential or plugin-dirs confirmation uses the same window with an amber top edge.
 - **External link confirm.** It shows the full URL before opening.
 - **Notifications.**
   - `feat-login: waiting for your input`

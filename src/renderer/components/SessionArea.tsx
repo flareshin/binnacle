@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { describedTip, tip } from './Tooltip.tsx';
 import type { ChatItem } from '../../shared/chat.ts';
 import type { BinnacleApi, SessionKind, SessionView, StartRefusal } from '../../shared/ipc.ts';
 import { ChatView } from '../chat/ChatView.tsx';
@@ -63,7 +64,7 @@ export function SessionArea(props: SessionAreaProps) {
               type="button"
               className="new-tab-btn"
               disabled={!gate.allowed}
-              title={gate.allowed ? 'New session' : gate.reason}
+              {...(gate.allowed ? tip('New session') : describedTip(gate.reason))}
               aria-label="New session"
               popoverTarget={menuId}
             >
@@ -130,13 +131,13 @@ function SessionTab({ session, active, onSelect, onClose }: SessionTabProps) {
     <span className={`session-tab ${active ? 'active' : ''} phase-${session.state.phase}`}>
       <button type="button" role="tab" aria-selected={active} aria-label={`${session.label}, ${mark.label}`} onClick={onSelect}>
         <span className={`tab-kind tab-kind-${session.kind}`} aria-hidden="true">{session.kind === 'chat' ? '💬' : '>_'}</span>
-        <span className="tab-mark" title={mark.label} aria-hidden="true">
+        <span className="tab-mark" {...tip(mark.label)} aria-hidden="true">
           {mark.mark || mark.label}
         </span>
         {session.state.phase === 'waiting' && session.state.estimated && <span className="tab-estimated">(estimated)</span>}
         <span>{session.label}</span>
       </button>
-      <button type="button" className="tab-close" aria-label={`Close ${session.label}`} title="Close" onClick={onClose}>
+      <button type="button" className="tab-close" aria-label={`Close ${session.label}`} {...tip('Close')} onClick={onClose}>
         ×
       </button>
     </span>

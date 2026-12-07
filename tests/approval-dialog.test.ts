@@ -56,7 +56,7 @@ test('the approval dialog is shown with only the Close button, and whatever it r
     const result = await openApprovalDialog(
       {
         confirmChain: async () => ({ ok: true, chainId: CHAIN, heads, unread: [] }),
-        showMessageBox: async (options) => {
+        showOwnerWindow: async (options) => {
           shown.push(options);
           return answer;
         },
@@ -69,7 +69,7 @@ test('the approval dialog is shown with only the Close button, and whatever it r
   assert.equal(shown.length, 3);
   for (const options of shown) {
     assert.deepEqual(options.buttons, [...APPROVAL_DIALOG_BUTTONS]);
-    assert.deepEqual([options.defaultId, options.cancelId, options.noLink], [0, 0, true]);
+    assert.deepEqual([options.type, options.defaultId, options.cancelId], ['none', 0, 0]);
   }
   assert.deepEqual(logged, ['approval.dialog_shown', 'approval.dialog_shown', 'approval.dialog_shown']);
 });
@@ -77,7 +77,7 @@ test('the approval dialog is shown with only the Close button, and whatever it r
 test('a chain that is no longer confirmed shows no dialog and returns the refusal', async () => {
   let shown = 0;
   const result = await openApprovalDialog(
-    { confirmChain: async () => ({ ok: false, error: 'This chain is not in the approval queue' }), showMessageBox: async () => void shown++, log: () => {} },
+    { confirmChain: async () => ({ ok: false, error: 'This chain is not in the approval queue' }), showOwnerWindow: async () => void shown++, log: () => {} },
     CHAIN,
   );
   assert.deepEqual(result, { ok: false, error: 'This chain is not in the approval queue' });

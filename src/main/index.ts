@@ -13,8 +13,11 @@ import { DiffReader } from './diff.ts';
 import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
 import { KeelUpdateNotices, VerdictNotices, WaitingNotices } from './notices.ts';
-import { openApprovalDialog, type ApprovalDialogOptions } from './approvalDialog.ts';
-import type { OwnerDialogOptions } from './ownerConfirm.ts';
+import appCss from '../renderer/styles/app.css?raw';
+import { openApprovalDialog } from './approvalDialog.ts';
+import { askInOwnerWindow } from './ownerWindow.ts';
+import { openOwnerWindow } from './ownerWindowElectron.ts';
+import type { OwnerWindowOptions } from './ownerWindowPage.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
@@ -88,7 +91,7 @@ async function main(): Promise<void> {
     metrics: (roots) => readMetrics(roots),
     pickFolder: () => pickFolder(window),
     quit: () => app.quit(),
-    openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showMessageBox: (options) => showMessageBox(window, options), log }, chainId),
+    openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showOwnerWindow: (options) => askOwner(window, options, log), log }, chainId),
   });
   registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, services, log);
   app.on('window-all-closed', () => app.quit());
@@ -236,7 +239,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     log,
     notifyChanged,
     now: () => new Date(),
-    askOwner: (options) => askOwner(currentWindow(), options),
+    askOwner: (options) => askOwner(currentWindow(), options, log),
   });
   await controller.restoreProjects();
   gate = new GateProvider({
@@ -325,13 +328,8 @@ function focusNoticeTarget(window: BrowserWindow | null, target: NoticeTarget): 
   window.webContents.send(EVENT_CHANNELS.noticeFocus, target);
 }
 
-function showMessageBox(window: BrowserWindow | null, options: ApprovalDialogOptions): Promise<unknown> {
-  return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
-}
-
-async function askOwner(window: BrowserWindow | null, options: OwnerDialogOptions): Promise<number> {
-  const answer = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
-  return answer.response;
+function askOwner(parent: BrowserWindow | null, options: OwnerWindowOptions, log: Logger): Promise<number> {
+  return askInOwnerWindow({ appCss, open: (page) => openOwnerWindow(parent, page), log }, options);
 }
 
 async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {

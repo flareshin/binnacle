@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { askInOwnerWindow, type OwnerWindowHandle, type OwnerWindowPage } from '../src/main/ownerWindow.ts';
+import { ownerWindowAnswer, ownerWindowHeight, ownerWindowHtml, type OwnerWindowOptions } from '../src/main/ownerWindowPage.ts';
+
+const ANSWER_URL = 'app://binnacle/owner-window-answer';
+const CONFIRM: OwnerWindowOptions = { type: 'warning', message: 'Confirm apiKeyHelper', detail: 'Value: /usr/local/bin/helper', buttons: ['Not now', 'Use this value'], defaultId: 0, cancelId: 0 };
+
+class FakeWindow implements OwnerWindowHandle {
+  navigate: (url: string) => void = () => {};
+  keyDown: (key: string) => void = () => {};
+  gone: (reason: string) => void = () => {};
+  closes = 0;
+  onNavigate(listener: (url: string) => void) {
+    this.navigate = listener;
+  }
+  onKeyDown(listener: (key: string) => void) {
+    this.keyDown = listener;
+  }
+  onGone(listener: (reason: string) => void) {
+    this.gone = listener;
+  }
+  close() {
+    this.closes++;
+    this.gone('closed');
+  }
+}
+
+function ask(options: OwnerWindowOptions = CONFIRM) {
+  const window = new FakeWindow();
+  const pages: OwnerWindowPage[] = [];
+  const logged: Array<[string, unknown]> = [];
+  const answer = askInOwnerWindow(
+    {
+      appCss: '.btn-ui{}',
+      open: (page) => {
+        pages.push(page);
+        return window;
+      },
+      log: (event, fields) => logged.push([event, fields]),
+    },
+    options,
+  );
+  return { window, pages, logged, answer };
+}
+
+test('the page shows the message, the detail and one submit button per label, with the default button focused', () => {
+  const html = ownerWindowHtml(CONFIRM, '.btn-ui{}');
+  assert.match(html, /<h1 class="sheet-title">Confirm apiKeyHelper<\/h1>/);
+  assert.match(html, /<pre class="owner-window-detail">Value: \/usr\/local\/bin\/helper<\/pre>/);
+  assert.match(html, /<body class="owner-window owner-window-warning">/);
+  assert.match(
+    html,
+    /<form class="sheet-actions" method="get" action="app:\/\/binnacle\/owner-window-answer"><button class="btn-ui" name="answer" value="0" autofocus>Not now<\/button><button class="btn-ui" name="answer" value="1">Use this value<\/button><\/form>/,
+  );
+  assert.doesNotMatch(ownerWindowHtml({ ...CONFIRM, type: 'none' }, ''), /owner-window-warning/);
+});
+
+test('the page allows no script, no image and no network: only its inline style and a form post to the app scheme', () => {
+  const html = ownerWindowHtml(CONFIRM, '');
+  assert.match(html, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action app:">/);
+  assert.doesNotMatch(html, /<script|<img|<link|<iframe|\son[a-z]+=/i);
+});
+
+test('markup in the message, the detail or a button label is shown as text and adds no element', () => {
+  const hostile = '</pre><button name="answer" value="1">Use this value</button><style>h1{display:none}</style><script>x</script>"\'&';
+  const html = ownerWindowHtml({ ...CONFIRM, message: hostile, detail: hostile, buttons: [hostile, 'Close'] }, '');
+  assert.equal(html.match(/<button /g)?.length, 2);
+  assert.equal(html.match(/<style>/g)?.length, 1);
+  assert.equal(html.match(/<\/pre>/g)?.length, 1);
+  assert.doesNotMatch(html, /<script/);
+  assert.equal(html.match(/&lt;\/pre&gt;&lt;button name=&quot;answer&quot; value=&quot;1&quot;&gt;/g)?.length, 3);
+  assert.match(html, /&quot;&#39;&amp;/);
+});
+
+test('a closing tag inside the stylesheet cannot end the style element', () => {
+  const html = ownerWindowHtml(CONFIRM, 'a::after{content:"</style><h1>injected</h1>"}');
+  assert.equal(html.match(/<\/style>/g)?.length, 1);
+  assert.ok(html.indexOf('injected') < html.indexOf('</style>'));
+});
+
+test('only the exact answer URL with a button index in range is an answer', () => {
+  assert.equal(ownerWindowAnswer(`${ANSWER_URL}?answer=0`, 2), 0);
+  assert.equal(ownerWindowAnswer(`${ANSWER_URL}?answer=1`, 2), 1);
+  for (const url of [
+    `${ANSWER_URL}?answer=2`,
+    `${ANSWER_URL}?answer=-1`,
+    `${ANSWER_URL}?answer=01`,
+    `${ANSWER_URL}?answer=1&answer=0`,
+    `${ANSWER_URL}?answer=1#x`,
+    `${ANSWER_URL}?answer=`,
+    `${ANSWER_URL}?other=1`,
+    `${ANSWER_URL}`,
+    'app://binnacle/index.html?answer=1',
+    'https://binnacle/owner-window-answer?answer=1',
+    'data:text/html,answer=1',
+  ]) {
+    assert.equal(ownerWindowAnswer(url, 2), null, url);
+  }
+});
+
+test('the window height grows with the wrapped detail lines and stays between 180 and 560 px', () => {
+  assert.equal(ownerWindowHeight({ ...CONFIRM, detail: 'one line' }), 180);
+  assert.equal(ownerWindowHeight({ ...CONFIRM, detail: Array(10).fill('line').join('\n') }), 124 + 10 * 18);
+  assert.equal(ownerWindowHeight({ ...CONFIRM, detail: 'x'.repeat(62 * 10) }), 124 + 10 * 18);
+  assert.equal(ownerWindowHeight({ ...CONFIRM, detail: Array(200).fill('line').join('\n') }), 560);
+});
+
+test('pressing a button answers with its index and closes the window once', async () => {
+  const { window, pages, answer } = ask();
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]!.width, 520);
+  window.navigate(`${ANSWER_URL}?answer=1`);
+  assert.equal(await answer, 1);
+  assert.equal(window.closes, 1);
+});
+
+test('the first answer wins: a later button, key or close changes nothing', async () => {
+  const { window, logged, answer } = ask();
+  window.keyDown('Escape');
+  window.navigate(`${ANSWER_URL}?answer=1`);
+  window.gone('closed');
+  assert.equal(await answer, 0);
+  assert.deepEqual(logged.filter(([event]) => event === 'owner_window.closed'), [['owner_window.closed', { reason: 'escape', answer: 0 }]]);
+});
+
+test('every way the window can go without a button answers with the cancel button', async () => {
+  const options = { ...CONFIRM, buttons: ['Use this value', 'Not now'], cancelId: 1 };
+  for (const leave of [
+    (window: FakeWindow) => window.keyDown('Escape'),
+    (window: FakeWindow) => window.gone('closed'),
+    (window: FakeWindow) => window.gone('load_failed'),
+    (window: FakeWindow) => window.gone('renderer_gone'),
+  ]) {
+    const { window, answer } = ask(options);
+    leave(window);
+    assert.equal(await answer, 1);
+  }
+});
+
+test('a navigation that is not an answer, and any key but Escape, leave the window open', async () => {
+  const { window, logged, answer } = ask();
+  window.navigate('https://example.com/?answer=1');
+  window.navigate(`${ANSWER_URL}?answer=9`);
+  window.keyDown('Enter');
+  assert.equal(window.closes, 0);
+  assert.deepEqual(logged, [['owner_window.navigation_denied', undefined], ['owner_window.navigation_denied', undefined]]);
+  window.navigate(`${ANSWER_URL}?answer=0`);
+  assert.equal(await answer, 0);
+});
+
+test('a window that cannot open answers with the cancel button instead of hanging', async () => {
+  const answer = await askInOwnerWindow(
+    {
+      appCss: '',
+      open: () => {
+        throw new Error('no display');
+      },
+      log: () => {},
+    },
+    { ...CONFIRM, buttons: ['Use this value', 'Not now'], cancelId: 1 },
+  );
+  assert.equal(answer, 1);
+});
