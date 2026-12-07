@@ -19,25 +19,26 @@ Tools like Orca and herdr run many agents. binnacle adds what was verified and w
 | Stack | Electron + TypeScript: React, xterm.js (WebGL), node-pty, Claude Agent SDK. The M0 spike can overturn this (§8). |
 | Sessions | Terminal sessions (the real `claude` CLI in a PTY) and chat sessions (Agent SDK, rendered as messages and cards). |
 | keel | keel-only for now. All keel access goes behind one `GateProvider` interface, so a generic provider can follow before open source. |
-| Users | A team first, open source later. No personal paths or company data in code or config. |
+| Users | A team first, open source later. Personal paths and company data stay out of code; anything machine-specific goes in settings. |
 | Tests | `node:test` files at `tests/**/*.test.ts`. That layout is the only one that keel's `keel test` counts *and* its precheck runs (keel `lib/precheck/select.ts:7`, `lib/precheck/testfile.ts:15`). |
 
 Why Electron:
-- **keel can verify it.** Among the candidate stacks, keel verifies only TypeScript end to end: its test-summary recognizer counts node and vitest output but not cargo, go or XCTest, and precheck treats only JS/TS as sources. Rust or Swift would put the security-critical code (the spawn allowlist, the environment, the PTY) where keel cannot look.
-- **The memory advantage is doubtful.** tauri-apps/tauri#5889 questions whether Tauri saves memory on macOS at all.
-- **WKWebView breaks Korean input.** xterm.js#6284 (open) drops in-place Korean IME edits there, which affects Tauri and Wails alike.
+- **keel can verify it.** Among the candidate stacks, keel verifies only TypeScript end to end: its test-summary recognizer counted node and vitest summaries but not cargo, go or XCTest (checked with hand-written summary strings, not real runs), and precheck treats only JS/TS as sources. Rust or Swift would put the security-critical code (the spawn allowlist, the environment, the PTY) where keel cannot look.
+- **The memory advantage is doubtful.** tauri-apps/tauri#5889 questions whether Tauri saves memory on macOS at all; the figures quoted from it (Electron 332 MB, Tauri 429 MB) are a reviewer's citation, not checked in the issue body.
+- **WKWebView breaks Korean input.** xterm.js#6284 (open): in Safari/WKWebView, Korean syllable composition delivers only the first jamo, which affects Tauri and Wails alike.
 - **The Agent SDK is TypeScript.** It runs in the main process with no sidecar.
-- **Orca's memory incidents trace mostly to process lifecycle**, not to Electron: #40261, #10493 and #19768.
+- **Orca's memory incidents trace mostly to process lifecycle** (#40261, #10493, #19768). Only #38522 and #45761 could plausibly be stack-related.
 
 ## 3. Scope
 
 In the MVP:
-- projects and worktrees;
+- projects and worktrees (removing a worktree only after a confirmation);
 - several sessions per worktree;
-- session state badges;
+- session state (working, waiting for input, ended, error) and per-session memory;
 - a gate panel and an approval queue;
 - a diff against the integration base;
-- notifications.
+- notifications when a session waits for input and when a review verdict lands;
+- one window, full width at every monitor size.
 
 Not in the MVP:
 - code editing (no LSP, debugger or extensions);
@@ -54,12 +55,12 @@ Not in the MVP:
   - `WorktreeManager`: the git CLI.
   - `SessionManager`: PTY and SDK sessions, one process group each.
   - `GateProvider`, implemented as `KeelGateProvider`.
-- **The renderer reaches main only through a typed preload and an allowlist of IPC calls.** Commands run from a fixed table through `execFile`.
+- **The renderer runs with contextIsolation and sandbox, and reaches main only through a typed preload and an allowlist of IPC calls.** Commands run from a fixed table through `execFile`. No approve, push or merge function exists at all.
 
 ```ts
 interface GateProvider {
   status(worktree: string): Promise<GateStatus>;   // ready, risk, reasons
-  chains(repo: string): Promise<ReviewChain[]>;    // verdict, approved
+  chains(repo: string): Promise<ReviewChain[]>;    // verdict, approved, score (unverified)
   approvalQueue(): Promise<ReviewChain[]>;         // from `show`: PASS, unapproved, auto_merge repos left out
   events(): AsyncIterable<GateEvent>;              // denies, verdicts, test runs
   approveHint(chain: ReviewChain): ApproveHint;    // text for the owner to type; binnacle never runs it
@@ -68,9 +69,9 @@ interface GateProvider {
 
 ### 4a. Chat sessions
 
-- **Start.** Use the Agent SDK with `pathToClaudeCodeExecutable` (a pinned path) and `env` (the allowlist). Set `settingSources` explicitly, so keel's plugin hooks load. Spike ④ verifies that on a real plugin install.
+- **Start.** Use the Agent SDK with `pathToClaudeCodeExecutable` (a pinned path) and `env` (the allowlist). Set `settingSources` explicitly to `user`, `project` and `local` instead of relying on the SDK default. Whether keel's plugin hooks then load is unverified until spike ④ checks it on a real plugin install.
 - **Fallback.** If hooks do not fire, use `claude -p --input-format stream-json --output-format stream-json` instead. keel already runs `claude -p` with hooks on.
-- **Background ceiling.** Set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` in the allowlisted environment and let binnacle enforce its own timeout. Print mode otherwise stops background tasks 10 minutes after the last turn.
+- **Background ceiling.** Set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` in the allowlisted environment and let binnacle enforce its own timeout. Print mode otherwise stops background tasks 10 minutes after the last turn. Whether this ceiling also applies on the SDK path is unverified.
 - **Permission cards.** Render permissions from `canUseTool`. A card allows once or for the rest of this session; binnacle never stores "always allow" past the session.
 - **Blocked cards.** Hooks run before `canUseTool`, so a keel deny appears as its own "blocked" card.
 - **Rendering.** Markdown has no raw HTML. The CSP is `default-src 'self'; img-src 'self' data:`. `setWindowOpenHandler` denies new windows, and external links open only after a confirmation that shows the URL.
@@ -84,9 +85,11 @@ binnacle never writes keel evidence and never runs push, merge or approve.
 | Data | Source | Tier |
 |---|---|---|
 | Push readiness and reasons | `keel evidence check --repo` | keel's judgment. Exit 0 = ready, 1 = not ready, anything else = unknown. `gated:false` is shown as "ungated". |
-| Chains and approval | `keel evidence show --repo` | Only `approved` is signed (Touch ID key). Everything else is keel's judgment. |
+| Chains and approval | `keel evidence show --repo` | Signed: approval and promote evidence only (Touch ID key), which `show` reports as `approved`. Everything else is keel's judgment. |
 | Hook denies | `logs/keel-fires.jsonl` | keel's judgment, joined to tabs by `session`. |
 | Scores, findings, test counts | `logs/keel-review-scores.jsonl`, `keel-findings.jsonl`, `keel-tests.jsonl` | Unverified. Shown as such and never used for a decision. |
+
+"keel's judgment" means unsigned evidence in a store git-guard protects by checking command spelling, which an interpreter can bypass (keel DESIGN 5.6a). Badges and the queue built from it are display-only.
 
 ### Approval
 
@@ -98,7 +101,7 @@ binnacle never writes keel evidence and never runs push, merge or approve.
 - **The owner types the command into their own Terminal.app.** There is no copy button, because an agent can rewrite the clipboard with `pbcopy`. For more certainty, the owner runs `keel evidence show --root <id>` there first.
 - **binnacle has no owner terminal of its own.** Push and merge work the same way.
 - **Chain ids are re-read from `show` and validated.** They must match `^[A-Za-z0-9._-]{8,64}$`. No agent-chosen string, such as a branch name, goes into the approve text.
-- **Touch ID proves presence, not intent.** The prompt text lets the owner tell binnacle's request apart from an agent's.
+- **Touch ID (or the login password) proves presence, not intent.** The prompt text lets the owner tell binnacle's request apart from an agent's.
 
 ### Process environment
 
@@ -111,7 +114,7 @@ binnacle never writes keel evidence and never runs push, merge or approve.
   
   keel-side prerequisite: a config-guard `env` check.
 - **Pinned paths.** binnacle runs `keel`, `node` and `claude` by pinned path. Hook commands still use the `node` on `PATH`, as keel registers them.
-- **Git calls.** Only these subcommands are allowed: `worktree`, `status`, `diff`, `log`, `fetch` and `rev-parse`. Every call passes `-c core.fsmonitor=false`. A post-checkout hook run by `worktree add` is in the bypass class keel already accepts (DESIGN 5.7a).
+- **Git calls.** Only these subcommands are allowed: `worktree`, `status`, `diff`, `log`, `fetch` and `rev-parse`. Every call passes `-c core.fsmonitor=false`. No push, merge, force or hook disabling; a test in this repo pins the allowlist. A post-checkout hook run by `worktree add` is in the bypass class keel already accepts (DESIGN 5.7a).
 - **Electron Fuses**, in packaged builds:
   - `RunAsNode`, `EnableNodeOptionsEnvironmentVariable` and `EnableNodeCliInspectArguments` are off;
   - `EnableEmbeddedAsarIntegrityValidation` and `OnlyLoadAppFromAsar` are on.
@@ -119,7 +122,7 @@ binnacle never writes keel evidence and never runs push, merge or approve.
   Unverified until the spike reads them back.
 - **Dev builds.** A dev build (`electron .`) runs from an agent-editable checkout with no fuses, so it never hosts sessions on gated repos.
 - **Terminal output.** OSC 52 is off in agent PTYs. The clipboard is untrusted, since an agent can also write it with `pbcopy`.
-- **macOS permissions.** binnacle requests no TCC permissions.
+- **macOS permissions.** binnacle requests no TCC permissions (child processes may inherit them; unverified).
 
 ### keel-side prerequisites (small keel branches)
 
@@ -132,32 +135,36 @@ binnacle never writes keel evidence and never runs push, merge or approve.
 - **Concurrent sessions.** binnacle caps how many run at once.
 - **Process groups.** Each session gets its own process group, killed whole when the session closes or the app quits.
 - **Orphans.** binnacle reaps orphans from an earlier run at startup.
-- **No daemon.** binnacle runs no daemon and no KeepAlive. A restart has a count cap and backoff, and there is no restart after a settings change.
+- **No daemon (MVP).** binnacle runs no daemon and no KeepAlive in the MVP. A restart has a count cap and backoff, and there is no restart after a settings change.
 - **Terminals.** Scrollback is capped, and the resources of hidden terminals are released.
-- **Memory budget.** Main samples renderer and own-process memory against a budget, warns, and reloads the renderer when the budget is exceeded.
+- **Memory budget.** binnacle shows memory per session and for its own processes. Main samples it against a warning threshold and a budget: it warns at the threshold and reloads the renderer when the budget is exceeded.
 - **Tests.** PTY, Electron and SDK sit behind interfaces that tests fake, because precheck runs plain node, where an Electron-ABI node-pty may not load (unverified). The real modules are checked by the packaged-build spike and by hand.
 
 ## 7. Open questions
 
-- **Do teammates use keel?** If not, binnacle needs a no-gate mode. M5 assumes they have keel, the overlay and `install-approver`.
+- **Session state source.** Claude Code hook events tell binnacle when a session works, waits or stops. `hooks` in settings.json is keel-owned and a direct edit counts as drift, so binnacle registers its hooks through an overlay `settings/*.json` fragment (keel DESIGN (g)). Agents can forge these events, so they are hints: binnacle re-reads keel and the process state. A Stop event does not mean the session ended, since ship-gate's Stop hook can continue the turn.
+- **Do teammates use keel?** Owner confirmation needed. If not, binnacle needs a no-gate mode. M5 assumes they have keel, the overlay and `install-approver` (which needs sudo).
+- **Repository.** Personal GitHub (private `flareshin/binnacle`), with no company data, since it will be open-sourced.
 - **Overlap with the Claude desktop app** (worktree sessions, diff, chat). binnacle does not try to match its chat polish. Its reason to exist is the gate panel, the approval queue, many repos in one view, and the invariants above.
 
 ## 8. Milestones
 
+No schedule estimates yet; they are set from the real pace after M0.
+
 | Stage | Content | Done when |
 |---|---|---|
-| Prerequisites | Register this repo in the overlay's `gated-repos.tsv` (owner's terminal). keel branches from §5. | Each keel branch passes keel's gate. |
+| Prerequisites | keel branches from §5. Register this repo in the overlay's `gated-repos.tsv` from the owner's terminal once M0 has its first test (owner decision 2026-12-07; `tests` is `required`). | Each keel branch passes keel's gate. |
 | M0 skeleton + spike | One window, one PTY session, one SDK chat session, the allowlist, the settings `env` scan, the data paths and the Fuses. Measures: ① to ⑦ below. | ①②③ recorded and inside the overturn bounds. ④ passes, or passes after switching to stream-json. ⑤⑥⑦ pass, with ⑥⑦ on the fused packaged build and the fuses read back. |
 | M1 parallel sessions | Projects, worktree creation, session tabs, badges, lifecycle, a session cap. | Three sessions run in three worktrees. Closing one leaves no child processes (test). |
 | M2 gate panel | `check` and `show`, deny events, the session to tab map, unverified labels, registry-change display. | Panel values equal `keel evidence check/show` output on a real keel worktree (automated comparison). |
-| M3 chat sessions | Messages, tool calls, and permission, question and blocked cards. | A stub test renders the cards. Live: a git-guard-denied write shows a blocked card and the same fires line in the panel. |
-| M4 approval, diff, notifications | The queue, the native approval dialog, the diff, notifications. | Automated: a fake GateProvider checks the dialog text that main re-read and the queue refresh. Manual: the owner approves once with real Touch ID in Terminal.app; the entry leaves the queue and `show` reports `approved: true`. |
+| M3 chat sessions | Messages, tool calls, and permission, question and blocked cards; switching to a terminal session in the same worktree. | A stub test renders the cards. Live: a git-guard-denied write shows a blocked card and the same fires line in the panel. |
+| M4 approval, diff, notifications | The queue, the native approval dialog, the diff, notifications. | Automated: a fake GateProvider checks the dialog text that main re-read, the Touch ID text and the queue refresh. The env allowlist has no test-only bypass. Manual: the owner approves once with real Touch ID in Terminal.app; the entry leaves the queue and `show` reports `approved: true`. |
 | M5 team release | Signing, notarization, Squirrel.Mac auto-update, a node-pty rebuild per Electron version in CI, install docs. | One teammate installs it and completes the M4 flow. |
 
 M0 spike measures:
-1. **Soak.** 8 sessions for 24 h. Sum the Electron processes only, not the `claude` children. Overturn the stack decision above 1.5 GB, or above 50 MB/h growth after warm-up.
+1. **Soak.** 8 sessions for 24 h. Sum the Electron processes only, not the `claude` children. Above 1.5 GB, or above 50 MB/h growth after warm-up, the stack decision is reopened: reconsider native Swift, which first needs Swift support in keel.
 2. **Throughput.** Replay 50 MB of recorded output into 8 WebGL terminals. Record p95 frame time and input latency.
-3. **Korean input.** Type a Korean greeting (annyeonghaseyo, five syllables) with the macOS 2-Set Korean input source, then Ctrl+C, Esc and Ctrl+J. Overturn if input is lost and cannot be fixed.
+3. **Korean input.** Type a Korean greeting (annyeonghaseyo, five syllables) with the macOS 2-Set Korean input source, then Ctrl+C, Esc and Ctrl+J. If the IME breaks and cannot be fixed, reopen the stack decision the same way.
 4. **SDK and hooks.**
    - On a real keel plugin install, a keel hook writes a fires line from an SDK session.
    - A background task longer than 10 minutes survives.
@@ -168,12 +175,12 @@ M0 spike measures:
    - An unlisted IPC call is refused.
    - `ps eww` shows only allowlisted variables.
    - A forbidden `env` in `settings.local.json` refuses the start, and stops a running session.
-   - Measure whether a live `env` change reaches hook processes. If it does, the watcher must stop the session before the next tool call. Otherwise work past M1 waits for keel's config-guard `env` check.
+   - Measure whether a live `env` change reaches hook processes. If it does, measure whether the watcher stops the session before the next tool call; that must pass. If it cannot, work past M1 waits for keel's config-guard `env` check.
 7. **Quit.** After quit, no `claude` processes remain.
 
 ## 9. Sources
 
 - **Orca** (stablyai/orca): MIT, TypeScript. Its package.json lists electron 45.6.1, node-pty, @xterm/xterm, monaco-editor and react (`gh api`, 2026-12-07). Memory issues #40261, #10493, #19768, #38522 and #45761. #16630 was retracted by its reporter.
 - **herdr** (ogulcancelik/herdr): Apache-2.0, Rust.
-- **Cursor 3.x** Agents Window: changelog 3.0 and 3.2.
-- **keel@fdf275d7:** `docs/DESIGN.md` §5.6, §5.6a, (c), (e), (f), (g); `lib/evidence/testrun.ts`; `lib/precheck/{select,testfile,consumers}.ts`; `hooks/config-guard`.
+- **Cursor 3.x** Agents Window: changelog 3.0. Memory reports come from forum search snippets, not read in full.
+- **keel@fdf275d7:** `docs/DESIGN.md` §5.6, §5.6a, (c), (e), (f), (g); (i); `lib/evidence/{testrun,readiness,registry,cli,verify}.ts`; `lib/precheck/{select,testfile,consumers}.ts`; `tests/approver-preload.ts`; `hooks/config-guard`.

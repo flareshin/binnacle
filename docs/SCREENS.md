@@ -7,7 +7,7 @@ This file lists the screen content and the rules any visual design must keep. Th
 One window, full width at every monitor size, with no side margins. `*` marks a reason that needs the keel merge-readiness prerequisite (DESIGN §5); until it lands, `check` reports push readiness only.
 
 ```
-┌─ binnacle ────────────────────────────────────────────────────── data ✓ · 412 MB ─┐
+┌─ binnacle ─────────────────────────────── data: ~/.claude (login shell) · 412 MB ─┐
 ├────────────────┬────────────────────────────────────────────┬─────────────────────┤
 │ PROJECTS     + │ feat-login ▸ [Terminal 1] [Chat 1] [+]     │ GATE · feat-login   │
 │                │ ┌────────────────────────────────────────┐ │ risk   standard     │
@@ -39,7 +39,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 ## Regions
 
 ### 1. Title bar
-- The keel data directory in use (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`), with a warning when one changed since last launch.
+- The keel data directory in use (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). These come from the login shell and are untrusted, so show them with a neutral mark, never a check; warn when one changed since last launch.
 - binnacle's own memory. Clicking it opens the per-process breakdown.
 
 ### 2. Sidebar (left)
@@ -98,12 +98,14 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 ## States the design must cover
 
 Each state below needs its own screen or banner, showing the reason in words:
-- **Session refused at start.** A settings file sets a forbidden `env` (such as `NODE_OPTIONS`). Show the file path and the variable name, with no Retry button until the file changes.
+- **Session refused at start.** A settings file sets a forbidden `env` (such as `NODE_OPTIONS`). Show the file path and the variable name. There is no Retry and no automatic restart; after fixing the file, the owner opens a new session.
 - **Session stopped mid-run** by the settings watcher, for the same reason. The tab keeps its history, read-only.
 - **Session cap reached.** `[+]` is disabled and shows how many run and what the cap is.
 - **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why.
 - **Dev build.** Sessions on gated repos are refused, with a note that only the packaged build may host them.
 - **keel data directory changed** since the last launch: a warning in the title bar.
+- **Restart limit reached.** A failing session hit its restart cap or backoff; show the count and the last error, and leave it stopped.
+- **Registry changed.** The repo's registry row differs from what binnacle saw before (an agent can edit it); a warning in the gate panel, with the old and new values.
 - **Gate unknown.** `check` failed or exited with a code other than 0 or 1. Show "unknown", never green.
 - **Empty states:** no projects, no worktrees, no sessions, and an empty approval queue.
 
@@ -112,8 +114,8 @@ Each state below needs its own screen or banner, showing the reason in words:
 1. **No action anywhere runs approve, push or merge.** The approval queue opens only the native dialog.
 2. **There is no owner terminal in the app.** Every terminal tab is an agent session.
 3. **Badges, the queue and the panel are display-only.** Nothing may look like a basis for approving.
-4. **Three trust levels look different:**
-   - signed (approval);
+4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted:
+   - keel reports signed (approval);
    - keel's judgment (verdict, readiness, denies);
    - unverified (scores, counts).
 5. **Blocked cards and permission cards are never confusable.**
