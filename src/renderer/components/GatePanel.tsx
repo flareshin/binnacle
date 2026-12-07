@@ -11,12 +11,14 @@ interface GatePanelProps {
   view: GateView | null;
   openSessions: SessionView[];
   onJumpToSession: (sessionId: string) => void;
+  tabs?: ReactNode;
   onClose?: () => void;
 }
 
-export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, onClose }: GatePanelProps) {
+export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, tabs, onClose }: GatePanelProps) {
   return (
     <aside className="gate-panel" aria-label="Gate" aria-busy={view?.checking ?? false}>
+      {tabs}
       <div className="gp-title-row">
         <div className="gp-section-title">{worktreeName ? `GATE · ${worktreeName}` : 'GATE'}</div>
         {onClose && (

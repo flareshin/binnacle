@@ -4,6 +4,7 @@ import type { ChildProcess, SpawnOptions as NodeSpawnOptions } from 'node:child_
 import type { AccountInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatItem } from '../../src/shared/chat.ts';
+import type { SessionDelivery } from '../../src/shared/delivery.ts';
 import type { SessionState } from '../../src/shared/ipc.ts';
 import type { ChatQuery, ChatQueryRequest } from '../../src/main/chat/chatQuery.ts';
 import { ChatSession, type ChatSessionEvents, type ChatSessionRequest } from '../../src/main/chat/chatSession.ts';
@@ -86,6 +87,7 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean }
   const items: ChatItem[] = [];
   const states: SessionState[] = [];
   const auths: ChatAuth[] = [];
+  const deliveries: SessionDelivery[] = [];
   const logs: Array<[string, Record<string, unknown>]> = [];
   const children: FakeChild[] = [];
   const queries: FakeQuery[] = [];
@@ -107,11 +109,11 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean }
         return child as unknown as ChildProcess;
       },
     },
-    { item: (item) => items.push(item), state: (state) => states.push(state), started: () => undefined, auth: (auth) => auths.push(auth) },
+    { item: (item) => items.push(item), state: (state) => states.push(state), started: () => undefined, auth: (auth) => auths.push(auth), delivery: (delivery) => deliveries.push(delivery) },
     { sessionId: SESSION_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' } },
   );
   const latest = (id: string) => [...items].reverse().find((item) => item.id === id);
-  return { session, items, states, auths, logs, children, query: queries[0]!, latest, advance: (ms: number) => (clock += ms), denies };
+  return { session, items, states, auths, deliveries, logs, children, query: queries[0]!, latest, advance: (ms: number) => (clock += ms), denies };
 }
 
 export function flush(): Promise<void> {

@@ -18,11 +18,12 @@ export const OWNER_WINDOW_WIDTH = 520;
 export const OWNER_WINDOW_TITLE = 'binnacle';
 const ANSWER_URL = 'app://binnacle/owner-window-answer';
 const ANSWER_FIELD = 'answer';
+const WARNING_BADGE = '<span class="gate-badge badge-amber">needs your decision</span>';
 const TOKEN_PATTERN = /^[A-Za-z0-9-]{16,64}$/;
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action app:";
 const MIN_HEIGHT = 180;
 const MAX_HEIGHT = 560;
-const FRAME_HEIGHT = 115;
+const FRAME_HEIGHT = 113;
 const CONTENT_WIDTH = 476;
 const TITLE_LINE_HEIGHT = 22;
 const TITLE_CHARS_PER_LINE = 56;
@@ -53,8 +54,8 @@ export function ownerWindowHtml(options: OwnerWindowOptions, appCss: string, ans
     `<title>${OWNER_WINDOW_TITLE}</title>`,
     `<style>${appCss.replaceAll('</', '<\\/')}</style>`,
     '</head>',
-    `<body class="owner-window${options.type === 'warning' ? ' owner-window-warning' : ''}">`,
-    `<h1 class="sheet-title">${escapeHtml(options.message)}</h1>`,
+    '<body class="owner-window">',
+    `<header class="owner-window-head"><h1 class="sheet-title">${escapeHtml(options.message)}</h1>${options.type === 'warning' ? WARNING_BADGE : ''}</header>`,
     `<div class="owner-window-content">${options.blocks.map(blockHtml).join('')}</div>`,
     `<form class="sheet-actions" method="get" action="${ANSWER_URL}/${answerToken}">${buttons}</form>`,
     '</body>',

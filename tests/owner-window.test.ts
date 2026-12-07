@@ -65,12 +65,20 @@ test('the page shows the message, key and value rows as the sheets draw them, pr
       `<div class="owner-window-content"><div class="owner-window-rows">${row('file', '/Users/owner/.claude/settings.json')}${row('value', '/usr/local/bin/helper')}</div><p class="sheet-text">Check it is yours.</p></div>`,
     ),
   );
-  assert.match(html, /<body class="owner-window owner-window-warning">/);
+  assert.match(html, /<body class="owner-window">/);
   assert.match(
     html,
     /<form class="sheet-actions" method="get" action="app:\/\/binnacle\/owner-window-answer\/3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d"><button class="btn-ui" name="answer" value="0" autofocus>Not now<\/button><button class="btn-ui" name="answer" value="1">Use this value<\/button><\/form>/,
   );
-  assert.doesNotMatch(ownerWindowHtml({ ...CONFIRM, type: 'none' }, '', TOKEN), /owner-window-warning/);
+});
+
+test('a warning page says in words beside the title that the owner must decide; a page that is not a warning has no badge', () => {
+  const warning = ownerWindowHtml(CONFIRM, '', TOKEN);
+  assert.match(warning, /<header class="owner-window-head"><h1 class="sheet-title">Confirm apiKeyHelper<\/h1><span class="gate-badge badge-amber">needs your decision<\/span><\/header>/);
+  const plain = ownerWindowHtml({ ...CONFIRM, type: 'none' }, '', TOKEN);
+  assert.match(plain, /<header class="owner-window-head"><h1 class="sheet-title">Confirm apiKeyHelper<\/h1><\/header>/);
+  assert.doesNotMatch(plain, /badge|needs your decision/);
+  for (const html of [warning, plain]) assert.doesNotMatch(html, /owner-window-warning/);
 });
 
 test('the page allows no script, no image and no network: only its inline style and a form post to the app scheme', () => {
@@ -85,7 +93,8 @@ test('markup in the message, a row key, a row value, the prose or a button label
   assert.equal(html.match(/<button /g)?.length, 2);
   assert.equal(html.match(/<style>/g)?.length, 1);
   assert.equal(html.match(/<div class="kv-row">/g)?.length, 1);
-  assert.equal(html.match(/<span /g)?.length, 3);
+  assert.equal(html.match(/<span /g)?.length, 4);
+  assert.equal(html.match(/<span class="gate-badge badge-amber">/g)?.length, 1);
   assert.equal(html.match(/<p /g)?.length, 1);
   assert.doesNotMatch(html, /<script/);
   assert.equal(html.match(/&lt;\/span&gt;&lt;\/div&gt;&lt;button name=&quot;answer&quot; value=&quot;1&quot;&gt;/g)?.length, 5);

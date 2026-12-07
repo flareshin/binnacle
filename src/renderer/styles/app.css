@@ -2149,13 +2149,20 @@ body.owner-window {
   flex-direction: column;
   padding: 20px 22px 18px;
   background: var(--bg-panel);
-  border-top: 2px solid transparent;
   user-select: none;
   cursor: default;
 }
 
-body.owner-window-warning {
-  border-top-color: var(--amber);
+.owner-window-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 10px;
+}
+
+.owner-window-head .sheet-title {
+  margin: 0;
 }
 
 .owner-window-content {
@@ -2176,4 +2183,353 @@ body.owner-window-warning {
   white-space: pre-wrap;
   word-break: normal;
   overflow-wrap: anywhere;
+}
+
+.panel-tabs {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 10px;
+}
+
+.panel-tab {
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.panel-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.panel-tab.active {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.dv-stage,
+.dv-step {
+  display: grid;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.dv-stage {
+  grid-template-columns: 44px 76px minmax(0, 1fr);
+}
+
+.dv-step {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.dv-status {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.dv-stage.current,
+.dv-step.current {
+  font-weight: 600;
+}
+
+.dv-text,
+.dv-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dv-agent + .dv-agent {
+  margin-top: 6px;
+}
+
+.dv-failed {
+  color: var(--rose);
+}
+
+.dv-agent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dv-agent-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.crab {
+  flex: none;
+  overflow: visible;
+}
+
+.crab g {
+  transform-box: fill-box;
+}
+
+.crab-run .crab-la {
+  animation: crab-step 0.5s steps(1) infinite;
+}
+
+.crab-run .crab-lb {
+  animation: crab-step 0.5s steps(1) infinite -0.25s;
+}
+
+.crab-run .crab-bd {
+  animation: crab-bob 0.5s steps(1) infinite -0.125s;
+}
+
+.crab-c-fable.crab-run {
+  animation: crab-float 1s ease-in-out infinite;
+}
+
+.crab-c-fable.crab-run .crab-la,
+.crab-c-fable.crab-run .crab-lb,
+.crab-c-fable.crab-run .crab-bd {
+  animation: none;
+}
+
+.crab-c-fable.crab-run .crab-ant {
+  animation: crab-blink 1s steps(1) infinite;
+}
+
+.crab-c-fable.crab-run .crab-star {
+  animation: crab-blink 0.5s steps(1) infinite -0.25s;
+}
+
+.crab-c-heavy.crab-run .crab-it {
+  animation: crab-scan 1s steps(1) infinite;
+}
+
+.crab-c-heavy.crab-run .crab-gl {
+  animation: crab-blink 1s steps(1) infinite -0.5s;
+}
+
+.crab-c-careful.crab-run .crab-it {
+  transform-origin: 100% 100%;
+  animation: crab-twist 0.5s ease-in-out infinite;
+}
+
+.crab-c-medium.crab-run .crab-pan {
+  transform-origin: 0 50%;
+  animation: crab-tilt 1s ease-in-out infinite;
+}
+
+.crab-c-medium.crab-run .crab-egg {
+  animation: crab-flip 1s ease-in-out infinite;
+}
+
+.crab-c-light.crab-run .crab-la {
+  animation-duration: 0.25s;
+}
+
+.crab-c-light.crab-run .crab-lb {
+  animation-duration: 0.25s;
+  animation-delay: -0.125s;
+}
+
+.crab-c-light.crab-run .crab-flag {
+  transform-origin: 0 50%;
+  animation: crab-wave 0.25s steps(1) infinite;
+}
+
+.crab-c-explore.crab-run .crab-it {
+  transform-origin: 50% 100%;
+  animation: crab-fence 0.5s ease-in-out infinite;
+}
+
+.crab-done {
+  transform-origin: 50% 100%;
+  animation: crab-dance 0.8s steps(1) infinite;
+}
+
+.crab-done .crab-la {
+  animation: crab-step 0.4s steps(1) infinite;
+}
+
+.crab-done .crab-lb {
+  animation: crab-step 0.4s steps(1) infinite -0.2s;
+}
+
+.crab-boom {
+  transform-origin: center;
+  animation: crab-boom 1.2s ease-out infinite both;
+}
+
+.crab-boom-2 {
+  animation-delay: 0.4s;
+}
+
+.crab-boom-3 {
+  animation-delay: 0.8s;
+}
+
+.crab-sad .crab-bd {
+  animation: crab-sigh 2.4s steps(1) infinite;
+}
+
+.crab-sad .crab-tear {
+  animation: crab-drip 1.6s steps(4) infinite;
+}
+
+.crab-drop {
+  animation: crab-drip 1.2s steps(4) infinite;
+}
+
+.crab-drop-2 {
+  animation-delay: -0.4s;
+}
+
+.crab-drop-3 {
+  animation-delay: -0.8s;
+}
+
+.crab-rest .crab-bd {
+  animation: crab-sigh 3s steps(1) infinite;
+}
+
+.crab-zz {
+  animation: crab-zz 3s ease-in-out infinite both;
+}
+
+.crab-zz-2 {
+  animation-delay: 1s;
+}
+
+.crab-zz-3 {
+  animation-delay: 2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crab .crab-boom {
+    display: none;
+  }
+}
+
+@keyframes crab-step {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes crab-bob {
+  50% {
+    transform: translateY(1px);
+  }
+}
+
+@keyframes crab-float {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes crab-blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes crab-scan {
+  25% {
+    transform: translate(-1px, 1px);
+  }
+  50% {
+    transform: translate(-2px, 2px);
+  }
+  75% {
+    transform: translate(-1px, 1px);
+  }
+}
+
+@keyframes crab-twist {
+  50% {
+    transform: rotate(-35deg);
+  }
+}
+
+@keyframes crab-tilt {
+  20%,
+  40% {
+    transform: rotate(-12deg);
+  }
+}
+
+@keyframes crab-flip {
+  30% {
+    transform: translateY(-5px) scaleY(-1);
+  }
+  60% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes crab-wave {
+  50% {
+    transform: skewY(-12deg) scaleX(0.85);
+  }
+}
+
+@keyframes crab-fence {
+  50% {
+    transform: rotate(25deg);
+  }
+}
+
+@keyframes crab-dance {
+  25% {
+    transform: translate(-1px, -2px) rotate(-10deg);
+  }
+  50% {
+    transform: none;
+  }
+  75% {
+    transform: translate(1px, -2px) rotate(10deg);
+  }
+}
+
+@keyframes crab-boom {
+  0% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  10%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes crab-sigh {
+  50% {
+    transform: translateY(1px);
+  }
+}
+
+@keyframes crab-drip {
+  100% {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+}
+
+@keyframes crab-zz {
+  0% {
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-3px);
+    opacity: 0;
+  }
 }

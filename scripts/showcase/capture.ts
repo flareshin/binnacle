@@ -38,6 +38,7 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'tool-expanded', scene: 'workspace', width: 1440, height: 900, clicks: ['.diff-header', '.tool-row'] },
   { name: 'gate-rail-1000', scene: 'workspace', width: 1000, height: 760 },
   { name: 'gate-overlay-1000', scene: 'workspace', width: 1000, height: 760, clicks: ['.rail-toggle'] },
+  { name: 'delivery-tab', scene: 'workspace', width: 1440, height: 900, clicks: ['.panel-tab:last-child'] },
   { name: 'compact-850', scene: 'workspace', width: 850, height: 760 },
   { name: 'data-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:not(.auth-chip)'] },
   { name: 'memory-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:last-of-type'] },

@@ -93,6 +93,7 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   const session = '00000000-0000-4000-8000-0000000000c1';
   assert.deepEqual(await invoke(INVOKE_CHANNELS.createChat, '/Users/owner/git/keel'), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.chatItems, '../x'), []);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.chatDelivery, '../x'), { plan: [], agents: [] });
   assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, '   '), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, 'x'.repeat(64 * 1024 + 1)), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatSend, 'not-a-uuid', 'hi'), false);

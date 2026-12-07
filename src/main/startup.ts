@@ -1,3 +1,4 @@
+import { EMPTY_DELIVERY } from '../shared/delivery.ts';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS } from '../shared/paneWidths.ts';
@@ -114,6 +115,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
     chatItems: (sessionId) => started?.sessions.chat(sessionId)?.items() ?? [],
+    chatDelivery: (sessionId) => started?.sessions.chat(sessionId)?.delivery() ?? EMPTY_DELIVERY,
     chatSend: (sessionId, text) => started?.sessions.chat(sessionId)?.send(text) ?? false,
     chatStop: async (sessionId) => started?.sessions.chat(sessionId)?.stop(),
     chatPermission: (sessionId, itemId, choice) => started?.sessions.chat(sessionId)?.answerPermission(itemId, choice) ?? false,

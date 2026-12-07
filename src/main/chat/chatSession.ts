@@ -1,6 +1,7 @@
 import type { AccountInfo, CanUseTool, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
 import { CHAT_PERMISSION_MODE, MAX_QUESTIONS, type ChatItem, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import type { SessionDelivery } from '../../shared/delivery.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
@@ -8,6 +9,7 @@ import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts'
 import { assistantParts, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import type { ChatQuery, ChatQueryStarter } from './chatQuery.ts';
+import { DeliveryTracker } from './deliveryTracker.ts';
 import { InputQueue } from './inputQueue.ts';
 
 export const QUESTION_TOOL = 'AskUserQuestion';
@@ -28,6 +30,7 @@ export interface ChatSessionEvents {
   state(state: SessionState): void;
   started(pid: number): void;
   auth(auth: ChatAuth): void;
+  delivery(delivery: SessionDelivery): void;
 }
 
 export interface ChatSessionDeps {
@@ -52,6 +55,7 @@ export class ChatSession {
   readonly #toolStartedAt = new Map<string, number>();
   readonly #allowedThisSession = new Set<string>();
   readonly #shownDenies = new Set<string>();
+  readonly #delivery = new DeliveryTracker();
   readonly #query: ChatQuery;
   #state: SessionState = { phase: 'starting' };
   #turnRunning = false;
@@ -97,6 +101,10 @@ export class ChatSession {
 
   items(): ChatItem[] {
     return [...this.#items.values()];
+  }
+
+  delivery(): SessionDelivery {
+    return this.#delivery.view();
   }
 
   send(text: string): boolean {
@@ -165,6 +173,7 @@ export class ChatSession {
     else if (message.type === 'user') this.#onToolResults(message.message.content);
     else if (message.type === 'result') this.#onResult(message.subtype, 'errors' in message ? message.errors : [], message.is_error);
     else if (message.type === 'system' && message.subtype === 'init') this.#onInit(message.permissionMode, message.apiKeySource ?? null);
+    if (this.#delivery.noteMessage(message)) this.#events.delivery(this.#delivery.view());
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
 
@@ -336,6 +345,7 @@ export class ChatSession {
   #finish(error: unknown): void {
     this.#turnRunning = false;
     this.#cancelPending();
+    if (this.#delivery.stopLiveAgents()) this.#events.delivery(this.#delivery.view());
     if (error !== null && !this.#closed) {
       const message = errorText(error);
       this.#deps.log('chat.failed', { sessionId: this.#request.sessionId, message, stderrTail: this.#stderrTail.slice(-400) });
