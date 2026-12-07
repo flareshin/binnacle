@@ -68,6 +68,11 @@ export function PluginDirsSheet({ file, value, onUse, onClose }: { file: string;
   );
 }
 
+function baseSourceLabel(bases: Extract<BaseBranchList, { ok: true }>): string {
+  if (bases.fetchFailed !== null) return `(${bases.source}, not fetched: ${bases.fetchFailed})`;
+  return bases.source === 'local' ? '(local, no remote)' : '(fetched remote)';
+}
+
 export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; project: ProjectView; onDone: () => void }) {
   const [bases, setBases] = useState<BaseBranchList | null>(null);
   const [base, setBase] = useState('');
@@ -112,7 +117,7 @@ export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; p
           }}
         >
           <label className="field">
-            <span>Base branch {bases.source === 'local' ? '(local, no remote)' : '(fetched remote)'}</span>
+            <span>Base branch {baseSourceLabel(bases)}</span>
             <select value={base} onChange={(event) => setBase(event.target.value)}>
               {bases.bases.map((name) => (
                 <option key={name} value={name}>

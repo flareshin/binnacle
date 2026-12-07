@@ -11,7 +11,7 @@ test('a repo without a remote offers its local branches as bases', async (t) => 
   t.after(box.cleanup);
   const repo = box.initRepo('solo');
   box.fixtureGit(repo, 'branch', 'develop');
-  assert.deepEqual(await fetchBaseBranches(box.git, repo), { ok: true, source: 'local', bases: ['develop', 'main'] });
+  assert.deepEqual(await fetchBaseBranches(box.git, repo), { ok: true, source: 'local', bases: ['develop', 'main'], fetchFailed: null });
 });
 
 test('a cloned repo offers fetched remote branches without origin/HEAD', async (t) => {
@@ -21,18 +21,20 @@ test('a cloned repo offers fetched remote branches without origin/HEAD', async (
   box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
   box.fixtureGit(upstream, 'branch', 'release');
   const result = await fetchBaseBranches(box.git, path.join(box.dir, 'clone'));
-  assert.deepEqual(result, { ok: true, source: 'remote', bases: ['origin/main', 'origin/release'] });
+  assert.deepEqual(result, { ok: true, source: 'remote', bases: ['origin/main', 'origin/release'], fetchFailed: null });
 });
 
-test('an unreachable remote reports Fetch failed with git\'s reason', async (t) => {
+test('an unreachable remote still lists the branches already known, labelled not fetched with git\'s reason', async (t) => {
   const box = gitSandbox();
   t.after(box.cleanup);
   const upstream = box.initRepo('upstream');
   box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
   renameSync(upstream, `${upstream}-moved`);
   const result = await fetchBaseBranches(box.git, path.join(box.dir, 'clone'));
-  assert.equal(result.ok, false);
-  assert.match(!result.ok ? result.error : '', /^Fetch failed: .+/);
+  assert.ok(result.ok);
+  assert.equal(result.source, 'remote');
+  assert.deepEqual(result.bases, ['origin/main']);
+  assert.match(result.fetchFailed ?? '', /.+/);
 });
 
 test('a worktree is created next to the repo on a new branch from the chosen base', async (t) => {

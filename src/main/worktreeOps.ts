@@ -1,4 +1,4 @@
-import type { BaseBranchList, CreateWorktreeResult, RemoveWorktreeResult } from '../shared/ipc.ts';
+import type { BaseBranchList, BaseBranches, CreateWorktreeResult, RemoveWorktreeResult } from '../shared/ipc.ts';
 import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts';
 import { isBranchName, isWorktreeFolder, type GitResult, type GitRunner } from './git.ts';
 
@@ -9,11 +9,12 @@ export type PathExists = (file: string) => boolean;
 
 export async function fetchBaseBranches(git: GitRunner, root: string): Promise<BaseBranchList> {
   const fetched = await git('fetchAll', root);
-  if (!fetched.ok) return { ok: false, error: `Fetch failed: ${firstLine(fetched)}` };
-  return listBaseBranches(git, root);
+  const listed = await listBaseBranches(git, root);
+  if (!listed.ok) return listed;
+  return { ...listed, fetchFailed: fetched.ok ? null : firstLine(fetched) };
 }
 
-export async function listBaseBranches(git: GitRunner, root: string): Promise<BaseBranchList> {
+export async function listBaseBranches(git: GitRunner, root: string): Promise<BaseBranches> {
   const remote = await git('remoteBranches', root);
   if (!remote.ok) return { ok: false, error: `Git failed: ${firstLine(remote)}` };
   const remoteBases = refNames(remote.stdout, REMOTE_PREFIX);
