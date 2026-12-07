@@ -18,3 +18,11 @@ test('the composer and the terminal take focus only when the focus shortcut fire
     assert.equal(source.match(/\.focus\(\)/g)?.length, 1, `${file} calls focus() outside the focus-signal effect`);
   }
 });
+
+test('a view mounted after an earlier shortcut does not take focus: it focuses only when the signal moves past its mount-time value', () => {
+  for (const file of ['terminal/TerminalView.tsx', 'chat/ChatView.tsx']) {
+    const source = readFileSync(path.join(RENDERER, file), 'utf8');
+    assert.match(source, /const handledFocusSignal = useRef\(focusSignal\);/, file);
+    assert.match(source, /if \(focusSignal === handledFocusSignal\.current\) return;\n\s+handledFocusSignal\.current = focusSignal;/, file);
+  }
+});

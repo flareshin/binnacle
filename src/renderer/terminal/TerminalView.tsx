@@ -70,8 +70,11 @@ export function TerminalView({ api, router, sessionId, state, visible, focusSign
     if (visible && hostRef.current && hostRef.current.offsetWidth > 0) fitRef.current?.();
   }, [ended, visible]);
 
+  const handledFocusSignal = useRef(focusSignal);
   useEffect(() => {
-    if (focusSignal > 0 && visible) terminalRef.current?.focus();
+    if (focusSignal === handledFocusSignal.current) return;
+    handledFocusSignal.current = focusSignal;
+    if (visible) terminalRef.current?.focus();
   }, [focusSignal]);
 
   return (

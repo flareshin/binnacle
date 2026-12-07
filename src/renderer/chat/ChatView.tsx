@@ -43,8 +43,11 @@ export function ChatView({ api, sessionId, state, items, visible, focusSignal }:
     if (atBottom && visible) jumpToLatest();
   }, [items, atBottom, visible, jumpToLatest]);
 
+  const handledFocusSignal = useRef(focusSignal);
   useEffect(() => {
-    if (visible && focusSignal > 0) inputRef.current?.focus();
+    if (focusSignal === handledFocusSignal.current) return;
+    handledFocusSignal.current = focusSignal;
+    if (visible) inputRef.current?.focus();
   }, [focusSignal]);
 
   useEffect(() => {
