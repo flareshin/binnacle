@@ -2,6 +2,7 @@ import { PREVIOUS_BUNDLE_NAME, UPDATE_OFF_TEXT, type UpdateState, type UpdateVie
 
 const PERCENT = 100;
 const NOT_INSTALLED = 'The update could not be installed';
+const TOOL_FAILED = 'tool_failed';
 
 export const INSTALL_FAILURE_TEXT: ReadonlyMap<string, string> = new Map([
   ['still_running', `${NOT_INSTALLED}: binnacle was still running.`],
@@ -10,6 +11,7 @@ export const INSTALL_FAILURE_TEXT: ReadonlyMap<string, string> = new Map([
   ['not_restored', `${NOT_INSTALLED}, and the previous app could not be put back. It is in the hidden folder ${PREVIOUS_BUNDLE_NAME} beside where binnacle was installed. Download binnacle again.`],
   ['check_failed', `${NOT_INSTALLED}: the downloaded version failed its check again at restart, so the installed app was left as it was.`],
   ['sessions_not_closed', `${NOT_INSTALLED}: the sessions did not close cleanly, so the installed app was left as it was.`],
+  [TOOL_FAILED, `${NOT_INSTALLED}: a system tool could not run, so the installed app was left as it was. binnacle tries the update again at the next check.`],
   ['unknown', `${NOT_INSTALLED}.`],
 ]);
 
@@ -28,6 +30,7 @@ export function updateStatusText(view: UpdateView): string {
     case 'ready':
       return `${state.version} is ready to install.`;
     case 'failed':
+      if (state.reason === TOOL_FAILED && (state.step === 'verify' || state.step === 'install')) return installFailureText(TOOL_FAILED);
       if (state.step === 'install') return INSTALL_FAILURE_TEXT.get(state.reason) ?? `${NOT_INSTALLED}: the downloaded version failed its check (${state.reason}).`;
       return `Update failed at ${state.step}: ${state.reason}`;
   }

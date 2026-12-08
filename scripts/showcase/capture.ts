@@ -14,6 +14,11 @@ const THEMES = ['dark', 'light'] as const;
 const SCALE_FACTOR = 2;
 const SETTLE_MS = 700;
 const CLIP_MARGIN_PX = 12;
+const ARTIFACTS_TAB = '#panel-tab-artifacts';
+const DELIVERY_TAB = '#panel-tab-delivery';
+const REPORT_ROW = artifactRow('docs/login-rate-limit-report.md');
+const IMAGE_ROW = artifactRow('docs/login-flow.png');
+const PAGE_SOURCE_ROW = artifactRow('docs/preview.html');
 const ONE_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 type Theme = (typeof THEMES)[number];
@@ -38,6 +43,7 @@ const README_SHOTS: Shot[] = [
   { name: 'gate-and-approval', scene: 'workspace', width: 1100, height: 640, clicks: ['.diff-header'] },
   { name: 'feature-gate', scene: 'workspace', width: 1100, height: 480, clip: ['.gate-panel'] },
   { name: 'feature-session', scene: 'terminal', width: 1100, height: 700, clicks: ['.diff-file-row'], clip: ['.center-pane'] },
+  { name: 'feature-artifacts', scene: 'workspace', width: 1100, height: 760, clicks: [ARTIFACTS_TAB, REPORT_ROW], clip: ['.gate-panel'] },
   { name: 'feature-cards', scene: 'cards', width: 1100, height: 900, clicks: ['.diff-header'], clip: ['.chat-pane:not([hidden]) .chat-scroll'] },
 ];
 
@@ -47,7 +53,11 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'tool-expanded', scene: 'workspace', width: 1440, height: 900, clicks: ['.diff-header', '.tool-row'] },
   { name: 'gate-rail-1000', scene: 'workspace', width: 1000, height: 760 },
   { name: 'gate-overlay-1000', scene: 'workspace', width: 1000, height: 760, clicks: ['.rail-toggle'] },
-  { name: 'delivery-tab', scene: 'workspace', width: 1440, height: 900, clicks: ['.panel-tab:last-child'] },
+  { name: 'delivery-tab', scene: 'workspace', width: 1440, height: 900, clicks: [DELIVERY_TAB] },
+  { name: 'artifacts-list', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB] },
+  { name: 'artifacts-markdown', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, REPORT_ROW] },
+  { name: 'artifacts-image', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, IMAGE_ROW] },
+  { name: 'artifacts-page-source', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, PAGE_SOURCE_ROW] },
   { name: 'compact-850', scene: 'workspace', width: 850, height: 760 },
   { name: 'data-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:not(.auth-chip)'] },
   { name: 'memory-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:last-of-type'] },
@@ -81,6 +91,10 @@ app.on('window-all-closed', keepRunningBetweenShots);
 void app.whenReady().then(captureAll);
 
 function keepRunningBetweenShots(): void {}
+
+function artifactRow(name: string): string {
+  return `.artifact-row[data-tip^="${name}\\a "]`;
+}
 
 async function captureAll(): Promise<void> {
   const server = await createServer({

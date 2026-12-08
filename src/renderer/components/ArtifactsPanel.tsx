@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ArtifactContent, ArtifactList, ArtifactMeta, ArtifactTextFormat } from '../../shared/artifacts.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
+import { markdownTree } from '../chat/markdown.ts';
 import { MarkdownTree } from '../chat/MarkdownView.tsx';
 import {
   ARTIFACTS_POLL_MS,
-  artifactMarkdownTree,
   artifactMetaText,
   CUT_TEXT,
   EMPTY_ARTIFACTS_TEXT,
   LatestRequest,
   modifiedTip,
-  MORE_ARTIFACTS_TEXT,
+  moreArtifactsText,
   nameParts,
   NO_LONGER_LISTED,
   PLAIN_MARKDOWN_TEXT,
@@ -45,7 +45,11 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
 
   const readListed = useCallback(
     async (listed: ArtifactList, name: string, ticket: RequestTicket) => {
-      const item = listed.kind === 'read' ? listed.items.find((candidate) => candidate.name === name) : undefined;
+      if (listed.kind === 'failed') {
+        setContent(null);
+        return;
+      }
+      const item = listed.items.find((candidate) => candidate.name === name);
       if (item === undefined) {
         setContent({ kind: 'refused', reason: NO_LONGER_LISTED });
         return;
@@ -91,6 +95,7 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
   const back = () => {
     setFocusName(openName);
     onOpenName(null);
+    setList(null);
     setContent(null);
     void refresh(null);
   };
@@ -153,6 +158,7 @@ export function ArtifactsView(props: ArtifactsViewProps) {
         <ArtifactDetail
           name={openName}
           item={listed.find((item) => item.name === openName) ?? null}
+          listError={list?.kind === 'failed' ? list.error : null}
           content={props.content}
           now={props.now}
           focusBack={props.focusBack}
@@ -176,32 +182,32 @@ interface ArtifactListViewProps {
 
 function ArtifactListView({ list, now, focusName, onOpen, onRefresh, onFocused }: ArtifactListViewProps) {
   const rows = useRef(new Map<string, HTMLButtonElement>());
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const [stopName, setStopName] = useState<string | null>(null);
   const items = list?.kind === 'read' ? list.items : [];
   const tabStop = items.some((item) => item.name === stopName) ? stopName : (items[0]?.name ?? null);
 
   useEffect(() => {
     if (focusName === null) return;
-    const row = rows.current.get(focusName);
-    if (row === undefined && list === null) return;
-    row?.focus();
-    if (row !== undefined) setStopName(focusName);
+    if (list === null) return;
+    const rowName = rows.current.has(focusName) ? focusName : (rows.current.keys().next().value ?? null);
+    if (rowName === null) refreshButton.current?.focus();
+    else {
+      rows.current.get(rowName)?.focus();
+      setStopName(rowName);
+    }
     onFocused();
   }, [focusName, list, onFocused]);
 
   return (
     <>
       <div className="artifact-toolbar">
-        <button type="button" className="link-btn" onClick={onRefresh}>
+        <button type="button" className="link-btn" ref={refreshButton} onClick={onRefresh}>
           Refresh
         </button>
       </div>
       {list === null && <div className="placeholder-note">{READING_TEXT}</div>}
-      {list?.kind === 'failed' && (
-        <div className="inline-error artifact-error" role="alert">
-          Files could not be listed: {list.error}
-        </div>
-      )}
+      {list?.kind === 'failed' && <ListFailure error={list.error} />}
       {list?.kind === 'read' && items.length === 0 && <div className="placeholder-note">{EMPTY_ARTIFACTS_TEXT}</div>}
       {items.length > 0 && (
         <ul
@@ -230,7 +236,7 @@ function ArtifactListView({ list, now, focusName, onOpen, onRefresh, onFocused }
           ))}
         </ul>
       )}
-      {list?.kind === 'read' && list.more && <div className="gp-detail artifact-more">{MORE_ARTIFACTS_TEXT}</div>}
+      {list?.kind === 'read' && list.more && <div className="gp-detail artifact-more">{moreArtifactsText(items.length)}</div>}
     </>
   );
 }
@@ -270,6 +276,7 @@ function ArtifactRow({ item, now, isTabStop, rowRef, onOpen, onFocus }: Artifact
 interface ArtifactDetailProps {
   name: string;
   item: ArtifactMeta | null;
+  listError: string | null;
   content: ArtifactContent | null;
   now: Date;
   focusBack: boolean;
@@ -278,7 +285,7 @@ interface ArtifactDetailProps {
   onBackFocused: () => void;
 }
 
-function ArtifactDetail({ name, item, content, now, focusBack, onBack, onRefresh, onBackFocused }: ArtifactDetailProps) {
+function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack, onRefresh, onBackFocused }: ArtifactDetailProps) {
   const backButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!focusBack) return;
@@ -304,7 +311,15 @@ function ArtifactDetail({ name, item, content, now, focusBack, onBack, onRefresh
       <div className="artifact-detail-name">{name}</div>
       <div className="gp-unverified">{UNVERIFIED_FILE_TEXT}</div>
       {item !== null && <div className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</div>}
-      <ArtifactBody name={name} content={content} />
+      {listError === null ? <ArtifactBody name={name} content={content} /> : <ListFailure error={listError} />}
+    </div>
+  );
+}
+
+function ListFailure({ error }: { error: string }) {
+  return (
+    <div className="inline-error artifact-error" role="alert">
+      Files could not be listed: {error}
     </div>
   );
 }
@@ -330,7 +345,7 @@ function ArtifactBody({ name, content }: { name: string; content: ArtifactConten
 }
 
 function ArtifactText({ name, format, text, cut }: { name: string; format: ArtifactTextFormat; text: string; cut: boolean }) {
-  const tree = useMemo(() => (format === 'markdown' ? artifactMarkdownTree(text) : null), [format, text]);
+  const tree = useMemo(() => (format === 'markdown' ? markdownTree(text) : null), [format, text]);
   const region = { role: 'region', 'aria-label': `Content of ${name}`, tabIndex: 0 } as const;
   return (
     <>

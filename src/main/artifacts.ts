@@ -3,7 +3,7 @@ import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { artifactTypeOf, MAX_LISTED_ARTIFACTS, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactType } from '../shared/artifacts.ts';
 import { hasUnseenNameChars } from '../shared/singleLine.ts';
-import { readArtifactFile } from './artifactFile.ts';
+import { hasDotOrEmptyPart, readArtifactFile } from './artifactFile.ts';
 import type { GitRunner } from './git.ts';
 import { gitFailureLine } from './worktreeOps.ts';
 
@@ -12,6 +12,8 @@ const NOT_LISTED = 'This file is not in the current list; refresh the list.';
 const VANISHED_CODES: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR']);
 const ASAR_FOLDER = /\.asar$/i;
 const ID_BYTES = 12;
+
+export type ArtifactFileReader = (worktreeRoot: string, name: string, type: ArtifactType) => Promise<ArtifactContent>;
 
 interface Listed {
   ids: Map<string, string>;
@@ -25,12 +27,16 @@ export function newArtifactId(): string {
 export class ArtifactReader {
   readonly #git: GitRunner;
   readonly #worktreePath: (worktreeId: string) => string | null;
+  readonly #readFile: ArtifactFileReader;
   readonly #listed = new Map<string, Listed>();
   readonly #running = new Map<string, Promise<ArtifactList>>();
+  readonly #reading = new Map<string, Promise<ArtifactContent>>();
+  #lastRead: Promise<unknown> = Promise.resolve();
 
-  constructor(git: GitRunner, worktreePath: (worktreeId: string) => string | null) {
+  constructor(git: GitRunner, worktreePath: (worktreeId: string) => string | null, readFile: ArtifactFileReader = readArtifactFile) {
     this.#git = git;
     this.#worktreePath = worktreePath;
+    this.#readFile = readFile;
   }
 
   list(worktreeId: string): Promise<ArtifactList> {
@@ -41,11 +47,26 @@ export class ArtifactReader {
     return started;
   }
 
-  async read(worktreeId: string, artifactId: string): Promise<ArtifactContent> {
+  read(worktreeId: string, artifactId: string): Promise<ArtifactContent> {
+    const key = `${worktreeId}\0${artifactId}`;
+    const shared = this.#reading.get(key);
+    if (shared) return shared;
+    const started = this.#afterEarlierReads(() => this.#read(worktreeId, artifactId)).finally(() => this.#reading.delete(key));
+    this.#reading.set(key, started);
+    return started;
+  }
+
+  #afterEarlierReads(read: () => Promise<ArtifactContent>): Promise<ArtifactContent> {
+    const run = this.#lastRead.then(read, read);
+    this.#lastRead = run.catch(() => undefined);
+    return run;
+  }
+
+  async #read(worktreeId: string, artifactId: string): Promise<ArtifactContent> {
     const entry = this.#listed.get(worktreeId)?.byId.get(artifactId);
     const worktreePath = this.#worktreePath(worktreeId);
     if (entry === undefined || worktreePath === null) return { kind: 'refused', reason: NOT_LISTED };
-    return readArtifactFile(worktreePath, entry.name, entry.type);
+    return this.#readFile(worktreePath, entry.name, entry.type);
   }
 
   async #list(worktreeId: string): Promise<ArtifactList> {
@@ -90,7 +111,7 @@ export function changedPaths(porcelainZ: string): string[] {
 }
 
 function isArtifactName(name: string): boolean {
-  return artifactTypeOf(name) !== null && !hasUnseenNameChars(name) && !name.split('/').slice(0, -1).some((part) => ASAR_FOLDER.test(part));
+  return artifactTypeOf(name) !== null && !hasDotOrEmptyPart(name) && !hasUnseenNameChars(name) && !name.split('/').slice(0, -1).some((part) => ASAR_FOLDER.test(part));
 }
 
 interface ListedFile {

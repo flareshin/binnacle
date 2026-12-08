@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Lexer } from 'marked';
+import { createElement, type FunctionComponent } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, markdownTree, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { importTsx } from './helpers/renderTsx.ts';
+
+const { MarkdownView } = await importTsx<{ MarkdownView: FunctionComponent<{ source: string }> }>('src/renderer/chat/MarkdownView.tsx');
+
+const KIB = 1024;
+const GENEROUS_MS = 1000;
+const FALLBACK_MS = 200;
+const DELIMITER_RUNS = /[*_~`]+|[[!]/g;
+
+function delimiterRuns(text: string): number {
+  return (text.match(DELIMITER_RUNS) ?? []).length;
+}
+
+function timed<T>(work: () => T): { value: T; ms: number } {
+  const start = performance.now();
+  const value = work();
+  return { value, ms: performance.now() - start };
+}
+
+function paragraphAtTheBound(unit: string): string {
+  let paragraph = '';
+  while (delimiterRuns(paragraph + unit) <= MAX_INLINE_DELIMITERS) paragraph += unit;
+  return paragraph;
+}
+
+function paragraphsAtTheBound(unit: string, size: number): string {
+  const paragraph = paragraphAtTheBound(unit);
+  const copies = Math.floor((size + 2) / (paragraph.length + 2));
+  return Array.from({ length: copies }, () => paragraph).join('\n\n');
+}
+
+function tags(nodes: readonly MdNode[]): string[] {
+  return nodes.flatMap((node) => [node.tag, ...('children' in node ? tags(node.children) : [])]);
+}
+
+function ordinaryReport(size: number): string {
+  const section = (index: number) =>
+    [
+      `## Section ${index}: findings for \`src/module${index}.ts\``,
+      '',
+      `The handler in \`src/module${index}.ts\` reads the request, checks the **account** and writes one log line. It keeps *one* sliding window per account id and returns 429 with a Retry-After header.`,
+      '',
+      '- the limiter runs before the hash',
+      `- \`check()\` throws \`RateLimited\` with the wait in seconds`,
+      '- an unknown account is refused before the limiter',
+      '',
+      '1. read the account',
+      '2. check the window',
+      '3. verify the password',
+      '',
+      '```ts',
+      'export async function check(account_id: string): Promise<void> {',
+      '  const recent_attempts = await store.attempts_since(account_id, now() - WINDOW_MS);',
+      '  if (recent_attempts >= MAX_ATTEMPTS) throw new RateLimited(retry_after(recent_attempts));',
+      '}',
+      '```',
+      '',
+    ].join('\n');
+  let report = '# Weekly review report\n\n';
+  for (let index = 1; report.length < size; index++) report += section(index);
+  return report.slice(0, size);
+}
+
+test(`markdown longer than ${MAX_MARKDOWN_CHARS / KIB} KiB is not drawn, and is refused before any parsing`, () => {
+  assert.equal(MAX_MARKDOWN_CHARS, 96 * KIB);
+  assert.notEqual(markdownTree('a'.repeat(MAX_MARKDOWN_CHARS)), null);
+  const { value, ms } = timed(() => markdownTree('_a'.repeat(128 * KIB)));
+  assert.equal(value, null);
+  assert.ok(ms < FALLBACK_MS, `took ${ms} ms`);
+});
+
+test(`one paragraph, list item, heading or table cell with more than ${MAX_INLINE_DELIMITERS} delimiter runs is not drawn; at the bound it is`, () => {
+  assert.equal(MAX_INLINE_DELIMITERS, 48);
+  for (const unit of ['_a', '*a', '~a', '`a', '[a', '!a', '!', 'a__', '*_a']) {
+    const atBound = paragraphAtTheBound(unit);
+    assert.equal(delimiterRuns(atBound), MAX_INLINE_DELIMITERS, unit);
+    assert.notEqual(markdownTree(atBound), null, `${unit} at the bound`);
+    assert.equal(markdownTree(`${atBound}${unit}${unit}`), null, `${unit} over the bound`);
+  }
+  for (const wrapped of [(line: string) => `- ${line}`, (line: string) => `# ${line}`, (line: string) => `| a |\n|---|\n| ${line} |`, (line: string) => `> ${line}`]) {
+    assert.equal(markdownTree(wrapped('_a'.repeat(MAX_INLINE_DELIMITERS + 1))), null);
+  }
+  assert.equal(markdownTree(Array.from({ length: 30 }, () => '_a_a').join('\n')), null);
+  assert.notEqual(markdownTree(Array.from({ length: 30 }, () => '- _a_a').join('\n')), null);
+});
+
+test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on one line: 0.16 s to 38 s in marked) fall back in well under a second', () => {
+  for (const source of ['_a'.repeat(8 * KIB), '*a'.repeat(8 * KIB), '!'.repeat(32 * KIB), '_a'.repeat(32 * KIB), '*a'.repeat(128 * KIB), Array.from({ length: 2048 }, () => '_a'.repeat(16)).join('\n')]) {
+    const { value, ms } = timed(() => markdownTree(source));
+    assert.equal(value, null, source.slice(0, 20));
+    assert.ok(ms < FALLBACK_MS, `${source.slice(0, 8)}… of ${source.length} took ${ms} ms`);
+  }
+});
+
+test('the worst input under both limits (measured 83 ms at 64 KiB and 105 ms at 96 KiB) still draws within a generous second', () => {
+  for (const unit of ['*_a', '_a', '*a', '!a', 'a__', '[*a', '`a']) {
+    const source = paragraphsAtTheBound(unit, MAX_MARKDOWN_CHARS);
+    assert.ok(source.length <= MAX_MARKDOWN_CHARS);
+    const { value, ms } = timed(() => markdownTree(source));
+    assert.notEqual(value, null, unit);
+    assert.ok(ms < GENEROUS_MS, `${unit} took ${ms} ms`);
+  }
+});
+
+test('an ordinary 64 KiB report with headings, lists, paragraphs and snake_case code blocks draws in full', () => {
+  const { value, ms } = timed(() => markdownTree(ordinaryReport(64 * KIB)));
+  assert.ok(value !== null);
+  assert.ok(ms < GENEROUS_MS, `took ${ms} ms`);
+  for (const tag of ['h3', 'p', 'ul', 'ol', 'pre', 'code', 'strong', 'em']) assert.ok(tags(value).includes(tag), tag);
+});
+
+test('nesting deeper than the renderer takes falls back instead of overflowing the stack', () => {
+  for (const source of ['>'.repeat(32 * KIB), '- '.repeat(5000) + 'x', `${' '.repeat(4000)}- deep`]) assert.equal(markdownTree(source), null);
+});
+
+test('a chat message the guard refuses is shown as plain text, not drawn', () => {
+  const hostile = '_a'.repeat(MAX_INLINE_DELIMITERS + 1);
+  assert.equal(renderToStaticMarkup(createElement(MarkdownView, { source: hostile })), `<p class="md-plain">${hostile}</p>`);
+  assert.equal(renderToStaticMarkup(createElement(MarkdownView, { source: 'Tests **pass**.' })), '<div class="md"><p class="md-p">Tests <strong class="md-strong">pass</strong>.</p></div>');
+});
+
+test('the drawn markdown tree is a memo component, so a parent re-render on each chat event does not rebuild an open document', async () => {
+  const { MarkdownTree } = await importTsx<{ MarkdownTree: { $$typeof?: symbol } }>('src/renderer/chat/MarkdownView.tsx');
+  assert.equal(MarkdownTree.$$typeof, Symbol.for('react.memo'));
+  const panel = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8'));
+  assert.match(panel, /const tree = useMemo\(\(\) => \(format === 'markdown' \? markdownTree\(text\) : null\), \[format, text\]\);/);
+});
+
+test('a stack overflow inside marked falls back to plain text, and any other error is not swallowed', (t) => {
+  const blockTokens = t.mock.method(Lexer.prototype, 'blockTokens', () => {
+    throw new RangeError('Maximum call stack size exceeded');
+  });
+  assert.equal(markdownTree('plain words'), null);
+  blockTokens.mock.mockImplementation(() => {
+    throw new TypeError('broken token');
+  });
+  assert.throws(() => markdownTree('plain words'), TypeError);
+});

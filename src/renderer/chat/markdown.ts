@@ -10,11 +10,46 @@ export type MdNode =
   | { tag: 'hr' | 'br' }
   | { tag: Exclude<MdTag, 'pre' | 'code' | 'hr' | 'br'>; children: MdNode[] };
 
+export const MAX_MARKDOWN_CHARS = 96 * 1024;
+export const MAX_INLINE_DELIMITERS = 48;
 const MIN_HEADING = 3;
 const MAX_HEADING = 5;
+const MAX_MARKDOWN_NESTING = 32;
+const MAX_MARKDOWN_INDENT_COLUMNS = 128;
+const TAB_COLUMNS = 4;
+const BLOCK_LEAD = /^(?:[ \t]|>|[*+-](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))*/;
+const BLOCK_MARKER = />|[*+-]|\d{1,9}[.)]/g;
+const DELIMITER_RUN = /[*_~`]+|[[!]/g;
+const LINE_BREAKS = /\r\n?/g;
 
-export function markdownTree(source: string): MdNode[] {
-  return blocks(Lexer.lex(source, { gfm: true, breaks: false }));
+export function markdownTree(source: string): MdNode[] | null {
+  if (source.length > MAX_MARKDOWN_CHARS || markdownNestsTooDeep(source)) return null;
+  try {
+    const lexer = new Lexer({ gfm: true, breaks: false });
+    const tokens = lexer.blockTokens(source.replace(LINE_BREAKS, '\n'), lexer.tokens);
+    if (lexer.inlineQueue.some((run) => delimiterRuns(run.src) > MAX_INLINE_DELIMITERS)) return null;
+    for (const run of lexer.inlineQueue) {
+      lexer.state.inRawBlock = false;
+      lexer.inlineTokens(run.src, run.tokens);
+    }
+    return blocks(tokens);
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+export function markdownNestsTooDeep(text: string): boolean {
+  return text.split('\n').some((line) => {
+    const lead = BLOCK_LEAD.exec(line)?.[0] ?? '';
+    const markers = lead.match(BLOCK_MARKER)?.length ?? 0;
+    const columns = lead.length + (lead.match(/\t/g)?.length ?? 0) * (TAB_COLUMNS - 1);
+    return markers > MAX_MARKDOWN_NESTING || columns > MAX_MARKDOWN_INDENT_COLUMNS;
+  });
+}
+
+function delimiterRuns(text: string): number {
+  return text.match(DELIMITER_RUN)?.length ?? 0;
 }
 
 function blocks(tokens: readonly Token[]): MdNode[] {

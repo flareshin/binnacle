@@ -72,3 +72,11 @@ test('every install failure main can report has its own sentence, and a failed r
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'signature_broken' }), 'The update could not be installed: the downloaded version failed its check (signature_broken).');
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'constructor' }), 'The update could not be installed: the downloaded version failed its check (constructor).');
 });
+
+test('a system tool that could not run gets its own sentence at verify and at install, not a failed check', () => {
+  const sentence = 'The update could not be installed: a system tool could not run, so the installed app was left as it was. binnacle tries the update again at the next check.';
+  assert.equal(status({ phase: 'failed', step: 'verify', reason: 'tool_failed' }), sentence);
+  assert.equal(status({ phase: 'failed', step: 'install', reason: 'tool_failed' }), sentence);
+  assert.equal(installFailureText('tool_failed'), sentence);
+  assert.equal(status({ phase: 'failed', step: 'verify', reason: 'signature_not_ours' }), 'Update failed at verify: signature_not_ours');
+});

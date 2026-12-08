@@ -174,11 +174,11 @@ test('text over 1 MiB is cut at the limit on a character boundary and flagged; a
 
 test('an image is sent as a data URL with the MIME of its verified signature; a .png that is not a PNG and an image over 5 MiB are refused', async (t) => {
   const { repo, reader } = fixture(t);
-  const png = Buffer.concat([PNG_SIGNATURE, Buffer.from('IHDR')]);
+  const png = Buffer.concat([PNG_SIGNATURE, Buffer.from([0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.from([0, 0, 0, 2, 0, 0, 0, 1, 8, 6, 0, 0, 0])]);
   write(repo, 'shot.png', png);
-  write(repo, 'photo.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]));
-  write(repo, 'anim.gif', Buffer.from('GIF89a....'));
-  write(repo, 'pic.webp', Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')]));
+  write(repo, 'photo.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x02, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9]));
+  write(repo, 'anim.gif', Buffer.concat([Buffer.from('GIF89a'), Buffer.from([2, 0, 1, 0, 0, 0, 0])]));
+  write(repo, 'pic.webp', Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8X'), Buffer.from([10, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0])]));
   write(repo, 'fake.png', Buffer.from('<svg onload="alert(1)"/>'));
   write(repo, 'jpeg-as.png', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]));
   write(repo, 'huge.png', Buffer.concat([PNG_SIGNATURE, Buffer.alloc(MAX_ARTIFACT_IMAGE_BYTES)]));

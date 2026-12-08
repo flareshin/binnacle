@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { crc32, inflateSync } from 'node:zlib';
+import { artifactTypeOf, isArtifactId, MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_TEXT_BYTES, MAX_LISTED_ARTIFACTS, type ArtifactMeta } from '../src/shared/artifacts.ts';
+import { SCENES, WORKTREE } from '../scripts/showcase/fixtures.ts';
+import { showcaseApi } from '../scripts/showcase/showcaseApi.ts';
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const workspace = sceneOrThrow('workspace');
+const api = showcaseApi(workspace);
+
+function sceneOrThrow(name: string) {
+  const scene = SCENES[name];
+  if (scene === undefined) throw new Error(`the showcase has no ${name} scene`);
+  return scene;
+}
+
+async function listedItems(): Promise<ArtifactMeta[]> {
+  const list = await api.artifactsList(workspace.worktreeId);
+  assert.equal(list.kind, 'read');
+  if (list.kind !== 'read') return [];
+  assert.equal(list.more, false);
+  return list.items;
+}
+
+test('the workspace worktree lists a report, an image, data files and a page, each with a real id, the type its name gives and newest first', async () => {
+  const items = await listedItems();
+  assert.ok(items.length > 0 && items.length <= MAX_LISTED_ARTIFACTS);
+  for (const item of items) {
+    assert.ok(isArtifactId(item.id), `${item.name} has id ${item.id}`);
+    assert.equal(item.type, artifactTypeOf(item.name), item.name);
+    assert.equal(new Date(item.modifiedAt).toISOString(), item.modifiedAt);
+  }
+  assert.equal(new Set(items.map((item) => item.id)).size, items.length);
+  const times = items.map((item) => Date.parse(item.modifiedAt));
+  assert.deepEqual(times, [...times].sort((left, right) => right - left));
+  assert.deepEqual([...new Set(items.map((item) => item.type))].sort(), ['image', 'markdown', 'source', 'text']);
+});
+
+test('every listed file reads as the kind its type says, with exactly as many bytes as the list reports', async () => {
+  for (const item of await listedItems()) {
+    const content = await api.artifactsRead(workspace.worktreeId, item.id);
+    if (item.type === 'image') {
+      assert.equal(content.kind, 'image', item.name);
+      if (content.kind !== 'image') continue;
+      assert.equal(content.mime, 'image/png');
+      const prefix = 'data:image/png;base64,';
+      assert.ok(content.dataUrl.startsWith(prefix));
+      const bytes = Buffer.from(content.dataUrl.slice(prefix.length), 'base64');
+      assert.equal(bytes.length, item.bytes);
+      assert.ok(bytes.length <= MAX_ARTIFACT_IMAGE_BYTES);
+      assert.ok(bytes.subarray(0, 8).equals(PNG_SIGNATURE));
+    } else {
+      assert.equal(content.kind, 'text', item.name);
+      if (content.kind !== 'text') continue;
+      assert.equal(content.format, item.type);
+      assert.equal(content.cut, false);
+      assert.equal(Buffer.byteLength(content.text, 'utf8'), item.bytes);
+      assert.ok(item.bytes <= MAX_ARTIFACT_TEXT_BYTES);
+    }
+  }
+});
+
+test('the showcase image is a PNG a decoder accepts: every chunk checksum holds and the pixel data fills the declared size', async () => {
+  const image = (await listedItems()).find((item) => item.type === 'image');
+  assert.ok(image);
+  const content = await api.artifactsRead(workspace.worktreeId, image.id);
+  assert.equal(content.kind, 'image');
+  if (content.kind !== 'image') return;
+  const png = Buffer.from(content.dataUrl.split(',')[1] ?? '', 'base64');
+  const chunks: Array<{ type: string; data: Buffer }> = [];
+  for (let offset = 8; offset < png.length; ) {
+    const length = png.readUInt32BE(offset);
+    const typed = png.subarray(offset + 4, offset + 8 + length);
+    assert.equal(png.readUInt32BE(offset + 8 + length), crc32(typed), `checksum of chunk at ${offset}`);
+    chunks.push({ type: typed.subarray(0, 4).toString('latin1'), data: typed.subarray(4) });
+    offset += length + 12;
+  }
+  assert.deepEqual(chunks.map((chunk) => chunk.type), ['IHDR', 'IDAT', 'IEND']);
+  const header = chunks[0]?.data ?? Buffer.alloc(0);
+  const width = header.readUInt32BE(0);
+  const height = header.readUInt32BE(4);
+  assert.deepEqual([...header.subarray(8)], [8, 2, 0, 0, 0]);
+  const pixels = inflateSync(chunks[1]?.data ?? Buffer.alloc(0));
+  assert.equal(pixels.length, height * (1 + width * 3));
+});
+
+test('another worktree lists nothing, and an id that is not listed is refused as the real reader refuses it', async () => {
+  assert.deepEqual(await api.artifactsList(WORKTREE.docsNav), { kind: 'read', items: [], more: false });
+  const [first] = await listedItems();
+  assert.ok(first);
+  assert.deepEqual(await api.artifactsRead(WORKTREE.docsNav, first.id), { kind: 'refused', reason: 'This file is not in the current list; refresh the list.' });
+  assert.deepEqual(await api.artifactsRead(workspace.worktreeId, `f${'0'.repeat(24)}`), { kind: 'refused', reason: 'This file is not in the current list; refresh the list.' });
+});

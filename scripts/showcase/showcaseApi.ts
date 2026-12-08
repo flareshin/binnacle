@@ -1,6 +1,7 @@
 import { EMPTY_DELIVERY } from '../../src/shared/delivery.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
 import { isMenuCommand } from '../../src/shared/menu.ts';
+import { artifactContent, artifactList } from './artifactFixtures.ts';
 import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, GATE, METRICS, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 export const SHOWCASE_MENU_EVENT = 'showcase-menu';
@@ -17,8 +18,8 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     diffSummary: async () => DIFF_SUMMARY,
     worktreeFiles: async () => ({ kind: 'read', files: DIFF_SUMMARY.kind === 'read' ? DIFF_SUMMARY.files.map((file) => file.path) : [], truncated: false }),
     diffFile: async (_worktreeId, path) => fileDiff(path),
-    artifactsList: async () => ({ kind: 'read', items: [], more: false }),
-    artifactsRead: async () => ({ kind: 'refused', reason: 'The showcase has no artifacts.' }),
+    artifactsList: async (worktreeId) => artifactList(worktreeId),
+    artifactsRead: async (worktreeId, artifactId) => artifactContent(worktreeId, artifactId),
     listBases: async () => BASES,
     worktreeTitles: async () => ({}),
     removalPlan: async () => ({ ok: true, changedFiles: 0, runningSessions: [] }),

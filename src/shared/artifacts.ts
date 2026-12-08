@@ -27,6 +27,7 @@ export const ARTIFACT_EXTENSIONS: Readonly<Record<string, ArtifactType>> = {
 export const MAX_LISTED_ARTIFACTS = 200;
 export const MAX_ARTIFACT_TEXT_BYTES = 1024 * 1024;
 export const MAX_ARTIFACT_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_ARTIFACT_IMAGE_PIXELS = 64_000_000;
 
 export interface ArtifactMeta {
   id: string;

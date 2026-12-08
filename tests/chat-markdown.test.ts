@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BLOCK_TAGS, INLINE_TAGS, markdownTree, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { BLOCK_TAGS, INLINE_TAGS, markdownTree as guardedMarkdownTree, type MdNode } from '../src/renderer/chat/markdown.ts';
+
+function markdownTree(source: string): MdNode[] {
+  const tree = guardedMarkdownTree(source);
+  assert.ok(tree !== null, 'the guard refused ordinary markdown');
+  return tree;
+}
 
 const ALLOWED = new Set<string>(['text', ...BLOCK_TAGS, ...INLINE_TAGS]);
 

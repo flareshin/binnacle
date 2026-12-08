@@ -4,7 +4,8 @@ import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArtifactContent, ArtifactList, ArtifactMeta } from '../src/shared/artifacts.ts';
-import { LatestRequest, markdownNestsTooDeep, modifiedText, nameParts, sizeText } from '../src/renderer/state/artifactsView.ts';
+import { markdownNestsTooDeep } from '../src/renderer/chat/markdown.ts';
+import { LatestRequest, modifiedText, nameParts, sizeText } from '../src/renderer/state/artifactsView.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 type Component = FunctionComponent<Record<string, unknown>>;
@@ -70,10 +71,11 @@ test('the list shows one row per file: the name split for a middle cut, its type
 });
 
 test('an empty list, a list still reading, a failed list and a list over the cap each say so plainly', () => {
-  assert.match(render({ list: { kind: 'read', items: [], more: false } }), /<div class="placeholder-note">No result files yet\. New or changed documents and images in this worktree show here\.<\/div>/);
+  assert.match(render({ list: { kind: 'read', items: [], more: false } }), /<div class="placeholder-note">No result files yet\. New or changed documents and images in this worktree show here until they are committed\.<\/div>/);
   assert.match(render({ list: null }), /<div class="placeholder-note">reading…<\/div>/);
   assert.match(render({ list: { kind: 'failed', error: 'git status failed: fatal: bad object' } }), /<div class="inline-error artifact-error" role="alert">Files could not be listed: git status failed: fatal: bad object<\/div>/);
-  assert.match(render({ list: { ...LIST, more: true } }), /Showing the 200 newest files; older changed files are not listed\./);
+  assert.match(render({ list: { ...LIST, more: true } }), /<div class="gp-detail artifact-more">Showing 3 of the changed files, newest first; the rest are not listed\.<\/div>/);
+  assert.doesNotMatch(render({ list: { ...LIST, more: true } }), /Showing 200/);
   assert.match(render({ worktreeId: null, worktreeName: null }), /Select a worktree/);
 });
 
@@ -126,7 +128,7 @@ test('markdown that nests deeper than the renderer can take is shown as plain te
   for (const hostile of ['- '.repeat(5000) + 'x', '1. '.repeat(5000) + 'x', '> - '.repeat(3000) + 'x', '>'.repeat(100_000), `${' '.repeat(4000)}- deep`]) {
     const html = detail({ kind: 'text', format: 'markdown', text: hostile, cut: false });
     assert.match(html, /<pre class="artifact-content artifact-pre" role="region"/);
-    assert.match(html, /Shown as plain text: the markdown nests deeper than binnacle draws\./);
+    assert.match(html, /Shown as plain text: the markdown is longer, denser or more deeply nested than binnacle draws\./);
     assert.doesNotMatch(html, /class="md"/);
   }
 });
@@ -193,4 +195,24 @@ test('App shows the Artifacts tab through the panel, polls only while its list i
   assert.match(panel, /onOpenName\(name\);\n\s+setFocusBack\(true\);/);
   assert.match(panel, /if \(!focusBack\) return;\n\s+backButton\.current\?\.focus\(\);/);
   assert.match(panel, /if \(worktreeId === null \|\| openName !== null\) return;\n\s+const timer = setInterval\(\(\) => void refresh\(null\), ARTIFACTS_POLL_MS\);/);
+});
+
+test('in the detail view a failed list shows the list failure, not a claim that the file left the list', () => {
+  const html = render({ openName: REPORT.name, list: { kind: 'failed', error: 'git status failed: fatal: bad object' }, content: { kind: 'refused', reason: 'This file is no longer among the new or changed files of this worktree.' } });
+  assert.match(html, /<div class="inline-error artifact-error" role="alert">Files could not be listed: git status failed: fatal: bad object<\/div>/);
+  assert.doesNotMatch(html, /no longer among/);
+  assert.match(html, />Back</);
+});
+
+test('Back from a file that left the list moves focus to the first row, or to Refresh when the list is empty, never to the page body', () => {
+  const panel = readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /const rowName = rows\.current\.has\(focusName\) \? focusName : \(rows\.current\.keys\(\)\.next\(\)\.value \?\? null\);\n\s+if \(rowName === null\) refreshButton\.current\?\.focus\(\);/);
+  assert.match(panel, /<button type="button" className="link-btn" ref=\{refreshButton\} onClick=\{onRefresh\}>/);
+  assert.match(panel, /setFocusName\(openName\);\n\s+onOpenName\(null\);\n\s+setList\(null\);/);
+  assert.match(panel, /if \(list === null\) return;\n\s+const rowName/);
+});
+
+test('a very long file name scrolls inside its own short box, so the content keeps its room', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.artifact-detail-name \{[^}]*flex: none;[^}]*max-height: 4\.5em;[^}]*overflow-y: auto;/);
 });
