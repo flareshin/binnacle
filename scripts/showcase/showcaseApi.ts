@@ -1,7 +1,7 @@
 import { EMPTY_DELIVERY } from '../../src/shared/delivery.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
 import { isMenuCommand } from '../../src/shared/menu.ts';
-import { artifactContent, artifactList } from './artifactFixtures.ts';
+import { artifactContent, artifactList, artifactPicture } from './artifactFixtures.ts';
 import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, GATE, METRICS, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 export const SHOWCASE_MENU_EVENT = 'showcase-menu';
@@ -20,6 +20,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     diffFile: async (_worktreeId, path) => fileDiff(path),
     artifactsList: async (worktreeId) => artifactList(worktreeId),
     artifactsRead: async (worktreeId, artifactId) => artifactContent(worktreeId, artifactId),
+    artifactsRender: async (worktreeId, artifactId, width) => artifactPicture(worktreeId, artifactId, width),
     listBases: async () => BASES,
     worktreeTitles: async () => ({}),
     removalPlan: async () => ({ ok: true, changedFiles: 0, runningSessions: [] }),

@@ -5,7 +5,9 @@ import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArtifactContent, ArtifactList, ArtifactMeta } from '../src/shared/artifacts.ts';
 import { markdownNestsTooDeep } from '../src/renderer/chat/markdown.ts';
+import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
 import { LatestRequest, modifiedText, nameParts, sizeText } from '../src/renderer/state/artifactsView.ts';
+import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 type Component = FunctionComponent<Record<string, unknown>>;
@@ -41,7 +43,9 @@ function render(props: Record<string, unknown> = {}): string {
 }
 
 function detail(content: ArtifactContent | null, name = REPORT.name): string {
-  return render({ openName: name, content });
+  const markdown = content?.kind === 'text' && content.format === 'markdown' ? [content.text] : [];
+  const view = createElement(ArtifactsView, { ...BASE, openName: name, content });
+  return renderToStaticMarkup(createElement(MarkdownServiceContext.Provider, { value: settledMarkdownService(markdown) }, view));
 }
 
 const LIVE_MARKUP = /<(script|img|iframe|a|svg|style|object|embed|link|meta|form|input|button class="allow)[\s>/]/i;
@@ -80,7 +84,7 @@ test('an empty list, a list still reading, a failed list and a list over the cap
 });
 
 test('the detail view has Back, the file name, the unverified line and its own focusable scrolling content', () => {
-  const html = detail({ kind: 'text', format: 'text', text: '{"a": 1}', cut: false }, DATA.name);
+  const html = detail({ kind: 'text', format: 'text', text: '{"a": 1}', cut: false, stamp: 'stamp-1' }, DATA.name);
   assert.match(html, /<button type="button" class="link-btn artifact-back">Back<\/button>/);
   assert.match(html, /<div class="artifact-detail-name">data\.json<\/div>/);
   assert.match(html, /<div class="gp-unverified">Unverified file from the worktree<\/div>/);
@@ -89,7 +93,7 @@ test('the detail view has Back, the file name, the unverified line and its own f
 });
 
 test('page source and SVG are escaped text in a pre, never markup; a cut text says so', () => {
-  const html = detail({ kind: 'text', format: 'source', text: '<svg onload="alert(1)"><script>alert(2)</script></svg>', cut: true }, 'chart.svg');
+  const html = detail({ kind: 'text', format: 'source', text: '<svg onload="alert(1)"><script>alert(2)</script></svg>', cut: true, stamp: 'stamp-1' }, 'chart.svg');
   assert.match(html, /&lt;svg onload=&quot;alert\(1\)&quot;&gt;&lt;script&gt;alert\(2\)&lt;\/script&gt;&lt;\/svg&gt;/);
   assert.doesNotMatch(html, LIVE_MARKUP);
   assert.doesNotMatch(html, EVENT_ATTRIBUTE);
@@ -106,7 +110,7 @@ test('hostile markdown renders as inert text: no script, image, frame or link el
     'inline <b onclick="x()">bold</b> html',
     '<a href="https://evil.example">click</a>',
   ].join('\n\n');
-  const html = detail({ kind: 'text', format: 'markdown', text: hostile, cut: false });
+  const html = detail({ kind: 'text', format: 'markdown', text: hostile, cut: false, stamp: 'stamp-1' });
   assert.doesNotMatch(html, LIVE_MARKUP);
   assert.doesNotMatch(html, EVENT_ATTRIBUTE);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
@@ -117,7 +121,7 @@ test('hostile markdown renders as inert text: no script, image, frame or link el
 
 test('markdown keeps headings, emphasis, inline and fenced code, quotes, lists and rules as their elements', () => {
   const source = '# Title\n\nSome *em* and **strong** with `code`.\n\n```\nnpm test\n```\n\n> quoted\n\n- one\n- two\n\n1. first\n\n---\n';
-  const html = detail({ kind: 'text', format: 'markdown', text: source, cut: false });
+  const html = detail({ kind: 'text', format: 'markdown', text: source, cut: false, stamp: 'stamp-1' });
   assert.match(html, /<div class="artifact-content artifact-md" role="region" aria-label="Content of [^"]+" tabindex="0"><div class="md">/);
   for (const element of ['<h3 class="md-h3">Title</h3>', '<em class="md-em">em</em>', '<strong class="md-strong">strong</strong>', '<code class="md-code">code</code>', '<pre class="md-pre">npm test</pre>', '<blockquote class="md-blockquote">', '<ul class="md-ul">', '<ol class="md-ol">', '<hr class="md-hr"/>']) {
     assert.ok(html.includes(element), element);
@@ -126,9 +130,9 @@ test('markdown keeps headings, emphasis, inline and fenced code, quotes, lists a
 
 test('markdown that nests deeper than the renderer can take is shown as plain text instead of overflowing the stack', () => {
   for (const hostile of ['- '.repeat(5000) + 'x', '1. '.repeat(5000) + 'x', '> - '.repeat(3000) + 'x', '>'.repeat(100_000), `${' '.repeat(4000)}- deep`]) {
-    const html = detail({ kind: 'text', format: 'markdown', text: hostile, cut: false });
+    const html = detail({ kind: 'text', format: 'markdown', text: hostile, cut: false, stamp: 'stamp-1' });
     assert.match(html, /<pre class="artifact-content artifact-pre" role="region"/);
-    assert.match(html, /Shown as plain text: the markdown is longer, denser or more deeply nested than binnacle draws\./);
+    assert.match(html, /Shown as plain text: this markdown is past a limit binnacle sets for drawing it\./);
     assert.doesNotMatch(html, /class="md"/);
   }
 });

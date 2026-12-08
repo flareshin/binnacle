@@ -1,6 +1,6 @@
 import type { UpdateState, UpdateView } from '../../shared/update.ts';
 import type { Logger } from '../log.ts';
-import type { InstallPaths, Updater } from './updater.ts';
+import type { InstallCheck, Updater } from './updater.ts';
 
 export type UpdaterLike = Pick<Updater, 'state' | 'check' | 'requestInstallOnQuit' | 'installPaths'>;
 
@@ -22,7 +22,7 @@ export interface UpdateControls {
   dismissInstallFailure(): Promise<void>;
   install(): boolean;
   installRequested(): boolean;
-  installPaths(): Promise<InstallPaths | null>;
+  installPaths(): Promise<InstallCheck>;
 }
 
 export function updateControls({ makeUpdater, runningVersion, automatic, installFailure, clearInstallFailure, publish, quit, log }: UpdateControlsDeps): UpdateControls {

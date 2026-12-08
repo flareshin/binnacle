@@ -109,7 +109,9 @@ test('pane widths persist per side; a missing, out-of-range or non-integer store
 
 test('a stored credential helper pin with a bad digest, an unknown key or no file is dropped on load', (t) => {
   const dir = tempDir(t);
-  const good = { file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', sha256: 'a'.repeat(64) };
+  const pinned = { file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper' as const, sha256: 'a'.repeat(64) };
+  new AppStateStore(dir).pinCredentialHelper(pinned);
+  const good = JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8')).confirmedCredentialHelpers[0];
   writeFileSync(
     path.join(dir, STATE_FILE),
     JSON.stringify({
@@ -129,7 +131,7 @@ test('a stored credential helper pin with a bad digest, an unknown key or no fil
   );
   const store = new AppStateStore(dir);
   store.load();
-  assert.deepEqual(store.state().confirmedCredentialHelpers, [good]);
+  assert.deepEqual(store.state().confirmedCredentialHelpers, [pinned]);
 });
 
 test('the keel setup sheet is marked seen once and survives a reload; only a stored true counts', (t) => {

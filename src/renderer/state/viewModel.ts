@@ -9,7 +9,7 @@ import type {
 
 export const GATE_BADGE_CODES: Record<GateBadge, string> = {
   unknown: '??',
-  ungated: '--',
+  ungated: 'UG',
   NEEDS_FIXES: 'NF',
   'needs approval': 'NA',
   'signed approved': 'SA',

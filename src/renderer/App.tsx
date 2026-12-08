@@ -11,7 +11,7 @@ import { ArtifactsPanel } from './components/ArtifactsPanel.tsx';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { DeliveryPanel } from './components/DeliveryPanel.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
-import { panelTabAfterNotice, SidePanel, type PanelTab } from './components/PanelTabs.tsx';
+import { panelTabAfterNotice, panelTabRequestedBy, SidePanel, type PanelTab } from './components/PanelTabs.tsx';
 import { withFetchedDelivery, withPushedDelivery, type DeliveriesBySession } from './state/deliveryView.ts';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
@@ -267,6 +267,7 @@ export function App({ api }: { api: BinnacleApi }) {
     const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
     const tabIndex = tabIndexOf(command);
     const requestedSheet = sheetRequestedBy(command);
+    const requestedPanelTab = panelTabRequestedBy(command);
     if (requestedSheet === 'keel-setup') setKeelSheetRequested(true);
     else if (requestedSheet === 'preferences') setPreferencesRequested(true);
     else if (tabIndex !== null) {
@@ -274,7 +275,10 @@ export function App({ api }: { api: BinnacleApi }) {
       if (tab) setActiveSessionId(tab.id);
     } else if (command === 'toggle-diff') setDiffOpen((open) => !open);
     else if (command === 'toggle-gate-panel') setGateExpanded((expanded) => !expanded);
-    else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
+    else if (requestedPanelTab !== null) {
+      setPanelTab(requestedPanelTab);
+      setGateExpanded(true);
+    } else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
     else if (command === 'new-chat') setNewChatSignal((count) => count + 1);
     else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
     else if (command === 'command-palette') setPaletteOpen(true);

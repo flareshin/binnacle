@@ -29,6 +29,15 @@ test('the badge list is exactly the SCREENS list in its order', () => {
   assert.deepEqual(Object.keys(GATE_BADGE_CODES), [...GATE_BADGES]);
 });
 
+test('every rail code is letters, with the asterisk of its badge, and no two badges share one; an ungated worktree reads UG, never a bare dash placeholder', () => {
+  assert.equal(GATE_BADGE_CODES.ungated, 'UG');
+  for (const badge of GATE_BADGES) {
+    if (badge === 'unknown') continue;
+    assert.match(GATE_BADGE_CODES[badge], /^[A-Z]{2,3}\*?$/, badge);
+  }
+  assert.equal(new Set(Object.values(GATE_BADGE_CODES)).size, GATE_BADGES.length);
+});
+
 test('waiting for input and needs approval never share a word', () => {
   const waiting = worktreeActivityMark([{ phase: 'waiting', estimated: true }]).label;
   const approvalWords = 'needs approval'.split(' ');

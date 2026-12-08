@@ -1,20 +1,30 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, BrowserWindow, Menu, type MenuItem } from 'electron';
-import { isNewConversationCommand } from '../shared/chat.ts';
+import { app, BrowserWindow, Menu, nativeImage, session, type MenuItem } from 'electron';
+import { isNewConversationCommand, type ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
+import { isAwaitingOwner } from '../shared/ownerAttention.ts';
+import { chatSettingSources } from './chat/sdkQuery.ts';
 import type { AppController } from './controller.ts';
+import { MAIN_LOG_NAME } from './finderPlaces.ts';
 import type { GateProvider } from './gateProvider.ts';
+import { gitRunnerFor } from './git.ts';
 import type { Logger } from './log.ts';
 import type { NoticeCenter } from './noticeCenter.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
+import { RENDER_SETUP } from './artifactRender.ts';
+import { artifactPainterWith } from './artifactRenderElectron.ts';
+import { CANARY_BOX, CANARY_PIXEL, HOSTILE_DNS_NAMES, hostileArtifactHtml, hostileArtifactSvg, plainArtifactHtml, RENDERED_SMOKE_FILES } from './smokeArtifactFixtures.ts';
+import { claudeTextAfterAnsweredQuestion, planPermissionAnswer, SCRATCH_ROOTS, scratchGitRepoRefusal, scratchRepoRefusal } from './smokeScratch.ts';
 import type { UpdateControls } from './update/updateControls.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 'first-run', 'update'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 's15-questions', 'first-run', 'artifacts-markdown', 'artifacts-rendered', 'update'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -31,7 +41,25 @@ const UPDATE_SETTLE_TIMEOUT_MS = 120_000;
 const SHOWN_CHAT = '.chat-pane:not([hidden])';
 const CHAT_INPUT = `${SHOWN_CHAT} .chat-input:not(:disabled)`;
 const CHAT_ROWS = `${SHOWN_CHAT} .chat-rows`;
+const OPEN_QUESTION = `${SHOWN_CHAT} .question-card`;
+const OPEN_PERMISSION = `${SHOWN_CHAT} .permission-card button:not(:disabled)`;
+const QUESTIONS_STEP = 's15-questions';
+const BOTH_PATHS_EVENTS = ['chat.permission_same_card', 'chat.permission_already_answered'];
 const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
+const SMOKE_NORMAL_MARKDOWN = 'smoke-notes.md';
+const SMOKE_MARKDOWN_CHARS = 96 * 1024;
+const LAZY_QUOTE = '> > a\nb\n>\n';
+const SMOKE_MARKDOWN_FILES: Record<string, string> = {
+  [SMOKE_NORMAL_MARKDOWN]: '# Smoke notes\n\nSome *em* and **strong** text with `code`.\n\n- first item\n- second item\n\n1. one\n2. two\n',
+  'smoke-hostile-nesting.md': `${'- '.repeat(5000)}x`,
+  'smoke-hostile-quote.md': LAZY_QUOTE.repeat(Math.ceil(SMOKE_MARKDOWN_CHARS / LAZY_QUOTE.length)).slice(0, SMOKE_MARKDOWN_CHARS),
+};
+const HEARTBEAT_LIMIT_MS = 200;
+const ARTIFACT_SETTLED = '.artifact-detail .artifact-md, .artifact-detail .gp-detail';
+const PAGE_VISIBILITY = `({ visibilityState: document.visibilityState, hasFocus: document.hasFocus() })`;
+const WATCH_CSP_VIOLATIONS =`(() => { window.__smokeCspViolations = []; document.addEventListener('securitypolicyviolation', (event) => window.__smokeCspViolations.push({ directive: event.violatedDirective, blocked: event.blockedURI, source: event.sourceFile })); return true; })()`;
+const START_HEARTBEAT = `(() => { clearInterval(window.__smokeBeatTimer); const beat = { last: performance.now(), maxGapMs: 0 }; window.__smokeBeat = beat; window.__smokeBeatTimer = setInterval(() => { const now = performance.now(); beat.maxGapMs = Math.max(beat.maxGapMs, now - beat.last); beat.last = now; }, 16); return true; })()`;
+const READ_ARTIFACT_SHOWN = `(() => { clearInterval(window.__smokeBeatTimer); const detail = document.querySelector('.artifact-detail'); return { maxGapMs: Math.round(window.__smokeBeat.maxGapMs), headings: detail.querySelectorAll('.artifact-md .md-h3').length, lists: detail.querySelectorAll('.artifact-md .md-ul, .artifact-md .md-ol').length, plainNote: [...detail.querySelectorAll('.gp-detail')].some((note) => note.innerText.startsWith('Shown as plain text')), plainChars: detail.querySelector('.artifact-pre')?.innerText.length ?? 0 }; })()`;
 
 export type SmokeOutput = Map<string, string>;
 
@@ -76,7 +104,10 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's15') await liveChatScenario(request.repo, context);
     else if (request.step === 's15-restore') await restoredChatScenario(context);
     else if (request.step === 's15-tools') await toolTurnScenario(request.repo, context);
+    else if (request.step === 's15-questions') await questionCardScenario(request.repo, context);
     else if (request.step === 'first-run') await firstRunScenario(request.repo, context);
+    else if (request.step === 'artifacts-markdown') await artifactsMarkdownScenario(request.repo, context);
+    else if (request.step === 'artifacts-rendered') await artifactsRenderedScenario(request.repo, context);
     else if (request.step === 'update') await updateScenario(context);
     else await persistedScenario(context);
   } catch (error) {
@@ -235,6 +266,7 @@ async function chatEntryScenario(repo: string, context: SmokeContext): Promise<v
 async function liveChatScenario(repo: string, context: SmokeContext): Promise<void> {
   const { controller, sessions, log, window } = context;
   confirmPendingPluginDirs(context);
+  await ownerConfirmsPluginDirs(context);
   controller.dismissKeelSetup();
   window.focus();
   const project = await projectFor(repo, context);
@@ -308,6 +340,7 @@ async function liveChatScenario(repo: string, context: SmokeContext): Promise<vo
 async function toolTurnScenario(repo: string, context: SmokeContext): Promise<void> {
   const { controller, sessions, log, window } = context;
   confirmPendingPluginDirs(context);
+  await ownerConfirmsPluginDirs(context);
   controller.dismissKeelSetup();
   window.focus();
   const project = await projectFor(repo, context);
@@ -360,6 +393,251 @@ async function toolTurnScenario(repo: string, context: SmokeContext): Promise<vo
   log('smoke.s15-tools_done', {});
 }
 
+async function questionCardScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  const refusal = scratchRepoRefusal(repo, SCRATCH_ROOTS) ?? userSettingsStillLoaded();
+  if (refusal !== null) throw new Error(`${QUESTIONS_STEP} refused: ${refusal}`);
+  confirmPendingPluginDirs(context);
+  controller.dismissKeelSetup();
+  await ownerConfirmsPluginDirs(context);
+  window.focus();
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+
+  const first = await openChat(context);
+  await answeredQuestion(first, context);
+  log(`smoke.${QUESTIONS_STEP}_notices`, { notices: noticeTexts(sessions.chatItems(first)) });
+  await cancelledQuestion(first, context);
+  const second = await openChat(context);
+  await oneCardForTwoAsks(second, worktree.path, context);
+  await planModeRoundTrip(second, context);
+  log(`smoke.${QUESTIONS_STEP}_done`, { usage: sessionView(sessions, second)?.usage ?? null });
+}
+
+function userSettingsStillLoaded(): string | null {
+  if (__BINNACLE_SMOKE_BUILD__) return null;
+  return `this is not a smoke build, so chat sessions still load user settings; only a smoke build started with BINNACLE_SMOKE_STEP=${QUESTIONS_STEP} leaves them out`;
+}
+
+async function openChat(context: SmokeContext): Promise<string> {
+  const { sessions, log, window } = context;
+  await clickByLabelPrefix(window, 'New session');
+  await clickByLabelPrefix(window, 'New Chat');
+  if (!(await waitForElement(window, CHAT_INPUT))) throw new Error('chat input never became ready');
+  const chat = chatView(sessions);
+  if (!chat) throw new Error('no chat session listed');
+  const sources = await chatSettingSources(chat.id);
+  log(`smoke.${QUESTIONS_STEP}_chat`, { packaged: app.isPackaged, sessionId: chat.id, label: chat.label, sources });
+  if (sources.includes('user')) throw new Error(`${QUESTIONS_STEP} refused: chat ${chat.id} still loads user settings (sources ${sources.join(', ')}); the repo or its git directory is not under a scratch folder`);
+  return chat.id;
+}
+
+async function answeredQuestion(sessionId: string, context: SmokeContext): Promise<void> {
+  const { sessions, log, window } = context;
+  const badgeBefore = dockBadge();
+  const logFrom = logSize();
+  await typeInChat(window, 'Use the AskUserQuestion tool once to ask me to pick a colour, with exactly two options: red and blue. After my answer, reply with the picked colour in capital letters and nothing else.');
+  await pressKey(window, 'Enter');
+  const shown = await waitForElement(window, `${OPEN_QUESTION} .answer-chip:not(:disabled)`);
+  await sleep(1000);
+  const chips = await chipLabels(window);
+  const whileOpen = { badge: dockBadge(), phase: sessionView(sessions, sessionId)?.state.phase, awaiting: awaitingCount(sessions.chatItems(sessionId)), cards: await elementCount(window, OPEN_QUESTION) };
+  await captureWindow(window, 'smoke-s15-questions-card.png', log);
+  const picked = chips.at(-1) ?? null;
+  if (picked !== null) await clickButtonByText(window, `${OPEN_QUESTION} .answer-chip`, `"${picked}"`);
+  const pickedInReply = new RegExp(`\\b${escapeRegExp((picked ?? '').toUpperCase())}\\b`);
+  const replied = picked !== null && (await waitFor(() => pickedInReply.test(claudeTextAfterAnsweredQuestion(sessions.chatItems(sessionId))), CHAT_TURN_TIMEOUT_MS));
+  await waitFor(() => turnOver(sessions, sessionId), CHAT_TURN_TIMEOUT_MS);
+  await sleep(SETTLE_MS);
+  const items = sessions.chatItems(sessionId);
+  const after = { badge: dockBadge(), awaiting: awaitingCount(items), openQuestions: await elementCount(window, OPEN_QUESTION), resolution: lastQuestion(items)?.resolution ?? null };
+  await captureWindow(window, 'smoke-s15-questions-answered.png', log);
+  logAndRequire(log, 'answered', { shown, chips, picked, badgeBefore, whileOpen, replied, after, secondAsks: secondAsksLogged(logFrom, sessionId), tail: await chatTail(window) }, {
+    'question card shown with answer chips': shown && chips.length >= 2,
+    'open card raised the Dock badge': whileOpen.badge !== badgeBefore,
+    'card resolved as answered': after.resolution?.kind === 'answered',
+    'claude replied with the picked answer': replied,
+    'Dock badge back to its value before the card': after.badge === badgeBefore,
+    'nothing awaits the owner': after.awaiting === 0 && after.openQuestions === 0,
+  });
+}
+
+async function cancelledQuestion(sessionId: string, context: SmokeContext): Promise<void> {
+  const { sessions, log, window } = context;
+  const chat = sessions.chat(sessionId);
+  const label = sessionView(sessions, sessionId)?.label;
+  if (!chat || !label) throw new Error('first chat no longer listed');
+  const badgeBefore = dockBadge();
+  await typeInChat(window, 'Use the AskUserQuestion tool once to ask me yes or no, with exactly two options: yes and no.');
+  await pressKey(window, 'Enter');
+  const shown = await waitForElement(window, `${OPEN_QUESTION} .answer-chip:not(:disabled)`);
+  await sleep(1000);
+  const stopOffered = await buttonShown(window, `${SHOWN_CHAT} .chat-composer-actions .btn-ui`, 'Stop');
+  let closeSheet: string | null = null;
+  if (stopOffered) await clickButtonByText(window, `${SHOWN_CHAT} .chat-composer-actions .btn-ui`, 'Stop');
+  else if (shown) {
+    await clickByLabelPrefix(window, `Close ${label}`);
+    closeSheet = await pageText(window, 'dialog.sheet[open]');
+    await clickButtonByText(window, 'dialog.sheet[open] .btn-ui', 'Close Tab');
+  }
+  await waitFor(() => lastQuestion(chat.items())?.resolution != null, DRIVER_TIMEOUT_MS);
+  await sleep(SETTLE_MS);
+  const after = { badge: dockBadge(), awaiting: awaitingCount(chat.items()), resolution: lastQuestion(chat.items())?.resolution ?? null, running: sessions.isRunning(sessionId) };
+  logAndRequire(log, 'cancelled', { shown, stopOffered, closedBy: stopOffered ? 'stop' : 'close_tab', closeSheet, badgeBefore, after }, {
+    'question card shown': shown,
+    'card resolved as cancelled': after.resolution?.kind === 'cancelled',
+    'nothing awaits the owner': after.awaiting === 0,
+    'Dock badge back to its value before the card': after.badge === badgeBefore,
+  });
+}
+
+async function oneCardForTwoAsks(sessionId: string, worktreePath: string, context: SmokeContext): Promise<void> {
+  const { log } = context;
+  const fileName = `smoke-questions-${Date.now().toString(36)}.txt`;
+  const file = path.join(worktreePath, fileName);
+  const denied = await permissionRound(sessionId, `Use the Write tool to create the file ${fileName} in this folder containing the single word hello. If the tool is denied, say DENIED and stop; do not try another way.`, 'Deny', context);
+  logAndRequire(log, 'deny', { ...denied, fileName, fileExists: existsSync(file) }, {
+    'one card shown': denied.shown && denied.cardsWhileOpen === 1,
+    'one permission item for the call': denied.newPermissionItems === 1,
+    'Deny left no file': !existsSync(file),
+    'no live button remains': denied.liveButtons === 0 && denied.awaiting === 0,
+  });
+  const allowed = await permissionRound(sessionId, 'Now try the same Write once more.', 'Allow once', context);
+  logAndRequire(log, 'allow_once', { ...allowed, fileName, fileExists: existsSync(file) }, {
+    'one card shown': allowed.shown && allowed.cardsWhileOpen === 1,
+    'one permission item for the call': allowed.newPermissionItems === 1,
+    'Allow once wrote the file': existsSync(file),
+    'no second card or live button remains': allowed.liveButtons === 0 && allowed.awaiting === 0,
+  });
+  logAndRequire(log, 'two_paths', { deny: denied.secondAsks, allowOnce: allowed.secondAsks }, {
+    'claude asked a second time about the denied call and it joined the same card': denied.secondAsks > 0,
+    'claude asked a second time about the allowed call and it joined the same card': allowed.secondAsks > 0,
+  });
+}
+
+async function permissionRound(sessionId: string, prompt: string, choice: string, context: SmokeContext) {
+  const { sessions, log, window } = context;
+  const logFrom = logSize();
+  const permissionsBefore = permissionCount(sessions.chatItems(sessionId));
+  await typeInChat(window, prompt);
+  await pressKey(window, 'Enter');
+  const shown = await waitForElement(window, OPEN_PERMISSION);
+  await sleep(1000);
+  const cardsWhileOpen = await elementCount(window, `${SHOWN_CHAT} .permission-card`);
+  const text = await pageText(window, `${SHOWN_CHAT} .permission-card`);
+  await captureWindow(window, `smoke-s15-questions-${choice === 'Deny' ? 'deny' : 'allow'}.png`, log);
+  if (shown) await clickButtonByText(window, OPEN_PERMISSION, choice);
+  const ended = await waitFor(() => turnOver(sessions, sessionId), CHAT_TURN_TIMEOUT_MS);
+  await sleep(1000);
+  const items = sessions.chatItems(sessionId);
+  return {
+    shown,
+    cardsWhileOpen,
+    text,
+    ended,
+    newPermissionItems: permissionCount(items) - permissionsBefore,
+    liveButtons: await elementCount(window, OPEN_PERMISSION),
+    awaiting: awaitingCount(items),
+    secondAsks: secondAsksLogged(logFrom, sessionId),
+    tail: await chatTail(window),
+  };
+}
+
+async function planModeRoundTrip(sessionId: string, context: SmokeContext): Promise<void> {
+  const { log } = context;
+  try {
+    const entered = await planTurn(sessionId, 'If you have a tool named EnterPlanMode, call it now and do nothing else. If you do not have it, reply with the single word NOPLAN.', 'EnterPlanMode', context);
+    log(`smoke.${QUESTIONS_STEP}_plan_enter`, entered);
+    if (!entered.called) return;
+    const exited = await planTurn(sessionId, 'Call the ExitPlanMode tool now with the plan: make no changes. Use no other tool.', 'ExitPlanMode', context);
+    log(`smoke.${QUESTIONS_STEP}_plan_exit`, exited);
+  } catch (error) {
+    log(`smoke.${QUESTIONS_STEP}_plan_unfinished`, { message: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+async function planTurn(sessionId: string, prompt: string, tool: string, context: SmokeContext) {
+  const { sessions, log, window } = context;
+  const itemsBefore = sessions.chatItems(sessionId).length;
+  await typeInChat(window, prompt);
+  await pressKey(window, 'Enter');
+  await waitFor(() => sessionView(sessions, sessionId)?.state.phase === 'working', DRIVER_TIMEOUT_MS);
+  const notWorking = () => sessionView(sessions, sessionId)?.state.phase !== 'working';
+  await waitFor(notWorking, CHAT_TURN_TIMEOUT_MS);
+  const permission = planPermissionAnswer(sessions.chatItems(sessionId), tool);
+  const question = await pageText(window, OPEN_QUESTION);
+  if (permission !== null) await clickButtonByText(window, OPEN_PERMISSION, permission.choice);
+  if (permission?.choice === 'Deny') log(`smoke.${QUESTIONS_STEP}_plan_denied`, { asked: tool, denied: permission.tool, target: permission.target });
+  await waitFor(notWorking, CHAT_TURN_TIMEOUT_MS);
+  await sleep(1000);
+  const added = sessions.chatItems(sessionId).slice(itemsBefore);
+  const called = added.some((item) => (item.kind === 'permission' || item.kind === 'tool_call') && item.tool === tool);
+  return { tool, called, permission, question, phase: sessionView(sessions, sessionId)?.state ?? null, notices: noticeTexts(added), tail: await chatTail(window) };
+}
+
+function logAndRequire(log: Logger, name: string, facts: Record<string, unknown>, required: Record<string, boolean>): void {
+  log(`smoke.${QUESTIONS_STEP}_${name}`, { ...facts, required });
+  const missed = Object.entries(required).flatMap(([what, held]) => (held ? [] : [what]));
+  if (missed.length > 0) throw new Error(`${QUESTIONS_STEP} ${name}: not seen: ${missed.join('; ')}`);
+}
+
+function turnOver(sessions: SessionManager, sessionId: string): boolean {
+  return sessionView(sessions, sessionId)?.state.phase === 'waiting' && awaitingCount(sessions.chatItems(sessionId)) === 0;
+}
+
+function awaitingCount(items: readonly ChatItem[]): number {
+  return items.filter(isAwaitingOwner).length;
+}
+
+function permissionCount(items: readonly ChatItem[]): number {
+  return items.filter((item) => item.kind === 'permission').length;
+}
+
+function lastQuestion(items: readonly ChatItem[]) {
+  return items.findLast((item): item is Extract<ChatItem, { kind: 'question' }> => item.kind === 'question');
+}
+
+function noticeTexts(items: readonly ChatItem[]): string[] {
+  return items.flatMap((item) => (item.kind === 'notice' ? [item.text] : []));
+}
+
+function dockBadge(): string | null {
+  return app.dock?.getBadge() ?? null;
+}
+
+async function chipLabels(window: BrowserWindow): Promise<string[]> {
+  const texts: unknown = await pageEval(window, `[...document.querySelectorAll(${JSON.stringify(`${OPEN_QUESTION} .answer-chip`)})].map((chip) => chip.innerText)`);
+  if (!Array.isArray(texts)) return [];
+  return texts.flatMap((text) => (typeof text === 'string' ? [/^Answer: "(.*)"$/.exec(text)?.[1] ?? text] : []));
+}
+
+async function buttonShown(window: BrowserWindow, selector: string, text: string): Promise<boolean> {
+  return (await pageEval(window, `[...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => el.innerText.includes(${JSON.stringify(text)}))`)) === true;
+}
+
+async function chatTail(window: BrowserWindow): Promise<string> {
+  return ((await pageText(window, CHAT_ROWS)) ?? '').slice(-300);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function mainLogFile(): string {
+  return path.join(app.getPath('logs'), MAIN_LOG_NAME);
+}
+
+function logSize(): number {
+  return existsSync(mainLogFile()) ? statSync(mainLogFile()).size : 0;
+}
+
+function secondAsksLogged(fromByte: number, sessionId: string): number {
+  const added = readFileSync(mainLogFile()).subarray(fromByte).toString('utf8');
+  return added.split('\n').filter((line) => BOTH_PATHS_EVENTS.includes(line.split(' ')[1] ?? '') && line.includes(`"sessionId":${JSON.stringify(sessionId)}`)).length;
+}
+
 async function firstRunScenario(repo: string, context: SmokeContext): Promise<void> {
   const { controller, log, window } = context;
   const openSheet = 'dialog.sheet[open]';
@@ -395,7 +673,250 @@ async function firstRunScenario(repo: string, context: SmokeContext): Promise<vo
   log('smoke.first-run_done', {});
 }
 
+async function artifactsMarkdownScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, log, window } = context;
+  const refusal = __BINNACLE_SMOKE_BUILD__ ? await scratchGitRepoRefusal(repo, SCRATCH_ROOTS, gitRunnerFor({ PATH: '/usr/bin:/bin', HOME: os.homedir(), LANG: 'C' })) : scratchRepoRefusal(repo, SCRATCH_ROOTS);
+  if (refusal !== null) throw new Error(`artifacts-markdown refused: ${refusal}`);
+  const logFrom = logSize();
+  for (const [name, text] of Object.entries(SMOKE_MARKDOWN_FILES)) writeFileSync(path.join(repo, name), text);
+  confirmPendingPluginDirs(context);
+  controller.dismissKeelSetup();
+  window.show();
+  window.focus();
+  window.webContents.setBackgroundThrottling(false);
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  log('smoke.artifacts_markdown_window', { visible: window.isVisible(), focused: window.isFocused(), page: await pageEval(window, PAGE_VISIBILITY) });
+  await pageEval(window, WATCH_CSP_VIOLATIONS);
+  await menuItem('Show Artifacts').click();
+  log('smoke.artifacts_markdown_list', { listed: await waitForElement(window, '.artifact-row'), rows: await pageText(window, '.artifact-list') });
+
+  const shown: Record<string, ArtifactMarkdownShown> = {};
+  for (const name of Object.keys(SMOKE_MARKDOWN_FILES)) {
+    shown[name] = await openArtifactMarkdown(window, name);
+    log('smoke.artifacts_markdown_shown', { name, ...shown[name] });
+  }
+  const violations = await pageEval(window, 'window.__smokeCspViolations ?? null');
+  const consoleLines = readFileSync(mainLogFile()).subarray(logFrom).toString('utf8').split('\n').filter((line) => line.includes('renderer.console'));
+  log('smoke.artifacts_markdown_console', { violations, consoleLines });
+
+  const normal = shown[SMOKE_NORMAL_MARKDOWN]!;
+  const hostile = Object.entries(shown).filter(([name]) => name !== SMOKE_NORMAL_MARKDOWN);
+  const required = {
+    'normal file drawn with a heading and a list': normal.headings > 0 && normal.lists > 0 && !normal.plainNote,
+    'hostile files shown as plain text with the note': hostile.every(([, facts]) => facts.plainNote && facts.headings === 0),
+    [`heartbeat gaps under ${HEARTBEAT_LIMIT_MS} ms while each file opened`]: Object.values(shown).every((facts) => facts.maxGapMs < HEARTBEAT_LIMIT_MS),
+    'no CSP violation': Array.isArray(violations) && violations.length === 0,
+    'no worker failure logged': !consoleLines.some((line) => /markdown\.worker_|Content Security Policy/.test(line)),
+  };
+  const missed = Object.entries(required).flatMap(([what, held]) => (held ? [] : [what]));
+  if (missed.length > 0) throw new Error(`artifacts-markdown not seen: ${missed.join('; ')}`);
+  log('smoke.artifacts-markdown_done', { required });
+}
+
+const RENDERED_OUTCOME = `(() => { const detail = document.querySelector('.artifact-detail'); if (detail?.querySelector('.artifact-picture')) return 'picture'; return [...(detail?.querySelectorAll('.gp-detail') ?? [])].some((note) => note.innerText.startsWith('Not rendered')) ? 'refused' : ''; })()`;
+const READ_RENDERED_SHOWN = `(() => { const detail = document.querySelector('.artifact-detail'); const picture = detail.querySelector('.artifact-picture'); return { picture: picture ? { naturalWidth: picture.naturalWidth, naturalHeight: picture.naturalHeight, cssWidth: picture.width, cssHeight: picture.height, alt: picture.alt, src: picture.src } : null, pressed: [...detail.querySelectorAll('.view-toggle-btn')].map((button) => button.innerText + '=' + button.getAttribute('aria-pressed')), notes: [...detail.querySelectorAll('.gp-detail')].map((note) => note.innerText), sourceShown: Boolean(detail.querySelector('.artifact-pre')) }; })()`;
+
+interface RenderedShown {
+  picture: { naturalWidth: number; naturalHeight: number; cssWidth: number; cssHeight: number; alt: string; src: string } | null;
+  pressed: string[];
+  notes: string[];
+  sourceShown: boolean;
+}
+
+async function artifactsRenderedScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, log, window } = context;
+  const refusal = __BINNACLE_SMOKE_BUILD__ ? await scratchGitRepoRefusal(repo, SCRATCH_ROOTS, gitRunnerFor({ PATH: '/usr/bin:/bin', HOME: os.homedir(), LANG: 'C' })) : scratchRepoRefusal(repo, SCRATCH_ROOTS);
+  if (refusal !== null) throw new Error(`artifacts-rendered refused: ${refusal}`);
+  const canary = await startCanary();
+  const dnsLog = await canaryNameLog(RENDER_SETUP.partition, 'shipped');
+  const logFrom = logSize();
+  writeFileSync(path.join(repo, RENDERED_SMOKE_FILES.normal), plainArtifactHtml());
+  writeFileSync(path.join(repo, RENDERED_SMOKE_FILES.hostile), hostileArtifactHtml(canary.origin));
+  writeFileSync(path.join(repo, RENDERED_SMOKE_FILES.svg), hostileArtifactSvg(canary.origin));
+  confirmPendingPluginDirs(context);
+  controller.dismissKeelSetup();
+  window.show();
+  window.focus();
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  const pageUrl = window.webContents.getURL();
+  const createdWindows: string[] = [];
+  let liveRenders = 0;
+  const noteCreated = (_event: unknown, created: BrowserWindow) => {
+    createdWindows.push(created.webContents.getType());
+    liveRenders += 1;
+    created.once('closed', () => {
+      liveRenders -= 1;
+    });
+  };
+  app.on('browser-window-created', noteCreated);
+  const focusChanges: Array<{ change: string; rendersStarted: number; renderWindowsOpen: number }> = [];
+  const noteBlur = () => focusChanges.push({ change: 'window blur', rendersStarted: createdWindows.length, renderWindowsOpen: liveRenders });
+  const noteResign = () => focusChanges.push({ change: 'app resigned active', rendersStarted: createdWindows.length, renderWindowsOpen: liveRenders });
+  window.on('blur', noteBlur);
+  app.on('did-resign-active', noteResign);
+  const before = { windows: BrowserWindow.getAllWindows().length, focused: window.isFocused(), focusedId: BrowserWindow.getFocusedWindow()?.id ?? null };
+  await pageEval(window, WATCH_CSP_VIOLATIONS);
+  await menuItem('Show Artifacts').click();
+  log('smoke.artifacts_rendered_list', { listed: await waitForElement(window, '.artifact-row'), rows: await pageText(window, '.artifact-list'), before });
+
+  let larger: LargerShown | null = null;
+  const shown: Record<string, RenderedShown & { toggled: { source: RenderedShown; rendered: RenderedShown } | null; canaryPixel: string | null }> = {};
+  for (const name of Object.values(RENDERED_SMOKE_FILES)) {
+    await clickArtifactRow(window, name);
+    const settled = await waitForPage(async () => String(await pageEval(window, RENDERED_OUTCOME)), /^(picture|refused)$/);
+    const first = (await pageEval(window, READ_RENDERED_SHOWN)) as RenderedShown;
+    let toggled = null;
+    if (first.picture !== null) {
+      await clickButtonByText(window, '.view-toggle-btn', 'Source');
+      const source = (await pageEval(window, READ_RENDERED_SHOWN)) as RenderedShown;
+      await clickButtonByText(window, '.view-toggle-btn', 'Rendered');
+      const rendered = (await pageEval(window, READ_RENDERED_SHOWN)) as RenderedShown;
+      toggled = { source, rendered };
+    }
+    shown[name] = { ...first, toggled, canaryPixel: first.picture === null ? null : canaryPixelOf(first.picture.src, first.picture.cssWidth) };
+    if (name === RENDERED_SMOKE_FILES.normal && first.picture !== null) larger = await largerView(window);
+    log('smoke.artifacts_rendered_shown', { name, settled, ...first, picture: first.picture && { ...first.picture, src: `${first.picture.src.slice(0, 40)}… (${first.picture.src.length} chars)` }, toggled: toggled && { source: { sourceShown: toggled.source.sourceShown, picture: toggled.source.picture !== null, pressed: toggled.source.pressed }, rendered: { sourceShown: toggled.rendered.sourceShown, picture: toggled.rendered.picture !== null, pressed: toggled.rendered.pressed } }, canaryPixel: shown[name].canaryPixel });
+    await clickButtonByText(window, '.artifact-back', 'Back');
+    await waitForElement(window, '.artifact-row');
+  }
+  await sleep(SETTLE_MS);
+  app.removeListener('browser-window-created', noteCreated);
+  window.removeListener('blur', noteBlur);
+  app.removeListener('did-resign-active', noteResign);
+  canary.close();
+  const after = { windows: BrowserWindow.getAllWindows().length, focused: window.isFocused(), focusedId: BrowserWindow.getFocusedWindow()?.id ?? null, pageUrl: window.webContents.getURL() };
+  const violations = await pageEval(window, 'window.__smokeCspViolations ?? null');
+  const added = readFileSync(mainLogFile()).subarray(logFrom).toString('utf8').split('\n');
+  const renders = added.filter((line) => line.includes('artifact_render.done'));
+  const deniedNavigation = added.filter((line) => /artifact_render\.(navigation_denied|open_denied|download_cancelled)|window\.(open_denied|navigation_denied)/.test(line));
+  const lookedUp = await dnsLog.stop();
+  const control = await dnsControl(canary.origin, log);
+  log('smoke.artifacts_rendered_dns', { fixtureNames: HOSTILE_DNS_NAMES, lookedUpByTheApp: lookedUp, lookedUpWithPrefetchingOn: control });
+  log('smoke.artifacts_rendered_larger', { larger });
+  log('smoke.artifacts_rendered_egress', { canaryRequests: canary.requests, canaryConnections: canary.connections(), createdWindows, after, focusChanges, violations, renders: renders.length, deniedNavigation });
+
+  const pictures = Object.values(shown);
+  const required = {
+    'each file shown as a picture by default': pictures.every((facts) => facts.picture !== null && facts.picture.naturalWidth > 0 && facts.pressed[0] === 'Rendered=true'),
+    'the toggle switches to the source and back to the same picture': pictures.every((facts) => facts.toggled !== null && facts.toggled.source.sourceShown && facts.toggled.source.picture === null && facts.toggled.rendered.picture?.src === facts.picture?.src),
+    'the larger view opened a wider picture and Escape closed only the dialog': larger !== null && larger.width > (shown[RENDERED_SMOKE_FILES.normal]?.picture?.cssWidth ?? Infinity) && !larger.openAfterEscape && larger.detailAfterEscape,
+    'toggling drew nothing again: one render per file and one for the larger view': renders.length === pictures.length + 1,
+    'scripts did not change the canary in any picture': pictures.every((facts) => facts.canaryPixel === CANARY_PIXEL),
+    'no request and no connection reached the canary': canary.requests.length === 0 && canary.connections() === 0,
+    "no name in the files reached Chromium's resolver, while the same file with DNS prefetching on did": lookedUp.length === 0 && control.length > 0,
+    'one hidden window per render, all gone afterwards, no other window opened': createdWindows.length === pictures.length + 1 && createdWindows.every((type) => type === 'offscreen') && after.windows === before.windows,
+    'the app window kept its page': after.pageUrl === pageUrl,
+    'no focus change while a render window was open': focusChanges.every((change) => change.renderWindowsOpen === 0),
+    'no CSP violation in the app page': Array.isArray(violations) && violations.length === 0,
+  };
+  const missed = Object.entries(required).flatMap(([what, held]) => (held ? [] : [what]));
+  if (missed.length > 0) throw new Error(`artifacts-rendered not seen: ${missed.join('; ')}`);
+  log('smoke.artifacts-rendered_done', { required });
+}
+
+interface LargerShown {
+  width: number;
+  naturalWidth: number;
+  openAfterEscape: boolean;
+  detailAfterEscape: boolean;
+}
+
+async function largerView(window: BrowserWindow): Promise<LargerShown | null> {
+  await clickButtonByText(window, '.artifact-view-row .link-btn', 'Larger view');
+  if (!(await waitForElement(window, 'dialog.artifact-larger[open] .artifact-picture'))) return null;
+  const picture = (await pageEval(window, `(() => { const picture = document.querySelector('dialog.artifact-larger .artifact-picture'); return { width: picture.width, naturalWidth: picture.naturalWidth }; })()`)) as { width: number; naturalWidth: number };
+  await pressKey(window, 'Escape');
+  const openAfterEscape = (await pageEval(window, `Boolean(document.querySelector('dialog.artifact-larger[open]'))`)) === true;
+  const detailAfterEscape = (await pageEval(window, `Boolean(document.querySelector('.artifact-detail .artifact-picture'))`)) === true;
+  return { ...picture, openAfterEscape, detailAfterEscape };
+}
+
+const DNS_CONTROL_PARTITION = 'binnacle-smoke-dns-control';
+
+async function dnsControl(origin: string, log: Logger): Promise<string[]> {
+  const prefetching = { ...RENDER_SETUP, partition: DNS_CONTROL_PARTITION, preferences: { ...RENDER_SETUP.preferences, additionalArguments: [] } };
+  const controlLog = await canaryNameLog(DNS_CONTROL_PARTITION, 'control');
+  await artifactPainterWith(prefetching, { deviceScale: () => 1, log }).paint(async () => ({ kind: 'source', text: hostileArtifactHtml(origin), stamp: 'smoke-control' }), 'html', 480);
+  await sleep(SETTLE_MS);
+  return controlLog.stop();
+}
+
+async function canaryNameLog(partition: string, label: string): Promise<{ stop: () => Promise<string[]> }> {
+  const file = path.join(app.getPath('temp'), `binnacle-smoke-netlog-${process.pid}-${label}.json`);
+  const watched = session.fromPartition(partition, { cache: false });
+  await watched.netLog.startLogging(file, { captureMode: 'everything' });
+  return {
+    stop: async () => {
+      await watched.netLog.stopLogging();
+      const text = readFileSync(file, 'utf8');
+      rmSync(file, { force: true });
+      return [...new Set(HOSTILE_DNS_NAMES.filter((name) => text.includes(name)))];
+    },
+  };
+}
+
+async function clickArtifactRow(window: BrowserWindow, name: string): Promise<void> {
+  const script = `(() => { const target = [...document.querySelectorAll('.artifact-row')].find((row) => row.getAttribute('data-tip')?.startsWith(${JSON.stringify(`${name}\n`)})); target?.click(); return Boolean(target); })()`;
+  if ((await pageEval(window, script)) !== true) throw new Error(`no artifact row for ${name}`);
+  await sleep(500);
+}
+
+function canaryPixelOf(dataUrl: string, cssWidth: number): string | null {
+  const image = nativeImage.createFromDataURL(dataUrl);
+  const size = image.getSize();
+  if (size.width === 0 || cssWidth === 0) return null;
+  const scale = size.width / cssWidth;
+  const x = Math.round((CANARY_BOX.x + CANARY_BOX.size / 2) * scale);
+  const y = Math.round((CANARY_BOX.y + CANARY_BOX.size / 2) * scale);
+  const bitmap = image.toBitmap();
+  const at = (y * size.width + x) * 4;
+  return `#${[bitmap[at + 2], bitmap[at + 1], bitmap[at]].map((channel) => (channel ?? 0).toString(16).padStart(2, '0')).join('')}`;
+}
+
+async function startCanary(): Promise<{ origin: string; requests: string[]; connections: () => number; close: () => void }> {
+  const requests: string[] = [];
+  let connections = 0;
+  const server = createServer((request, response) => {
+    requests.push(request.url ?? '');
+    response.end('x');
+  });
+  server.on('connection', () => {
+    connections += 1;
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('the canary has no port');
+  return { origin: `http://127.0.0.1:${address.port}`, requests, connections: () => connections, close: () => server.close() };
+}
+
+interface ArtifactMarkdownShown {
+  settled: boolean;
+  maxGapMs: number;
+  headings: number;
+  lists: number;
+  plainNote: boolean;
+  plainChars: number;
+}
+
+async function openArtifactMarkdown(window: BrowserWindow, name: string): Promise<ArtifactMarkdownShown> {
+  await pageEval(window, START_HEARTBEAT);
+  await clickButtonByText(window, '.artifact-row', name);
+  const settled = await waitForElement(window, ARTIFACT_SETTLED);
+  await sleep(SETTLE_MS);
+  const facts = (await pageEval(window, READ_ARTIFACT_SHOWN)) as Omit<ArtifactMarkdownShown, 'settled'>;
+  await clickButtonByText(window, '.artifact-back', 'Back');
+  await waitForElement(window, '.artifact-row');
+  return { settled, ...facts };
+}
+
 async function restoredChatScenario(context: SmokeContext): Promise<void> {
+  await ownerConfirmsPluginDirs(context);
   const { controller, sessions, log, window } = context;
   controller.dismissKeelSetup();
   window.focus();
@@ -529,6 +1050,14 @@ async function clickButtonByText(window: BrowserWindow, selector: string, text: 
   const script = `(() => { const target = [...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.innerText.includes(${JSON.stringify(text)})); target?.click(); return Boolean(target); })()`;
   if ((await pageEval(window, script)) !== true) throw new Error(`no ${selector} with ${text}`);
   await sleep(500);
+}
+
+async function ownerConfirmsPluginDirs({ controller, log }: SmokeContext): Promise<void> {
+  if (!controller.snapshot().pluginDirs.pending) return;
+  log('smoke.waiting_for_owner', { window: 'plugin directories confirmation' });
+  const confirmed = await controller.confirmPluginDirs();
+  log('smoke.owner_answered', { confirmed });
+  if (!confirmed) throw new Error('the owner did not confirm the plugin directories, so no chat can start');
 }
 
 function confirmPendingPluginDirs({ controller, log }: SmokeContext): void {

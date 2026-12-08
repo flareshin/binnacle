@@ -1,23 +1,79 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 
 const REPO = path.resolve(import.meta.dirname, '..');
+const EMITTED_CODE = /\.(?:c|m)?js$|\.html$/;
+const ARRAY_LITERAL = /\[[^[\]]*\]/g;
 
-test('the production build compiles the smoke gate to false even when the smoke flag is set', (t) => {
-  const outDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-prod-build-'));
+function emittedCode(outDir: string): Map<string, string> {
+  const files = readdirSync(outDir, { recursive: true, encoding: 'utf8' }).filter((file) => EMITTED_CODE.test(file));
+  return new Map(files.map((file) => [file, readFileSync(path.join(outDir, file), 'utf8')]));
+}
+
+function namesSource(literal: string, source: string): boolean {
+  return new RegExp(`(["'\`])${source}\\1`).test(literal);
+}
+
+let releaseOut: string | null = null;
+after(() => {
+  if (releaseOut !== null) rmSync(releaseOut, { recursive: true, force: true });
+});
+
+function releaseBuild(): string {
+  if (releaseOut !== null) return releaseOut;
+  releaseOut = mkdtempSync(path.join(os.tmpdir(), 'binnacle-prod-build-'));
+  execFileSync('npm', ['run', 'build', '--silent', '--', '--outDir', releaseOut, '--logLevel', 'error'], {
+    cwd: REPO,
+    env: { ...process.env, BINNACLE_SMOKE_BUILD: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return releaseOut;
+}
+
+function arraysNaming(code: string, sources: readonly string[]): string[] {
+  return (code.match(ARRAY_LITERAL) ?? []).filter((literal) => sources.every((source) => namesSource(literal, source)));
+}
+
+test('the production build compiles the smoke gate to false even when the smoke flag is set', () => {
+  const outDir = releaseBuild();
+  const bundle = readFileSync(path.join(outDir, 'main', 'index.js'), 'utf8');
+  const gate = /SMOKE_PATH_ENABLED = [^;\n]*/.exec(bundle)?.[0];
+  assert.equal(gate, 'SMOKE_PATH_ENABLED = !app.isPackaged || false');
+  assert.deepEqual(bundle.match(/\bsettingSources\b[^,\n]*/g), ['settingSources: [...CHAT_SETTING_SOURCES]']);
+  const fullSources = /var CHAT_SETTING_SOURCES = (\[[^\]]*\]);/.exec(bundle)?.[1];
+  assert.deepEqual(JSON.parse(fullSources ?? 'null'), ['user', 'project', 'local']);
+  assert.equal(bundle.match(/var CHAT_SETTING_SOURCES = /g)?.length, 1);
+  assert.match(bundle, /function sdkQueryStarter\(sdkQuery\) \{\s*return \(prompt, request\) => sdkQuery\(\{\s*prompt,\s*options: chatQueryOptions\(request\)\s*\}\);\s*\}/);
+  assert.match(bundle, /function chatSettingSources\(sessionId\) \{\s*return Promise\.resolve\(CHAT_SETTING_SOURCES\);\s*\}/);
+  for (const name of ['smokeSettingSources', 'SETTING_SOURCES_WITHOUT_USER', 'smokeStepAsks', 'startSmokeQuery', 'deferredChatQuery', 'smokeChosenSources', 'scratchGitRepoRefusal']) assert.ok(!bundle.includes(name), name);
+});
+
+test('no file of the release build holds a list of setting sources that names project and local without user', () => {
+  const outDir = releaseBuild();
+  const emitted = emittedCode(outDir);
+  assert.deepEqual(['main', 'preload', 'renderer'].filter((part) => ![...emitted.keys()].some((file) => file.startsWith(`${part}${path.sep}`))), []);
+  const withUser = [...emitted.values()].flatMap((code) => arraysNaming(code, ['user', 'project', 'local']));
+  assert.ok(withUser.length >= 1, 'the scan finds the full list of setting sources');
+  const withoutUser = [...emitted].flatMap(([file, code]) => arraysNaming(code, ['project', 'local']).filter((literal) => !namesSource(literal, 'user')).map((literal) => `${file}: ${literal}`));
+  assert.deepEqual(withoutUser, []);
+});
+
+test('only a smoke build carries the switch that starts chats without user settings', (t) => {
+  const outDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-smoke-build-'));
   t.after(() => rmSync(outDir, { recursive: true, force: true }));
-  execFileSync('npm', ['run', 'build', '--silent', '--', '--outDir', outDir, '--logLevel', 'error'], {
+  execFileSync('npx', ['electron-vite', 'build', '--outDir', outDir, '--logLevel', 'error'], {
     cwd: REPO,
     env: { ...process.env, BINNACLE_SMOKE_BUILD: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const bundle = readFileSync(path.join(outDir, 'main', 'index.js'), 'utf8');
-  const gate = /SMOKE_PATH_ENABLED = [^;\n]*/.exec(bundle)?.[0];
-  assert.equal(gate, 'SMOKE_PATH_ENABLED = !app.isPackaged || false');
+  assert.ok(bundle.includes('return (prompt, request) => smokeStepAsks(process.env) ? startSmokeQuery(sdkQuery, prompt, request) : sdkQuery({'));
+  assert.ok(bundle.includes('SETTING_SOURCES_WITHOUT_USER = ["project", "local"]'));
+  assert.deepEqual(bundle.match(/settingSources:[^,\n]*/g), ['settingSources: [...CHAT_SETTING_SOURCES]', 'settingSources: [...settingSources]']);
 });
 
 test('the Agent SDK is an exact-pinned runtime dependency loaded from node_modules, and the packaged app leaves out its platform claude', () => {

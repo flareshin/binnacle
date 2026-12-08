@@ -42,6 +42,13 @@ async function idOf(reader: ArtifactReader, worktreeId: string, name: string): P
   return item.id;
 }
 
+function withoutStamp(content: ArtifactContent): unknown {
+  if (content.kind !== 'text') return content;
+  const { stamp, ...rest } = content;
+  assert.match(stamp, /^\d+:\d+:[\d.]+:[\d.]+$/);
+  return rest;
+}
+
 function assertRefused(content: ArtifactContent, reason: RegExp): void {
   assert.equal(content.kind, 'refused', JSON.stringify(content).slice(0, 300));
   if (content.kind === 'refused') assert.match(content.reason, reason);
@@ -118,7 +125,7 @@ test('ids stay the same for a file that stays listed, and a forged, stale or oth
   assertRefused(await reader.read('w2', first), /not in the current list/);
   assertRefused(await reader.read('w1', `f${'0'.repeat(24)}`), /not in the current list/);
   assertRefused(await reader.read('w9', first), /not in the current list/);
-  assert.deepEqual(await reader.read('w1', first), { kind: 'text', format: 'markdown', text: 'hello', cut: false });
+  assert.deepEqual(withoutStamp(await reader.read('w1', first)), { kind: 'text', format: 'markdown', text: 'hello', cut: false });
   box.fixtureGit(repo, 'add', 'report.md');
   box.fixtureGit(repo, 'commit', '-q', '-m', 'report');
   assert.deepEqual(items(await reader.list('w1')), []);
@@ -198,8 +205,8 @@ test('.html and .svg come back as source text, never as an image or a page', asy
   const { repo, reader } = fixture(t);
   write(repo, 'page.html', '<script>alert(1)</script>');
   write(repo, 'chart.svg', '<svg onload="alert(1)"><circle r="9"/></svg>');
-  assert.deepEqual(await reader.read('w1', await idOf(reader, 'w1', 'page.html')), { kind: 'text', format: 'source', text: '<script>alert(1)</script>', cut: false });
-  assert.deepEqual(await reader.read('w1', await idOf(reader, 'w1', 'chart.svg')), { kind: 'text', format: 'source', text: '<svg onload="alert(1)"><circle r="9"/></svg>', cut: false });
+  assert.deepEqual(withoutStamp(await reader.read('w1', await idOf(reader, 'w1', 'page.html'))), { kind: 'text', format: 'source', text: '<script>alert(1)</script>', cut: false });
+  assert.deepEqual(withoutStamp(await reader.read('w1', await idOf(reader, 'w1', 'chart.svg'))), { kind: 'text', format: 'source', text: '<svg onload="alert(1)"><circle r="9"/></svg>', cut: false });
 });
 
 test('two list calls for one worktree at once share one git status reading', async (t) => {

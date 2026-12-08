@@ -28,6 +28,10 @@ export default defineConfig({
     root: 'src/renderer',
     base: './',
     plugins: [react()],
+    worker: {
+      format: 'es',
+      rolldownOptions: { output: { entryFileNames: 'assets/workers/[name]-[hash].js' } },
+    },
     build: {
       outDir: 'dist/renderer',
       rollupOptions: { input: path.resolve(import.meta.dirname, 'src/renderer/index.html') },

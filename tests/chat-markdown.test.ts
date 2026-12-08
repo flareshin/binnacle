@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BLOCK_TAGS, INLINE_TAGS, markdownTree as guardedMarkdownTree, type MdNode } from '../src/renderer/chat/markdown.ts';
 
+const NO_DEADLINE = () => 0;
+
 function markdownTree(source: string): MdNode[] {
-  const tree = guardedMarkdownTree(source);
+  const tree = guardedMarkdownTree(source, NO_DEADLINE);
   assert.ok(tree !== null, 'the guard refused ordinary markdown');
   return tree;
 }

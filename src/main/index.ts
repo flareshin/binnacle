@@ -4,7 +4,7 @@ import { access, constants, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, protocol, screen, session as electronSession, shell } from 'electron';
-import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
+import { APP_INDEX_URL, APP_SCHEME, appAssetHeaders, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
@@ -17,6 +17,7 @@ import { resetZoomOnFirstLoad, zoomMainWindow } from './windowZoom.ts';
 import { refusedSwitch } from './startupSwitches.ts';
 import { finderTarget, MAIN_LOG_NAME } from './finderPlaces.ts';
 import { ArtifactReader } from './artifacts.ts';
+import { electronArtifactPainter } from './artifactRenderElectron.ts';
 import { DiffReader } from './diff.ts';
 import { oneReadAtATime, readWorktreeFiles } from './worktreeFiles.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
@@ -50,6 +51,8 @@ import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
 import { AppStateStore, loggedDelayedSave, openTabsIn, STATE_FILE } from './appStateStore.ts';
+import { PROCESS_ONLY_CONFIRMATION_KEY } from './confirmationKey.ts';
+import { openKeychainConfirmationKey } from './confirmationKeyElectron.ts';
 import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
 import { listProcessMemory, osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
@@ -64,7 +67,7 @@ import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
 import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
-import { installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updaterDeps } from './update/electronUpdater.ts';
+import { installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updaterDeps, type UpdateRequestOptions } from './update/electronUpdater.ts';
 import { reloadMainWindow } from './windowReload.ts';
 import { clearInstallFailure, INSTALL_FAILURE_FILE, readInstallFailure, writeInstallFailure } from './update/installHelper.ts';
 import { updateOverrides } from './update/releaseKeys.ts';
@@ -177,11 +180,13 @@ async function startServices(
 ): Promise<Services> {
   const appState = new AppStateStore(dataDir, loggedDelayedSave(log, path.join(dataDir, STATE_FILE)));
   loadAppState(appState, applyTheme, log);
+  const confirmationKey = SMOKE_PATH_ENABLED ? Promise.resolve(PROCESS_ONLY_CONFIRMATION_KEY) : openKeychainConfirmationKey(dataDir, log);
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
   const runtime = await prepareRuntime(log);
   const restoresSessions = readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv);
   const loginShellValues = runtime.loginShell.status === 'read' ? runtime.loginShell.values : null;
+  log('confirmations.checked', { ...appState.useConfirmationKey(await confirmationKey) });
   const dataDirChanges = appState.seeDataDirs(loginShellValues);
   const firstLaunch = { dataDirsConfirmed: appState.dataDirsConfirmedFor(loginShellValues ?? {}), dataDirChanges };
   log('first_launch.state', { ...firstLaunch, stateFile: appState.file });
@@ -342,7 +347,10 @@ async function startServices(
     log,
   });
   const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
-  const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId));
+  const painter = electronArtifactPainter({ deviceScale: () => displayScaleOf(currentWindow()), log });
+  currentWindow()?.on('closed', () => painter.stop());
+  app.on('before-quit', () => painter.stop());
+  const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId), undefined, { painter });
   const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
   return { runtime, controller, sessions, gate, diff, worktreeFiles, artifacts, titles, smokeOutput, updates, flushState: () => appState.flush() };
 }
@@ -354,7 +362,7 @@ async function startUpdates(dataDir: string, log: Logger, currentWindow: () => B
     userData: dataDir,
     version: app.getVersion(),
     arch: process.arch,
-    netFetch: (url: string, signal?: AbortSignal) => net.fetch(url, { cache: 'no-store', signal: signal ?? null }),
+    request: (options: UpdateRequestOptions) => net.request(options),
     overrides: UPDATE_OVERRIDES,
   };
   const failureFile = path.join(dataDir, INSTALL_FAILURE_FILE);
@@ -423,6 +431,11 @@ function electronNotice(text: string): NativeNotice {
     onClose: (listener) => notification.on('close', () => listener()),
     show: () => notification.show(),
   };
+}
+
+function displayScaleOf(window: BrowserWindow | null): number {
+  const display = window === null ? screen.getPrimaryDisplay() : screen.getDisplayMatching(window.getBounds());
+  return display.scaleFactor;
 }
 
 function focusNoticeTarget(window: BrowserWindow | null, target: NoticeTarget): void {
@@ -547,7 +560,7 @@ function serveRenderer(log: Logger): void {
       return new Response(null, { status: 404 });
     }
     try {
-      return new Response(await readFile(asset.file), { headers: { 'content-type': asset.contentType } });
+      return new Response(await readFile(asset.file), { headers: appAssetHeaders(RENDERER_ROOT, asset) });
     } catch (error) {
       log('protocol.read_failed', { url: request.url, message: error instanceof Error ? error.message : String(error) });
       return new Response(null, { status: 404 });

@@ -1,9 +1,10 @@
-import { memo, useMemo, type ReactNode } from 'react';
-import { markdownTree, type MdNode } from './markdown.ts';
+import { memo, type ReactNode } from 'react';
+import { useMarkdownDrawing } from './markdownDrawing.ts';
+import type { MdNode } from './markdownNodes.ts';
 
 export function MarkdownView({ source }: { source: string }) {
-  const tree = useMemo(() => markdownTree(source), [source]);
-  return tree === null ? <p className="md-plain">{source}</p> : <MarkdownTree tree={tree} />;
+  const drawing = useMarkdownDrawing(source, 'chat');
+  return drawing.status === 'drawn' ? <MarkdownTree tree={drawing.tree} /> : <p className="md-plain">{source}</p>;
 }
 
 export const MarkdownTree = memo(function MarkdownTree({ tree }: { tree: readonly MdNode[] }) {

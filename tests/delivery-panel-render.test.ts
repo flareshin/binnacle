@@ -143,6 +143,19 @@ test('a notice that points at the gate shows the Gate tab, and a session or keel
   assert.ok(app.includes('    setPanelTab((shown) => panelTabAfterNotice(shown, target));'));
 });
 
+test('Show Gate, Show Delivery and Show Artifacts each name their tab, open the side panel and select that tab; no other menu command picks a tab', async () => {
+  const { panelTabRequestedBy, PANEL_TABS } = await importTsx<{ panelTabRequestedBy: (command: string) => string | null; PANEL_TABS: readonly string[] }>('src/renderer/components/PanelTabs.tsx');
+  const { MENU_COMMANDS } = await import('../src/shared/menu.ts');
+  assert.equal(panelTabRequestedBy('show-gate'), 'gate');
+  assert.equal(panelTabRequestedBy('show-delivery'), 'delivery');
+  assert.equal(panelTabRequestedBy('show-artifacts'), 'artifacts');
+  const picked = MENU_COMMANDS.filter((command) => panelTabRequestedBy(command) !== null);
+  assert.deepEqual(picked, ['show-gate', 'show-delivery', 'show-artifacts']);
+  assert.deepEqual(picked.map((command) => panelTabRequestedBy(command)), [...PANEL_TABS]);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('    else if (requestedPanelTab !== null) {\n      setPanelTab(requestedPanelTab);\n      setGateExpanded(true);\n    } else if'));
+});
+
 test('the stages of an ungated repo are one line saying the repo is not in the registry, shown for no other repo', () => {
   const note = /<div class="gp-detail">ungated: this repo is not in keel&#x27;s registry<\/div>/;
   assert.match(render({ view: { ...GATE, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] } } }), note);

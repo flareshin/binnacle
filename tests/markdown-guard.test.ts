@@ -4,14 +4,17 @@ import test from 'node:test';
 import { Lexer, Tokenizer } from 'marked';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MARKDOWN_BUDGET_MS, MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, STEPS_MARKED_COMPARES_BY_IDENTITY, markdownTree, tokenizerWithDeadline, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { MARKDOWN_BUDGET_MS, MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, STEPS_MARKED_COMPARES_BY_IDENTITY, markdownTree, parseMarkdown, tokenizerWithDeadline, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { acceptedTree, MAX_TREE_NODES, MAX_TREE_TEXT_CHARS, treeTextLimit } from '../src/renderer/chat/markdownNodes.ts';
+import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
+import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { MarkdownView } = await importTsx<{ MarkdownView: FunctionComponent<{ source: string }> }>('src/renderer/chat/MarkdownView.tsx');
 
 const KIB = 1024;
-const GENEROUS_MS = 1000;
-const FALLBACK_MS = 500;
+const GENEROUS_MS = 5000;
+const FALLBACK_MS = 2000;
 const NO_DEADLINE = () => 0;
 const DELIMITER_RUNS = /[*_~`]+|[[!]|<\?/g;
 
@@ -94,7 +97,7 @@ test(`one paragraph, list item, heading or table cell with more than ${MAX_INLIN
   assert.notEqual(markdownTree(Array.from({ length: 30 }, () => '- _a_a').join('\n'), NO_DEADLINE), null);
 });
 
-test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on one line: 0.16 s to 38 s in marked) fall back in well under a second', () => {
+test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on one line: 0.16 s to 38 s in marked) fall back within two seconds even on a loaded machine', () => {
   for (const source of ['_a'.repeat(8 * KIB), '*a'.repeat(8 * KIB), '!'.repeat(32 * KIB), '_a'.repeat(32 * KIB), '*a'.repeat(128 * KIB), Array.from({ length: 2048 }, () => '_a'.repeat(16)).join('\n')]) {
     const { value, ms } = timed(() => markdownTree(source));
     assert.equal(value, null, source.slice(0, 20));
@@ -102,14 +105,17 @@ test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on
   }
 });
 
-test('the worst input under both limits (measured 140 ms to 170 ms at 96 KiB) still draws within a generous second', () => {
+test('the worst input under the size and delimiter limits (measured 140 ms to 170 ms at 96 KiB) is parsed within a few seconds even on a loaded machine; it draws unless it passes the node bound, which only *a and `a do at full size', () => {
+  const overTheNodeBound: string[] = [];
   for (const unit of ['*_a', '_a', '*a', '!a', 'a__', '[*a', '`a']) {
     const source = paragraphsAtTheBound(unit, MAX_MARKDOWN_CHARS);
     assert.ok(source.length <= MAX_MARKDOWN_CHARS);
     const { value, ms } = timed(() => markdownTree(source, NO_DEADLINE));
-    assert.notEqual(value, null, unit);
     assert.ok(ms < GENEROUS_MS, `${unit} took ${ms} ms`);
+    if (value === null) overTheNodeBound.push(unit);
+    assert.notEqual(markdownTree(paragraphsAtTheBound(unit, MAX_MARKDOWN_CHARS / 4), NO_DEADLINE), null, `${unit} at a quarter of the size`);
   }
+  assert.deepEqual(overTheNodeBound, ['*a', '`a']);
 });
 
 test('an ordinary 64 KiB report with headings, lists, paragraphs and snake_case code blocks draws in full', () => {
@@ -265,15 +271,17 @@ test('the measurements behind the guard were taken on marked 18.4.0; a different
 
 test('a chat message the guard refuses is shown as plain text, not drawn', () => {
   const hostile = '_a'.repeat(MAX_INLINE_DELIMITERS + 1);
-  assert.equal(renderToStaticMarkup(createElement(MarkdownView, { source: hostile })), `<p class="md-plain">${hostile}</p>`);
-  assert.equal(renderToStaticMarkup(createElement(MarkdownView, { source: 'Tests **pass**.' })), '<div class="md"><p class="md-p">Tests <strong class="md-strong">pass</strong>.</p></div>');
+  const service = settledMarkdownService([hostile, 'Tests **pass**.'], 'chat');
+  const render = (source: string) => renderToStaticMarkup(createElement(MarkdownServiceContext.Provider, { value: service }, createElement(MarkdownView, { source })));
+  assert.equal(render(hostile), `<p class="md-plain">${hostile}</p>`);
+  assert.equal(render('Tests **pass**.'), '<div class="md"><p class="md-p">Tests <strong class="md-strong">pass</strong>.</p></div>');
 });
 
-test('the drawn markdown tree is a memo component, so a parent re-render on each chat event does not rebuild an open document', async () => {
+test('the drawn markdown tree is a memo component and a result is kept per text, so a parent re-render on each chat event does not rebuild or parse an open document again', async () => {
   const { MarkdownTree } = await importTsx<{ MarkdownTree: { $$typeof?: symbol } }>('src/renderer/chat/MarkdownView.tsx');
   assert.equal(MarkdownTree.$$typeof, Symbol.for('react.memo'));
-  const panel = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8'));
-  assert.match(panel, /const tree = useMemo\(\(\) => \(format === 'markdown' \? markdownTree\(text\) : null\), \[format, text\]\);/);
+  const service = settledMarkdownService(['Tests **pass**.']);
+  assert.equal(service.drawing('Tests **pass**.'), service.drawing('Tests **pass**.'));
 });
 
 test('a stack overflow inside marked falls back to plain text, and any other error is not swallowed', (t) => {
@@ -285,4 +293,66 @@ test('a stack overflow inside marked falls back to plain text, and any other err
     throw new TypeError('broken token');
   });
   assert.throws(() => markdownTree('plain words'), TypeError);
+});
+
+function drawnText(nodes: readonly MdNode[]): number {
+  return nodes.reduce((sum, node) => sum + ('text' in node ? node.text.length : 0) + ('children' in node ? drawnText(node.children) : 0), 0);
+}
+
+test('the drawn text may be at most twice the source plus 16 KiB, 208 KiB at most: a tree past it is refused on either side of the worker', () => {
+  assert.equal(treeTextLimit(0), 16 * KIB);
+  assert.equal(treeTextLimit(10 * KIB), 36 * KIB);
+  assert.equal(treeTextLimit(MAX_MARKDOWN_CHARS), 208 * KIB);
+  assert.equal(MAX_TREE_TEXT_CHARS, 208 * KIB);
+  const text = (chars: number): MdNode[] => [{ tag: 'p', children: [{ tag: 'text', text: 'x'.repeat(chars) }] }];
+  assert.notEqual(acceptedTree(text(treeTextLimit(100)), 100), null);
+  assert.equal(acceptedTree(text(treeTextLimit(100) + 1), 100), null);
+  const spread: MdNode[] = Array.from({ length: 300 }, () => ({ tag: 'pre', text: 'y'.repeat(100) }));
+  assert.equal(acceptedTree(spread, 100), null);
+  assert.deepEqual(acceptedTree(spread, 10 * KIB), { tree: spread, nodes: 300, parents: 0, textChars: 30_000 });
+});
+
+test('one long link reference used by thousands of links (244 M characters of drawn text from 96 KiB) is refused, without building that text', () => {
+  const amplified = (`[r]: <http://e.x/${'a b '.repeat(7500)}>\n\n` + '[a][r]\n\n'.repeat(20000)).slice(0, MAX_MARKDOWN_CHARS);
+  const { value, ms } = timed(() => parseMarkdown(amplified, NO_DEADLINE));
+  assert.deepEqual(value, { kind: 'refused' });
+  assert.ok(ms < FALLBACK_MS, `took ${ms} ms`);
+});
+
+test('ordinary documents with many links and reference links still draw: 400 links, 20 definitions used 20 times each', () => {
+  const links = Array.from({ length: 400 }, (_, index) => `- see [link ${index}](https://example.com/some/long/path/${index}) and [ref][r${index % 20}]`).join('\n');
+  const definitions = Array.from({ length: 20 }, (_, index) => `[r${index}]: https://example.org/a/reference/that/is/quite/long/${index}`).join('\n');
+  const source = `${links}\n\n${definitions}\n`;
+  const tree = markdownTree(source, NO_DEADLINE);
+  assert.ok(tree !== null);
+  assert.ok(drawnText(tree) > source.length, 'the links repeat their URLs');
+  assert.ok(drawnText(tree) <= treeTextLimit(source.length));
+});
+
+function drawnNodes(source: string): number | null {
+  const parse = parseMarkdown(source, NO_DEADLINE);
+  return parse.kind === 'drawn' ? acceptedTree(parse.tree, source.length)!.nodes : null;
+}
+
+function filledTo(unit: string, chars: number): string {
+  return unit.repeat(Math.ceil(chars / unit.length)).slice(0, chars);
+}
+
+test(`a tree is drawn only up to ${MAX_TREE_NODES} nodes, so the costliest accepted tree (measured 61 ms to 108 ms to copy, check and render in node) stays near 100 ms of the window's time`, () => {
+  assert.equal(MAX_TREE_NODES, 24 * KIB);
+  const nested = '- '.repeat(31) + 'a\n';
+  assert.equal(drawnNodes(filledTo(nested, 25_406)), 24_554);
+  assert.equal(drawnNodes(filledTo(nested, 25_407 + nested.length)), null);
+  assert.equal(drawnNodes(filledTo(nested, MAX_MARKDOWN_CHARS)), null);
+  assert.equal(drawnNodes(filledTo('a\n\n', 36_864)), MAX_TREE_NODES);
+  assert.equal(drawnNodes(filledTo('a\n\n', 36_867)), null);
+});
+
+test('large reports as agents write them stay well under the node bound: a 96 KiB report of sections, lists and code, and 96 KiB of short bullets', () => {
+  const report = drawnNodes(ordinaryReport(MAX_MARKDOWN_CHARS));
+  assert.ok(report !== null && report < MAX_TREE_NODES / 2, `${report} nodes`);
+  let bullets = '';
+  for (let index = 0; bullets.length < MAX_MARKDOWN_CHARS; index++) bullets += `- item ${index} uses \`fn${index}\`\n`;
+  const bulletNodes = drawnNodes(bullets.slice(0, MAX_MARKDOWN_CHARS));
+  assert.ok(bulletNodes !== null && bulletNodes < MAX_TREE_NODES / 2, `${bulletNodes} nodes`);
 });

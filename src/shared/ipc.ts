@@ -1,4 +1,4 @@
-import type { ArtifactContent, ArtifactList } from './artifacts.ts';
+import type { ArtifactContent, ArtifactList, ArtifactPicture } from './artifacts.ts';
 import type { ChatAuth } from './auth.ts';
 import type { WorktreeFiles } from './worktreeFiles.ts';
 import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice } from './chat.ts';
@@ -47,6 +47,7 @@ export const INVOKE_CHANNELS = {
   worktreeFiles: 'worktree:files',
   artifactsList: 'artifacts:list',
   artifactsRead: 'artifacts:read',
+  artifactsRender: 'artifacts:render',
   createChat: 'chat:create',
   chatItems: 'chat:items',
   chatDelivery: 'chat:delivery',
@@ -296,6 +297,7 @@ export interface BinnacleApi {
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   artifactsList(worktreeId: string): Promise<ArtifactList>;
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
+  artifactsRender(worktreeId: string, artifactId: string, width: number): Promise<ArtifactPicture>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): Promise<ChatItem[]>;
   chatDelivery(sessionId: string): Promise<SessionDelivery>;

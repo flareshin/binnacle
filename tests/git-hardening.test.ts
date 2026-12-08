@@ -24,7 +24,7 @@ test('the hardening every git call carries is pinned: no hooks, plain ssh, no pa
     '-c', 'uploadpack.packObjectsHook=',
     '-c', 'core.alternateRefsCommand=',
   ]);
-  assert.deepEqual(GIT_ENV_OVERRIDES, { GIT_PROXY_COMMAND: '' });
+  assert.deepEqual(GIT_ENV_OVERRIDES, { GIT_PROXY_COMMAND: '', GIT_NO_LAZY_FETCH: '1' });
   assert.deepEqual(hardenedGitArgv(gitArgv('branchStatus')), [...GIT_HARDENING_CONFIG, ...gitArgv('branchStatus')]);
   assert.deepEqual(hardenedGitArgv(gitArgv('diffFile', { base: 'main', file: 'a.txt' }), filterDriverOverrides(['x'])), [
     ...GIT_HARDENING_CONFIG,

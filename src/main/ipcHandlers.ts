@@ -1,4 +1,4 @@
-import { isArtifactId, type ArtifactContent, type ArtifactList } from '../shared/artifacts.ts';
+import { isArtifactId, isRenderWidthHint, type ArtifactContent, type ArtifactList, type ArtifactPicture } from '../shared/artifacts.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice } from '../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../shared/delivery.ts';
@@ -84,6 +84,7 @@ export interface AppServices {
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   artifactsList(worktreeId: string): Promise<ArtifactList>;
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
+  artifactsRender(worktreeId: string, artifactId: string, width: number): Promise<ArtifactPicture>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): ChatItem[];
   chatDelivery(sessionId: string): SessionDelivery;
@@ -215,6 +216,10 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.artifactsRead, (worktreeId, artifactId) => {
     if (!isWorktreeId(worktreeId) || !isArtifactId(artifactId)) return { kind: 'failed', error: INVALID_REQUEST } satisfies ArtifactContent;
     return services.artifactsRead(worktreeId, artifactId);
+  });
+  handle(INVOKE_CHANNELS.artifactsRender, (worktreeId, artifactId, width) => {
+    if (!isWorktreeId(worktreeId) || !isArtifactId(artifactId) || !isRenderWidthHint(width)) return { kind: 'failed', error: INVALID_REQUEST } satisfies ArtifactPicture;
+    return services.artifactsRender(worktreeId, artifactId, width);
   });
 
   handle(INVOKE_CHANNELS.createChat, (worktreeId) => {

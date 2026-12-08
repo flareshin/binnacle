@@ -38,6 +38,10 @@ export interface CreateWorktreeRequest {
   branch: string;
 }
 
+export function leftBranchNote(branch: string): string {
+  return `. The branch ${branch} exists now: git makes it before the checkout, and binnacle does not delete branches. If it is not one you made yourself, remove it in a terminal with "git branch -D ${branch}", or use another name`;
+}
+
 export async function createWorktree(git: GitRunner, exists: PathExists, request: CreateWorktreeRequest): Promise<CreatedWorktree> {
   const { root, base, branch } = request;
   if (!isBranchName(branch)) return { ok: false, error: 'Invalid branch name' };
@@ -52,7 +56,10 @@ export async function createWorktree(git: GitRunner, exists: PathExists, request
 
   const baseRef = fullBaseRef(listed.source, base);
   const added = await git('worktreeAdd', root, { branch, path: folder, base: baseRef });
-  if (!added.ok) return { ok: false, error: `git worktree add failed: ${gitFailureLine(added)}` };
+  if (!added.ok) {
+    const branchLeft = (await git('branchExists', root, { branch })).ok;
+    return { ok: false, error: `git worktree add failed: ${gitFailureLine(added)}${branchLeft ? leftBranchNote(branch) : ''}` };
+  }
   return { ok: true, path: folder, baseRef };
 }
 
@@ -92,6 +99,7 @@ function refNames(stdout: string, prefix: string): string[] {
 }
 
 export function gitFailureLine(result: Extract<GitResult, { ok: false }>): string {
-  const line = result.stderr.split('\n').find((candidate) => candidate.trim().length > 0)?.trim();
+  const lines = result.stderr.split('\n').map((candidate) => candidate.trim()).filter((candidate) => candidate.length > 0);
+  const line = lines.find((candidate) => candidate.startsWith('fatal:')) ?? lines[0];
   return line ?? `exit ${String(result.code)}`;
 }

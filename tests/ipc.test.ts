@@ -40,6 +40,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'worktree:files',
     'artifacts:list',
     'artifacts:read',
+    'artifacts:render',
     'chat:create',
     'chat:items',
     'chat:delivery',

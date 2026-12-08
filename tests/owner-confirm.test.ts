@@ -3,7 +3,7 @@ import test from 'node:test';
 import { fakeAnthropicKey, fakeJwt, fakeKey, urlWithPassword } from './helpers/fakeSecrets.ts';
 import { credentialHelperDigest } from '../src/main/settingsEnv.ts';
 import { assessValue, CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type OwnerDialog } from '../src/main/ownerConfirm.ts';
-import { ownerWindowHeight, ownerWindowText } from '../src/main/ownerWindowPage.ts';
+import { OWNER_WINDOW_MAX_HEIGHT, ownerWindowHeight, ownerWindowText } from '../src/main/ownerWindowPage.ts';
 
 const FILE = '/Users/owner/.claude/settings.json';
 const helperDialog = (value: string) => credentialHelperDialog({ file: FILE, key: 'apiKeyHelper', value });
@@ -260,11 +260,11 @@ test('every warning comes before the rows and the value, and the note comes last
   const kinds = ({ options }: OwnerDialog) => options.blocks.map((block) => block.kind);
   const confirmed = helperDialog(' /b\u00efn/helper QUJDREVG/0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk=');
   assert.equal(confirmed.pinnable, true);
-  assert.deepEqual(kinds(confirmed), ['text', 'text', 'text', 'rows', 'value', 'text']);
+  assert.deepEqual(kinds(confirmed), ['text', 'text', 'text', 'rows', 'value', 'codePoints', 'text']);
   assert.deepEqual(textOf(confirmed).split('\n').slice(0, 3), [NON_ASCII_WARNING, 'Starts or ends with a space (shown escaped).', 'Contains a long encoded string that may be a secret.']);
   const refused = helperDialog(` /b\u00efn/helper ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz')}`);
   assert.equal(refused.pinnable, false);
-  assert.deepEqual(kinds(refused), ['text', 'text', 'rows', 'value', 'text']);
+  assert.deepEqual(kinds(refused), ['text', 'text', 'rows', 'value', 'codePoints', 'text']);
   assert.match(textOf(refused).split('\n').at(-1)!, /^This value appears to contain a credential/);
 });
 
@@ -427,4 +427,79 @@ test('an uppercase Latin letter in a name with Hangul gets the mixed-script warn
   const warning = 'A name mixes Hangul and Latin letters. Read it letter by letter.';
   const lines = textOf(credentialHelperDialog({ file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', value: '/opt/디AUDE/helper' })).split('\n');
   assert.equal(lines[0], warning);
+});
+
+const CODE_POINTS = 'outside printable ASCII:';
+const codePointLines = ({ options }: OwnerDialog) => options.blocks.flatMap((block, index) => (block.kind === 'codePoints' ? [{ text: block.text, after: options.blocks[index - 1] }] : []));
+
+test('a path or value with characters outside printable ASCII gets one code point line under it, in order of first appearance, with the glyph only beside a composed Hangul syllable', () => {
+  const dialog = credentialHelperDialog({ file: '/Users/한글/한/.claude/settings.json', key: 'apiKeyHelper', value: '/opt/a b‮/ㅣ/한/😀/글' });
+  const lines = codePointLines(dialog);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0]!.text, `${CODE_POINTS} 한 U+D55C, 글 U+AE00`);
+  assert.equal(lines[0]!.after?.kind, 'rows');
+  assert.deepEqual(lines[0]!.after?.kind === 'rows' ? lines[0]!.after.rows.map((row) => row.key) : [], ['file']);
+  assert.equal(lines[1]!.text, `${CODE_POINTS} U+00A0, U+202E, U+3163, U+1112, U+1161, U+11AB, U+1F600, 글 U+AE00`);
+  assert.equal(lines[1]!.after?.kind, 'value');
+  const rowKeys = rowsOf(dialog).map((row) => row.key);
+  assert.deepEqual(rowKeys, ['file', 'key', 'SHA-256']);
+  assert.ok(!lines[1]!.text.includes('‮') && !lines[1]!.text.includes(' ') && !lines[1]!.text.includes('ㅣ'));
+});
+
+test('a value or path of printable ASCII alone gets no code point line; a tab is outside printable ASCII and is listed', () => {
+  assert.deepEqual(codePointLines(helperDialog('/bin/helper --flag "a b" ~/x')), []);
+  assert.deepEqual(codePointLines(pluginDirsDialog({ file: FILE, value: '/plugins' })), []);
+  assert.deepEqual(codePointLines(helperDialog(' /bin/helper\\x ')), []);
+  assert.deepEqual(codePointLines(helperDialog('/bin/a\tb')).map((line) => line.text), [`${CODE_POINTS} U+0009`]);
+});
+
+test('the code point line lists sixteen characters and counts the rest, each counted once', () => {
+  const syllables = (count: number) => Array.from({ length: count }, (_unused, index) => String.fromCodePoint(0xac00 + index)).join('');
+  const listed = (count: number) => Array.from({ length: count }, (_unused, index) => `${String.fromCodePoint(0xac00 + index)} U+${(0xac00 + index).toString(16).toUpperCase()}`).join(', ');
+  const valueLineFor = (value: string) => codePointLines(helperDialog(`/opt/${value}`)).map((line) => line.text);
+  assert.deepEqual(valueLineFor(''), []);
+  assert.deepEqual(valueLineFor(syllables(1)), [`${CODE_POINTS} ${listed(1)}`]);
+  assert.deepEqual(valueLineFor(syllables(16)), [`${CODE_POINTS} ${listed(16)}`]);
+  assert.deepEqual(valueLineFor(syllables(17)), [`${CODE_POINTS} ${listed(16)}, and 1 more`]);
+  assert.deepEqual(valueLineFor(syllables(40) + syllables(40)), [`${CODE_POINTS} ${listed(16)}, and 24 more`]);
+  assert.deepEqual(valueLineFor(`${'가'.repeat(30)}x가`), [`${CODE_POINTS} ${listed(1)}`]);
+});
+
+test('a refused value lists the code points of what it shows, so a hidden credential adds none, and a value too long to review lists only the path', () => {
+  const refused = credentialHelperDialog({ file: '/Users/한/.claude/settings.json', key: 'apiKeyHelper', value: `/opt/글 ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz')}` });
+  assert.equal(refused.pinnable, false);
+  assert.deepEqual(codePointLines(refused).map((line) => line.text), [`${CODE_POINTS} 한 U+D55C`, `${CODE_POINTS} 글 U+AE00`]);
+  const tooLong = credentialHelperDialog({ file: '/Users/한/.claude/settings.json', key: 'apiKeyHelper', value: '글'.repeat(1025) });
+  assert.deepEqual(codePointLines(tooLong).map((line) => line.text), [`${CODE_POINTS} 한 U+D55C`]);
+});
+
+test('the window height counts each code point line; in the worst case, every warning line and both code point lists in full, the estimate stays under the maximum, so nothing the owner must read starts below the window', () => {
+  const korean = '/Users/\uc0ac\uc6a9\uc790/\ud504\ub85c\uc81d\ud2b8/\ud55c\uae00 \ud3f4\ub354/\ubcf4\uace0\uc11c \ubaa8\uc74c/.claude/settings.json';
+  const withLine = credentialHelperDialog({ file: korean, key: 'apiKeyHelper', value: '/bin/helper' });
+  const withoutLines = (dialog: OwnerDialog) => ({ ...dialog.options, blocks: dialog.options.blocks.filter((block) => block.kind !== 'codePoints') });
+  assert.equal(codePointLines(withLine).length, 1);
+  assert.equal(ownerWindowHeight(withLine.options) - ownerWindowHeight(withoutLines(withLine)), 3 * 16);
+
+  const syllables = (count: number, from: number) => Array.from({ length: count }, (_unused, index) => String.fromCodePoint(from + index)).join('');
+  const worstFile = `/Users/\u3163\t/.\ub514aude/${syllables(17, 0xac00)}/${'x'.repeat(300)}/settings.json`;
+  const worstValue = ` /b\u00efn/\ub514aude QUJDREVG/0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk= ${syllables(17, 0xb000)} ${'y'.repeat(2000)}`.slice(0, 1024);
+  const warnings = [
+    'The file path contains unusual characters (shown escaped).',
+    'A name mixes Hangul and Latin letters. Read it letter by letter.',
+    'The value is longer than the box shows. Scroll the value to read all of it before you confirm.',
+    'Contains non-ASCII characters (shown escaped). Check the path carefully.',
+    'Starts or ends with a space (shown escaped).',
+    'Contains a long encoded string that may be a secret.',
+  ];
+  for (const [dialog, height] of [
+    [credentialHelperDialog({ file: worstFile, key: 'apiKeyHelper', value: worstValue }), 761],
+    [pluginDirsDialog({ file: worstFile, value: worstValue }), 734],
+  ] as const) {
+    assert.equal(dialog.pinnable, true);
+    assert.deepEqual(textOf(dialog).split('\n').slice(0, warnings.length), warnings);
+    assert.deepEqual(codePointLines(dialog).map((line) => line.text.match(/, and (\d+) more$/)?.[1]), ['4', '3']);
+    assert.equal(ownerWindowHeight(withoutLines(dialog)), height - 2 * 4 * 16);
+    assert.equal(ownerWindowHeight(dialog.options), height);
+    assert.ok(height < OWNER_WINDOW_MAX_HEIGHT, `${height} px is under the ${OWNER_WINDOW_MAX_HEIGHT} px maximum, so the window is not cut and every block is within its height`);
+  }
 });

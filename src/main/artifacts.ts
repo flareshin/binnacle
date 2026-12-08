@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { artifactTypeOf, MAX_LISTED_ARTIFACTS, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactType } from '../shared/artifacts.ts';
+import { artifactTypeOf, MAX_LISTED_ARTIFACTS, renderWidth, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactPicture, type ArtifactType } from '../shared/artifacts.ts';
 import { hasUnseenNameChars } from '../shared/singleLine.ts';
-import { hasDotOrEmptyPart, readArtifactFile } from './artifactFile.ts';
+import { hasDotOrEmptyPart, readArtifactFile, readRenderSource, type ReadRefusal, type RenderSource } from './artifactFile.ts';
+import { RENDER_REFUSALS, renderedKindOf, type ArtifactPainter } from './artifactRender.ts';
 import type { GitRunner } from './git.ts';
 import { gitFailureLine } from './worktreeOps.ts';
 
@@ -14,6 +15,12 @@ const ASAR_FOLDER = /\.asar$/i;
 const ID_BYTES = 12;
 
 export type ArtifactFileReader = (worktreeRoot: string, name: string, type: ArtifactType) => Promise<ArtifactContent>;
+export type RenderSourceReader = (worktreeRoot: string, name: string) => Promise<RenderSource | ReadRefusal>;
+
+export interface ArtifactRendering {
+  painter: Pick<ArtifactPainter, 'paint'>;
+  readSource?: RenderSourceReader;
+}
 
 interface Listed {
   ids: Map<string, string>;
@@ -28,15 +35,17 @@ export class ArtifactReader {
   readonly #git: GitRunner;
   readonly #worktreePath: (worktreeId: string) => string | null;
   readonly #readFile: ArtifactFileReader;
+  readonly #rendering: ArtifactRendering | null;
   readonly #listed = new Map<string, Listed>();
   readonly #running = new Map<string, Promise<ArtifactList>>();
   readonly #reading = new Map<string, Promise<ArtifactContent>>();
   #lastRead: Promise<unknown> = Promise.resolve();
 
-  constructor(git: GitRunner, worktreePath: (worktreeId: string) => string | null, readFile: ArtifactFileReader = readArtifactFile) {
+  constructor(git: GitRunner, worktreePath: (worktreeId: string) => string | null, readFile: ArtifactFileReader = readArtifactFile, rendering: ArtifactRendering | null = null) {
     this.#git = git;
     this.#worktreePath = worktreePath;
     this.#readFile = readFile;
+    this.#rendering = rendering;
   }
 
   list(worktreeId: string): Promise<ArtifactList> {
@@ -54,6 +63,16 @@ export class ArtifactReader {
     const started = this.#afterEarlierReads(() => this.#read(worktreeId, artifactId)).finally(() => this.#reading.delete(key));
     this.#reading.set(key, started);
     return started;
+  }
+
+  async render(worktreeId: string, artifactId: string, widthHint: number): Promise<ArtifactPicture> {
+    const entry = this.#listed.get(worktreeId)?.byId.get(artifactId);
+    const worktreePath = this.#worktreePath(worktreeId);
+    if (entry === undefined || worktreePath === null) return { kind: 'refused', reason: NOT_LISTED };
+    const kind = renderedKindOf(entry.name);
+    if (kind === null || this.#rendering === null) return { kind: 'refused', reason: RENDER_REFUSALS.notRendered };
+    const readSource = this.#rendering.readSource ?? readRenderSource;
+    return this.#rendering.painter.paint(() => readSource(worktreePath, entry.name), kind, renderWidth(widthHint));
   }
 
   #afterEarlierReads(read: () => Promise<ArtifactContent>): Promise<ArtifactContent> {

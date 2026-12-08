@@ -115,6 +115,24 @@ test('artifact requests carry only a worktree id and an artifact id that main is
   assert.deepEqual(calls, ['artifactsList("w1")', `artifactsRead("w1","${id}")`]);
 });
 
+test('a render request carries a worktree id, an artifact id main issued and a numeric width hint, never a path, URL, MIME or HTML', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
+  const id = `f${'b'.repeat(24)}`;
+  const invalid = { kind: 'failed', error: 'Invalid request' };
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRender, 'w1', 'docs/page.html', 300), invalid);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRender, 'w1', '<script>alert(1)</script>', 300), invalid);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRender, '../w1', id, 300), invalid);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRender, 'w1', id, '300'), invalid);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRender, 'w1', id, Number.NaN), invalid);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRender, 'w1', id, Number.POSITIVE_INFINITY), invalid);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRender, 'w1', id), invalid);
+  assert.deepEqual(calls, []);
+  await invoke(INVOKE_CHANNELS.artifactsRender, 'w1', id, 100000, 'file:///etc/passwd');
+  assert.deepEqual(calls, [`artifactsRender("w1","${id}",100000)`]);
+  assert.throws(() => handlers.get(INVOKE_CHANNELS.artifactsRender)!({ senderFrame: { url: 'binnacle-render://document/1' } }, 'w1', id, 300), /refused/);
+});
+
 test('chat requests need a session id, a request id, a known choice and bounded text before reaching main', async () => {
   const { handlers, calls } = wired();
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);

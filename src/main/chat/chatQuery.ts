@@ -1,8 +1,12 @@
-import type { HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUserMessage, SettingSource, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
+import type { GitRunner } from '../git.ts';
+import { SCRATCH_ROOTS, scratchGitRepoRefusal } from '../smokeScratch.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
+export const SETTING_SOURCES_WITHOUT_USER = ['project', 'local'] as const;
+export const USER_SETTINGS_LEFT_OUT_STEP = 's15-questions';
 export const BACKGROUND_WAIT_CEILING_ENV = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS';
 export const UNREADABLE_TOOL_CALL = 'binnacle could not read this tool call, so it was not shown and not allowed.';
 const OWNER_ANSWER_TIMEOUT_SECONDS = 24 * 60 * 60;
@@ -29,6 +33,30 @@ export interface ChatQueryRequest {
 export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'close' | 'accountInfo' | 'supportedModels' | 'supportedCommands' | 'setModel' | 'applyFlagSettings'>;
 
 export type ChatQueryStarter = (prompt: AsyncIterable<SDKUserMessage>, request: ChatQueryRequest) => ChatQuery;
+
+export function smokeStepAsks(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.BINNACLE_SMOKE_REPO) && env.BINNACLE_SMOKE_STEP === USER_SETTINGS_LEFT_OUT_STEP;
+}
+
+export async function smokeSettingSources(env: NodeJS.ProcessEnv, cwd: string, git: GitRunner, scratchRoots: readonly string[] = SCRATCH_ROOTS): Promise<readonly SettingSource[]> {
+  if (!smokeStepAsks(env)) return CHAT_SETTING_SOURCES;
+  return (await scratchGitRepoRefusal(cwd, scratchRoots, git)) === null ? SETTING_SOURCES_WITHOUT_USER : CHAT_SETTING_SOURCES;
+}
+
+export function deferredChatQuery(started: Promise<ChatQuery>): ChatQuery {
+  return {
+    async *[Symbol.asyncIterator]() {
+      yield* await started;
+    },
+    interrupt: async () => (await started).interrupt(),
+    close: () => void started.then((query) => query.close(), () => undefined),
+    accountInfo: async () => (await started).accountInfo(),
+    supportedModels: async () => (await started).supportedModels(),
+    supportedCommands: async () => (await started).supportedCommands(),
+    setModel: async (model) => (await started).setModel(model),
+    applyFlagSettings: async (settings) => (await started).applyFlagSettings(settings),
+  };
+}
 
 export function chatQueryOptions(request: ChatQueryRequest): Options {
   return {
