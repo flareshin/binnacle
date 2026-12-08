@@ -5,7 +5,7 @@ import type { AccountInfo, ModelInfo, PermissionResult, SDKMessage, SDKUserMessa
 import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
 import type { SessionState } from '../../src/shared/ipc.ts';
-import type { ChatQuery, ChatQueryRequest } from '../../src/main/chat/chatQuery.ts';
+import { chatQueryOptions, type ChatQuery, type ChatQueryRequest } from '../../src/main/chat/chatQuery.ts';
 import { ChatSession, type ChatSessionEvents, type ChatSessionRequest } from '../../src/main/chat/chatSession.ts';
 import { InputQueue } from '../../src/main/chat/inputQueue.ts';
 import type { SessionDeny } from '../../src/main/keelLogs.ts';
@@ -49,6 +49,7 @@ export class FakeQuery implements ChatQuery {
   readonly flagCalls: unknown[] = [];
   rejectControl: Error | null = null;
   #failure: Error | null = null;
+  #toolUseCount = 0;
   readonly request: ChatQueryRequest;
   constructor(prompt: AsyncIterable<SDKUserMessage>, request: ChatQueryRequest) {
     this.request = request;
@@ -58,7 +59,7 @@ export class FakeQuery implements ChatQuery {
   }
   interrupt(): Promise<undefined> {
     this.interrupts += 1;
-    return Promise.resolve(undefined);
+    return this.rejectControl ? Promise.reject(this.rejectControl) : Promise.resolve(undefined);
   }
   close(): void {
     this.closed += 1;
@@ -92,9 +93,19 @@ export class FakeQuery implements ChatQuery {
   emit(message: unknown): void {
     this.stream.push(message as SDKMessage);
   }
-  ask(tool: string, input: Record<string, unknown>, title?: string): { result: Promise<PermissionResult | null>; abort: AbortController } {
+  ask(tool: string, input: Record<string, unknown>, title?: string, toolUseID = this.#unusedToolUseId()): { result: Promise<PermissionResult | null>; abort: AbortController } {
     const abort = new AbortController();
-    return { result: this.request.canUseTool(tool, input, { signal: abort.signal, title, toolUseID: 't', requestId: 'r' }), abort };
+    return { result: chatQueryOptions(this.request).canUseTool!(tool, input, { signal: abort.signal, title, toolUseID, requestId: 'r' }), abort };
+  }
+  askThroughHook(tool: string, input: unknown, toolUseID: string | undefined = this.#unusedToolUseId()): { result: Promise<unknown>; abort: AbortController } {
+    const abort = new AbortController();
+    const hook = chatQueryOptions(this.request).hooks!.PermissionRequest![0]!.hooks[0]!;
+    const hookInput = { hook_event_name: 'PermissionRequest', tool_name: tool, tool_input: input, session_id: this.request.sessionId, transcript_path: '', cwd: this.request.cwd };
+    return { result: hook(hookInput as never, toolUseID, { signal: abort.signal }), abort };
+  }
+  #unusedToolUseId(): string {
+    this.#toolUseCount += 1;
+    return `toolu_asked_${this.#toolUseCount}`;
   }
   fail(error: Error): void {
     this.#failure = error;

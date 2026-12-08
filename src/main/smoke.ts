@@ -316,10 +316,10 @@ async function toolTurnScenario(repo: string, context: SmokeContext): Promise<vo
 
   await typeInChat(window, 'Use the Write tool to create the file smoke-written.txt in this folder containing the single word hello. If the tool is denied, say DENIED and stop; do not try another way.');
   await pressKey(window, 'Enter');
-  log('smoke.s15_permission_card', { shown: await waitForElement(window, '.permission-card button:not(:disabled)'), text: await cardText(), phase: chatView(sessions)?.state.phase });
+  log('smoke.s15_permission_card', { shown: await waitForElement(window, '.permission-card button:not(:disabled)'), cards: await elementCount(window, '.permission-card'), text: await cardText(), phase: chatView(sessions)?.state.phase });
   await captureWindow(window, 'smoke-s15-permission.png', log);
   await clickButtonByText(window, '.permission-card button', 'Deny');
-  log('smoke.s15_denied', { ended: await turnEnded(), fileExists: existsSync(written), rows: await pageText(window, '.chat-rows') });
+  log('smoke.s15_denied', { ended: await turnEnded(), fileExists: existsSync(written), cards: await elementCount(window, '.permission-card'), openCards: await elementCount(window, '.permission-card button:not(:disabled)'), rows: await pageText(window, '.chat-rows') });
 
   await typeInChat(window, 'Now try the same Write once more.');
   await pressKey(window, 'Enter');
@@ -464,6 +464,10 @@ function menuLabel(item: MenuItem): string {
 
 function pageEval(window: BrowserWindow, script: string): Promise<unknown> {
   return window.webContents.executeJavaScript(script);
+}
+
+async function elementCount(window: BrowserWindow, selector: string): Promise<unknown> {
+  return pageEval(window, `document.querySelectorAll(${JSON.stringify(selector)}).length`);
 }
 
 async function pageText(window: BrowserWindow, selector: string): Promise<string | null> {

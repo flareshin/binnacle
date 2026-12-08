@@ -10,6 +10,7 @@ const COMPACT_SUMMARY_START = 'This session is being continued from a previous c
 const COMMAND_ELEMENT = /\s*<command-(name|message|args)>((?:(?!<\/command-)[\s\S])*)<\/command-\1>/y;
 const SENDABLE_NAME = /^\/[^<\s]+$/;
 const COMMAND_OUTPUT = /^<local-command-(stdout|stderr)>([\s\S]*)<\/local-command-\1>$/;
+const MAX_COMMAND_MARKUP_CHARS = 2 * MAX_CHAT_MESSAGE_CHARS + 1024;
 
 export interface SavedMessage {
   type: string;
@@ -82,7 +83,7 @@ function savedUserEntry(text: string): SavedUserEntry {
 }
 
 function typedCommand(text: string): string | null {
-  if (text.length > MAX_CHAT_MESSAGE_CHARS) return null;
+  if (text.length > MAX_COMMAND_MARKUP_CHARS) return null;
   const elements = new Map<string, string>();
   let markupEnd = 0;
   COMMAND_ELEMENT.lastIndex = 0;

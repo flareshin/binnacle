@@ -22,7 +22,7 @@ function request(overrides: Partial<ChatQueryRequest> = {}): ChatQueryRequest {
     cwd: '/repos/scratch',
     claudePath: CLAUDE,
     env: buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []),
-    canUseTool: async () => ({ behavior: 'deny', message: 'test' }),
+    askOwner: async () => ({ behavior: 'deny', message: 'test' }),
     spawn: () => {
       throw new Error('not spawned in this test');
     },
@@ -41,7 +41,6 @@ test('query options pin claude, pass only the allowlist plus the background ceil
   assert.equal(options.sessionId, SESSION_ID);
   assert.equal(options.cwd, '/repos/scratch');
   assert.equal(options.includeHookEvents, true);
-  assert.equal(options.canUseTool, base.canUseTool);
   assert.equal(options.spawnClaudeCodeProcess, base.spawn);
   assert.equal(options.allowDangerouslySkipPermissions, undefined);
 });
@@ -622,7 +621,7 @@ test('a permission request claude raises through its hook reaches the same owner
   const asked: Array<{ tool: string; input: unknown }> = [];
   const options = chatQueryOptions(
     request({
-      canUseTool: async (tool, input) => {
+      askOwner: async (tool, input) => {
         asked.push({ tool, input });
         return tool === 'Write' ? { behavior: 'allow', updatedInput: { ...input, reviewed: true } } : { behavior: 'deny', message: 'The owner denied this.', interrupt: true };
       },
@@ -663,4 +662,116 @@ test('a turn the owner stopped ends with a plain stopped notice, not claude\'s d
   query.emit({ type: 'result', subtype: 'error_during_execution', errors: ['boom'] });
   await flush();
   assert.deepEqual(items.at(-1), { kind: 'notice', id: 'n4', text: 'Turn ended: error_during_execution (boom)' });
+});
+
+function permissionCard(item: ChatItem | undefined) {
+  assert.equal(item?.kind, 'permission');
+  return item as Extract<ChatItem, { kind: 'permission' }>;
+}
+
+function lastNoticeText(items: ChatItem[]): string | null {
+  const last = items.at(-1);
+  return last?.kind === 'notice' ? last.text : null;
+}
+
+const HOOK_DENIED = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: DENIED_BY_OWNER } } };
+const HOOK_ALLOWED = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } };
+const HOOK_CANCELLED = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: CANCELLED_BY_STOP, interrupt: true } } };
+
+test('claude asking about one tool call through its hook and through canUseTool at once opens one card, and one answer settles both', async () => {
+  const chat = chatHarness();
+  const { session, query, items, states, latest } = chat;
+  session.send('write');
+  const write = { file_path: '/repos/scratch/a.txt', content: 'hello' };
+  const throughHook = query.askThroughHook('Write', write, 'toolu_w1');
+  const throughCallback = query.ask('Write', write, 'Claude wants to write a.txt', 'toolu_w1');
+  await flush();
+  assert.deepEqual(openPermissionCards(items).map((card) => card.id), ['p2']);
+  assert.equal(permissionCard(latest('p2')).detail, 'Claude wants to write a.txt');
+
+  assert.equal(session.answerPermission('p2', 'deny'), true);
+  assert.deepEqual(await throughCallback.result, { behavior: 'deny', message: DENIED_BY_OWNER });
+  assert.deepEqual(await throughHook.result, HOOK_DENIED);
+  assert.deepEqual(openPermissionCards(items), []);
+  assert.deepEqual(states.at(-1), { phase: 'working' });
+  assert.equal(session.answerPermission('p2', 'allow_session'), false);
+
+  assert.deepEqual(await query.ask('Write', write, undefined, 'toolu_w1').result, { behavior: 'deny', message: DENIED_BY_OWNER });
+  assert.deepEqual(openPermissionCards(items), []);
+  assert.equal(await asksAgain(chat, 'Write', write), true);
+});
+
+test('a card reached only through the hook has no prompt sentence, allows once, and is cancelled when claude withdraws the request', async () => {
+  const { session, query, items, latest } = chatHarness();
+  session.send('write');
+  const write = { file_path: '/repos/scratch/a.txt', content: 'hello' };
+  const first = query.askThroughHook('Write', write);
+  await flush();
+  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Write', target: '/repos/scratch/a.txt', detail: null, input: JSON.stringify(write, null, 2), allowSession: true, resolution: null });
+  session.answerPermission('p2', 'allow_once');
+  assert.deepEqual(await first.result, HOOK_ALLOWED);
+
+  const withdrawn = query.askThroughHook('Write', write, undefined);
+  await flush();
+  withdrawn.abort.abort();
+  assert.deepEqual(await withdrawn.result, HOOK_CANCELLED);
+  assert.deepEqual(openPermissionCards(items), []);
+});
+
+test('a card two requests wait on stays open while one of them is withdrawn and is cancelled when the last one is', async () => {
+  const { session, query, items, latest } = chatHarness();
+  session.send('write');
+  const write = { file_path: '/repos/scratch/a.txt', content: 'hello' };
+  const throughHook = query.askThroughHook('Write', write, 'toolu_w1');
+  const throughCallback = query.ask('Write', write, undefined, 'toolu_w1');
+  await flush();
+  throughCallback.abort.abort();
+  assert.deepEqual(await throughCallback.result, { behavior: 'deny', message: CANCELLED_BY_STOP, interrupt: true });
+  assert.deepEqual(openPermissionCards(items).map((card) => card.id), ['p2']);
+  throughHook.abort.abort();
+  assert.deepEqual(await throughHook.result, HOOK_CANCELLED);
+  assert.equal(permissionCard(latest('p2')).resolution, 'cancelled');
+});
+
+test('a question asked through the hook and through canUseTool is one card whose answer reaches both as updated input', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('ask');
+  const input = { questions: [{ question: 'Which base?', header: 'Base', multiSelect: false, options: [{ label: 'main', description: '' }, { label: 'develop', description: '' }] }] };
+  const throughHook = query.askThroughHook('AskUserQuestion', input, 'toolu_q1');
+  const throughCallback = query.ask('AskUserQuestion', input, undefined, 'toolu_q1');
+  await flush();
+  assert.deepEqual(items.filter((item) => item.kind === 'question').map((item) => item.id), ['q2']);
+  assert.equal(session.answerQuestion('q2', ['develop']), true);
+  const answered = { ...input, answers: { 'Which base?': 'develop' } };
+  assert.deepEqual(await throughCallback.result, { behavior: 'allow', updatedInput: answered });
+  assert.deepEqual(await throughHook.result, { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', updatedInput: answered } } });
+});
+
+test('Stop marks only the turn it stopped: a failed interrupt, a stopped turn that still succeeded and a Stop with no turn running leave the next error readable', async () => {
+  const failedTurn = { type: 'result', subtype: 'error_during_execution', errors: ['overloaded'] };
+  const shown = 'Turn ended: error_during_execution (overloaded)';
+
+  const unstoppable = chatHarness();
+  unstoppable.session.send('count');
+  unstoppable.query.rejectControl = new Error('interrupt refused');
+  await unstoppable.session.stop();
+  unstoppable.query.emit(failedTurn);
+  await flush();
+  assert.deepEqual(lastNoticeText(unstoppable.items), shown);
+
+  const finished = chatHarness();
+  finished.session.send('count');
+  await finished.session.stop();
+  finished.query.emit({ type: 'result', subtype: 'success' });
+  finished.session.send('again');
+  finished.query.emit(failedTurn);
+  await flush();
+  assert.deepEqual(lastNoticeText(finished.items), shown);
+
+  const idle = chatHarness();
+  await idle.session.stop();
+  idle.session.send('count');
+  idle.query.emit(failedTurn);
+  await flush();
+  assert.deepEqual(lastNoticeText(idle.items), shown);
 });

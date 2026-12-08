@@ -1,4 +1,4 @@
-import type { CanUseTool, HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
@@ -7,13 +7,21 @@ export const BACKGROUND_WAIT_CEILING_ENV = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
 export const UNREADABLE_TOOL_CALL = 'binnacle could not read this tool call, so it was not shown and not allowed.';
 const OWNER_ANSWER_TIMEOUT_SECONDS = 24 * 60 * 60;
 
+export interface OwnerAsk {
+  signal: AbortSignal;
+  toolUseId: string | null;
+  title: string | null;
+}
+
+export type AskOwner = (tool: string, input: Record<string, unknown>, ask: OwnerAsk) => Promise<PermissionResult>;
+
 export interface ChatQueryRequest {
   sessionId: string;
   resume: boolean;
   cwd: string;
   claudePath: string;
   env: SpawnEnv;
-  canUseTool: CanUseTool;
+  askOwner: AskOwner;
   spawn: (options: SpawnOptions) => SpawnedProcess;
 }
 
@@ -30,20 +38,19 @@ export function chatQueryOptions(request: ChatQueryRequest): Options {
     systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
     settingSources: [...CHAT_SETTING_SOURCES],
     permissionMode: CHAT_PERMISSION_MODE,
-    canUseTool: request.canUseTool,
-    hooks: { PermissionRequest: [{ timeout: OWNER_ANSWER_TIMEOUT_SECONDS, onFailure: 'block', hooks: [ownerAnswerHook(request.canUseTool)] }] },
+    canUseTool: (tool, input, { signal, toolUseID, title }) => request.askOwner(tool, input, { signal, toolUseId: toolUseID || null, title: title ?? null }),
+    hooks: { PermissionRequest: [{ timeout: OWNER_ANSWER_TIMEOUT_SECONDS, onFailure: 'block', hooks: [ownerAnswerHook(request.askOwner)] }] },
     includeHookEvents: true,
     spawnClaudeCodeProcess: request.spawn,
   };
 }
 
-function ownerAnswerHook(canUseTool: CanUseTool): HookCallback {
+function ownerAnswerHook(askOwner: AskOwner): HookCallback {
   return async (input, toolUseID, { signal }) => {
     if (input.hook_event_name !== 'PermissionRequest') return {};
     const toolInput = input.tool_input;
     if (typeof toolInput !== 'object' || toolInput === null || Array.isArray(toolInput)) return permissionDecision({ behavior: 'deny', message: UNREADABLE_TOOL_CALL });
-    const answer = await canUseTool(input.tool_name, toolInput as Record<string, unknown>, { signal, toolUseID: toolUseID ?? '', requestId: toolUseID ?? '' });
-    return answer === null ? {} : permissionDecision(answer);
+    return permissionDecision(await askOwner(input.tool_name, toolInput as Record<string, unknown>, { signal, toolUseId: toolUseID || null, title: null }));
   };
 }
 

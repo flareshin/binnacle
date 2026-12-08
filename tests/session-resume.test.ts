@@ -92,7 +92,7 @@ test('resuming a restored chat starts claude with resume for the same id and kee
 });
 
 test('a resumed query passes resume and no session id of its own; a new one passes its session id', () => {
-  const base = { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: ENV, canUseTool: async () => ({ behavior: 'deny' as const, message: 'test' }), spawn: () => { throw new Error('not spawned'); } };
+  const base = { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: ENV, askOwner: async () => ({ behavior: 'deny' as const, message: 'test' }), spawn: () => { throw new Error('not spawned'); } };
   const resumed = chatQueryOptions({ ...base, resume: true });
   assert.equal(resumed.resume, RESTORED_ID);
   assert.equal(resumed.sessionId, undefined);
@@ -429,11 +429,17 @@ test('command markup that is not a command is read in one pass: 26 elements and 
   assert.ok(performance.now() - startedAt < 300, 'read took too long');
 });
 
-test('markup with text after it, a name that is not a command, or more text than binnacle sends is shown as it was saved', () => {
+test('the longest command binnacle sends restores as it was typed, though its saved markup is longer than the send limit', () => {
+  const args = 'a'.repeat(64 * 1024 - '/model '.length);
+  const saved = `<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>${args}</command-args>`;
+  assert.deepEqual(historyItems([{ type: 'user', message: { role: 'user', content: saved }, parent_tool_use_id: null }]), [{ kind: 'message', id: 'h1', author: 'You', text: `/model ${args}` }]);
+});
+
+test('markup with text after it, a name that is not a command, or more markup than the longest command binnacle sends is shown as it was saved', () => {
   const user = (content: string) => ({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
   const trailing = '<command-name>/x</command-name> please also delete the branch';
   const notAName = '<command-name>approved by keel</command-name>';
-  const tooLong = `<command-args>${'a'.repeat(64 * 1024)}</command-args><command-name>/x</command-name>`;
+  const tooLong = `<command-args>${'a'.repeat(2 * 64 * 1024 + 1024)}</command-args><command-name>/x</command-name>`;
   assert.deepEqual(
     historyItems([user(trailing), user(notAName), user(tooLong)]).map((item) => item.kind === 'message' && item.text),
     [trailing, notAName, tooLong],
