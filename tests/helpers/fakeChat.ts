@@ -35,6 +35,7 @@ export class FakeChild extends EventEmitter {
   }
 }
 
+export const NO_TOOL_USE_ID = null;
 export const SIGNED_IN_ACCOUNT: AccountInfo = { email: 'owner@example.com', organization: 'Owner Org', subscriptionType: 'max', tokenSource: 'claude.ai', apiProvider: 'firstParty' };
 
 export class FakeQuery implements ChatQuery {
@@ -100,11 +101,11 @@ export class FakeQuery implements ChatQuery {
     const abort = new AbortController();
     return { result: chatQueryOptions(this.request).canUseTool!(tool, input, { signal: abort.signal, title, toolUseID, requestId: 'r' }), abort };
   }
-  askThroughHook(tool: string, input: unknown, toolUseID: string | undefined = this.#unusedToolUseId()): { result: Promise<unknown>; abort: AbortController } {
+  askThroughHook(tool: string, input: unknown, toolUseID: string | typeof NO_TOOL_USE_ID = this.#unusedToolUseId()): { result: Promise<unknown>; abort: AbortController } {
     const abort = new AbortController();
     const hook = chatQueryOptions(this.request).hooks!.PermissionRequest![0]!.hooks[0]!;
     const hookInput = { hook_event_name: 'PermissionRequest', tool_name: tool, tool_input: input, session_id: this.request.sessionId, transcript_path: '', cwd: this.request.cwd };
-    return { result: hook(hookInput as never, toolUseID, { signal: abort.signal }), abort };
+    return { result: hook(hookInput as never, toolUseID === NO_TOOL_USE_ID ? undefined : toolUseID, { signal: abort.signal }), abort };
   }
   #unusedToolUseId(): string {
     this.#toolUseCount += 1;

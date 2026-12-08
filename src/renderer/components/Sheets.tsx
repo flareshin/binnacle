@@ -47,6 +47,8 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
   );
 }
 
+const PLUGIN_DIRS_SEPARATOR = ':';
+
 export function PluginDirsSheet({ file, value, onReview, onClose }: { file: string; value: string; onReview: () => void; onClose: () => void }) {
   return (
     <Sheet title="Confirm CLAUDE_CODE_PLUGIN_DIRS" onDismiss={onClose} dismissible>
@@ -63,7 +65,13 @@ export function PluginDirsSheet({ file, value, onReview, onClose }: { file: stri
         <span className="kv-k">
           <span className="neutral-mark" aria-hidden="true">◇</span> CLAUDE_CODE_PLUGIN_DIRS
         </span>
-        <span className="kv-v">{value}</span>
+        <ul className="kv-v kv-lines">
+          {value.split(PLUGIN_DIRS_SEPARATOR).map((dir, index) => (
+            <li className="kv-line" key={index}>
+              {dir}
+            </li>
+          ))}
+        </ul>
       </div>
       <div className="sheet-actions">
         <button type="button" className="btn-ui" onClick={onClose}>

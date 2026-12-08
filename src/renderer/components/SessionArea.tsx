@@ -7,10 +7,12 @@ import { canCreateSession, isLiveSession, NO_RETRY_TEXT, refusalText, sessionTab
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
+import { SessionEmptyState } from './SessionEmptyState.tsx';
 
 interface SessionAreaProps {
   api: BinnacleApi;
   router: TerminalOutputRouter;
+  hasProjects: boolean;
   selectedWorktreeId: string | null;
   sessions: SessionView[];
   chatItems: Record<string, ChatItem[]>;
@@ -26,6 +28,7 @@ interface SessionAreaProps {
   onCloseSession: (sessionId: string) => void;
   onResumeSession: (sessionId: string, size: TerminalSize) => void;
   onOpenWorktree: (opener: WorktreeOpener) => void;
+  onAddProject: () => void;
 }
 
 export function SessionArea(props: SessionAreaProps) {
@@ -110,8 +113,7 @@ export function SessionArea(props: SessionAreaProps) {
       </div>
       <div className="session-canvas">
         <div className="terminal-host terminal-measure" ref={measureRef} aria-hidden="true" />
-        {!worktreeSelected && <div className="empty-state">Select a worktree</div>}
-        {worktreeSelected && tabs.length === 0 && <div className="empty-state">Open Agent Terminal or Chat</div>}
+        {(!worktreeSelected || tabs.length === 0) && <SessionEmptyState hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} onAddProject={props.onAddProject} />}
         {sessions.map((session) => {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;
           if (session.state.phase === 'refused') return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} />;

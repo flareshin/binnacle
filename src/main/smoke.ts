@@ -13,7 +13,7 @@ import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 'first-run'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -71,6 +71,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's15') await liveChatScenario(request.repo, context);
     else if (request.step === 's15-restore') await restoredChatScenario(context);
     else if (request.step === 's15-tools') await toolTurnScenario(request.repo, context);
+    else if (request.step === 'first-run') await firstRunScenario(request.repo, context);
     else await persistedScenario(context);
   } catch (error) {
     log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
@@ -351,6 +352,41 @@ async function toolTurnScenario(repo: string, context: SmokeContext): Promise<vo
   await pressKey(window, 'Enter');
   log('smoke.s15_after_stop', { ended: await turnEnded(), tail: ((await pageText(window, '.chat-rows')) ?? '').slice(-120), usage: chatView(sessions)?.usage ?? null });
   log('smoke.s15-tools_done', {});
+}
+
+async function firstRunScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, log, window } = context;
+  const openSheet = 'dialog.sheet[open]';
+  const sheetShown = async (name: string) => {
+    log(`smoke.first_run_${name}`, { shown: await waitForElement(window, openSheet), text: await pageText(window, openSheet) });
+    await captureWindow(window, `smoke-first-run-${name}.png`, log);
+  };
+  window.focus();
+  log('smoke.first_run_profile', { firstLaunch: controller.snapshot().firstLaunch, pluginDirsPending: controller.snapshot().pluginDirs.pending !== null, projects: controller.snapshot().projects.length });
+  await sheetShown('data_dirs');
+  await clickButtonByText(window, `${openSheet} .btn-ui`, 'Use these');
+  await sheetShown('after_data_dirs');
+  if (controller.snapshot().pluginDirs.pending !== null) {
+    await clickButtonByText(window, `${openSheet} .btn-ui`, 'Not now');
+    await sheetShown('after_plugin_dirs');
+  }
+  if ((await pageText(window, openSheet)) !== null) await clickButtonByText(window, `${openSheet} .sheet-actions .btn-ui:last-child`, '');
+  await sleep(500);
+  log('smoke.first_run_empty', { sheet: await pageText(window, openSheet), app: await pageText(window, '.app-window') });
+  await captureWindow(window, 'smoke-first-run-empty.png', log);
+
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  log('smoke.first_run_project', { app: await pageText(window, '.app-window') });
+  await captureWindow(window, 'smoke-first-run-project.png', log);
+  await clickByLabelPrefix(window, 'New session');
+  await clickByLabelPrefix(window, 'New Chat');
+  const inputReady = await waitForElement(window, `${CHAT_INPUT}, .inline-error`);
+  log('smoke.first_run_chat', { inputReady, inlineError: await pageText(window, '.inline-error'), sheet: await pageText(window, openSheet), app: await pageText(window, '.app-window') });
+  await captureWindow(window, 'smoke-first-run-chat.png', log);
+  log('smoke.first-run_done', {});
 }
 
 async function restoredChatScenario(context: SmokeContext): Promise<void> {

@@ -301,6 +301,13 @@ button.tb-chip.warn[aria-expanded='true'] {
   word-break: break-all;
 }
 
+.kv-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
 .kv-dropped {
   color: var(--amber);
 }
@@ -692,6 +699,27 @@ button.tb-chip.warn[aria-expanded='true'] {
   justify-content: center;
   gap: 10px;
   color: var(--text-muted);
+}
+
+.empty-state.welcome {
+  max-width: 420px;
+  margin: 0 auto;
+  height: 100%;
+  text-align: center;
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.welcome-text {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 .btn-ui {

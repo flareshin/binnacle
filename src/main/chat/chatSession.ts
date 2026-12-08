@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AccountInfo, ModelInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
 import { COMPACTED_TEXT, effortLevelsFor, isEffortLevel, MAX_QUESTIONS, NEW_CONVERSATION_REFUSED, startsNewConversation, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type ChatUsage, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
@@ -87,8 +88,9 @@ export class ChatSession {
   #accountRequested = false;
   #authFailed = false;
   #turnAuthFailed = false;
-  #stoppedByOwner = false;
-  #stopsSent = 0;
+  #turnsEnded = 0;
+  #interruptsBeingDelivered = 0;
+  #interruptAccepted = false;
   #notSignedInShown = false;
   #controls: ChatControls = { models: [], commands: [], model: null, effort: null, runningModel: null };
   #listedCommands: unknown = [];
@@ -201,15 +203,16 @@ export class ChatSession {
   async stop(): Promise<void> {
     if (this.#closed || !this.#turnRunning) return;
     this.#cancelPending();
-    this.#stoppedByOwner = true;
-    this.#stopsSent += 1;
-    const thisStop = this.#stopsSent;
+    const stoppedTurn = this.#turnsEnded;
+    this.#interruptsBeingDelivered += 1;
     this.#deps.log('chat.stop', { sessionId: this.#request.sessionId });
     try {
       await this.#query.interrupt();
+      if (stoppedTurn === this.#turnsEnded) this.#interruptAccepted = true;
     } catch (error) {
-      if (thisStop === this.#stopsSent) this.#stoppedByOwner = false;
       this.#deps.log('chat.interrupt_failed', { sessionId: this.#request.sessionId, message: errorText(error) });
+    } finally {
+      if (stoppedTurn === this.#turnsEnded) this.#interruptsBeingDelivered -= 1;
     }
   }
 
@@ -432,8 +435,10 @@ export class ChatSession {
     this.#turnRunning = false;
     if (subtype === 'success' && !isError && !this.#turnAuthFailed) this.#onTurnSucceeded();
     this.#turnAuthFailed = false;
-    const stoppedByOwner = this.#stoppedByOwner;
-    this.#stoppedByOwner = false;
+    const stoppedByOwner = this.#interruptAccepted || this.#interruptsBeingDelivered > 0;
+    this.#interruptAccepted = false;
+    this.#interruptsBeingDelivered = 0;
+    this.#turnsEnded += 1;
     if (subtype !== 'success') this.#notice(stoppedByOwner ? STOPPED_TEXT : `Turn ended: ${subtype}${errors.length > 0 ? ` (${errors.join('; ')})` : ''}`);
     this.#refreshState();
   }
@@ -445,6 +450,7 @@ export class ChatSession {
 
   #askOwner(tool: string, input: Record<string, unknown>, ask: OwnerAsk): Promise<PermissionResult> {
     if (this.#closed) return Promise.resolve({ behavior: 'deny', message: CANCELLED_BY_STOP });
+    if (ask.signal.aborted) return Promise.resolve(CANCELLED);
     const call = this.#callKeyedByToolUse(tool, input, ask.toolUseId);
     const answered = call === null ? undefined : this.#answeredCalls.get(call.toolUseId);
     if (answered !== undefined) {
@@ -467,7 +473,7 @@ export class ChatSession {
 
   #callKeyedByToolUse(tool: string, input: Record<string, unknown>, toolUseId: string | null): AskedCall | null {
     if (toolUseId === null) return null;
-    const toolAndInput = identicalCallKey(tool, input);
+    const toolAndInput = createHash('sha256').update(identicalCallKey(tool, input)).digest('hex');
     const askedBefore = this.#answeredCalls.get(toolUseId)?.toolAndInput ?? this.#pending.get(this.#openCardByToolUse.get(toolUseId) ?? '')?.call?.toolAndInput;
     return askedBefore === undefined || askedBefore === toolAndInput ? { toolUseId, toolAndInput } : null;
   }
@@ -503,8 +509,7 @@ export class ChatSession {
   #waitForAnswer(pending: Pending, signal: AbortSignal): Promise<PermissionResult> {
     return new Promise((resolve) => {
       pending.waiters.add(resolve);
-      if (signal.aborted) this.#withdraw(pending, resolve);
-      else signal.addEventListener('abort', () => this.#withdraw(pending, resolve), { once: true });
+      signal.addEventListener('abort', () => this.#withdraw(pending, resolve), { once: true });
     });
   }
 

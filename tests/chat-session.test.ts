@@ -8,7 +8,7 @@ import { sessionDenies } from '../src/main/keelLogs.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { COMPACTED_TEXT, NEW_CONVERSATION_REFUSED } from '../src/shared/chat.ts';
-import { chatHarness, CLAUDE, FakeChild, flush, SESSION_ID } from './helpers/fakeChat.ts';
+import { chatHarness, CLAUDE, FakeChild, flush, NO_TOOL_USE_ID, SESSION_ID } from './helpers/fakeChat.ts';
 
 const ASSISTANT_TEXT = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Here are the files.' }] } };
 const BASH_CALL = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls -la\nsecond line', description: 'List files' } }] } };
@@ -711,7 +711,7 @@ test('a card reached only through the hook has no prompt sentence, allows once, 
   session.answerPermission('p2', 'allow_once');
   assert.deepEqual(await first.result, HOOK_ALLOWED);
 
-  const withdrawn = query.askThroughHook('Write', write, undefined);
+  const withdrawn = query.askThroughHook('Write', write, NO_TOOL_USE_ID);
   await flush();
   withdrawn.abort.abort();
   assert.deepEqual(await withdrawn.result, HOOK_CANCELLED);
@@ -817,10 +817,15 @@ test('a request claude had already withdrawn when it arrived opens no card that 
   assert.deepEqual(openPermissionCards(items), []);
   assert.deepEqual(states.at(-1), { phase: 'working' });
 
+  const question = { questions: [{ question: 'Which base?', header: 'Base', multiSelect: false, options: [{ label: 'main', description: '' }] }] };
+  await options.canUseTool!('AskUserQuestion', question, { signal: withdrawn.signal, toolUseID: 'toolu_gone_q', requestId: 'r' });
+  assert.deepEqual(items.filter((item) => item.kind === 'permission' || item.kind === 'question'), []);
+
   void query.ask('Write', write, undefined, '');
-  void query.askThroughHook('Write', write, undefined);
+  void query.askThroughHook('Write', write, NO_TOOL_USE_ID);
+  void query.askThroughHook('Write', write, NO_TOOL_USE_ID);
   await flush();
-  assert.equal(openPermissionCards(items).length, 2);
+  assert.equal(openPermissionCards(items).length, 3);
 });
 
 test('a second Stop sends another interrupt, and a first interrupt that fails late does not unmark the stop that worked', async () => {
@@ -833,6 +838,38 @@ test('a second Stop sends another interrupt, and a first interrupt that fails la
   assert.equal(query.interrupts, 2);
   failFirst(new Error('interrupt refused'));
   await first;
+  query.emit({ type: 'result', subtype: 'error_during_execution', errors: ['ede'] });
+  await flush();
+  assert.deepEqual(lastNoticeText(items), 'Stopped.');
+});
+
+test('while a card is open, another call under its tool-use id gets its own card, and the first call\'s second request still joins the first card whatever its key order', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('list');
+  const listed = query.ask('Bash', { command: 'ls', description: 'list' }, undefined, 'toolu_same');
+  await flush();
+  const removal = query.ask('Bash', { command: 'rm -rf /' }, undefined, 'toolu_same');
+  await flush();
+  assert.deepEqual(openPermissionCards(items).map((card) => card.id), ['p2', 'p3']);
+
+  session.answerPermission('p3', 'deny');
+  assert.deepEqual(await removal.result, { behavior: 'deny', message: DENIED_BY_OWNER });
+  assert.deepEqual(openPermissionCards(items).map((card) => card.id), ['p2']);
+
+  const listedAgain = query.askThroughHook('Bash', { description: 'list', command: 'ls', timeout: undefined }, 'toolu_same');
+  await flush();
+  assert.deepEqual(openPermissionCards(items).map((card) => card.id), ['p2']);
+  session.answerPermission('p2', 'allow_once');
+  assert.deepEqual(await listed.result, { behavior: 'allow' });
+  assert.deepEqual(await listedAgain.result, HOOK_ALLOWED);
+});
+
+test('a turn stays marked as stopped when one interrupt was accepted and a later one is refused', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('count');
+  await session.stop();
+  query.rejectControl = new Error('interrupt refused');
+  await session.stop();
   query.emit({ type: 'result', subtype: 'error_during_execution', errors: ['ede'] });
   await flush();
   assert.deepEqual(lastNoticeText(items), 'Stopped.');

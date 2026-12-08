@@ -460,6 +460,8 @@ export function App({ api }: { api: BinnacleApi }) {
           <SessionArea
             api={api}
             router={router}
+            hasProjects={(snapshot?.projects.length ?? 0) > 0}
+            onAddProject={() => void addProject()}
             selectedWorktreeId={selectedWorktreeId}
             sessions={sessions}
             chatItems={chatItems}
