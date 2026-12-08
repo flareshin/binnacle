@@ -38,7 +38,7 @@ export interface CreateWorktreeRequest {
 }
 
 export function leftBranchNote(branch: string): string {
-  return `. git made the branch ${branch} before it failed and binnacle does not delete branches: remove it in a terminal with "git branch -D ${branch}", or use another name`;
+  return `. The branch ${branch} exists now: git makes it before the checkout, and binnacle does not delete branches. If it is not one you made yourself, remove it in a terminal with "git branch -D ${branch}", or use another name`;
 }
 
 export async function createWorktree(git: GitRunner, exists: PathExists, request: CreateWorktreeRequest): Promise<CreatedWorktree> {
@@ -98,6 +98,7 @@ function refNames(stdout: string, prefix: string): string[] {
 }
 
 export function gitFailureLine(result: Extract<GitResult, { ok: false }>): string {
-  const line = result.stderr.split('\n').find((candidate) => candidate.trim().length > 0)?.trim();
+  const lines = result.stderr.split('\n').map((candidate) => candidate.trim()).filter((candidate) => candidate.length > 0);
+  const line = lines.find((candidate) => candidate.startsWith('fatal:')) ?? lines[0];
   return line ?? `exit ${String(result.code)}`;
 }

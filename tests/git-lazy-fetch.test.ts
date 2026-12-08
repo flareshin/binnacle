@@ -118,6 +118,7 @@ test('real git: when a blobless clone cannot reach its remote, the failed worktr
   assert.equal(created.ok, false);
   assert.ok(!created.ok && created.error.endsWith(leftBranchNote('feat')), created.ok ? '' : created.error);
   assert.equal((await box.git('branchExists', clone, { branch: 'feat' })).ok, true);
+  assert.match(created.ok ? '' : created.error, /^git worktree add failed: fatal: /);
   const again = await createWorktree(box.git, existsSync, { root: clone, base: 'origin/main', branch: 'feat' });
   assert.deepEqual(again, { ok: false, error: 'Branch exists' });
 });

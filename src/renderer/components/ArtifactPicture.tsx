@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import type { ArtifactPicture } from '../../shared/artifacts.ts';
-import { CUT_TEXT, LARGER_VIEW_LABEL, UNVERIFIED_FILE_TEXT, notRenderedText, PICTURE_CUT_TEXT, RENDERED_NOTE, RENDERING_TEXT, type ArtifactView, type RenderedState } from '../state/artifactsView.ts';
+import { CUT_TEXT, LARGER_VIEW_LABEL, UNVERIFIED_FILE_TEXT, notRenderedText, PICTURE_CUT_TEXT, RENDERED_NOTE, RENDERING_TEXT, SOURCE_CUT_BESIDE_PICTURE, type ArtifactView, type RenderedState } from '../state/artifactsView.ts';
 
 const VIEWS: ReadonlyArray<[ArtifactView, string]> = [
   ['rendered', 'Rendered'],
@@ -47,6 +47,7 @@ export function RenderedArtifact({ name, text, cut, rendered, view, onView, onLa
         <>
           <PictureBox name={name} picture={shown} />
           <div className="gp-detail">{RENDERED_NOTE}</div>
+          {cut && shown?.kind === 'picture' && <div className="gp-detail">{SOURCE_CUT_BESIDE_PICTURE}</div>}
           {shown?.kind === 'picture' && shown.cut && <div className="gp-detail">{PICTURE_CUT_TEXT}</div>}
         </>
       )}

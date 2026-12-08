@@ -67,7 +67,14 @@ test('while the picture is drawn the box holds a quiet placeholder, and a pictur
   assert.match(drawing, /<div class="artifact-content artifact-picture-frame"[^>]*><div class="placeholder-note artifact-picture-wait">drawing…<\/div><\/div>/);
   assert.doesNotMatch(drawing, /<img |Larger view/);
   const cut = detail(SOURCE, rendering({ status: 'shown', picture: { ...PICTURE, cut: true } }));
-  assert.match(cut, /The picture stops at the size binnacle draws, so the end of the page is not in it; Source shows the text, up to its first 1 MB\./);
+  assert.match(cut, /The picture stops at the size binnacle draws, so the bottom or the right side of the page is not in it; Source shows the text, up to its first 1 MB\./);
+});
+
+test('beside a picture of a file whose source was cut at 1 MB, one line says the picture is drawn from the whole file and Source is not', () => {
+  const line = /The picture is drawn from the whole file; Source shows only its first 1 MB\./;
+  assert.match(detail({ ...SOURCE, cut: true }, rendering({ status: 'shown', picture: PICTURE })), line);
+  assert.doesNotMatch(detail(SOURCE, rendering({ status: 'shown', picture: PICTURE })), line);
+  assert.doesNotMatch(detail({ ...SOURCE, cut: true }, rendering({ status: 'drawing' })), line);
 });
 
 test('a refused or failed render shows the source and one line with the reason, keeping Rendered pressed', () => {
