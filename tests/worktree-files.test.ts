@@ -14,7 +14,7 @@ test('the file list is two fixed reads, tracked files and untracked files with i
   assert.deepEqual(gitArgv('untrackedFiles'), ['-c', 'core.fsmonitor=false', '--no-optional-locks', 'ls-files', '-z', '--others', '--exclude-standard']);
 });
 
-test('paths come back sorted; left out are paths with a control, direction or zero-width character, a double quote or a trailing slash', async () => {
+test('paths come back sorted; left out are paths with a control, direction, zero-width or other ignorable character, a double quote or a trailing slash', async () => {
   const listed = ['src/a.ts', 'my docs/한글.md', 'bad\nname.txt', 'bad\u001b[31m.txt', 'rtl\u202egnp.exe', 'zero\u200bwidth.ts', 'non\u200cjoiner.ts', 'src/a\u200d.ts', 'src/a\u206f.ts', 'src/a\ufe0f.ts'];
   const read = await readWorktreeFiles(gitReturning(`${listed.join('\0')}\0`, ' leading space.md\0a" @/etc/passwd b.md\0nested-repo/\0'), '/repos/x');
   assert.deepEqual(read, { kind: 'read', files: [' leading space.md', 'my docs/한글.md', 'src/a.ts'], truncated: false });
@@ -70,7 +70,7 @@ test('real git: tracked and untracked files are listed, ignored ones are not, an
   assert.deepEqual(readFileSync(path.join(repo, '.git', 'index')), indexBefore);
 });
 
-test('output over the git buffer is read as far as it came: the half-written last path is dropped and the list says it was cut', async () => {
+test('either read over the git buffer is used as far as it came, without its half-written last path, and marked cut; a path both reads return is listed once', async () => {
   const overBuffer: GitRunner = (command) => Promise.resolve(command === 'trackedFiles' ? { ok: true, stdout: 'tracked.ts\0' } : { ok: false, code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', stderr: '', stdoutSoFar: 'src/a.ts\0src/b.ts\0src/half-writ' });
   assert.deepEqual(await readWorktreeFiles(overBuffer, '/repos/huge'), { kind: 'read', files: ['src/a.ts', 'src/b.ts', 'tracked.ts'], truncated: true });
   const trackedOverBuffer: GitRunner = (command) => Promise.resolve(command === 'untrackedFiles' ? { ok: true, stdout: 'notes.md\0' } : { ok: false, code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', stderr: '', stdoutSoFar: 'src/a.ts\0src/half-writ' });

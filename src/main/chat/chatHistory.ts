@@ -1,4 +1,4 @@
-import { COMPACTED_TEXT, type ChatItem } from '../../shared/chat.ts';
+import { COMPACTED_TEXT, MAX_CHAT_MESSAGE_CHARS, type ChatItem } from '../../shared/chat.ts';
 import { singleLine } from '../../shared/singleLine.ts';
 import { assistantParts, isRecord, QUESTION_TOOL, toolCallItem, toolResults } from './chatItems.ts';
 
@@ -82,6 +82,7 @@ function savedUserEntry(text: string): SavedUserEntry {
 }
 
 function typedCommand(text: string): string | null {
+  if (text.length > MAX_CHAT_MESSAGE_CHARS) return null;
   const elements = new Map<string, string>();
   let markupEnd = 0;
   COMMAND_ELEMENT.lastIndex = 0;

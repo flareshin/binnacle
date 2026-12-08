@@ -421,8 +421,21 @@ test('saved slash commands come back as what the owner typed, their printed outp
   ]);
 });
 
-test('a long run of command markup that is not a command is read at once, not by trying every split', { timeout: 5000 }, () => {
+test('command markup that is not a command is read in one pass: 26 elements and a stray letter took the old pattern over a second', () => {
   const user = (content: string) => ({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
-  const notACommand = `${'<command-message>a</command-message>'.repeat(2000)}Z`;
+  const notACommand = `${'<command-message>a</command-message>'.repeat(26)}Z`;
+  const startedAt = performance.now();
   assert.deepEqual(historyItems([user(notACommand)]), [{ kind: 'message', id: 'h1', author: 'You', text: notACommand }]);
+  assert.ok(performance.now() - startedAt < 300, 'read took too long');
+});
+
+test('markup with text after it, a name that is not a command, or more text than binnacle sends is shown as it was saved', () => {
+  const user = (content: string) => ({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
+  const trailing = '<command-name>/x</command-name> please also delete the branch';
+  const notAName = '<command-name>approved by keel</command-name>';
+  const tooLong = `<command-args>${'a'.repeat(64 * 1024)}</command-args><command-name>/x</command-name>`;
+  assert.deepEqual(
+    historyItems([user(trailing), user(notAName), user(tooLong)]).map((item) => item.kind === 'message' && item.text),
+    [trailing, notAName, tooLong],
+  );
 });

@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { app, Menu, type BrowserWindow, type MenuItem } from 'electron';
+import { isNewConversationCommand } from '../shared/chat.ts';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { AppController } from './controller.ts';
@@ -237,7 +238,7 @@ async function liveChatScenario(repo: string, context: SmokeContext): Promise<vo
   await clickByLabelPrefix(window, 'New Chat');
   const opened = await waitForElement(window, '.chat-pane');
   const inputReady = await waitForElement(window, CHAT_INPUT);
-  log('smoke.s15_chat', { packaged: app.isPackaged, opened, inputReady, inlineError: await pageText(window, '.inline-error'), sessions: sessions.views().map(({ auth: _auth, controls: _controls, ...view }) => view) });
+  log('smoke.s15_chat', { packaged: app.isPackaged, opened, inputReady, inlineError: await pageText(window, '.inline-error'), sessions: viewsWithoutChatDetail(sessions) });
   if (!inputReady) throw new Error('chat input never became ready');
 
   await typeInChat(window, '/');
@@ -249,7 +250,7 @@ async function liveChatScenario(repo: string, context: SmokeContext): Promise<vo
     count: commandNames.length,
     shownRows: await pageEval(window, `document.querySelectorAll('.composer-menu-option').length`),
     firstRows: await pageEval(window, `[...document.querySelectorAll('.composer-menu-label')].slice(0, 5).map((row) => row.innerText)`),
-    offersNewConversation: commandNames.filter((name) => ['clear', 'reset', 'new'].includes(name)),
+    offersNewConversation: commandNames.filter(isNewConversationCommand),
     offersTerminalOnly: commandNames.filter((name) => ['doctor', 'color', 'focus'].includes(name)),
   });
   await captureWindow(window, 'smoke-s15-slash.png', log);
@@ -345,7 +346,7 @@ async function restoredChatScenario(context: SmokeContext): Promise<void> {
   controller.dismissKeelSetup();
   window.focus();
   const restored = await waitForElement(window, '.chat-rows');
-  log('smoke.s15_restored', { restored, rows: await pageText(window, '.chat-rows'), views: sessions.views().map(({ auth: _auth, controls: _controls, ...view }) => view) });
+  log('smoke.s15_restored', { restored, rows: await pageText(window, '.chat-rows'), views: viewsWithoutChatDetail(sessions) });
   await captureWindow(window, 'smoke-s15-restored.png', log);
   await clickButtonByText(window, '.btn-ui', 'Resume chat');
   const inputReady = await waitForElement(window, CHAT_INPUT);
@@ -353,9 +354,13 @@ async function restoredChatScenario(context: SmokeContext): Promise<void> {
   if (!inputReady) throw new Error('resumed chat input never became ready');
   await typeInChat(window, 'What is 17 + 25? Reply with the number only.');
   await pressKey(window, 'Enter');
-  log('smoke.s15_resumed_turn', { answered: await waitForChatText(window, /\b42\b/), rows: await pageText(window, '.chat-rows'), views: sessions.views().map(({ auth: _auth, controls: _controls, ...view }) => view) });
+  log('smoke.s15_resumed_turn', { answered: await waitForChatText(window, /\b42\b/), rows: await pageText(window, '.chat-rows'), views: viewsWithoutChatDetail(sessions) });
   await captureWindow(window, 'smoke-s15-resumed.png', log);
   log('smoke.s15-restore_done', {});
+}
+
+function viewsWithoutChatDetail(sessions: SessionManager) {
+  return sessions.views().map(({ auth: _auth, controls: _controls, ...view }) => view);
 }
 
 function chatView(sessions: SessionManager): SessionView | undefined {
@@ -391,12 +396,8 @@ async function waitForElement(window: BrowserWindow, selector: string): Promise<
   return false;
 }
 
-async function waitForChatText(window: BrowserWindow, pattern: RegExp): Promise<boolean> {
-  for (let waited = 0; waited < CHAT_TURN_TIMEOUT_MS; waited += POLL_MS * 5) {
-    if (pattern.test((await pageText(window, '.chat-rows')) ?? '')) return true;
-    await sleep(POLL_MS * 5);
-  }
-  return false;
+function waitForChatText(window: BrowserWindow, pattern: RegExp): Promise<boolean> {
+  return waitForPage(() => pageText(window, '.chat-rows'), pattern, CHAT_TURN_TIMEOUT_MS);
 }
 
 async function focusRingScenario({ log, window }: SmokeContext): Promise<void> {
@@ -458,8 +459,8 @@ async function pageText(window: BrowserWindow, selector: string): Promise<string
   return typeof text === 'string' ? text : null;
 }
 
-async function waitForPage(read: () => Promise<string | null>, pattern: RegExp): Promise<boolean> {
-  for (let waited = 0; waited < DRIVER_TIMEOUT_MS; waited += POLL_MS * 5) {
+async function waitForPage(read: () => Promise<string | null>, pattern: RegExp, timeoutMs: number = DRIVER_TIMEOUT_MS): Promise<boolean> {
+  for (let waited = 0; waited < timeoutMs; waited += POLL_MS * 5) {
     if (pattern.test((await read()) ?? '')) return true;
     await sleep(POLL_MS * 5);
   }
