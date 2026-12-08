@@ -66,6 +66,10 @@ Accepted in [docs/DESIGN.md](docs/DESIGN.md) and not fixed today.
 - The confirmation guard swallows keys and early presses for 600 ms after the window is shown or focused. An owner who presses nothing for 600 ms and then, without reading, presses Tab and Enter or clicks the confirm button confirms, as with any dialog.
 - At 11 px a composed Hangul syllable can pass for a Latin pair, and such a path is shown with no warning. A name that mixes Hangul and Latin letters gets a warning line.
 
+### Drawing agent content
+
+- Markdown from a chat message or a worktree file is drawn only after a guard has refused the slow shapes measured on `marked` 18.4.0. One measured shape is still open: a list item or quote nested close to the 32 markers the guard allows, followed by many plain lines, can stall or crash the window that draws it. This is a stall, not a way to read or change anything.
+
 ### Updates
 
 - A replayed manifest of an older but still higher version is accepted (no signed sequence or expiry yet).
