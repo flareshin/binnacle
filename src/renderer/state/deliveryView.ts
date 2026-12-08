@@ -13,7 +13,7 @@ export function withPushedDelivery(deliveries: DeliveriesBySession, sessionId: s
   return { ...deliveries, [sessionId]: pushed };
 }
 
-export const STAGE_NAMES =['Tests', 'Review', 'Approval', 'Push check'] as const;
+export const STAGE_NAMES = ['Tests', 'Review', 'Approval', 'Push check'] as const;
 export type StageName = (typeof STAGE_NAMES)[number];
 export type StageStatus = 'done' | 'failed' | 'todo';
 

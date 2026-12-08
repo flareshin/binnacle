@@ -72,6 +72,19 @@ test('a sheet select opts its button and its option list out of the system menu,
   assert.match(listRule, /\n  width: anchor-size\(width\);\n  max-height: 240px;\n  overflow-y: auto;/);
 });
 
+test('a sheet select draws the open-list arrow with the glyph the diff drawer, the tool rows and the project tree use', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = (file: string) => readFileSync(new URL(`../src/renderer/${file}`, import.meta.url), 'utf8');
+  const DISCLOSURE_GLYPH = '\u25BE';
+  for (const file of ['components/DiffDrawer.tsx', 'components/Sidebar.tsx', 'chat/ChatCards.tsx']) assert.ok(source(file).includes(DISCLOSURE_GLYPH), `${file} draws the disclosure glyph`);
+  const css = source('styles/app.css');
+  const start = css.indexOf('\n.field select::picker-icon {');
+  assert.notEqual(start, -1, 'the arrow has a rule');
+  const arrowRule = css.slice(start, css.indexOf('}', start));
+  assert.ok(arrowRule.includes(`\n  content: '${DISCLOSURE_GLYPH}' / '';`), 'the arrow is the disclosure glyph with empty alternative text, so it is not read aloud');
+  assert.match(arrowRule, /\n  font-family: var\(--font-sans\);\n  color: var\(--text-secondary\);/);
+});
+
 test('question text, answer chips and chat notices wrap an unbroken string instead of running past the chat column', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');

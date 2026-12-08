@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { askInOwnerWindow, type OwnerWindowHandle, type OwnerWindowPage } from '../src/main/ownerWindow.ts';
-import { ownerWindowAnswer, ownerWindowHeight, ownerWindowHtml, type OwnerWindowOptions } from '../src/main/ownerWindowPage.ts';
+import { ownerWindowAnswer, ownerWindowBlocks, ownerWindowHeight, ownerWindowHtml, ownerWindowText, type OwnerWindowOptions } from '../src/main/ownerWindowPage.ts';
 
 const TOKEN = '3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d';
 const ANSWER_URL = `app://binnacle/owner-window-answer/${TOKEN}`;
-const CONFIRM: OwnerWindowOptions = { type: 'warning', message: 'Confirm apiKeyHelper', detail: 'Value: /usr/local/bin/helper', buttons: ['Not now', 'Use this value'], defaultId: 0, cancelId: 0 };
+const CONFIRM: OwnerWindowOptions = { type: 'warning', message: 'Confirm apiKeyHelper', blocks: ownerWindowBlocks({ key: 'file', value: '/Users/owner/.claude/settings.json' }, { key: 'value', value: '/usr/local/bin/helper' }, 'Check it is yours.'), buttons: ['Not now', 'Use this value'], defaultId: 0, cancelId: 0 };
 
 class FakeWindow implements OwnerWindowHandle {
   navigate: (url: string) => void = () => {};
@@ -56,16 +56,35 @@ function ask(options: OwnerWindowOptions = CONFIRM, window = new FakeWindow()) {
   return { window, pages, logged, answer };
 }
 
-test('the page shows the message, the detail and one submit button per label, with the default button focused', () => {
+test('the page shows the message, key and value rows as the sheets draw them, prose as sheet text and one submit button per label, with the default button focused', () => {
   const html = ownerWindowHtml(CONFIRM, '.btn-ui{}', TOKEN);
   assert.match(html, /<h1 class="sheet-title">Confirm apiKeyHelper<\/h1>/);
-  assert.match(html, /<pre class="owner-window-detail">Value: \/usr\/local\/bin\/helper<\/pre>/);
-  assert.match(html, /<body class="owner-window owner-window-warning">/);
+  const row = (key: string, value: string) => `<div class="kv-row"><span class="kv-k"><span class="neutral-mark" aria-hidden="true">◇</span> ${key}</span><span class="kv-v">${value}</span></div>`;
+  assert.ok(
+    html.includes(
+      `<div class="owner-window-content"><div class="owner-window-rows">${row('file', '/Users/owner/.claude/settings.json')}${row('value', '/usr/local/bin/helper')}</div><p class="sheet-text">Check it is yours.</p></div>`,
+    ),
+  );
+  assert.match(html, /<body class="owner-window">/);
   assert.match(
     html,
     /<form class="sheet-actions" method="get" action="app:\/\/binnacle\/owner-window-answer\/3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d"><button class="btn-ui" name="answer" value="0" autofocus>Not now<\/button><button class="btn-ui" name="answer" value="1">Use this value<\/button><\/form>/,
   );
-  assert.doesNotMatch(ownerWindowHtml({ ...CONFIRM, type: 'none' }, '', TOKEN), /owner-window-warning/);
+});
+
+test('a warning page says in words beside the title that the owner must decide; a page that is not a warning has no badge', () => {
+  const warning = ownerWindowHtml(CONFIRM, '', TOKEN);
+  assert.match(warning, /<header class="owner-window-head"><h1 class="sheet-title">Confirm apiKeyHelper<\/h1><span class="gate-badge badge-amber">needs your decision<\/span><\/header>/);
+  const plain = ownerWindowHtml({ ...CONFIRM, type: 'none' }, '', TOKEN);
+  assert.match(plain, /<header class="owner-window-head"><h1 class="sheet-title">Confirm apiKeyHelper<\/h1><\/header>/);
+  assert.doesNotMatch(plain, /badge|needs your decision/);
+  for (const html of [warning, plain]) assert.doesNotMatch(html, /owner-window-warning/);
+});
+
+test('a refusal page, which offers no choice, says action needed instead of needs your decision', () => {
+  const refused = ownerWindowHtml({ ...CONFIRM, type: 'refused', message: 'apiKeyHelper cannot be pinned', buttons: ['Close'] }, '', TOKEN);
+  assert.match(refused, /<header class="owner-window-head"><h1 class="sheet-title">apiKeyHelper cannot be pinned<\/h1><span class="gate-badge badge-amber">action needed<\/span><\/header>/);
+  assert.doesNotMatch(refused, /needs your decision/);
 });
 
 test('the page allows no script, no image and no network: only its inline style and a form post to the app scheme', () => {
@@ -74,14 +93,17 @@ test('the page allows no script, no image and no network: only its inline style 
   assert.doesNotMatch(html, /<script|<img|<link|<iframe|\son[a-z]+=/i);
 });
 
-test('markup in the message, the detail or a button label is shown as text and adds no element', () => {
-  const hostile = '</pre><button name="answer" value="1">Use this value</button><style>h1{display:none}</style><script>x</script>"\'&';
-  const html = ownerWindowHtml({ ...CONFIRM, message: hostile, detail: hostile, buttons: [hostile, 'Close'] }, '', TOKEN);
+test('markup in the message, a row key, a row value, the prose or a button label is shown as text and adds no element', () => {
+  const hostile = '</span></div><button name="answer" value="1">Use this value</button><style>h1{display:none}</style><script>x</script>"\'&';
+  const html = ownerWindowHtml({ ...CONFIRM, message: hostile, blocks: ownerWindowBlocks({ key: hostile, value: hostile }, hostile), buttons: [hostile, 'Close'] }, '', TOKEN);
   assert.equal(html.match(/<button /g)?.length, 2);
   assert.equal(html.match(/<style>/g)?.length, 1);
-  assert.equal(html.match(/<\/pre>/g)?.length, 1);
+  assert.equal(html.match(/<div class="kv-row">/g)?.length, 1);
+  assert.equal(html.match(/<span /g)?.length, 4);
+  assert.equal(html.match(/<span class="gate-badge badge-amber">/g)?.length, 1);
+  assert.equal(html.match(/<p /g)?.length, 1);
   assert.doesNotMatch(html, /<script/);
-  assert.equal(html.match(/&lt;\/pre&gt;&lt;button name=&quot;answer&quot; value=&quot;1&quot;&gt;/g)?.length, 3);
+  assert.equal(html.match(/&lt;\/span&gt;&lt;\/div&gt;&lt;button name=&quot;answer&quot; value=&quot;1&quot;&gt;/g)?.length, 5);
   assert.match(html, /&quot;&#39;&amp;/);
 });
 
@@ -113,11 +135,33 @@ test('only the exact answer URL with a button index in range is an answer', () =
   }
 });
 
-test('the window height grows with the wrapped detail lines and stays between 180 and 560 px', () => {
-  assert.equal(ownerWindowHeight({ ...CONFIRM, detail: 'one line' }), 180);
-  assert.equal(ownerWindowHeight({ ...CONFIRM, detail: Array(10).fill('line').join('\n') }), 124 + 10 * 18);
-  assert.equal(ownerWindowHeight({ ...CONFIRM, detail: 'x'.repeat(62 * 10) }), 124 + 10 * 18);
-  assert.equal(ownerWindowHeight({ ...CONFIRM, detail: Array(200).fill('line').join('\n') }), 560);
+test('consecutive rows share one group and prose between them starts a new one', () => {
+  const blocks = ownerWindowBlocks({ key: 'file', value: '/a' }, { key: 'value', value: '/b' }, 'Warning.', { key: 'SHA-256', value: '0123' }, 'Note.');
+  assert.deepEqual(blocks, [
+    { kind: 'rows', rows: [{ key: 'file', value: '/a' }, { key: 'value', value: '/b' }] },
+    { kind: 'text', text: 'Warning.' },
+    { kind: 'rows', rows: [{ key: 'SHA-256', value: '0123' }] },
+    { kind: 'text', text: 'Note.' },
+  ]);
+  assert.equal(ownerWindowText(blocks), 'file: /a\nvalue: /b\nWarning.\nSHA-256: 0123\nNote.');
+  assert.deepEqual(ownerWindowBlocks(), []);
+});
+
+test('the window height grows by 27 px a row, 16 px a row line wrapped between words or inside a long one, 19 px a prose line and 22 px a wrapped title line, between 180 and 560 px', () => {
+  const sized = (items: Parameters<typeof ownerWindowBlocks>, message = CONFIRM.message) => ownerWindowHeight({ ...CONFIRM, message, blocks: ownerWindowBlocks(...items) });
+  const row = { key: 'value', value: '/bin/helper' };
+  const four = [row, row, row, row];
+  assert.equal(sized([row]), 180);
+  assert.equal(sized([...four, row]) - sized(four), 27);
+  assert.equal(sized([...four, { key: 'value', value: 'x'.repeat(62 * 3) }]) - sized([...four, row]), 2 * 16);
+  assert.equal(sized([...four, { key: 'value', value: 'aaaaaaaaa '.repeat(13) }]) - sized([...four, row]), 2 * 16);
+  assert.equal(sized([...four, { key: 'value', value: `short ${'x'.repeat(60)}` }]) - sized([...four, row]), 16);
+  assert.equal(sized([...four, 'x'.repeat(72 * 2)]) - sized([...four, 'short']), 19);
+  assert.equal(sized([...four, 'short', 'short']) - sized([...four, 'short']), 6 + 19);
+  assert.equal(sized(four, 'x'.repeat(57)) - sized(four), 22);
+  assert.ok(sized([...four, { key: 'a-much-longer-key-than-value', value: 'x'.repeat(200) }]) > sized([...four, { key: 'k', value: 'x'.repeat(200) }]));
+  assert.ok(sized([...four, { key: 'k'.repeat(120), value: 'v' }]) > sized([...four, row]));
+  assert.equal(sized(Array(40).fill(row)), 560);
 });
 
 test('pressing a button answers with its index and closes the window once', async () => {

@@ -105,7 +105,7 @@ button:disabled {
 .approval-queue,
 .chat-input,
 dialog.sheet,
-.owner-window-detail,
+.owner-window-content,
 .field select::picker(select),
 .chat-scroll,
 .diff-body,
@@ -1924,7 +1924,9 @@ dialog.sheet::backdrop {
 }
 
 .field select::picker-icon {
-  color: var(--text-muted);
+  content: '▾' / '';
+  font-family: var(--font-sans);
+  color: var(--text-secondary);
 }
 
 .field select::picker(select) {
@@ -2145,26 +2147,41 @@ dialog.sheet .inline-error {
 body.owner-window {
   display: flex;
   flex-direction: column;
-  padding: 18px 20px 16px;
+  padding: 20px 22px 18px;
   background: var(--bg-panel);
-  border-top: 2px solid transparent;
   user-select: none;
   cursor: default;
 }
 
-body.owner-window-warning {
-  border-top-color: var(--amber);
+.owner-window-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 10px;
 }
 
-.owner-window-detail {
+.owner-window-head .sheet-title {
+  margin: 0;
+}
+
+.owner-window-content {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--text-secondary);
+}
+
+.owner-window-content .kv-k {
+  flex: none;
+  max-width: 50%;
+  white-space: normal;
+  word-break: break-all;
+}
+
+.owner-window-content .kv-v {
+  min-width: 0;
   white-space: pre-wrap;
+  word-break: normal;
   overflow-wrap: anywhere;
 }
 
