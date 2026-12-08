@@ -2,14 +2,14 @@ import type { ReactNode } from 'react';
 import type { NoticeTarget } from '../../shared/notice.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 
-export const PANEL_TABS = ['gate', 'delivery'] as const;
+export const PANEL_TABS = ['gate', 'delivery', 'artifacts'] as const;
 export type PanelTab = (typeof PANEL_TABS)[number];
 
 export function panelTabAfterNotice(shown: PanelTab, target: NoticeTarget): PanelTab {
   return target.kind === 'gate' ? 'gate' : shown;
 }
 
-const TAB_LABELS: Record<PanelTab, string> = { gate: 'Gate', delivery: 'Delivery' };
+const TAB_LABELS: Record<PanelTab, string> = { gate: 'Gate', delivery: 'Delivery', artifacts: 'Artifacts' };
 
 export const SIDE_PANEL_ID = 'side-panel';
 

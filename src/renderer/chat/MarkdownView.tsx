@@ -3,6 +3,10 @@ import { markdownTree, type MdNode } from './markdown.ts';
 
 export function MarkdownView({ source }: { source: string }) {
   const tree = useMemo(() => markdownTree(source), [source]);
+  return <MarkdownTree tree={tree} />;
+}
+
+export function MarkdownTree({ tree }: { tree: readonly MdNode[] }) {
   return <div className="md">{tree.map(renderNode)}</div>;
 }
 

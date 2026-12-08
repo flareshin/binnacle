@@ -120,7 +120,7 @@ test('with no worktree the panel asks for one, and a chat with nothing yet says 
   assert.match(empty, /no subagents yet/);
 });
 
-test('both panels draw the same two tabs above their title, with the shown one selected', async () => {
+test('both panels draw the same tabs above their title, with the shown one selected', async () => {
   const { SidePanel } = await importTsx<{ SidePanel: Component }>('src/renderer/components/PanelTabs.tsx');
   const tabsHtml = renderToStaticMarkup(createElement(PanelTabs, { active: 'delivery', onSelect: () => {} }));
   assert.match(tabsHtml, /role="tablist"/);

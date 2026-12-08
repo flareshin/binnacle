@@ -97,6 +97,24 @@ test('a file list request needs a worktree id and carries nothing else to main',
   assert.deepEqual(calls, ['worktreeFiles("w1")']);
 });
 
+test('artifact requests carry only a worktree id and an artifact id that main issued, never a path, URL or MIME type', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
+  const id = `f${'a'.repeat(24)}`;
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsList, '/Users/owner/git/keel'), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsList, 42), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', 'docs/report.md'), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', '/etc/passwd'), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', 'data:image/svg+xml;base64,PHN2Zz4='), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', `${id}0`), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', id.toUpperCase()), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, '../w1', id), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(calls, []);
+  await invoke(INVOKE_CHANNELS.artifactsList, 'w1', '/etc');
+  await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', id, 'image/png');
+  assert.deepEqual(calls, ['artifactsList("w1")', `artifactsRead("w1","${id}")`]);
+});
+
 test('chat requests need a session id, a request id, a known choice and bounded text before reaching main', async () => {
   const { handlers, calls } = wired();
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);

@@ -16,6 +16,7 @@ import { problemReportUrl } from './problemReport.ts';
 import { resetZoomOnFirstLoad, zoomMainWindow } from './windowZoom.ts';
 import { refusedSwitch } from './startupSwitches.ts';
 import { finderTarget, MAIN_LOG_NAME } from './finderPlaces.ts';
+import { ArtifactReader } from './artifacts.ts';
 import { DiffReader } from './diff.ts';
 import { oneReadAtATime, readWorktreeFiles } from './worktreeFiles.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
@@ -341,8 +342,9 @@ async function startServices(
     log,
   });
   const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
+  const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId));
   const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
-  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput, updates, flushState: () => appState.flush() };
+  return { runtime, controller, sessions, gate, diff, worktreeFiles, artifacts, titles, smokeOutput, updates, flushState: () => appState.flush() };
 }
 
 async function startUpdates(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, automatic: () => boolean): Promise<UpdateControls> {

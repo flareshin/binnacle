@@ -167,6 +167,20 @@ Rows are grouped by trust tier and use words only:
 - An ungated repo shows `ungated: this repo is not in keel's registry` and no evidence rows.
 - When no worktree is selected, the panel shows `Select a worktree`.
 
+### Side panel tabs
+
+The panel has three tabs, `Gate`, `Delivery` and `Artifacts`, in one tab list above the panel body (arrow keys move between them and show the one focused; one tab stop). `⇧⌘G` Toggle Side Panel opens the panel, Tab reaches the tab list, and the arrows reach Artifacts. There is no menu item or palette entry for the tab itself.
+
+### Artifacts tab
+
+- **Title** `ARTIFACTS · <worktree>`, then `Refresh`.
+- **List.** One row per file, newest first: the path relative to the worktree in mono, cut in the middle when the panel is narrow (the start of the path gives way with an ellipsis, the end of the file name stays), and under it `markdown · 12.3 KB · 10:42` in muted 11px (type, size in B, KB or MB at 1024, and the local time when modified today, else the date `2026-12-07`). The tip shows the full path and `modified <date> <time>`. Up and Down (and Home, End) move between rows, Enter or a click opens one; the list keeps one tab stop. Over 200 files: `Showing the 200 newest files; older changed files are not listed.` under the list.
+- **Empty:** `No result files yet. New or changed documents and images in this worktree show here.` **Reading:** `reading…`. **Failed:** `Files could not be listed: <reason>` in the rose inline-error style.
+- **Detail.** `Back` and `Refresh`, the full path in mono, `Unverified file from the worktree` in the unverified style, the type, size and time line, then the content in a bordered box that fills the rest of the panel and scrolls by itself (it takes focus for keyboard scrolling): markdown drawn as in chat, text and HTML or SVG source as a `pre` with no wrapping, an image fitted to the width on a checker of two neutral tones. Markdown nested too deep to draw is shown as source with `Shown as plain text: the markdown nests deeper than binnacle draws.` under it. A text cut at 1 MB adds `Showing the first 1 MB; the rest of the file is not shown.`. A refusal reads `Not shown: <reason>` and a failure `Could not be read: <reason>`, both in the inline-error style; a file gone from the list on Refresh reads `Not shown: This file is no longer among the new or changed files of this worktree.`. The path and the content can be selected and copied.
+- **Keys.** Opening a row from the list moves focus to `Back`; Escape anywhere in the detail, or `Back`, returns to the list with focus on that row. Showing the tab again with a file still open does not move focus out of the tab list.
+- **Refresh.** When the tab is shown, when the selected worktree changes, on `Refresh`, and every 15 s while the list is shown; the detail is not re-read by the timer, only by its `Refresh`, so a file being read does not jump. A reply for a worktree that is no longer selected, or older than the last request, is dropped. The open file stays open while binnacle runs: showing another tab, or another worktree, and coming back shows it again, unless a file was opened in the other worktree meanwhile (one open file is kept, with its worktree).
+- No `Reveal in Finder` and no `Open with` in this version.
+
 ---
 
 ## 6. Flows
@@ -207,6 +221,7 @@ All 10 states from SCREENS.md, plus the surfaces main draws:
     - No worktree selected: `Select a worktree`.
     - Empty queue: `Nothing needs your approval`.
     - Empty diff: `No changes against <base>`.
+    - No result files: `No result files yet. New or changed documents and images in this worktree show here.`
 
 Tooltips: no element has a `title` attribute, so the system tooltip never shows. An element carries `data-tip`, and one `popover="hint"` element shows it as plain text below the trigger (above when there is no room) after a 500 ms hover or on keyboard focus. The tip lets clicks through, so one that lies over the next row never takes that row's click. A tip that is not the element's label or text is also its `aria-description`, except on the `*` mark inside an `aria-hidden` badge: the row's label names the badge without the mark, so the mark's caveat reaches pointer users only (as it did with `title`). The terminal's own scrollbar takes the same thumb color through the xterm theme.
 

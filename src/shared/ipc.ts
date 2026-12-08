@@ -1,3 +1,4 @@
+import type { ArtifactContent, ArtifactList } from './artifacts.ts';
 import type { ChatAuth } from './auth.ts';
 import type { WorktreeFiles } from './worktreeFiles.ts';
 import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice } from './chat.ts';
@@ -44,6 +45,8 @@ export const INVOKE_CHANNELS = {
   diffSummary: 'diff:summary',
   diffFile: 'diff:file',
   worktreeFiles: 'worktree:files',
+  artifactsList: 'artifacts:list',
+  artifactsRead: 'artifacts:read',
   createChat: 'chat:create',
   chatItems: 'chat:items',
   chatDelivery: 'chat:delivery',
@@ -291,6 +294,8 @@ export interface BinnacleApi {
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
+  artifactsList(worktreeId: string): Promise<ArtifactList>;
+  artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): Promise<ChatItem[]>;
   chatDelivery(sessionId: string): Promise<SessionDelivery>;

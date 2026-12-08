@@ -1,0 +1,350 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { ArtifactContent, ArtifactList, ArtifactMeta, ArtifactTextFormat } from '../../shared/artifacts.ts';
+import type { BinnacleApi } from '../../shared/ipc.ts';
+import { MarkdownTree } from '../chat/MarkdownView.tsx';
+import {
+  ARTIFACTS_POLL_MS,
+  artifactMarkdownTree,
+  artifactMetaText,
+  CUT_TEXT,
+  EMPTY_ARTIFACTS_TEXT,
+  LatestRequest,
+  modifiedTip,
+  MORE_ARTIFACTS_TEXT,
+  nameParts,
+  NO_LONGER_LISTED,
+  PLAIN_MARKDOWN_TEXT,
+  READING_TEXT,
+  UNVERIFIED_FILE_TEXT,
+  type RequestTicket,
+} from '../state/artifactsView.ts';
+import { moveRovingFocus } from '../state/rovingFocus.ts';
+import { tip } from './Tooltip.tsx';
+
+interface ArtifactsPanelProps {
+  api: BinnacleApi;
+  worktreeId: string | null;
+  worktreeName: string | null;
+  openName: string | null;
+  onOpenName: (name: string | null) => void;
+  onClose?: () => void;
+}
+
+export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpenName, onClose }: ArtifactsPanelProps) {
+  const [list, setList] = useState<ArtifactList | null>(null);
+  const [content, setContent] = useState<ArtifactContent | null>(null);
+  const [focusName, setFocusName] = useState<string | null>(null);
+  const [focusBack, setFocusBack] = useState(false);
+  const requests = useRef(new LatestRequest());
+  const selectedWorktree = useRef(worktreeId);
+  const openNameRef = useRef(openName);
+  useLayoutEffect(() => {
+    selectedWorktree.current = worktreeId;
+    openNameRef.current = openName;
+  }, [worktreeId, openName]);
+
+  const readListed = useCallback(
+    async (listed: ArtifactList, name: string, ticket: RequestTicket) => {
+      const item = listed.kind === 'read' ? listed.items.find((candidate) => candidate.name === name) : undefined;
+      if (item === undefined) {
+        setContent({ kind: 'refused', reason: NO_LONGER_LISTED });
+        return;
+      }
+      setContent(null);
+      const read = await api.artifactsRead(ticket.worktreeId, item.id);
+      if (requests.current.accepts(ticket, selectedWorktree.current)) setContent(read);
+    },
+    [api],
+  );
+
+  const refresh = useCallback(
+    async (reopen: string | null) => {
+      if (worktreeId === null) return;
+      const ticket = requests.current.start(worktreeId);
+      const listed = await api.artifactsList(worktreeId);
+      if (!requests.current.accepts(ticket, selectedWorktree.current)) return;
+      setList(listed);
+      if (reopen !== null) await readListed(listed, reopen, ticket);
+    },
+    [api, worktreeId, readListed],
+  );
+
+  useEffect(() => {
+    setList(null);
+    setContent(null);
+    void refresh(openNameRef.current);
+  }, [refresh]);
+
+  useEffect(() => {
+    if (worktreeId === null || openName !== null) return;
+    const timer = setInterval(() => void refresh(null), ARTIFACTS_POLL_MS);
+    return () => clearInterval(timer);
+  }, [worktreeId, openName, refresh]);
+
+  const open = (name: string) => {
+    if (worktreeId === null || list === null) return;
+    onOpenName(name);
+    setFocusBack(true);
+    void readListed(list, name, requests.current.start(worktreeId));
+  };
+
+  const back = () => {
+    setFocusName(openName);
+    onOpenName(null);
+    setContent(null);
+    void refresh(null);
+  };
+
+  return (
+    <ArtifactsView
+      worktreeId={worktreeId}
+      worktreeName={worktreeName}
+      list={list}
+      openName={openName}
+      content={content}
+      now={new Date()}
+      focusName={focusName}
+      focusBack={focusBack}
+      onOpen={open}
+      onBack={back}
+      onRefresh={() => void refresh(openName)}
+      onFocused={() => setFocusName(null)}
+      onBackFocused={() => setFocusBack(false)}
+      onClose={onClose}
+    />
+  );
+}
+
+interface ArtifactsViewProps {
+  worktreeId: string | null;
+  worktreeName: string | null;
+  list: ArtifactList | null;
+  openName: string | null;
+  content: ArtifactContent | null;
+  now: Date;
+  focusName: string | null;
+  focusBack: boolean;
+  onOpen: (name: string) => void;
+  onBack: () => void;
+  onRefresh: () => void;
+  onFocused: () => void;
+  onBackFocused: () => void;
+  onClose?: () => void;
+}
+
+export function ArtifactsView(props: ArtifactsViewProps) {
+  const { worktreeId, worktreeName, list, openName, onClose } = props;
+  const listed = list?.kind === 'read' ? list.items : [];
+  return (
+    <>
+      <div className="gp-title-row">
+        <div className="gp-section-title">{worktreeName ? `ARTIFACTS · ${worktreeName}` : 'ARTIFACTS'}</div>
+        {onClose && (
+          <button type="button" className="link-btn" onClick={onClose}>
+            Close
+          </button>
+        )}
+      </div>
+      {worktreeId === null ? (
+        <div className="placeholder-note">Select a worktree</div>
+      ) : openName === null ? (
+        <ArtifactListView list={list} now={props.now} focusName={props.focusName} onOpen={props.onOpen} onRefresh={props.onRefresh} onFocused={props.onFocused} />
+      ) : (
+        <ArtifactDetail
+          name={openName}
+          item={listed.find((item) => item.name === openName) ?? null}
+          content={props.content}
+          now={props.now}
+          focusBack={props.focusBack}
+          onBack={props.onBack}
+          onRefresh={props.onRefresh}
+          onBackFocused={props.onBackFocused}
+        />
+      )}
+    </>
+  );
+}
+
+interface ArtifactListViewProps {
+  list: ArtifactList | null;
+  now: Date;
+  focusName: string | null;
+  onOpen: (name: string) => void;
+  onRefresh: () => void;
+  onFocused: () => void;
+}
+
+function ArtifactListView({ list, now, focusName, onOpen, onRefresh, onFocused }: ArtifactListViewProps) {
+  const rows = useRef(new Map<string, HTMLButtonElement>());
+  const [stopName, setStopName] = useState<string | null>(null);
+  const items = list?.kind === 'read' ? list.items : [];
+  const tabStop = items.some((item) => item.name === stopName) ? stopName : (items[0]?.name ?? null);
+
+  useEffect(() => {
+    if (focusName === null) return;
+    const row = rows.current.get(focusName);
+    if (row === undefined && list === null) return;
+    row?.focus();
+    if (row !== undefined) setStopName(focusName);
+    onFocused();
+  }, [focusName, list, onFocused]);
+
+  return (
+    <>
+      <div className="artifact-toolbar">
+        <button type="button" className="link-btn" onClick={onRefresh}>
+          Refresh
+        </button>
+      </div>
+      {list === null && <div className="placeholder-note">{READING_TEXT}</div>}
+      {list?.kind === 'failed' && (
+        <div className="inline-error artifact-error" role="alert">
+          Files could not be listed: {list.error}
+        </div>
+      )}
+      {list?.kind === 'read' && items.length === 0 && <div className="placeholder-note">{EMPTY_ARTIFACTS_TEXT}</div>}
+      {items.length > 0 && (
+        <ul
+          className="artifact-list"
+          aria-label="Result files"
+          onKeyDown={(event) => {
+            const index = moveRovingFocus(event, '.artifact-row', 'vertical');
+            const item = index === null ? undefined : items[index];
+            if (item) setStopName(item.name);
+          }}
+        >
+          {items.map((item) => (
+            <li key={item.name}>
+              <ArtifactRow
+                item={item}
+                now={now}
+                isTabStop={item.name === tabStop}
+                rowRef={(element) => {
+                  if (element) rows.current.set(item.name, element);
+                  else rows.current.delete(item.name);
+                }}
+                onOpen={() => onOpen(item.name)}
+                onFocus={() => setStopName(item.name)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {list?.kind === 'read' && list.more && <div className="gp-detail artifact-more">{MORE_ARTIFACTS_TEXT}</div>}
+    </>
+  );
+}
+
+interface ArtifactRowProps {
+  item: ArtifactMeta;
+  now: Date;
+  isTabStop: boolean;
+  rowRef: (element: HTMLButtonElement | null) => void;
+  onOpen: () => void;
+  onFocus: () => void;
+}
+
+function ArtifactRow({ item, now, isTabStop, rowRef, onOpen, onFocus }: ArtifactRowProps) {
+  const { head, tail } = nameParts(item.name);
+  const modified = modifiedTip(item.modifiedAt);
+  return (
+    <button
+      type="button"
+      className="artifact-row"
+      tabIndex={isTabStop ? 0 : -1}
+      ref={rowRef}
+      onClick={onOpen}
+      onFocus={onFocus}
+      {...tip(`${item.name}\n${modified}`)}
+      aria-description={modified}
+    >
+      <span className="artifact-name">
+        <span className="artifact-name-head">{head}</span>
+        <span className="artifact-name-tail">{tail}</span>
+      </span>
+      <span className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</span>
+    </button>
+  );
+}
+
+interface ArtifactDetailProps {
+  name: string;
+  item: ArtifactMeta | null;
+  content: ArtifactContent | null;
+  now: Date;
+  focusBack: boolean;
+  onBack: () => void;
+  onRefresh: () => void;
+  onBackFocused: () => void;
+}
+
+function ArtifactDetail({ name, item, content, now, focusBack, onBack, onRefresh, onBackFocused }: ArtifactDetailProps) {
+  const backButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!focusBack) return;
+    backButton.current?.focus();
+    onBackFocused();
+  }, [focusBack, onBackFocused]);
+  const goBackOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    onBack();
+  };
+  return (
+    <div className="artifact-detail" onKeyDown={goBackOnEscape}>
+      <div className="artifact-toolbar">
+        <button type="button" className="link-btn artifact-back" ref={backButton} onClick={onBack}>
+          Back
+        </button>
+        <button type="button" className="link-btn" onClick={onRefresh}>
+          Refresh
+        </button>
+      </div>
+      <div className="artifact-detail-name">{name}</div>
+      <div className="gp-unverified">{UNVERIFIED_FILE_TEXT}</div>
+      {item !== null && <div className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</div>}
+      <ArtifactBody name={name} content={content} />
+    </div>
+  );
+}
+
+function ArtifactBody({ name, content }: { name: string; content: ArtifactContent | null }) {
+  const region = { role: 'region', 'aria-label': `Content of ${name}`, tabIndex: 0 } as const;
+  if (content === null) return <div className="placeholder-note">{READING_TEXT}</div>;
+  if (content.kind === 'refused' || content.kind === 'failed') {
+    return (
+      <div className="inline-error artifact-error" role="alert">
+        {content.kind === 'refused' ? `Not shown: ${content.reason}` : `Could not be read: ${content.error}`}
+      </div>
+    );
+  }
+  if (content.kind === 'image') {
+    return (
+      <div className="artifact-content artifact-image-frame" {...region}>
+        <img className="artifact-image" src={content.dataUrl} alt={name} />
+      </div>
+    );
+  }
+  return <ArtifactText name={name} format={content.format} text={content.text} cut={content.cut} />;
+}
+
+function ArtifactText({ name, format, text, cut }: { name: string; format: ArtifactTextFormat; text: string; cut: boolean }) {
+  const tree = useMemo(() => (format === 'markdown' ? artifactMarkdownTree(text) : null), [format, text]);
+  const region = { role: 'region', 'aria-label': `Content of ${name}`, tabIndex: 0 } as const;
+  return (
+    <>
+      {tree !== null ? (
+        <div className="artifact-content artifact-md" {...region}>
+          <MarkdownTree tree={tree} />
+        </div>
+      ) : (
+        <pre className="artifact-content artifact-pre" {...region}>
+          {text}
+        </pre>
+      )}
+      {format === 'markdown' && tree === null && <div className="gp-detail">{PLAIN_MARKDOWN_TEXT}</div>}
+      {cut && <div className="gp-detail">{CUT_TEXT}</div>}
+    </>
+  );
+}

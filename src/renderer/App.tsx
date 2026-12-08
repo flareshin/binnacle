@@ -7,6 +7,7 @@ import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { paletteEntries, type PaletteEntry } from './state/palette.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
+import { ArtifactsPanel } from './components/ArtifactsPanel.tsx';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { DeliveryPanel } from './components/DeliveryPanel.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
@@ -58,6 +59,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [chatItems, setChatItems] = useState<Record<string, ChatItem[]>>({});
   const [deliveries, setDeliveries] = useState<DeliveriesBySession>({});
   const [panelTab, setPanelTab] = useState<PanelTab>('gate');
+  const [openArtifact, setOpenArtifact] = useState<{ worktreeId: string; name: string } | null>(null);
   const [selectedWorktreeId, setSelectedWorktreeId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [selectionRestored, setSelectionRestored] = useState(false);
@@ -454,7 +456,7 @@ export function App({ api }: { api: BinnacleApi }) {
           onJumpToSession={setActiveSessionId}
           onClose={closePanel}
         />
-      ) : (
+      ) : panelTab === 'delivery' ? (
         <DeliveryPanel
           worktreeId={selectedWorktreeId}
           worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
@@ -465,6 +467,15 @@ export function App({ api }: { api: BinnacleApi }) {
           queue={gate.queue}
           onJumpToSession={setActiveSessionId}
           onOpenApproval={(chainId) => void openApproval(chainId)}
+          onClose={closePanel}
+        />
+      ) : (
+        <ArtifactsPanel
+          api={api}
+          worktreeId={selectedWorktreeId}
+          worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          openName={openArtifact !== null && openArtifact.worktreeId === selectedWorktreeId ? openArtifact.name : null}
+          onOpenName={(name) => setOpenArtifact(name === null || selectedWorktreeId === null ? null : { worktreeId: selectedWorktreeId, name })}
           onClose={closePanel}
         />
       )}

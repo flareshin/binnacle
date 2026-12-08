@@ -8,6 +8,7 @@ import type { ThemeChoice } from '../shared/menu.ts';
 import type { AppController } from './controller.ts';
 import type { AppStateStore } from './appStateStore.ts';
 import type { Logger } from './log.ts';
+import type { ArtifactReader } from './artifacts.ts';
 import type { DiffReader } from './diff.ts';
 import type { GateProvider } from './gateProvider.ts';
 import type { SessionRoot } from './memory.ts';
@@ -47,6 +48,7 @@ export interface StartedApp {
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
   diff: Pick<DiffReader, 'summary' | 'file'>;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
+  artifacts: Pick<ArtifactReader, 'list' | 'read'>;
   titles: Pick<WorktreeTitleReader, 'read'>;
   updates: Pick<UpdateControls, 'view' | 'check' | 'install' | 'dismissInstallFailure'>;
 }
@@ -130,6 +132,8 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
     diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
     worktreeFiles: async (worktreeId) => (await ready()).worktreeFiles(worktreeId),
+    artifactsList: async (worktreeId) => (await ready()).artifacts.list(worktreeId),
+    artifactsRead: async (worktreeId, artifactId) => (await ready()).artifacts.read(worktreeId, artifactId),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
     chatItems: (sessionId) => started?.sessions.chatItems(sessionId) ?? [],
     chatDelivery: (sessionId) => started?.sessions.chat(sessionId)?.delivery() ?? EMPTY_DELIVERY,

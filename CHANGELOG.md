@@ -20,6 +20,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - The keel sheet lists what `bin/link --check` reported under a drifted link, and says Install keel never forces a write.
 - The Delivery tab's plan can fill: chats now offer claude's task list tools.
 - The command palette lists Settings.
+- An Artifacts tab in the side panel lists the selected worktree's new and changed result files (markdown, text, page source and images), newest first, and shows one in the panel: markdown drawn without HTML, text and HTML or SVG as plain source, images fitted to the panel.
 
 ### Changed
 
