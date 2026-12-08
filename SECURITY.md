@@ -68,7 +68,7 @@ Accepted in [docs/DESIGN.md](docs/DESIGN.md) and not fixed today.
 
 ### Drawing agent content
 
-- Markdown from a chat message or a worktree file is drawn only if a guard accepts its shape and the parse ends within a quarter of a second; otherwise it is shown as plain text. The time check runs between the steps of the `marked` 18.4.0 lexer, so a single step that is slow by itself, of a kind not yet measured, could still stall the window that draws it. That would be a stall, not a way to read or change anything.
+- Markdown from a chat message or a worktree file is drawn only if a guard accepts its shape and the parse is not still running after a quarter of a second, checked between steps (parses measured up to half a second before the check caught them); otherwise it is shown as plain text. The time check runs between the steps of the `marked` 18.4.0 lexer, so a single step that is slow by itself, of a kind not yet measured, could still stall the window that draws it. That would be a stall, not a way to read or change anything.
 
 ### Updates
 

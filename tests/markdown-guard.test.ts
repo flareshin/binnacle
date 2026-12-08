@@ -102,7 +102,7 @@ test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on
   }
 });
 
-test('the worst input under both limits (measured 83 ms at 64 KiB and 105 ms at 96 KiB) still draws within a generous second', () => {
+test('the worst input under both limits (measured 140 ms to 170 ms at 96 KiB) still draws within a generous second', () => {
   for (const unit of ['*_a', '_a', '*a', '!a', 'a__', '[*a', '`a']) {
     const source = paragraphsAtTheBound(unit, MAX_MARKDOWN_CHARS);
     assert.ok(source.length <= MAX_MARKDOWN_CHARS);
