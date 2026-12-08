@@ -7,6 +7,7 @@ import { CANCELLED_BY_STOP, DENIED_BY_OWNER, OTHER_CONVERSATION_STARTED, QUESTIO
 import { sessionDenies } from '../src/main/keelLogs.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import { closeTabWarning, ownerWaitingCount } from '../src/shared/ownerAttention.ts';
 import { COMPACTED_TEXT, NEW_CONVERSATION_REFUSED } from '../src/shared/chat.ts';
 import { chatHarness, CLAUDE, FakeChild, flush, NO_TOOL_USE_ID, SESSION_ID } from './helpers/fakeChat.ts';
 
@@ -231,12 +232,12 @@ test('a question card answers through updatedInput.answers keyed by question tex
   const input = { questions: [{ question: 'Which base?', header: 'Base', multiSelect: false, options: [{ label: 'main', description: '' }, { label: 'develop', description: '' }] }] };
   const { result } = query.ask('AskUserQuestion', input);
   await flush();
-  assert.deepEqual(latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main', 'develop'] }], answer: null });
+  assert.deepEqual(latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main', 'develop'] }], resolution: null });
   assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
   assert.equal(session.answerQuestion('q2', ['a', 'b']), false);
   assert.equal(session.answerQuestion('q2', ['develop']), true);
   assert.deepEqual(await result, { behavior: 'allow', updatedInput: { ...input, answers: { 'Which base?': 'develop' } } });
-  assert.deepEqual(latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main', 'develop'] }], answer: 'develop' });
+  assert.deepEqual(latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main', 'develop'] }], resolution: { kind: 'answered', answer: 'develop' } });
   assert.equal(session.answerQuestion('q2', ['main']), false);
 });
 
@@ -269,6 +270,34 @@ test('Stop interrupts the running turn and cancels a pending permission with int
   assert.equal(query.interrupts, 1);
   assert.deepEqual(await result, { behavior: 'deny', message: CANCELLED_BY_STOP, interrupt: true });
   assert.equal((latest('p2') as { resolution: string }).resolution, 'cancelled');
+});
+
+test('a question cancelled by Stop reads as cancelled, so it no longer waits on the owner for the Dock badge or Close Tab', async () => {
+  const chat = chatHarness();
+  chat.session.send('ask me');
+  const input = { questions: [{ question: 'Which base?', header: 'Base', multiSelect: false, options: [{ label: 'main', description: '' }] }] };
+  const { result } = chat.query.ask('AskUserQuestion', input);
+  await flush();
+  await chat.session.stop();
+  assert.deepEqual(await result, { behavior: 'deny', message: CANCELLED_BY_STOP, interrupt: true });
+  chat.query.emit(RESULT_SUCCESS);
+  await flush();
+  const shown = [...new Map(chat.items.map((item) => [item.id, item])).values()];
+  assert.deepEqual(chat.latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main'] }], resolution: { kind: 'cancelled' } });
+  assert.equal(ownerWaitingCount(0, [shown]), 0);
+  assert.notEqual(closeTabWarning(chat.states.at(-1)!, shown), 'awaiting_owner');
+  assert.equal(chat.session.answerQuestion('q2', ['main']), false);
+});
+
+test('closing a chat while a question is open leaves it cancelled in the items a resumed chat starts from', async () => {
+  const chat = chatHarness();
+  chat.session.send('ask me');
+  void chat.query.ask('AskUserQuestion', { questions: [{ question: 'Which base?', header: 'Base', options: [{ label: 'main' }] }] });
+  await flush();
+  chat.session.close();
+  const question = chat.session.items().find((item) => item.kind === 'question');
+  assert.deepEqual(question?.kind === 'question' && question.resolution, { kind: 'cancelled' });
+  assert.equal(ownerWaitingCount(0, [chat.session.items()]), 0);
 });
 
 test('the SDK abort signal cancels its pending card', async () => {

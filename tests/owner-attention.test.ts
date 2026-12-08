@@ -9,7 +9,7 @@ import { closeTabWarning, dockBadgeText, isAwaitingOwner, ownerWaitingCount } fr
 
 const OPEN_PERMISSION: ChatItem = { kind: 'permission', id: 'p1', tool: 'Bash', target: 'npm test', detail: null, input: '{}', allowSession: true, resolution: null };
 const ANSWERED_PERMISSION: ChatItem = { ...OPEN_PERMISSION, resolution: 'allow_once' };
-const OPEN_QUESTION: ChatItem = { kind: 'question', id: 'q1', questions: [], answer: null };
+const OPEN_QUESTION: ChatItem = { kind: 'question', id: 'q1', questions: [], resolution: null };
 const MESSAGE: ChatItem = { kind: 'message', id: 'm1', author: 'Claude', text: 'done' };
 
 const WORKING: SessionState = { phase: 'working' };
@@ -20,7 +20,8 @@ test('a permission card or question with no answer yet is waiting on the owner; 
   assert.equal(isAwaitingOwner(OPEN_PERMISSION), true);
   assert.equal(isAwaitingOwner(OPEN_QUESTION), true);
   assert.equal(isAwaitingOwner(ANSWERED_PERMISSION), false);
-  assert.equal(isAwaitingOwner({ ...OPEN_QUESTION, answer: 'yes' }), false);
+  assert.equal(isAwaitingOwner({ ...OPEN_QUESTION, resolution: { kind: 'answered', answer: 'yes' } }), false);
+  assert.equal(isAwaitingOwner({ ...OPEN_QUESTION, resolution: { kind: 'cancelled' } }), false);
   assert.equal(isAwaitingOwner(MESSAGE), false);
 });
 

@@ -4,6 +4,7 @@ import { ownerWindowAnswer, ownerWindowHeight, ownerWindowHtml, OWNER_WINDOW_WID
 
 export const PRESS_GUARD_MS = 600;
 const CANCEL_KEY = 'Escape';
+const CLOSE_WINDOW_KEY = 'w';
 
 export interface OwnerWindowPage {
   html: string;
@@ -75,14 +76,15 @@ export function askInOwnerWindow(deps: OwnerWindowDeps, options: OwnerWindowOpti
         settle(options.cancelId, 'escape');
         return 'swallow';
       }
-      if (!asksForDecision) return 'pass';
-      if (isTypedCharacter(key)) {
+      if (asksForDecision && isTypedCharacter(key)) {
         settle(options.cancelId, 'typed');
         return 'swallow';
       }
-      if (!insideWait()) return 'pass';
-      restartWait();
-      return 'swallow';
+      if (asksForDecision && insideWait()) {
+        restartWait();
+        return 'swallow';
+      }
+      return isCloseWindowShortcut(key) ? 'swallow' : 'pass';
     });
     handle.onPress(() => {
       if (insideWait()) settle(options.cancelId, 'early_press');
@@ -98,4 +100,8 @@ export function askInOwnerWindow(deps: OwnerWindowDeps, options: OwnerWindowOpti
 
 function isTypedCharacter(key: OwnerWindowKey): boolean {
   return !key.control && !key.meta && !key.alt && key.key !== ' ' && [...key.key].length === 1;
+}
+
+function isCloseWindowShortcut(key: OwnerWindowKey): boolean {
+  return key.meta && key.key.toLowerCase() === CLOSE_WINDOW_KEY;
 }

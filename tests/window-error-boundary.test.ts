@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createElement, type ReactNode } from 'react';
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { importTsx } from './helpers/renderTsx.ts';
 
@@ -11,7 +11,7 @@ interface Boundary {
   componentDidCatch(error: unknown, info: { componentStack?: string }): void;
 }
 const { WindowErrorBoundary } = await importTsx<{
-  WindowErrorBoundary: { new (props: { children: ReactNode }): Boundary; getDerivedStateFromError(error: unknown): { failed: boolean } };
+  WindowErrorBoundary: { new (props: { children: ReactNode; onReload?: () => void }): Boundary; getDerivedStateFromError(error: unknown): { failed: boolean } };
 }>('src/renderer/components/WindowErrorBoundary.tsx');
 
 function Broken(): ReactNode {
@@ -50,10 +50,31 @@ test('without an error the boundary renders its children unchanged', () => {
   assert.equal(renderToStaticMarkup(createElement('div', null, boundary.render())), '<div><p>app</p></div>');
 });
 
-test('the boundary wraps the whole app and Reload Window reloads the page', () => {
+test('the boundary wraps the whole app and Reload Window asks main to reload, since main refuses every navigation the page starts', () => {
   const main = readFileSync(new URL('../src/renderer/main.tsx', import.meta.url), 'utf8');
-  assert.match(main, /<WindowErrorBoundary>\n\s+<App api=\{window\.binnacle\} \/>\n\s+<\/WindowErrorBoundary>/);
+  assert.match(main, /<WindowErrorBoundary onReload=\{\(\) => window\.binnacle\.reloadWindow\(\)\}>\n\s+<App api=\{window\.binnacle\} \/>\n\s+<\/WindowErrorBoundary>/);
   const boundary = readFileSync(new URL('../src/renderer/components/WindowErrorBoundary.tsx', import.meta.url), 'utf8');
-  assert.match(boundary, /onClick=\{\(\) => window\.location\.reload\(\)\}/);
+  assert.doesNotMatch(boundary, /location\.reload/);
   assert.match(boundary, /static getDerivedStateFromError\(\): WindowErrorBoundaryState \{\n\s+return \{ failed: true \};/);
 });
+
+test('pressing Reload Window calls the reload it was given', () => {
+  let reloads = 0;
+  const boundary = new WindowErrorBoundary({ children: null, onReload: () => reloads++ });
+  boundary.state = { failed: true };
+  const button = findButton(boundary.render());
+  assert.ok(button, 'no button');
+  (button.props as { onClick: () => void }).onClick();
+  assert.equal(reloads, 1);
+});
+
+function findButton(node: ReactNode): ReactElement | null {
+  if (!isValidElement(node)) return null;
+  if (node.type === 'button') return node;
+  const children = (node.props as { children?: ReactNode }).children;
+  for (const child of Children.toArray(children)) {
+    const found = findButton(child);
+    if (found) return found;
+  }
+  return null;
+}

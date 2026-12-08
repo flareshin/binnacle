@@ -41,8 +41,8 @@ test('a manifest signed by a release key that names a higher version is an updat
 });
 
 test('the same or a lower version is not an update, so a replayed old manifest cannot move the app back', () => {
-  assert.deepEqual(judged(manifestBytes({ version: '0.1.0' })), { kind: 'current' });
-  assert.deepEqual(judged(manifestBytes({ version: '0.0.9' })), { kind: 'current' });
+  assert.deepEqual(judged(manifestBytes({ version: '0.1.0' })), { kind: 'current', version: '0.1.0' });
+  assert.deepEqual(judged(manifestBytes({ version: '0.0.9' })), { kind: 'current', version: '0.0.9' });
 });
 
 test('with no release key in the build nothing is trusted, whatever the signature says', () => {

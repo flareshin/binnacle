@@ -1,13 +1,16 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateState, UpdateStep } from '../../shared/update.ts';
 import type { Logger } from '../log.ts';
-import { checkStagedBundle, PREVIOUS_BUNDLE_NAME, stageBundle, STAGING_PREFIX, type InstallPlace, type RunTool } from './bundle.ts';
+import { checkStagedBundle, CONTENT_FAILURES, PREVIOUS_BUNDLE_NAME, stageBundle, STAGING_PREFIX, type InstallPlace, type RunTool } from './bundle.ts';
 import { DEFAULT_FETCH_RULES, downloadVerified, fetchSmall, type DownloadResult, type FetchRules, type FetchUrl } from './download.ts';
+import { keptZipMatches, readKeptRecord, writeKeptRecord } from './keptDownload.ts';
 import { judgeManifest, MAX_MANIFEST_BYTES, type RunningApp, type UpdateManifest } from './manifest.ts';
 
 export const MANIFEST_NAME = 'update.json';
 export const SIGNATURE_NAME = 'update.json.sig';
+export const REFUSED_BEFORE = 'refused_before: this release failed its check before, so it was not downloaded again';
+const PARTIAL_SUFFIX = '.partial';
 const MAX_SIGNATURE_BYTES = 1024;
 const HTTP_NOT_FOUND = '404';
 const PROGRESS_STEP_BYTES = 2 * 1024 * 1024;
@@ -38,6 +41,7 @@ export class Updater {
   #state: UpdateState;
   #staged: string | null = null;
   #installOnQuit = false;
+  #step: UpdateStep = 'check';
 
   constructor(deps: UpdaterDeps) {
     this.#deps = deps;
@@ -52,11 +56,12 @@ export class Updater {
     const { place } = this.#deps;
     const busy = this.#state.phase === 'checking' || this.#state.phase === 'downloading' || this.#state.phase === 'ready';
     if (this.#state.phase === 'off' || busy || place.kind !== 'ok') return;
+    this.#step = 'check';
     this.#set({ phase: 'checking' });
     try {
       await this.#checkAndStage(place.parent);
     } catch (error) {
-      this.#fail('check', error instanceof Error ? error.message : String(error));
+      this.#fail(this.#step, error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -89,29 +94,61 @@ export class Updater {
     if ('kind' in signature) return this.#feedUnreachable(signature);
     const verdict = judgeManifest(manifestBytes, Buffer.from(signature).toString('utf8'), releaseKeys, running);
     if (verdict.kind === 'refused') return this.#fail('verify', verdict.reason);
-    if (verdict.kind === 'current') return this.#set({ phase: 'idle', checkedAt: now(), foundNothing: false });
-    await this.#downloadAndStage(verdict.manifest, parent);
+    if (verdict.kind === 'current') {
+      this.#deps.log('update.current', { version: verdict.version });
+      return this.#set({ phase: 'idle', checkedAt: now(), foundNothing: false });
+    }
+    await this.#fetchAndStage(verdict.manifest, parent);
   }
 
-  async #downloadAndStage(manifest: UpdateManifest, parent: string): Promise<void> {
-    const { feedBase, fetchUrl, run, running, downloadDir, newId, log } = this.#deps;
+  async #fetchAndStage(manifest: UpdateManifest, parent: string): Promise<void> {
+    const { run, running, downloadDir, newId, log } = this.#deps;
+    const zipFile = path.join(downloadDir, manifest.zipName);
+    const expected = { size: manifest.zipSize, sha512: manifest.zipSha512 };
+    const kept = await readKeptRecord(downloadDir, log);
+    if (kept?.outcome === 'refused' && kept.sha512 === manifest.zipSha512) {
+      log('update.refused_before', { version: manifest.version });
+      return this.#fail('verify', REFUSED_BEFORE);
+    }
+    const reusable = kept?.outcome === 'verified' && kept.version === manifest.version && kept.sha512 === manifest.zipSha512 && (await keptZipMatches(zipFile, expected));
+    if (reusable) log('update.kept_zip_used', { version: manifest.version });
+    else if (!(await this.#download(manifest, zipFile))) return;
+    this.#step = 'verify';
+    const staged = await stageBundle(zipFile, path.join(parent, `${STAGING_PREFIX}${newId()}`), { bundleId: running.bundleId, version: manifest.version }, run);
+    if (staged.kind === 'failed') {
+      if (CONTENT_FAILURES.includes(staged.reason)) await this.#keepRefusal(manifest, zipFile);
+      return this.#fail('verify', staged.reason);
+    }
+    this.#staged = staged.bundle;
+    log('update.ready', { version: manifest.version });
+    this.#set({ phase: 'ready', version: manifest.version, notes: manifest.notes });
+  }
+
+  async #download(manifest: UpdateManifest, zipFile: string): Promise<boolean> {
+    const { feedBase, fetchUrl, downloadDir } = this.#deps;
+    this.#step = 'download';
     await rm(downloadDir, { recursive: true, force: true });
     await mkdir(downloadDir, { recursive: true, mode: 0o700 });
-    const zipFile = path.join(downloadDir, manifest.zipName);
+    const partial = `${zipFile}${PARTIAL_SUFFIX}`;
     let reported = 0;
     this.#set({ phase: 'downloading', version: manifest.version, receivedBytes: 0, totalBytes: manifest.zipSize });
-    const saved = await downloadVerified(fetchUrl, `${feedBase}/download/v${manifest.version}/${manifest.zipName}`, zipFile, { size: manifest.zipSize, sha512: manifest.zipSha512 }, (receivedBytes) => {
+    const saved = await downloadVerified(fetchUrl, `${feedBase}/download/v${manifest.version}/${manifest.zipName}`, partial, { size: manifest.zipSize, sha512: manifest.zipSha512 }, (receivedBytes) => {
       if (receivedBytes - reported < PROGRESS_STEP_BYTES && receivedBytes !== manifest.zipSize) return;
       reported = receivedBytes;
       this.#set({ phase: 'downloading', version: manifest.version, receivedBytes, totalBytes: manifest.zipSize });
     }, this.#fetchRules());
-    if (saved.kind === 'failed') return this.#fail('download', `${saved.reason}: ${saved.detail}`);
-    const staged = await stageBundle(zipFile, path.join(parent, `${STAGING_PREFIX}${newId()}`), { bundleId: running.bundleId, version: manifest.version }, run);
-    await rm(downloadDir, { recursive: true, force: true });
-    if (staged.kind === 'failed') return this.#fail('verify', staged.reason);
-    this.#staged = staged.bundle;
-    log('update.ready', { version: manifest.version });
-    this.#set({ phase: 'ready', version: manifest.version, notes: manifest.notes });
+    if (saved.kind === 'failed') {
+      this.#fail('download', `${saved.reason}: ${saved.detail}`);
+      return false;
+    }
+    await rename(partial, zipFile);
+    writeKeptRecord(downloadDir, { version: manifest.version, sha512: manifest.zipSha512, outcome: 'verified' });
+    return true;
+  }
+
+  async #keepRefusal(manifest: UpdateManifest, zipFile: string): Promise<void> {
+    writeKeptRecord(this.#deps.downloadDir, { version: manifest.version, sha512: manifest.zipSha512, outcome: 'refused' });
+    await rm(zipFile, { force: true });
   }
 
   #feedUnreachable(result: DownloadResult): void {

@@ -72,7 +72,9 @@ export interface AppServices {
   updateView(): Promise<UpdateView>;
   updateCheck(): Promise<void>;
   updateInstall(): Promise<boolean>;
+  dismissInstallFailure(): Promise<void>;
   quit(): void;
+  reloadWindow(): void;
   gateSnapshot(): GateSnapshot;
   focusWorktree(worktreeId: string): void;
   openApproval(chainId: string): Promise<OpenApprovalResult>;
@@ -171,7 +173,13 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.updateView, () => services.updateView());
   handle(INVOKE_CHANNELS.updateCheck, () => services.updateCheck());
   handle(INVOKE_CHANNELS.updateInstall, () => services.updateInstall());
+  handle(INVOKE_CHANNELS.dismissInstallFailure, () => services.dismissInstallFailure());
   handle(INVOKE_CHANNELS.quit, () => services.quit());
+  handle(INVOKE_CHANNELS.reloadWindow, (...args) => {
+    if (args.length !== 0) return false;
+    services.reloadWindow();
+    return true;
+  });
   handle(INVOKE_CHANNELS.gateSnapshot, () => services.gateSnapshot());
   handle(INVOKE_CHANNELS.focusWorktree, (worktreeId) => {
     if (isWorktreeId(worktreeId)) services.focusWorktree(worktreeId);

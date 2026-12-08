@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { SessionKind } from '../../shared/ipc.ts';
 import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
-import { moveRovingFocus } from '../state/rovingFocus.ts';
+import { menuKeyAction, moveRovingFocus } from '../state/rovingFocus.ts';
 import { ariaKeyShortcuts, NEW_SESSION_COMMANDS } from '../state/shortcuts.ts';
 import { describedTip, tip } from './Tooltip.tsx';
 
@@ -64,9 +64,14 @@ export function NewSessionMenu({ allowed, refusedReason, onCreate, closeSignal }
           if (event.newState === 'open' && buttonRef.current?.matches(':focus-visible')) focusFirstItem();
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
+          const action = menuKeyAction(event.key);
+          if (action === 'close-to-button') {
             event.preventDefault();
             closeToButton();
+            return;
+          }
+          if (action === 'close') {
+            menuRef.current?.hidePopover?.();
             return;
           }
           moveRovingFocus(event, MENU_ITEM_SELECTOR, 'vertical');

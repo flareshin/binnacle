@@ -81,6 +81,15 @@ test('question options are answer chips, not primary buttons, and resolved cards
   assert.doesNotMatch(rule('.card-resolved'), /--(sky|rose|amber|crimson|indigo)/);
 });
 
+test('a question card reads as answered or as cancelled once settled, and only an open one offers answers', () => {
+  const question = { kind: 'question', id: 'q1', questions: [{ header: 'Base', question: 'Which base?', options: ['main'] }] } satisfies Partial<ChatItem>;
+  assert.equal(renderCard({ ...question, resolution: { kind: 'cancelled' } }), '<p class="card-resolved">Cancelled: the turn stopped</p>');
+  assert.equal(renderCard({ ...question, resolution: { kind: 'answered', answer: 'main' } }), '<p class="card-resolved">Answered: main</p>');
+  const open = renderCard({ ...question, resolution: null });
+  assert.match(open, /class="answer-chip"/);
+  assert.match(open, /Send answer/);
+});
+
 test('no renderer file injects HTML, and agent content renders only through the markdown tree', () => {
   const files = readdirSync(RENDERER, { recursive: true, encoding: 'utf8' }).filter((file) => /\.(ts|tsx)$/.test(file));
   for (const file of files) {

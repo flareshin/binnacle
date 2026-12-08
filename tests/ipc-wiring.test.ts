@@ -215,15 +215,15 @@ test('the keel setup channels forward no renderer argument: no command, path or 
 test('the update channels forward no renderer argument: no URL, path or version reaches main', async () => {
   const { handlers, calls } = wired();
   const hostile = ['https://evil.example/update.json', '/tmp/binnacle.app', '9.9.9', { feedBase: 'https://evil.example', version: '9.9.9', bundle: '/Applications/binnacle.app' }];
-  for (const channel of [INVOKE_CHANNELS.updateView, INVOKE_CHANNELS.updateCheck, INVOKE_CHANNELS.updateInstall]) {
+  for (const channel of [INVOKE_CHANNELS.updateView, INVOKE_CHANNELS.updateCheck, INVOKE_CHANNELS.updateInstall, INVOKE_CHANNELS.dismissInstallFailure]) {
     await handlers.get(channel)!(APP_FRAME, ...hostile);
   }
-  assert.deepEqual(calls, ['updateView()', 'updateCheck()', 'updateInstall()']);
+  assert.deepEqual(calls, ['updateView()', 'updateCheck()', 'updateInstall()', 'dismissInstallFailure()']);
 });
 
 test('the update channels are refused from any frame other than the app, before the services run', () => {
   const { handlers, calls } = wired();
-  for (const channel of [INVOKE_CHANNELS.updateView, INVOKE_CHANNELS.updateCheck, INVOKE_CHANNELS.updateInstall]) {
+  for (const channel of [INVOKE_CHANNELS.updateView, INVOKE_CHANNELS.updateCheck, INVOKE_CHANNELS.updateInstall, INVOKE_CHANNELS.dismissInstallFailure]) {
     assert.throws(() => handlers.get(channel)!(FOREIGN_FRAME), /refused/, channel);
   }
   assert.deepEqual(calls, []);
@@ -256,4 +256,14 @@ test('a selection carries only a worktree id and a session id or null; anything 
   await invoke('w1', null);
   await invoke('w2', '0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10');
   assert.deepEqual(calls, ['setSelection("w1",null)', 'setSelection("w2","0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10")']);
+});
+
+test('Reload Window takes no argument and reaches the service only when called with none', async () => {
+  const { handlers, calls } = wired();
+  const reload = handlers.get(INVOKE_CHANNELS.reloadWindow)!;
+  assert.equal(await reload(APP_FRAME, 'https://evil.example/'), false);
+  assert.equal(await reload(APP_FRAME, undefined), false);
+  assert.deepEqual(calls, []);
+  await reload(APP_FRAME);
+  assert.deepEqual(calls, ['reloadWindow()']);
 });

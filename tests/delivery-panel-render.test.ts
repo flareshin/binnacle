@@ -33,22 +33,20 @@ const DELIVERY: SessionDelivery = {
   agents: [{ taskId: 'a1', description: 'Find the callers', agentType: 'Explore', model: 'claude-sonnet-5-5', status: 'failed', tokens: 1200, toolUses: 4, durationMs: 9000, lastTool: 'Grep' }],
 };
 
+const PROPS = {
+  worktreeId: 'w1',
+  worktreeName: 'feat-login',
+  view: GATE,
+  sessions: [CHAT, TERMINAL],
+  activeSessionId: 'c1',
+  deliveries: { c1: DELIVERY },
+  queue: [{ chainId: 'rv-20261207T101712Z-f58ac8', repo: 'owner/web-app', worktreeIds: ['w1'] }],
+  onJumpToSession: () => {},
+  onOpenApproval: () => {},
+};
+
 function render(props: Record<string, unknown> = {}): string {
-  return renderToStaticMarkup(
-    createElement(DeliveryPanel, {
-      worktreeId: 'w1',
-      worktreeName: 'feat-login',
-      view: GATE,
-      sessions: [CHAT, TERMINAL],
-      activeSessionId: 'c1',
-      deliveries: { c1: DELIVERY },
-      queue: [{ chainId: 'rv-20261207T101712Z-f58ac8', repo: 'owner/web-app', worktreeIds: ['w1'] }],
-      tabs: null,
-      onJumpToSession: () => {},
-      onOpenApproval: () => {},
-      ...props,
-    }),
-  );
+  return renderToStaticMarkup(createElement(DeliveryPanel, { ...PROPS, ...props }));
 }
 
 test('the delivery panel draws the stages, what waits for the owner, the sessions and the active chat\'s plan and agents', () => {
@@ -122,15 +120,17 @@ test('with no worktree the panel asks for one, and a chat with nothing yet says 
   assert.match(empty, /no subagents yet/);
 });
 
-test('both panels draw the same two tabs above their title, with the shown one selected', () => {
-  const tabs = createElement(PanelTabs, { active: 'delivery', onSelect: () => {} });
-  const tabsHtml = renderToStaticMarkup(tabs);
+test('both panels draw the same two tabs above their title, with the shown one selected', async () => {
+  const { SidePanel } = await importTsx<{ SidePanel: Component }>('src/renderer/components/PanelTabs.tsx');
+  const tabsHtml = renderToStaticMarkup(createElement(PanelTabs, { active: 'delivery', onSelect: () => {} }));
   assert.match(tabsHtml, /role="tablist"/);
   assert.match(tabsHtml, /role="tab" aria-selected="false"[^>]*>Gate</);
   assert.match(tabsHtml, /role="tab" aria-selected="true"[^>]*>Delivery</);
-  assert.ok(render({ tabs }).indexOf(tabsHtml) < render({ tabs }).indexOf('DELIVERY · feat-login'));
-  const gateHtml = renderToStaticMarkup(createElement(GatePanel, { worktreeName: 'feat-login', view: GATE, openSessions: [], onJumpToSession: () => {}, tabs }));
-  assert.ok(gateHtml.includes(tabsHtml) && gateHtml.indexOf(tabsHtml) < gateHtml.indexOf('GATE · feat-login'));
+  const delivery = renderToStaticMarkup(createElement(SidePanel, { active: 'delivery', onSelect: () => {}, busy: false }, createElement(DeliveryPanel, { ...PROPS })));
+  assert.ok(delivery.includes(tabsHtml) && delivery.indexOf(tabsHtml) < delivery.indexOf('DELIVERY · feat-login'));
+  const gateTabs = renderToStaticMarkup(createElement(PanelTabs, { active: 'gate', onSelect: () => {} }));
+  const gate = renderToStaticMarkup(createElement(SidePanel, { active: 'gate', onSelect: () => {}, busy: false }, createElement(GatePanel, { worktreeName: 'feat-login', view: GATE, openSessions: [], onJumpToSession: () => {} })));
+  assert.ok(gate.includes(gateTabs) && gate.indexOf(gateTabs) < gate.indexOf('GATE · feat-login'));
 });
 
 test('a notice that points at the gate shows the Gate tab, and a session or keel setup notice leaves the shown tab alone', async () => {

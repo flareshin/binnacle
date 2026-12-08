@@ -10,9 +10,10 @@ const BODY = Buffer.from('a release zip, in three chunks');
 const SHA = createHash('sha512').update(BODY).digest('hex');
 const URL = 'https://downloads.example/binnacle.zip';
 
-function serving(body: Uint8Array, status = 200, failAfter: number | null = null): FetchUrl {
-  return async () => ({
+function serving(body: Uint8Array, status = 200, failAfter: number | null = null, finalUrl: string | null = null): FetchUrl {
+  return async (url) => ({
     status,
+    url: finalUrl ?? url,
     chunks: (async function* () {
       for (let at = 0; at < body.byteLength; at += 10) {
         if (failAfter !== null && at >= failAfter) throw new Error('socket closed');
@@ -99,7 +100,7 @@ test('a download that stops sending for 60 s is aborted and leaves no file; ever
   let signal: AbortSignal | undefined;
   const hanging: FetchUrl = async (_url, given) => {
     signal = given;
-    return { status: 200, chunks: (async function* () { yield BODY.subarray(0, 10); await new Promise(() => undefined); })() };
+    return { status: 200, url: URL, chunks: (async function* () { yield BODY.subarray(0, 10); await new Promise(() => undefined); })() };
   };
   const file = target();
   let received = 0;
@@ -148,6 +149,21 @@ test('plain http is refused unless loopback http is allowed, and then only to 12
   assert.deepEqual(await fetchSmall(serving(BODY), loopback, 64, { ...DEFAULT_FETCH_RULES, allowLoopbackHttp: true }), BODY);
   const refused = await fetchSmall(serving(BODY), loopback, 64);
   assert.equal('kind' in refused && refused.kind === 'failed' && refused.reason, 'not_https');
+});
+
+test('a redirect that ends on plain http is refused with its own reason for the manifest and the zip, and leaves no file; a redirect to another https host is followed', async () => {
+  const plain = 'http://objects.example/binnacle.zip';
+  const file = target();
+  assert.deepEqual(await downloadVerified(serving(BODY, 200, null, plain), URL, file, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'failed', reason: 'redirected_off_https', detail: plain });
+  assert.equal(existsSync(file), false);
+  assert.deepEqual(await fetchSmall(serving(BODY, 200, null, plain), URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: plain });
+  const loopback = 'http://127.0.0.1:8765/update.json';
+  assert.deepEqual(await fetchSmall(serving(BODY, 200, null, loopback), URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: loopback });
+  assert.deepEqual(await fetchSmall(serving(BODY, 200, null, loopback), loopback, 64, { ...DEFAULT_FETCH_RULES, allowLoopbackHttp: true }), BODY);
+  assert.deepEqual(await fetchSmall(serving(BODY, 200, null, ''), URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: '' });
+  const other = target();
+  assert.deepEqual(await downloadVerified(serving(BODY, 200, null, 'https://objects.githubusercontent.example/binnacle.zip'), URL, other, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'saved' });
+  assert.deepEqual(readFileSync(other), BODY);
 });
 
 test('a chunk is written in full even when the file takes it a few bytes at a time', async () => {

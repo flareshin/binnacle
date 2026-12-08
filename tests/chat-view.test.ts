@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { effortLevelsFor, isChatSend, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, attachmentProblem, defaultModelLabel, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, keptAfterSend, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
+import { effortLevelsFor, isChatSend, MAX_CHAT_IMAGES, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
+import { answeredLine, attachmentProblem, defaultModelLabel, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -57,7 +57,7 @@ test('a blocked card, a permission card, a question and a notice each end a run,
   const breakers: ChatItem[] = [
     { kind: 'blocked', id: 'b1', hook: 'git-guard', ruleId: 'F-force-push', command: 'git push --force' },
     { kind: 'permission', id: 'p1', tool: 'Bash', target: 'ls', detail: null, input: '{}', allowSession: true, resolution: 'allow_once' },
-    { kind: 'question', id: 'q1', questions: [{ header: 'h', question: 'q', options: ['a'] }], answer: null },
+    { kind: 'question', id: 'q1', questions: [{ header: 'h', question: 'q', options: ['a'] }], resolution: null },
     { kind: 'notice', id: 'n1', text: 'Turn ended' },
   ];
   for (const breaker of breakers) {
@@ -136,14 +136,22 @@ test('a send request needs text or an image, at most five images, an allowed typ
   assert.equal(isChatSend('hi', [null]), false);
 });
 
-test('after a send, text typed meanwhile is kept; a refused send puts the submitted text back only into an empty box', () => {
-  assert.equal(keptAfterSend('first', '', true), '');
-  assert.equal(keptAfterSend('first', 'typed meanwhile', true), 'typed meanwhile');
-  assert.equal(keptAfterSend('first', '', false), 'first');
-  assert.equal(keptAfterSend('first', 'typed meanwhile', false), 'typed meanwhile');
-  const png = { mediaType: 'image/png', data: 'iVBORw0KGgo=' };
-  assert.deepEqual(keptAfterSend([png], [], false), [png]);
-  assert.deepEqual(keptAfterSend([png], [], true), []);
+test('after a send, text typed meanwhile is kept; a refused send puts the submitted text and images back ahead of what was typed meanwhile', () => {
+  assert.equal(textAfterSend('first', '', true), '');
+  assert.equal(textAfterSend('first', 'typed meanwhile', true), 'typed meanwhile');
+  assert.equal(textAfterSend('first', '', false), 'first');
+  assert.equal(textAfterSend('first', 'typed meanwhile', false), 'first\ntyped meanwhile');
+  assert.equal(textAfterSend('', 'typed meanwhile', false), 'typed meanwhile');
+  assert.equal(textAfterSend('  ', 'typed meanwhile', false), 'typed meanwhile');
+  const png = (n: number) => ({ mediaType: 'image/png' as const, data: `iVBORw0KGgo${n}` });
+  assert.deepEqual(imagesAfterSend([png(1)], [], false), [png(1)]);
+  assert.deepEqual(imagesAfterSend([png(1)], [], true), []);
+  assert.deepEqual(imagesAfterSend([png(1)], [png(2)], true), [png(2)]);
+  assert.deepEqual(imagesAfterSend([png(1)], [png(2)], false), [png(1), png(2)]);
+  const many = Array.from({ length: MAX_CHAT_IMAGES }, (_, index) => png(index));
+  assert.deepEqual(imagesAfterSend(many, [png(99)], false), many);
+  assert.equal(imagesAfterSend([png(1)], many, false).length, MAX_CHAT_IMAGES);
+  assert.deepEqual(imagesAfterSend([png(1)], many, false)[0], png(1));
 });
 
 test('the working time reads m:ss from the turn start and never goes negative', () => {

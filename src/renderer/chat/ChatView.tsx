@@ -14,7 +14,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, keptAfterSend, WORKING_TEXT } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, WORKING_TEXT } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 const AT_BOTTOM_SLACK_PX = 24;
@@ -175,8 +175,8 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
     });
     sendingRef.current = false;
     setSending(false);
-    setDraft((current) => keptAfterSend(text, current, accepted));
-    setImages((current) => keptAfterSend(submittedImages, current, accepted));
+    setDraft((current) => textAfterSend(text, current, accepted));
+    setImages((current) => imagesAfterSend(submittedImages, current, accepted));
     if (accepted) {
       setSendError(null);
       setAtBottom(true);
@@ -368,10 +368,7 @@ const WORKING_TICK_MS = 1000;
 function WorkingStatus() {
   const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(startedAt);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), WORKING_TICK_MS);
-    return () => clearInterval(timer);
-  }, []);
+  useEffect(() => startTicking(() => setNow(Date.now()), WORKING_TICK_MS), []);
   return (
     <p className="chat-working" aria-live="off">
       <span className="act-mark act-working" aria-hidden="true">

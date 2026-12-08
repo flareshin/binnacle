@@ -4,7 +4,7 @@ import type { SessionState } from './ipc.ts';
 const NO_BADGE = '';
 
 export function isAwaitingOwner(item: ChatItem): boolean {
-  return (item.kind === 'permission' && item.resolution === null) || (item.kind === 'question' && item.answer === null);
+  return (item.kind === 'permission' && item.resolution === null) || (item.kind === 'question' && item.resolution === null);
 }
 
 export type CloseTabWarning = 'working' | 'awaiting_owner';

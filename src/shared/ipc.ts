@@ -37,6 +37,7 @@ export const INVOKE_CHANNELS = {
   copyKeelCommands: 'keel-setup:copy',
   dismissKeelSetup: 'keel-setup:dismiss',
   quit: 'app:quit',
+  reloadWindow: 'window:reload',
   gateSnapshot: 'gate:snapshot',
   focusWorktree: 'gate:focus',
   openApproval: 'approval:open',
@@ -55,6 +56,7 @@ export const INVOKE_CHANNELS = {
   updateView: 'update:view',
   updateCheck: 'update:check',
   updateInstall: 'update:install',
+  dismissInstallFailure: 'update:dismiss-install-failure',
 } as const;
 
 export const SEND_CHANNELS = {
@@ -282,6 +284,7 @@ export interface BinnacleApi {
   copyKeelCommands(): Promise<boolean>;
   dismissKeelSetup(): Promise<void>;
   quit(): void;
+  reloadWindow(): void;
   gateSnapshot(): Promise<GateSnapshot>;
   focusWorktree(worktreeId: string): Promise<void>;
   openApproval(chainId: string): Promise<OpenApprovalResult>;
@@ -300,6 +303,7 @@ export interface BinnacleApi {
   updateView(): Promise<UpdateView>;
   updateCheck(): Promise<void>;
   updateInstall(): Promise<boolean>;
+  dismissInstallFailure(): Promise<void>;
   onUpdateChanged(listener: (view: UpdateView) => void): () => void;
   onChatItem(listener: (sessionId: string, item: ChatItem) => void): () => void;
   onChatDelivery(listener: (sessionId: string, delivery: SessionDelivery) => void): () => void;

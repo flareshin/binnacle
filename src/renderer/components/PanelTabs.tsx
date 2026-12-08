@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { NoticeTarget } from '../../shared/notice.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 
@@ -14,6 +15,24 @@ export const SIDE_PANEL_ID = 'side-panel';
 
 export function panelTabId(tab: PanelTab): string {
   return `panel-tab-${tab}`;
+}
+
+interface SidePanelProps {
+  active: PanelTab;
+  onSelect: (tab: PanelTab) => void;
+  busy: boolean;
+  children: ReactNode;
+}
+
+export function SidePanel({ active, onSelect, busy, children }: SidePanelProps) {
+  return (
+    <aside className="gate-panel" aria-label={TAB_LABELS[active]}>
+      <PanelTabs active={active} onSelect={onSelect} />
+      <div className="side-panel-body" role="tabpanel" id={SIDE_PANEL_ID} aria-labelledby={panelTabId(active)} aria-busy={busy}>
+        {children}
+      </div>
+    </aside>
+  );
 }
 
 export function PanelTabs({ active, onSelect }: { active: PanelTab; onSelect: (tab: PanelTab) => void }) {

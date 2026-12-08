@@ -4,12 +4,31 @@ import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type
 import { isSessionId } from './ipcArgs.ts';
 import { DEFAULT_PREFERENCES, preferencesFromStored, type Preferences } from '../shared/preferences.ts';
 import { readJsonFile, writeJsonFileAtomic } from './jsonFile.ts';
+import type { Logger } from './log.ts';
 import type { OpenTabs } from './sessionManager.ts';
 import { isCredentialHelperKey, type PinnedCredentialHelper } from './settingsEnv.ts';
 
 export const STATE_FILE = 'state.json';
 export const LEGACY_STATE_FILE = 'observed.json';
 const FORMAT_VERSION = 1;
+export const SELECTION_SAVE_DELAY_MS = 400;
+
+export interface SaveTimer {
+  set(run: () => void, delayMs: number): unknown;
+  clear(handle: unknown): void;
+}
+
+export interface DelayedSave {
+  timer: SaveTimer;
+  failed(message: string): void;
+}
+
+const SYSTEM_SAVE_TIMER: SaveTimer = { set: (run, delayMs) => setTimeout(run, delayMs), clear: (handle) => clearTimeout(handle as NodeJS.Timeout) };
+const WARNED_DELAYED_SAVE: DelayedSave = { timer: SYSTEM_SAVE_TIMER, failed: (message) => process.emitWarning(`${STATE_FILE} not written: ${message}`) };
+
+export function loggedDelayedSave(log: Logger, file: string): DelayedSave {
+  return { timer: SYSTEM_SAVE_TIMER, failed: (message) => log('state.save_failed', { file, message }) };
+}
 
 export interface SpawnRecord {
   pid: number;
@@ -64,11 +83,14 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 export class AppStateStore {
   readonly #file: string;
   readonly #legacyFile: string;
+  readonly #delayed: DelayedSave;
   #state: AppState = structuredClone(EMPTY_STATE);
+  #pendingSave: unknown = null;
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, delayed: DelayedSave = WARNED_DELAYED_SAVE) {
     this.#file = path.join(dataDir, STATE_FILE);
     this.#legacyFile = path.join(dataDir, LEGACY_STATE_FILE);
+    this.#delayed = delayed;
   }
 
   get file(): string {
@@ -161,7 +183,12 @@ export class AppStateStore {
     const current = this.#state.selection;
     if (current !== null && current.worktreePath === selection.worktreePath && current.sessionId === selection.sessionId) return;
     this.#state.selection = { ...selection };
-    this.#save();
+    this.#saveSoon();
+  }
+
+  flush(): void {
+    if (this.#pendingSave === null) return;
+    this.#saveReportingFailure();
   }
 
   markKeelSetupSeen(): void {
@@ -187,7 +214,22 @@ export class AppStateStore {
     this.#save();
   }
 
+  #saveSoon(): void {
+    if (this.#pendingSave !== null) this.#delayed.timer.clear(this.#pendingSave);
+    this.#pendingSave = this.#delayed.timer.set(() => this.#saveReportingFailure(), SELECTION_SAVE_DELAY_MS);
+  }
+
+  #saveReportingFailure(): void {
+    try {
+      this.#save();
+    } catch (error) {
+      this.#delayed.failed(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   #save(): void {
+    if (this.#pendingSave !== null) this.#delayed.timer.clear(this.#pendingSave);
+    this.#pendingSave = null;
     writeJsonFileAtomic(this.#file, { version: FORMAT_VERSION, ...this.#state });
   }
 }

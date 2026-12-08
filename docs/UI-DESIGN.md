@@ -108,7 +108,7 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
   - its state: `starting…`, `◌` working, `●` waiting for input (sky), `■` ended (muted), `▲` failure (crimson); the state's word is in the tooltip and the accessibility label, with a distinct word per failure: `error`, `refused at start`, `stopped by settings watcher`, `restart limit reached`;
   - its memory (e.g. `118 MB`).
 - `[+]` opens a two-item popover: **New Agent Terminal** | **New Chat**. At the session cap it is disabled and shows `8/8 running` inline and in its tooltip.
-- A tab's close button and File → Close Tab (`⌘W`, the selected tab) take the same path. A tab whose session is working, or whose chat has a permission card or question not answered yet, asks first in a sheet titled `Close tab · <label>`: `<label> is working. Closing the tab stops it.` or `<label> is waiting for your answer. Closing the tab stops it.`, with `Cancel` (focused) and `Close Tab`. Any other tab, idle at its prompt or ended, closes at once. With no tab open `⌘W` does nothing; it never closes the window, which is the app's only one.
+- A tab's close button and File → Close Tab (`⌘W`, the selected tab) take the same path. A tab whose session is working, or whose chat has a permission card or question not answered yet, asks first in a sheet titled `Close tab · <label>`: `<label> is working. Closing the tab stops it.` or `<label> is waiting for your answer. Closing the tab stops it.`, with `Cancel` (focused) and `Close Tab`. Any other tab, idle at its prompt or ended, closes at once. With no tab open `⌘W` does nothing; it never closes the main window. While any sheet, the command palette, Settings or another modal dialog (such as the full tool-output viewer) is open, `⌘W` and the next and previous tab commands do nothing. The owner window (approval and confirmation, section 7) is a second window, and `⌘W` there does nothing: it neither answers nor reaches Close Tab.
 
 ### Agent terminal (Rule #2)
 - The PTY runs `claude` directly; no shell prompt is ever drawn.
@@ -236,7 +236,7 @@ Surfaces drawn by the main process, not the renderer:
   - `⇧⌘D` Toggle Diff;
   - `⇧⌘G` Toggle Side Panel;
   - `⌥⌘↑/↓` Previous Worktree / Next Worktree;
-  - `⌘0` Actual Size; `⌘=` Zoom In; `⌘-` Zoom Out (the main window only);
+  - `⌘0` Actual Size; `⌘=` Zoom In; `⌘-` Zoom Out (the main window only; a new main window starts at Actual Size, set once its first page has loaded, so a level left from earlier does not carry over; a reload keeps the level);
   - `⌘,` Settings….
 - **VoiceOver labels:**
   - worktree row: `feat-login, waiting for your input, gate: needs approval`; a session title is read last and named as one, after the real activity and gate state: `feat-login, waiting for your input, gate: needs approval, session title: Fix the login flow`;

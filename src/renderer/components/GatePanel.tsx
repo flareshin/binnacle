@@ -3,7 +3,6 @@ import { describedTip, tip } from './Tooltip.tsx';
 import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
 import { CHECKING_TEXT, clockTime, commitTip, gateRowValue, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
-import { SIDE_PANEL_ID } from './PanelTabs.tsx';
 
 const Checking = createContext(false);
 
@@ -12,14 +11,12 @@ interface GatePanelProps {
   view: GateView | null;
   openSessions: SessionView[];
   onJumpToSession: (sessionId: string) => void;
-  tabs?: ReactNode;
   onClose?: () => void;
 }
 
-export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, tabs, onClose }: GatePanelProps) {
+export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, onClose }: GatePanelProps) {
   return (
-    <aside className="gate-panel" id={SIDE_PANEL_ID} aria-label="Gate" aria-busy={view?.checking ?? false}>
-      {tabs}
+    <>
       <div className="gp-title-row">
         <div className="gp-section-title">{worktreeName ? `GATE · ${worktreeName}` : 'GATE'}</div>
         {onClose && (
@@ -37,7 +34,7 @@ export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, t
           <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} />
         </Checking>
       )}
-    </aside>
+    </>
   );
 }
 

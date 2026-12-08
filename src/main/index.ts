@@ -13,7 +13,7 @@ import { aboutPanelOptions } from './aboutPanel.ts';
 import { denyEveryPermission } from './permissions.ts';
 import { dockBadgeRefresher } from './dockBadge.ts';
 import { problemReportUrl } from './problemReport.ts';
-import { zoomLevelAfter, type ZoomStep } from './windowZoom.ts';
+import { resetZoomOnFirstLoad, zoomMainWindow } from './windowZoom.ts';
 import { refusedSwitch } from './startupSwitches.ts';
 import { finderTarget, MAIN_LOG_NAME } from './finderPlaces.ts';
 import { DiffReader } from './diff.ts';
@@ -48,7 +48,7 @@ import { startSdkQuery } from './chat/sdkQuery.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
-import { AppStateStore, openTabsIn, STATE_FILE } from './appStateStore.ts';
+import { AppStateStore, loggedDelayedSave, openTabsIn, STATE_FILE } from './appStateStore.ts';
 import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
 import { listProcessMemory, osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
@@ -63,9 +63,9 @@ import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
 import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
-import { removeUpdateLeftovers } from './update/bundle.ts';
-import { canWrite, installOnExit, removeLeftoversBeside, spawnDetachedHelper, updatePlace, updaterDeps } from './update/electronUpdater.ts';
-import { INSTALL_FAILURE_FILE, takeInstallFailure, writeInstallFailure } from './update/installHelper.ts';
+import { installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updaterDeps } from './update/electronUpdater.ts';
+import { reloadMainWindow } from './windowReload.ts';
+import { clearInstallFailure, INSTALL_FAILURE_FILE, readInstallFailure, writeInstallFailure } from './update/installHelper.ts';
 import { updateOverrides } from './update/releaseKeys.ts';
 import { startUpdateSchedule } from './update/schedule.ts';
 import { updateControls, type UpdateControls } from './update/updateControls.ts';
@@ -118,6 +118,7 @@ async function main(): Promise<void> {
     metrics: (roots) => readMetrics(roots),
     pickFolder: () => pickFolder(window),
     quit: () => app.quit(),
+    reloadWindow: () => reloadMainWindow(window, log),
     openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showOwnerWindow: (options) => askOwner(window, options, log), log }, chainId),
   });
   registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, services, log);
@@ -135,9 +136,9 @@ async function main(): Promise<void> {
     log('app.start_failed', { message: error instanceof Error ? error.message : String(error) });
     return;
   }
-  const { runtime, sessions, gate, controller, smokeOutput, updates } = started;
+  const { runtime, sessions, gate, controller, smokeOutput, updates, flushState } = started;
   log('app.services_ready', {});
-  quitAfterClosingSessions(sessions, updates, path.join(dataDir, INSTALL_FAILURE_FILE), log);
+  quitAfterClosingSessions(sessions, updates, flushState, path.join(dataDir, INSTALL_FAILURE_FILE), log);
   startUpdateSchedule({ check: () => updates.automaticCheck(), automatic: () => updates.view().automatic, timer: { set: (run, delayMs) => setTimeout(run, delayMs) } });
   await controller.checkKeel();
   window?.webContents.send(EVENT_CHANNELS.appChanged);
@@ -163,6 +164,7 @@ interface Services extends StartedApp {
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   smokeOutput: SmokeOutput;
   updates: UpdateControls;
+  flushState(): void;
 }
 
 async function startServices(
@@ -172,7 +174,7 @@ async function startServices(
   noticeCenter: NoticeCenter,
   applyTheme: (choice: ThemeChoice) => void,
 ): Promise<Services> {
-  const appState = new AppStateStore(dataDir);
+  const appState = new AppStateStore(dataDir, loggedDelayedSave(log, path.join(dataDir, STATE_FILE)));
   loadAppState(appState, applyTheme, log);
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
@@ -340,11 +342,10 @@ async function startServices(
   });
   const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
   const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
-  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput, updates };
+  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput, updates, flushState: () => appState.flush() };
 }
 
 async function startUpdates(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, automatic: () => boolean): Promise<UpdateControls> {
-  await removeLeftoversBeside(updatePlace(app.isPackaged, process.execPath, canWrite), removeUpdateLeftovers, log);
   const host = {
     isPackaged: app.isPackaged,
     execPath: process.execPath,
@@ -354,11 +355,15 @@ async function startUpdates(dataDir: string, log: Logger, currentWindow: () => B
     netFetch: (url: string, signal?: AbortSignal) => net.fetch(url, { cache: 'no-store', signal: signal ?? null }),
     overrides: UPDATE_OVERRIDES,
   };
+  const failureFile = path.join(dataDir, INSTALL_FAILURE_FILE);
+  const installFailure = await readInstallFailure(failureFile, log);
+  await tidyUpdatesAtStart(host, installFailure, log);
   const updates = updateControls({
     makeUpdater: (onChange) => new Updater(updaterDeps(host, { onChange, log })),
     runningVersion: host.version,
     automatic,
-    installFailure: await takeInstallFailure(path.join(dataDir, INSTALL_FAILURE_FILE), log),
+    installFailure,
+    clearInstallFailure: () => clearInstallFailure(failureFile, log),
     publish: (view) => currentWindow()?.webContents.send(EVENT_CHANNELS.updateChanged, view),
     quit: () => app.quit(),
     log,
@@ -503,6 +508,7 @@ function createWindow(log: Logger, dataDir: string): BrowserWindow {
   });
   keepWindowBackgroundInTheme(window, nativeTheme);
   const contents = window.webContents;
+  resetZoomOnFirstLoad(contents);
   keepWindowBounds(window, (bounds) => saveWindowBounds(boundsFile, bounds, log), { set: (run, delayMs) => setTimeout(run, delayMs), clear: (handle) => clearTimeout(handle as NodeJS.Timeout) });
   contents.setWindowOpenHandler(({ url }) => {
     log('window.open_denied', { url });
@@ -553,14 +559,6 @@ function openProblemReport(log: Logger): void {
   shell.openExternal(url).catch((error: unknown) => log('help.report_problem_failed', { message: error instanceof Error ? error.message : String(error) }));
 }
 
-function zoomMainWindow(window: BrowserWindow | null, step: ZoomStep, log: Logger): void {
-  if (!window) return;
-  const contents = window.webContents;
-  const level = zoomLevelAfter(contents.getZoomLevel(), step);
-  contents.setZoomLevel(level);
-  log('window.zoom', { step, level });
-}
-
 function readPackageJson(log: Logger): string | null {
   const file = path.join(app.getAppPath(), 'package.json');
   try {
@@ -572,13 +570,14 @@ function readPackageJson(log: Logger): string | null {
 }
 
 
-function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<UpdateControls, 'installPaths' | 'installRequested'>, failureFile: string, log: Logger): void {
+function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<UpdateControls, 'installPaths' | 'installRequested'>, flushState: () => void, failureFile: string, log: Logger): void {
   const handler = beforeQuitHandler({
     closeAll: () => {
       log('app.quit_running', { running: sessions.runningCount() });
       return sessions.closeAll();
     },
     beforeExit: async (sessionsClosed) => {
+      flushState();
       const outcome = await installOnExit(sessionsClosed, {
         installRequested: () => updates.installRequested(),
         writeFailure: (reason) => writeInstallFailure(failureFile, reason, log),

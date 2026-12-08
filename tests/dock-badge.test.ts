@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
 import { dockBadgeRefresher } from '../src/main/dockBadge.ts';
 
-const OPEN_QUESTION: ChatItem = { kind: 'question', id: 'q1', questions: [], answer: null };
+const OPEN_QUESTION: ChatItem = { kind: 'question', id: 'q1', questions: [], resolution: null };
 const MAIN_DIR = path.join(import.meta.dirname, '../src/main');
 const MAIN_SOURCE = readFileSync(path.join(MAIN_DIR, 'index.ts'), 'utf8');
 

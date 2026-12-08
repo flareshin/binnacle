@@ -42,6 +42,7 @@ function fakeStarted(calls: string[]): StartedApp {
     updates: {
       view: () => UPDATE_VIEW,
       check: async () => void calls.push('updateCheck'),
+      dismissInstallFailure: async () => void calls.push('dismissInstallFailure'),
       install: () => calls.push('updateInstall') > 0,
     },
   } as unknown as StartedApp;
@@ -53,6 +54,7 @@ function shell() {
     metrics: async () => ({ totalMb: 1, budgetMb: 1536, level: 'normal' as const, app: [], agents: { kind: 'read' as const, mb: 0, processes: [] } }),
     pickFolder: async () => null,
     quit: () => undefined,
+    reloadWindow: () => undefined,
     openApproval: async () => ({ ok: true as const }),
   };
 }
@@ -118,13 +120,14 @@ test('a preferences change is dropped while starting and reaches the controller 
   assert.deepEqual(saved, [{ terminalFontSize: 16 }]);
 });
 
-test('the update view, a check and an install wait until the services are ready, and none runs before', async () => {
+test('the update view, a check, an install and a dismissed install failure wait until the services are ready, and none runs before', async () => {
   const starting = deferred<StartedApp>();
   const calls: string[] = [];
   const services = servicesWhileStarting(starting.promise, shell());
   const view = services.updateView();
   const checked = services.updateCheck();
   const installed = services.updateInstall();
+  const dismissed = services.dismissInstallFailure();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(calls, []);
 
@@ -132,7 +135,8 @@ test('the update view, a check and an install wait until the services are ready,
   assert.equal(await view, UPDATE_VIEW);
   await checked;
   assert.equal(await installed, true);
-  assert.deepEqual(calls, ['updateCheck', 'updateInstall']);
+  await dismissed;
+  assert.deepEqual(calls, ['updateCheck', 'updateInstall', 'dismissInstallFailure']);
 });
 
 function fakeAppState(loaded: { ok: true } | { ok: false; error: string }, theme: ThemeChoice) {
@@ -199,13 +203,13 @@ test('main applies the stored theme while the state loads and saves a theme pick
   assert.ok(main.includes('const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice), () => void services.updateCheck());'));
   assert.ok(main.includes('const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme);'));
   assert.ok(main.includes('const saveThemeChoice = themeChoiceSaver(starting, applyTheme);'));
-  assert.ok(main.includes('  const appState = new AppStateStore(dataDir);\n  loadAppState(appState, applyTheme, log);\n'));
+  assert.ok(main.includes('  const appState = new AppStateStore(dataDir, loggedDelayedSave(log, path.join(dataDir, STATE_FILE)));\n  loadAppState(appState, applyTheme, log);\n'));
   assert.ok(main.includes('        setTheme: onThemeChosen,'));
 });
 
 test('main removes update leftovers and reads the last install failure before the updater exists, checks on the schedule only after the services are ready, and starts the install helper only as the last step before exit', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-  const leftovers = main.indexOf('await removeLeftoversBeside(updatePlace(app.isPackaged, process.execPath, canWrite), removeUpdateLeftovers, log);');
+  const leftovers = main.indexOf('await tidyUpdatesAtStart(host, installFailure, log);');
   const updater = main.indexOf('makeUpdater: (onChange) => new Updater(updaterDeps(host, { onChange, log })),');
   assert.ok(leftovers > 0 && updater > leftovers);
   assert.ok(main.indexOf("log('app.services_ready', {});") < main.indexOf('startUpdateSchedule({'));
@@ -215,8 +219,9 @@ test('main removes update leftovers and reads the last install failure before th
   assert.ok(main.includes('        appPid: process.pid,'));
   assert.ok(main.includes('        opener: UPDATE_OVERRIDES.opener,'));
   assert.ok(main.includes('const UPDATE_OVERRIDES = updateOverrides(__BINNACLE_SMOKE_BUILD__, process.env);'));
-  assert.ok(main.includes('    installFailure: await takeInstallFailure(path.join(dataDir, INSTALL_FAILURE_FILE), log),'));
-  assert.ok(main.includes('  quitAfterClosingSessions(sessions, updates, path.join(dataDir, INSTALL_FAILURE_FILE), log);'));
+  assert.ok(main.includes('  const installFailure = await readInstallFailure(failureFile, log);'));
+  assert.ok(main.includes('    clearInstallFailure: () => clearInstallFailure(failureFile, log),'));
+  assert.ok(main.includes('  quitAfterClosingSessions(sessions, updates, flushState, path.join(dataDir, INSTALL_FAILURE_FILE), log);'));
   assert.ok(main.includes('    exit: (code) => app.exit(code),'));
 });
 

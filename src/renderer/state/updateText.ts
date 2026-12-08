@@ -1,4 +1,4 @@
-import { UPDATE_OFF_TEXT, type UpdateState, type UpdateView } from '../../shared/update.ts';
+import { PREVIOUS_BUNDLE_NAME, UPDATE_OFF_TEXT, type UpdateState, type UpdateView } from '../../shared/update.ts';
 
 const PERCENT = 100;
 const NOT_INSTALLED = 'The update could not be installed';
@@ -7,6 +7,7 @@ export const INSTALL_FAILURE_TEXT: ReadonlyMap<string, string> = new Map([
   ['still_running', `${NOT_INSTALLED}: binnacle was still running.`],
   ['old_not_moved', `${NOT_INSTALLED}: the installed app could not be moved aside, so it was left as it was.`],
   ['new_not_moved', `${NOT_INSTALLED}: the new version could not be moved into place, so the installed app was put back.`],
+  ['not_restored', `${NOT_INSTALLED}, and the previous app could not be put back. It is in the hidden folder ${PREVIOUS_BUNDLE_NAME} beside where binnacle was installed. Download binnacle again.`],
   ['check_failed', `${NOT_INSTALLED}: the downloaded version failed its check again at restart, so the installed app was left as it was.`],
   ['sessions_not_closed', `${NOT_INSTALLED}: the sessions did not close cleanly, so the installed app was left as it was.`],
   ['unknown', `${NOT_INSTALLED}.`],

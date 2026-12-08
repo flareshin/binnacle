@@ -3,12 +3,13 @@ import { open, rm, type FileHandle } from 'node:fs/promises';
 
 export interface FetchedBody {
   status: number;
+  url: string;
   chunks: AsyncIterable<Uint8Array>;
 }
 
 export type FetchUrl = (url: string, signal?: AbortSignal) => Promise<FetchedBody>;
 
-export type DownloadFailure = 'not_https' | 'http_status' | 'too_large' | 'too_small' | 'hash_mismatch' | 'network' | 'stalled';
+export type DownloadFailure = 'not_https' | 'redirected_off_https' | 'http_status' | 'too_large' | 'too_small' | 'hash_mismatch' | 'network' | 'stalled';
 
 export type DownloadResult = { kind: 'saved' } | { kind: 'failed'; reason: DownloadFailure; detail: string };
 
@@ -126,6 +127,7 @@ async function openAllowed(fetchUrl: FetchUrl, url: string, rules: FetchRules, a
   } catch (error) {
     return failedRead(error);
   }
+  if (!isAllowedUrl(fetched.url, rules.allowLoopbackHttp)) return failed('redirected_off_https', fetched.url);
   return fetched.status === HTTP_OK ? fetched : failed('http_status', String(fetched.status));
 }
 

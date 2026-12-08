@@ -885,4 +885,8 @@ test('a selection is stored by worktree path and comes back in the snapshot, and
   await sessions.closeAll();
   assert.equal(controller.setSelection(worktree.id, null), false);
   assert.deepEqual(appState.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
+  appState.flush();
+  const reloaded = new AppStateStore(path.dirname(appState.file));
+  reloaded.load();
+  assert.deepEqual(reloaded.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
 });

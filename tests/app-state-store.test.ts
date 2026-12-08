@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { AppStateStore, dataDirChanges, LEGACY_STATE_FILE, STATE_FILE } from '../src/main/appStateStore.ts';
+import { AppStateStore, dataDirChanges, LEGACY_STATE_FILE, loggedDelayedSave, SELECTION_SAVE_DELAY_MS, STATE_FILE, type SaveTimer } from '../src/main/appStateStore.ts';
 
 function tempDir(t: test.TestContext): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-state-'));
@@ -182,6 +182,7 @@ test('the last selection persists by worktree path and session id; a stored valu
   store.load();
   assert.equal(store.state().selection, null);
   store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId: '0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10' });
+  store.flush();
   const reloaded = new AppStateStore(dir);
   reloaded.load();
   assert.deepEqual(reloaded.state().selection, { worktreePath: '/Users/owner/git/app', sessionId: '0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10' });
@@ -204,4 +205,105 @@ test('the last selection persists by worktree path and session id; a stored valu
   const noTab = new AppStateStore(dir);
   noTab.load();
   assert.deepEqual(noTab.state().selection, { worktreePath: '/Users/owner/git/app', sessionId: null });
+});
+
+class FakeSaveTimer implements SaveTimer {
+  scheduled: Array<{ run: () => void; delayMs: number; cleared: boolean }> = [];
+  set(run: () => void, delayMs: number): unknown {
+    const entry = { run, delayMs, cleared: false };
+    this.scheduled.push(entry);
+    return entry;
+  }
+  clear(handle: unknown): void {
+    (handle as { cleared: boolean }).cleared = true;
+  }
+  live() {
+    return this.scheduled.filter((entry) => !entry.cleared);
+  }
+  fire(): void {
+    for (const entry of this.live()) {
+      entry.cleared = true;
+      entry.run();
+    }
+  }
+}
+
+function storedSelection(dir: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8')).selection;
+  } catch {
+    return undefined;
+  }
+}
+
+test('a run of selection changes writes the file once, after a quiet delay, with the last selection', (t) => {
+  const dir = tempDir(t);
+  const timer = new FakeSaveTimer();
+  const store = new AppStateStore(dir, { timer, failed: () => assert.fail('no write should fail') });
+  store.load();
+  store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId: null });
+  store.setSelection({ worktreePath: '/Users/owner/git/lib', sessionId: null });
+  assert.equal(storedSelection(dir), undefined);
+  assert.equal(store.state().selection?.worktreePath, '/Users/owner/git/lib');
+  assert.deepEqual(timer.live().map((entry) => entry.delayMs), [SELECTION_SAVE_DELAY_MS]);
+  timer.fire();
+  assert.deepEqual(storedSelection(dir), { worktreePath: '/Users/owner/git/lib', sessionId: null });
+});
+
+test('the same selection again schedules no write', (t) => {
+  const dir = tempDir(t);
+  const timer = new FakeSaveTimer();
+  const store = new AppStateStore(dir, { timer, failed: () => assert.fail('no write should fail') });
+  store.load();
+  store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId: null });
+  timer.fire();
+  store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId: null });
+  assert.equal(timer.live().length, 0);
+});
+
+test('a waiting selection is written at once by a flush at quit, and by any other change, and not again afterwards', (t) => {
+  const dir = tempDir(t);
+  const timer = new FakeSaveTimer();
+  const store = new AppStateStore(dir, { timer, failed: () => assert.fail('no write should fail') });
+  store.load();
+  store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId: null });
+  store.flush();
+  assert.deepEqual(storedSelection(dir), { worktreePath: '/Users/owner/git/app', sessionId: null });
+  assert.equal(timer.live().length, 0);
+
+  store.setSelection({ worktreePath: '/Users/owner/git/lib', sessionId: null });
+  store.markKeelSetupSeen();
+  assert.deepEqual(storedSelection(dir), { worktreePath: '/Users/owner/git/lib', sessionId: null });
+  assert.equal(timer.live().length, 0);
+  rmSync(path.join(dir, STATE_FILE));
+  store.flush();
+  assert.equal(storedSelection(dir), undefined);
+});
+
+test('a delayed selection write that fails is reported, not thrown from the timer or from the flush at quit', (t) => {
+  const dir = tempDir(t);
+  const timer = new FakeSaveTimer();
+  const failures: string[] = [];
+  writeFileSync(path.join(dir, 'a-file'), '');
+  const store = new AppStateStore(path.join(dir, 'a-file', 'deeper'), { timer, failed: (message) => failures.push(message) });
+  store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId: null });
+  assert.doesNotThrow(() => timer.fire());
+  assert.equal(failures.length, 1);
+  assert.match(failures[0]!, /ENOTDIR|EEXIST/);
+  store.setSelection({ worktreePath: '/Users/owner/git/lib', sessionId: null });
+  assert.doesNotThrow(() => store.flush());
+  assert.equal(failures.length, 2);
+});
+
+test('the app logs a failed delayed write and flushes the waiting selection after sessions close at quit, before the update step', () => {
+  const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.match(index, /new AppStateStore\(dataDir, loggedDelayedSave\(log, path\.join\(dataDir, STATE_FILE\)\)\)/);
+  assert.match(index, /beforeExit: async \(sessionsClosed\) => \{\n\s+flushState\(\);\n\s+const outcome = await installOnExit\(/);
+  assert.match(index, /flushState: \(\) => appState\.flush\(\)/);
+});
+
+test('the logged delayed save names the state file and the failure', () => {
+  const logged: Array<[string, unknown]> = [];
+  loggedDelayedSave((event, fields) => logged.push([event, fields]), '/data/state.json').failed('EACCES');
+  assert.deepEqual(logged, [['state.save_failed', { file: '/data/state.json', message: 'EACCES' }]]);
 });

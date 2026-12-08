@@ -1,4 +1,6 @@
-export type UpdateOffReason = 'no_release_key' | 'development_build' | 'not_a_bundle' | 'translocated' | 'on_a_volume' | 'not_writable';
+export const PREVIOUS_BUNDLE_NAME = '.binnacle-previous.app';
+
+export type UpdateOffReason ='no_release_key' | 'development_build' | 'not_a_bundle' | 'translocated' | 'on_a_volume' | 'not_writable';
 
 export type UpdateStep = 'check' | 'download' | 'verify' | 'install';
 

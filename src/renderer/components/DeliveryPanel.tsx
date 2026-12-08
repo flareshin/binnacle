@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { EMPTY_DELIVERY, type AgentRun, type PlanStep, type SessionDelivery } from '../../shared/delivery.ts';
 import type { GateView, QueueEntry } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
@@ -18,7 +17,6 @@ import {
 } from '../state/deliveryView.ts';
 import { CHECKING_TEXT, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
 import { AgentCrab } from './AgentCrab.tsx';
-import { SIDE_PANEL_ID } from './PanelTabs.tsx';
 import { describedTip } from './Tooltip.tsx';
 import { sessionTabMark } from '../state/viewModel.ts';
 
@@ -33,7 +31,6 @@ interface DeliveryPanelProps {
   activeSessionId: string | null;
   deliveries: Readonly<Record<string, SessionDelivery>>;
   queue: QueueEntry[];
-  tabs: ReactNode;
   onJumpToSession: (sessionId: string) => void;
   onOpenApproval: (chainId: string) => void;
   onClose?: () => void;
@@ -43,8 +40,7 @@ export function DeliveryPanel(props: DeliveryPanelProps) {
   const { worktreeId, worktreeName, sessions, activeSessionId, deliveries } = props;
   const activeSession = sessions.find((session) => session.id === activeSessionId) ?? null;
   return (
-    <aside className="gate-panel" id={SIDE_PANEL_ID} aria-label="Delivery">
-      {props.tabs}
+    <>
       <div className="gp-title-row">
         <div className="gp-section-title">{worktreeName ? `DELIVERY · ${worktreeName}` : 'DELIVERY'}</div>
         {props.onClose && (
@@ -63,7 +59,7 @@ export function DeliveryPanel(props: DeliveryPanelProps) {
           {activeSession !== null && <SessionWork session={activeSession} delivery={deliveries[activeSession.id] ?? EMPTY_DELIVERY} />}
         </>
       )}
-    </aside>
+    </>
   );
 }
 

@@ -56,11 +56,6 @@ test('in a menu the up and down arrows move and wrap, and the left and right arr
   assert.equal(rovingTarget('ArrowRight', 0, 2, 'vertical'), null);
 });
 
-test('an arrow pressed on something inside the list that is not one of its items, such as a tab close button, moves nothing', () => {
-  const source = readFileSync(new URL('../src/renderer/state/rovingFocus.ts', import.meta.url), 'utf8');
-  assert.match(source, /const current = items\.indexOf\(event\.target as HTMLElement\);\n  if \(current === -1\) return null;/);
-});
-
 test('a menu accelerator reads as the aria-keyshortcuts names', () => {
   assert.equal(ariaKeyShortcuts('CmdOrCtrl+T'), 'Meta+T');
   assert.equal(ariaKeyShortcuts('CmdOrCtrl+Shift+T'), 'Meta+Shift+T');
@@ -118,12 +113,26 @@ test('keyboard selection follows focus in both tab lists', () => {
   assert.match(panelTabs, /const index = moveRovingFocus\(event, '\[role="tab"\]', 'horizontal'\);\n\s+const tab = index === null \? undefined : PANEL_TABS\[index\];\n\s+if \(tab\) onSelect\(tab\);/);
 });
 
-test('the side panel tabs keep one tab stop and point the selected tab at the shown panel', async () => {
+test('the side panel tabs keep one tab stop and point the selected tab at the shown panel body, which is labelled by that tab', async () => {
   const html = renderToStaticMarkup(createElement(PanelTabs, { active: 'delivery', onSelect: () => {} }));
   assert.match(html, /role="tab" aria-selected="false" id="panel-tab-gate" tabindex="-1"/);
   assert.match(html, /role="tab" aria-selected="true" id="panel-tab-delivery" aria-controls="side-panel" tabindex="0"/);
+  const { SidePanel } = await importTsx<{ SidePanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/PanelTabs.tsx');
+  const shell = (active: string, busy: boolean) => renderToStaticMarkup(createElement(SidePanel, { active, onSelect: () => {}, busy }, createElement('p', null, `${active} body`)));
+  const gate = shell('gate', true);
+  const delivery = shell('delivery', false);
+  assert.match(gate, /^<aside class="gate-panel" aria-label="Gate"><div class="panel-tabs" role="tablist" aria-label="Right panel">.*<\/div><div class="side-panel-body" role="tabpanel" id="side-panel" aria-labelledby="panel-tab-gate" aria-busy="true"><p>gate body<\/p><\/div><\/aside>$/);
+  assert.match(delivery, /<div class="side-panel-body" role="tabpanel" id="side-panel" aria-labelledby="panel-tab-delivery" aria-busy="false"><p>delivery body<\/p><\/div><\/aside>$/);
+  assert.doesNotMatch(gate.slice(0, gate.indexOf('role="tablist"')), /id="side-panel"/);
+  assert.match(gate, /id="panel-tab-gate" aria-controls="side-panel"/);
   const { GatePanel } = await importTsx<{ GatePanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/GatePanel.tsx');
-  assert.match(renderToStaticMarkup(createElement(GatePanel, { worktreeName: null, view: null, openSessions: [], onJumpToSession: () => {} })), /^<aside class="gate-panel" id="side-panel" aria-label="Gate"/);
+  assert.match(renderToStaticMarkup(createElement(GatePanel, { worktreeName: null, view: null, openSessions: [], onJumpToSession: () => {} })), /^<div class="gp-title-row">/);
+});
+
+test('the tablist is drawn once outside the switched panel body, so the focused tab button survives an arrow press', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /<SidePanel active=\{panelTab\} onSelect=\{setPanelTab\} busy=\{panelTab === 'gate' && \(selectedGate\?\.checking \?\? false\)\}>\n\s+\{panelTab === 'gate' \? \(\n\s+<GatePanel/);
+  assert.doesNotMatch(app, /tabs=\{panelTabs\}/);
 });
 
 test('the shortcut signals create a session through an effect event, not a ref written during render', () => {

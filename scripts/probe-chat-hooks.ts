@@ -70,7 +70,7 @@ const session = new ChatSession(
     item: (item) => {
       report('probe.item', { item });
       if (item.kind === 'permission' && item.resolution === null) report('probe.deny_sent', { accepted: session.answerPermission(item.id, 'deny') });
-      if (item.kind === 'question' && item.answer === null) report('probe.question_answered', { accepted: session.answerQuestion(item.id, item.questions.map(() => 'No')) });
+      if (item.kind === 'question' && item.resolution === null) report('probe.question_answered', { accepted: session.answerQuestion(item.id, item.questions.map(() => 'No')) });
     },
     state: (state) => report('probe.state', { state }),
     started: (pid) => report('probe.started', { pid }),

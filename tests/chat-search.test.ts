@@ -13,7 +13,7 @@ const ITEMS: ChatItem[] = [
   call('t3', 'Edit', 'src/LOGIN.ts'),
   { kind: 'blocked', id: 'b1', hook: 'git-guard', ruleId: 'F-hookskip', command: 'git commit --no-verify' },
   { kind: 'permission', id: 'p1', tool: 'Bash', target: 'rm -rf build', detail: null, input: '{}', allowSession: false, resolution: null },
-  { kind: 'question', id: 'q1', questions: [{ header: 'Scope', question: 'Which login?', options: ['OAuth', 'Password'] }], answer: 'OAuth' },
+  { kind: 'question', id: 'q1', questions: [{ header: 'Scope', question: 'Which login?', options: ['OAuth', 'Password'] }], resolution: { kind: 'answered', answer: 'OAuth' } },
   { kind: 'notice', id: 'n1', text: 'Turn ended: error_max_turns' },
 ];
 

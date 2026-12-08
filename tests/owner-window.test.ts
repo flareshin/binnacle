@@ -469,3 +469,30 @@ test('the value box hides lines only when the value wraps into more than its eig
   assert.equal(valueBoxHidesLines('가'.repeat(33 * 8)), false);
   assert.equal(valueBoxHidesLines('가'.repeat(33 * 8 + 1)), true);
 });
+
+test('Command-W in the owner window is swallowed: it does not answer, so it never reaches the Close Tab menu item, in a decision window or a refusal', async () => {
+  const decision = ask();
+  assert.equal(decision.window.keyDown('w', { meta: true }), 'swallow');
+  assert.equal(decision.window.keyDown('W', { meta: true }), 'swallow');
+  assert.equal(decision.window.closes, 0);
+  assert.deepEqual(decision.closedAs(), []);
+  decision.window.navigate(answerUrl(decision.pages[0]!, USE_THIS_VALUE));
+  assert.equal(await decision.answer, 1);
+
+  const refusal = ask({ ...CONFIRM, type: 'refused', buttons: ['Close'] });
+  assert.equal(refusal.window.keyDown('w', { meta: true }), 'swallow');
+  assert.equal(refusal.window.closes, 0);
+  assert.equal(refusal.window.keyDown('w'), 'pass');
+  refusal.window.navigate(answerUrl(refusal.pages[0]!, '0'));
+  assert.equal(await refusal.answer, 0);
+});
+
+test('Command-W inside the wait is swallowed like any other key and starts the wait again', async () => {
+  const { window, pages, answer, clock } = askJustOpened();
+  window.shown();
+  clock.ms += PRESS_GUARD_MS - 100;
+  assert.equal(window.keyDown('w', { meta: true }), 'swallow');
+  clock.ms += PRESS_GUARD_MS - 100;
+  window.navigate(answerUrl(pages[0]!, USE_THIS_VALUE));
+  assert.equal(await answer, 0);
+});

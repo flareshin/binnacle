@@ -17,11 +17,12 @@ import {
   removeLeftoversBeside,
   runTool,
   spawnDetachedHelper,
+  tidyUpdatesAtStart,
   updatePlace,
   updaterDeps,
   type UpdaterHost,
 } from '../src/main/update/electronUpdater.ts';
-import { BUNDLE_OPENER, INSTALL_FAILURE_FILE, takeInstallFailure, writeInstallFailure, type InstallFailureReason } from '../src/main/update/installHelper.ts';
+import { BUNDLE_OPENER, clearInstallFailure, INSTALL_FAILURE_FILE, readInstallFailure, writeInstallFailure, type InstallFailureReason } from '../src/main/update/installHelper.ts';
 import { RELEASE_FEED, RELEASE_KEYS, updateOverrides } from '../src/main/update/releaseKeys.ts';
 import { FIRST_CHECK_DELAY_MS, RECHECK_INTERVAL_MS, startUpdateSchedule } from '../src/main/update/schedule.ts';
 import { updateControls, type UpdaterLike } from '../src/main/update/updateControls.ts';
@@ -63,7 +64,7 @@ function host(overrides: Partial<UpdaterHost> = {}): UpdaterHost {
     userData: '/Users/owner/Library/Application Support/binnacle',
     version: '0.1.0',
     arch: 'arm64',
-    netFetch: async () => ({ status: 404, body: null }),
+    netFetch: async (url) => ({ status: 404, url, body: null }),
     overrides: updateOverrides(false, {}),
     ...overrides,
   };
@@ -111,7 +112,7 @@ test('the response body is read chunk by chunk, an absent body is empty, and sto
   assert.deepEqual(cancelled, ['cancelled']);
 
   const tooLarge: string[] = [];
-  const fetchUrl = fetchOver(async () => ({ status: 200, body: streamOf([Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8)], tooLarge) }));
+  const fetchUrl = fetchOver(async (url) => ({ status: 200, url, body: streamOf([Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8)], tooLarge) }));
   const result = await fetchSmall(fetchUrl, 'https://downloads.example/update.json', 10);
   assert.deepEqual(result, { kind: 'failed', reason: 'too_large', detail: 'more than 10 bytes' });
   assert.deepEqual(tooLarge, ['cancelled']);
@@ -120,26 +121,27 @@ test('the response body is read chunk by chunk, an absent body is empty, and sto
 test('a body that is never read is cancelled when its request is aborted, as after a refused status', async () => {
   const cancelled: string[] = [];
   const abort = new AbortController();
-  const fetchUrl = fetchOver(async () => ({ status: 404, body: streamOf([Buffer.from('not found')], cancelled) }));
+  const fetchUrl = fetchOver(async (url) => ({ status: 404, url, body: streamOf([Buffer.from('not found')], cancelled) }));
   const fetched = await fetchUrl('https://downloads.example/update.json', abort.signal);
   assert.equal(fetched.status, 404);
   abort.abort();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(cancelled, ['cancelled']);
-  const refused = await fetchSmall(fetchOver(async () => ({ status: 500, body: streamOf([Buffer.from('error page')], cancelled) })), 'https://downloads.example/update.json', 64);
+  const refused = await fetchSmall(fetchOver(async (url) => ({ status: 500, url, body: streamOf([Buffer.from('error page')], cancelled) })), 'https://downloads.example/update.json', 64);
   assert.deepEqual(refused, { kind: 'failed', reason: 'http_status', detail: '500' });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(cancelled, ['cancelled', 'cancelled']);
 });
 
-test('the fetch adapter passes the status and the url through unchanged', async () => {
+test('the fetch adapter passes the status, the asked url and the final url after redirects through unchanged', async () => {
   const asked: string[] = [];
   const fetchUrl = fetchOver(async (url) => {
     asked.push(url);
-    return { status: 404, body: null };
+    return { status: 404, url: 'https://objects.githubusercontent.example/update.json', body: null };
   });
   const fetched = await fetchUrl('https://github.com/flareshin/binnacle/releases/latest/download/update.json');
   assert.equal(fetched.status, 404);
+  assert.equal(fetched.url, 'https://objects.githubusercontent.example/update.json');
   assert.equal(await collect(fetched.chunks), '');
   assert.deepEqual(asked, ['https://github.com/flareshin/binnacle/releases/latest/download/update.json']);
 });
@@ -153,7 +155,7 @@ test('a tool run gives its exit code and output, a tool that cannot start fails,
 
 test('the updater deps carry the fixed feed and keys, the running app and a download folder inside the data folder', async () => {
   const asked: string[] = [];
-  const deps = updaterDeps(host({ netFetch: async (url) => (asked.push(url), { status: 404, body: null }) }), { onChange: () => undefined, log: () => undefined });
+  const deps = updaterDeps(host({ netFetch: async (url) => (asked.push(url), { status: 404, url, body: null }) }), { onChange: () => undefined, log: () => undefined });
   assert.equal(deps.feedBase, RELEASE_FEED);
   assert.equal(deps.releaseKeys, RELEASE_KEYS);
   assert.deepEqual(deps.running, { bundleId: APP_BUNDLE_ID, version: '0.1.0', arch: 'arm64' });
@@ -240,7 +242,7 @@ test('the update view carries the running version, the preference and the state,
   const fake = fakeUpdater({ phase: 'idle', checkedAt: null, foundNothing: false });
   const published: UpdateView[] = [];
   let automatic = true;
-  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => automatic, installFailure: null, publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => automatic, installFailure: null, clearInstallFailure: async () => undefined, publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
   assert.deepEqual(controls.view(), { runningVersion: '0.1.0', automatic: true, state: { phase: 'idle', checkedAt: null, foundNothing: false }, installFailure: null });
   automatic = false;
   fake.change({ phase: 'checking' });
@@ -251,7 +253,7 @@ test('a manual check runs even with automatic checks off, and install quits only
   const fake = fakeUpdater({ phase: 'idle', checkedAt: 1, foundNothing: false });
   const quits: string[] = [];
   const logged: string[] = [];
-  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => false, installFailure: null, publish: () => undefined, quit: () => quits.push('quit'), log: (event) => logged.push(event) });
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => false, installFailure: null, clearInstallFailure: async () => undefined, publish: () => undefined, quit: () => quits.push('quit'), log: (event) => logged.push(event) });
   await controls.check();
   assert.deepEqual(fake.calls, ['check']);
   assert.equal(controls.install(), false);
@@ -264,25 +266,45 @@ test('a manual check runs even with automatic checks off, and install quits only
   assert.deepEqual(logged, ['update.install_requested']);
 });
 
-test('the install failure from last time stays in the view through automatic checks and state changes, and only a manual check clears it', async () => {
+test('the install failure from last time stays in the view and its file through automatic checks and state changes; a manual check clears both', async () => {
   const fake = fakeUpdater({ phase: 'idle', checkedAt: null, foundNothing: false });
   const published: UpdateView[] = [];
-  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'new_not_moved', publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
+  const cleared: string[] = [];
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'new_not_moved', clearInstallFailure: async () => void cleared.push('cleared'), publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
   assert.equal(controls.view().installFailure, 'new_not_moved');
   await controls.automaticCheck();
   fake.change({ phase: 'idle', checkedAt: 2, foundNothing: false });
   assert.deepEqual(fake.calls, ['check']);
   assert.equal(controls.view().installFailure, 'new_not_moved');
   assert.equal(published.at(-1)!.installFailure, 'new_not_moved');
+  assert.deepEqual(cleared, []);
   await controls.check();
   assert.deepEqual(fake.calls, ['check', 'check']);
   assert.equal(controls.view().installFailure, null);
   assert.equal(published.at(-1)!.installFailure, null);
+  assert.deepEqual(cleared, ['cleared']);
+  await controls.check();
+  assert.deepEqual(cleared, ['cleared']);
+});
+
+test('dismissing the install failure clears it from the view and its file once, and runs no check', async () => {
+  const fake = fakeUpdater({ phase: 'idle', checkedAt: null, foundNothing: false });
+  const published: UpdateView[] = [];
+  const cleared: string[] = [];
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'still_running', clearInstallFailure: async () => void cleared.push('cleared'), publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
+  await controls.dismissInstallFailure();
+  assert.equal(controls.view().installFailure, null);
+  assert.equal(published.at(-1)!.installFailure, null);
+  assert.deepEqual(cleared, ['cleared']);
+  assert.deepEqual(fake.calls, []);
+  await controls.dismissInstallFailure();
+  assert.deepEqual(cleared, ['cleared']);
+  assert.equal(published.length, 1);
 });
 
 test('a development build or a build with updates off shows no install failure', () => {
   const fake = fakeUpdater({ phase: 'off', reason: 'development_build' });
-  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'still_running', publish: () => undefined, quit: () => undefined, log: () => undefined });
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'still_running', clearInstallFailure: async () => undefined, publish: () => undefined, quit: () => undefined, log: () => undefined });
   assert.equal(controls.view().installFailure, null);
 });
 
@@ -303,8 +325,8 @@ test('through the adapter, a signed release is fetched as web streams, checked w
   const half = Math.floor(zip.byteLength / 2);
   const fetchUrl = fetchOver(async (url) => {
     const body = served.get(url);
-    if (body === undefined) return { status: 404, body: null };
-    return { status: 200, body: streamOf([body.subarray(0, half), body.subarray(half)]) };
+    if (body === undefined) return { status: 404, url, body: null };
+    return { status: 200, url, body: streamOf([body.subarray(0, half), body.subarray(half)]) };
   });
   const updater = new Updater({
     releaseKeys: [keys.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')],
@@ -384,28 +406,33 @@ test('at quit, the helper starts only after the sessions closed cleanly and only
   assert.equal(spawned.length, 0);
   assert.equal(await installOnExit(true, deps(paths)), 'helper_started');
   assert.equal(failures.length, 2);
-  assert.deepEqual(spawned.map((args) => args.slice(3)), [['4242', paths.installed, paths.staged, paths.previous, '/Users/owner/Library/Application Support/binnacle/update-install-failed.txt', '/usr/bin/open']]);
+  assert.deepEqual(spawned.map((args) => args.slice(3)), [['4242', paths.installed, paths.staged, paths.previous, '/Users/owner/Library/Application Support/binnacle/update-install-failed.txt', '/usr/bin/open', '0.2', '300']]);
   assert.deepEqual(logged, ['update.install_skipped', 'update.install_check_failed', 'update.helper_started']);
 });
 
-test('the install failure the helper left is read once, deleted, and named only by a known word; a broken file never throws', async () => {
+test('the install failure the helper left is read at every start until it is cleared, and named only by a known word; a broken file never throws', async () => {
   const dir = tempDir();
   const file = path.join(dir, INSTALL_FAILURE_FILE);
   const logged: Array<[string, Record<string, unknown> | undefined]> = [];
   const log = (event: string, fields?: Record<string, unknown>) => void logged.push([event, fields]);
-  assert.equal(await takeInstallFailure(file, log), null);
+  assert.equal(await readInstallFailure(file, log), null);
   assert.equal(logged.length, 0);
-  const cases: Array<[string, string]> = [['still_running\n', 'still_running'], ['old_not_moved', 'old_not_moved'], ['new_not_moved\n', 'new_not_moved'], ['check_failed\n', 'check_failed'], ['sessions_not_closed\n', 'sessions_not_closed'], ['rm -rf ~', 'unknown'], ['', 'unknown']];
+  const cases: Array<[string, string]> = [['still_running\n', 'still_running'], ['old_not_moved', 'old_not_moved'], ['new_not_moved\n', 'new_not_moved'], ['not_restored\n', 'not_restored'], ['check_failed\n', 'check_failed'], ['sessions_not_closed\n', 'sessions_not_closed'], ['rm -rf ~', 'unknown'], ['', 'unknown']];
   for (const [written, reason] of cases) {
     writeFileSync(file, written);
-    assert.equal(await takeInstallFailure(file, log), reason, written);
-    assert.equal(existsSync(file), false, written);
+    assert.equal(await readInstallFailure(file, log), reason, written);
+    assert.equal(await readInstallFailure(file, log), reason, `${written} at the next start`);
   }
   await writeInstallFailure(file, 'check_failed', log);
   assert.equal(readFileSync(file, 'utf8'), 'check_failed\n');
-  assert.equal(await takeInstallFailure(file, log), 'check_failed');
+  assert.equal(await readInstallFailure(file, log), 'check_failed');
+  await clearInstallFailure(file, log);
+  assert.equal(existsSync(file), false);
+  assert.equal(await readInstallFailure(file, log), null);
+  await clearInstallFailure(file, log);
+  assert.equal(logged.at(-1)![0], 'update.install_failure_cleared');
   mkdirSync(file);
-  assert.equal(await takeInstallFailure(file, log), null);
+  assert.equal(await readInstallFailure(file, log), null);
   assert.equal(logged.at(-1)![0], 'update.install_failure_unread');
   await writeInstallFailure(file, 'sessions_not_closed', log);
   assert.equal(logged.at(-1)![0], 'update.install_failure_not_written');
@@ -466,7 +493,7 @@ test('in a smoke build the loopback feed, its key and the last install failure r
   const netFetch = async (url: string) => {
     asked.push(url);
     const body = served.get(url);
-    return body === undefined ? { status: 404, body: null } : { status: 200, body: streamOf([body]) };
+    return body === undefined ? { status: 404, url, body: null } : { status: 200, url, body: streamOf([body]) };
   };
   const smokeHost = host({ isPackaged: true, execPath: path.join(bundle, 'Contents', 'MacOS', 'binnacle'), userData: path.join(root, 'userData'), netFetch, overrides: updateOverrides(true, env) });
   const updater = new Updater(updaterDeps(smokeHost, { onChange: () => undefined, log: () => undefined }));
@@ -480,4 +507,24 @@ test('in a smoke build the loopback feed, its key and the last install failure r
   assert.deepEqual(shipped.state(), { phase: 'off', reason: 'no_release_key' });
   await shipped.check();
   assert.deepEqual(asked, []);
+});
+
+test('at start the leftovers beside the app and the partial downloads go, but the previous app stays while the last install says it could not be put back', async () => {
+  for (const [installFailure, besideApp] of [[null, ['binnacle.app']], ['not_restored', ['.binnacle-previous.app', 'binnacle.app']]] as const) {
+    const root = tempDir();
+    const applications = path.join(root, 'Applications');
+    const bundle = makeBundle(applications, '0.1.0', { sign: false });
+    makeBundle(applications, '0.0.9', { name: '.binnacle-previous.app', sign: false });
+    mkdirSync(path.join(applications, '.binnacle-update-a1'));
+    const userData = path.join(root, 'userData');
+    mkdirSync(path.join(userData, 'updates'), { recursive: true });
+    writeFileSync(path.join(userData, 'updates', 'binnacle-0.2.0-arm64-mac.zip.partial'), 'half');
+    const logged: string[] = [];
+    await tidyUpdatesAtStart(host({ isPackaged: true, execPath: path.join(bundle, 'Contents', 'MacOS', 'binnacle'), userData }), installFailure, (event) => logged.push(event));
+    assert.deepEqual(readdirSync(applications).sort(), besideApp, String(installFailure));
+    assert.deepEqual(readdirSync(path.join(userData, 'updates')), [], String(installFailure));
+    assert.deepEqual(logged, ['update.leftovers_removed', 'update.downloads_tidied']);
+  }
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.ok(main.includes('  const installFailure = await readInstallFailure(failureFile, log);\n  await tidyUpdatesAtStart(host, installFailure, log);\n'));
 });

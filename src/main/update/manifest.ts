@@ -36,7 +36,7 @@ export type ManifestRefusal =
   | 'other_arch'
   | 'running_version_unknown';
 
-export type ManifestVerdict = { kind: 'update'; manifest: UpdateManifest } | { kind: 'current' } | { kind: 'refused'; reason: ManifestRefusal };
+export type ManifestVerdict = { kind: 'update'; manifest: UpdateManifest } | { kind: 'current'; version: string } | { kind: 'refused'; reason: ManifestRefusal };
 
 export function zipNameFor(version: string, arch: string): string {
   return `binnacle-${version}-${arch}-mac.zip`;
@@ -54,7 +54,7 @@ export function judgeManifest(bytes: Uint8Array, signatureText: string, releaseK
   if (manifest.arch !== running.arch) return refused('other_arch');
   const runningVersion = parseReleaseVersion(running.version);
   if (runningVersion === null) return refused('running_version_unknown');
-  if (!isNewerVersion(parseReleaseVersion(manifest.version)!, runningVersion)) return { kind: 'current' };
+  if (!isNewerVersion(parseReleaseVersion(manifest.version)!, runningVersion)) return { kind: 'current', version: manifest.version };
   return { kind: 'update', manifest: { version: manifest.version, zipName: manifest.zipName, zipSize: manifest.zipSize, zipSha512: manifest.zipSha512, notes: manifest.notes } };
 }
 

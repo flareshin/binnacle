@@ -130,7 +130,7 @@ test('the app opens the sheet on the open-preferences command and sends each cha
   assert.match(app, /const showPreferencesSheet = preferencesSheetOpen\(\{\n    requested: preferencesRequested,/);
   assert.match(
     app,
-    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          installFailure=\{installFailureDismissed \? null : \(updateView\?\.installFailure \?\? null\)\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n          onDismissInstallFailure=\{\(\) => setInstallFailureDismissed\(true\)\}\n        \/>/,
+    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          installFailure=\{installFailure\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n          onDismissInstallFailure=\{dismissInstallFailure\}\n        \/>/,
   );
 });
 
@@ -222,10 +222,19 @@ test('an install that failed last time is shown under the status with Dismiss, w
   assert.deepEqual(dismissed, ['dismiss']);
 });
 
-test('the window hides the install failure once dismissed, and the main view keeps it until a manual check', () => {
+test('the install failure shows in Settings and as a banner where the update-ready banner shows, and Dismiss in either asks main to clear it', async () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /installFailure=\{installFailureDismissed \? null : \(updateView\?\.installFailure \?\? null\)\}/);
-  assert.match(app, /onDismissInstallFailure=\{\(\) => setInstallFailureDismissed\(true\)\}/);
+  assert.match(app, /const installFailure = updateView\?\.installFailure \?\? null;\n\s+const dismissInstallFailure = \(\) => void api\.dismissInstallFailure\(\);/);
+  assert.match(app, /<div className="banners" role="status">\n(?:\s+[^\n]*\n)*?\s+\{installFailure !== null && <InstallFailureBanner reason=\{installFailure\} onDismiss=\{dismissInstallFailure\} \/>\}\n\s+\{readyUpdate && \(/);
+  assert.doesNotMatch(app, /installFailureDismissed/);
+  const { InstallFailureBanner } = await importTsx<{ InstallFailureBanner: FunctionComponent<Record<string, unknown>> & ((props: Record<string, unknown>) => ReactElement) }>('src/renderer/components/InstallFailureBanner.tsx');
+  const html = renderToStaticMarkup(createElement(InstallFailureBanner, { reason: 'check_failed', onDismiss: () => {} }));
+  assert.equal(html, '<div class="global-banner notice-banner"><span>The update could not be installed: the downloaded version failed its check again at restart, so the installed app was left as it was.</span><button type="button" class="link-btn">Dismiss</button></div>');
+  const dismissed: string[] = [];
+  const banner = InstallFailureBanner({ reason: 'still_running', onDismiss: () => dismissed.push('dismiss') });
+  const button = elementsIn(banner).find((element) => element.type === 'button');
+  (button!.props.onClick as () => void)();
+  assert.deepEqual(dismissed, ['dismiss']);
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   assert.match(main, /startUpdateSchedule\(\{ check: \(\) => updates\.automaticCheck\(\),/);
   assert.match(main, /installRequested: \(\) => updates\.installRequested\(\),\n\s+writeFailure: \(reason\) => writeInstallFailure\(failureFile, reason, log\),/);

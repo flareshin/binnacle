@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { UPDATE_OFF_TEXT, type UpdateOffReason, type UpdateState } from '../src/shared/update.ts';
+import { PREVIOUS_BUNDLE_NAME, UPDATE_OFF_TEXT, type UpdateOffReason, type UpdateState } from '../src/shared/update.ts';
 import { INSTALL_FAILURE_REASONS, UNKNOWN_INSTALL_FAILURE } from '../src/main/update/installHelper.ts';
 import { checkNowDisabled, INSTALL_FAILURE_TEXT, installFailureText, readyBannerText, restartWarningText, updateStatusText } from '../src/renderer/state/updateText.ts';
 
@@ -63,6 +63,8 @@ test('every install failure main can report has its own sentence, and a failed r
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'old_not_moved' }), 'The update could not be installed: the installed app could not be moved aside, so it was left as it was.');
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'new_not_moved' }), 'The update could not be installed: the new version could not be moved into place, so the installed app was put back.');
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'unknown' }), 'The update could not be installed.');
+  assert.equal(installFailureText('not_restored'), `The update could not be installed, and the previous app could not be put back. It is in the hidden folder ${PREVIOUS_BUNDLE_NAME} beside where binnacle was installed. Download binnacle again.`);
+  assert.equal(PREVIOUS_BUNDLE_NAME, '.binnacle-previous.app');
   assert.equal(installFailureText('check_failed'), 'The update could not be installed: the downloaded version failed its check again at restart, so the installed app was left as it was.');
   assert.equal(installFailureText('sessions_not_closed'), 'The update could not be installed: the sessions did not close cleanly, so the installed app was left as it was.');
   assert.equal(installFailureText('new_not_moved'), 'The update could not be installed: the new version could not be moved into place, so the installed app was put back.');

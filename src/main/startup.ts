@@ -48,7 +48,7 @@ export interface StartedApp {
   diff: Pick<DiffReader, 'summary' | 'file'>;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   titles: Pick<WorktreeTitleReader, 'read'>;
-  updates: Pick<UpdateControls, 'view' | 'check' | 'install'>;
+  updates: Pick<UpdateControls, 'view' | 'check' | 'install' | 'dismissInstallFailure'>;
 }
 
 export interface WindowServices {
@@ -56,6 +56,7 @@ export interface WindowServices {
   metrics(roots: SessionRoot[]): Promise<AppMetrics>;
   pickFolder(): Promise<string | null>;
   quit(): void;
+  reloadWindow(): void;
   openApproval(gate: StartedApp['gate'], chainId: string): Promise<OpenApprovalResult>;
 }
 
@@ -120,7 +121,9 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     updateView: async () => (await ready()).updates.view(),
     updateCheck: async () => (await ready()).updates.check(),
     updateInstall: async () => (await ready()).updates.install(),
+    dismissInstallFailure: async () => (await ready()).updates.dismissInstallFailure(),
     quit: () => window.quit(),
+    reloadWindow: () => window.reloadWindow(),
     gateSnapshot: () => started?.gate.snapshot() ?? NO_GATE_READINGS,
     focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),
     openApproval: async (chainId) => window.openApproval((await ready()).gate, chainId),

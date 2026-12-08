@@ -10,11 +10,12 @@ import type { Notice, NoticeTarget } from '../shared/notice.ts';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { DeliveryPanel } from './components/DeliveryPanel.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
-import { PanelTabs, panelTabAfterNotice, type PanelTab } from './components/PanelTabs.tsx';
+import { panelTabAfterNotice, SidePanel, type PanelTab } from './components/PanelTabs.tsx';
 import { withFetchedDelivery, withPushedDelivery, type DeliveriesBySession } from './state/deliveryView.ts';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
+import { InstallFailureBanner } from './components/InstallFailureBanner.tsx';
 import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
 import { PreferencesSheet } from './components/PreferencesSheet.tsx';
 import { keelLessBadge as keelLessBadgeFor } from '../shared/keelSetup.ts';
@@ -34,7 +35,8 @@ import { ElementWidthTracker } from './state/elementWidth.ts';
 import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
 import { paneWidthActions } from './state/paneWidthActions.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
-import { withoutSession, type TerminalSize } from './state/sessionList.ts';
+import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
+import { createdSessionToFocus, withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { isLiveSession, latestChatAuth } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -68,6 +70,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [diffRefresh, setDiffRefresh] = useState(0);
   const [newSessionSignal, setNewSessionSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
+  const [focusCreated, setFocusCreated] = useState<string | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [findSignal, setFindSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -84,7 +87,6 @@ export function App({ api }: { api: BinnacleApi }) {
   const [updateView, setUpdateView] = useState<UpdateView | null>(null);
   const [updateChanges, setUpdateChanges] = useState(0);
   const [updateBannerLaterAt, setUpdateBannerLaterAt] = useState<number | null>(null);
-  const [installFailureDismissed, setInstallFailureDismissed] = useState(false);
   const [workspaceRef, workspaceWidth] = useElementWidth();
   const closeSheet = useCallback(() => setSheet(null), []);
 
@@ -247,6 +249,7 @@ export function App({ api }: { api: BinnacleApi }) {
 
   const runMenuCommand = useRef<(command: MenuCommand) => void>(() => undefined);
   runMenuCommand.current = (command) => {
+    if (!tabCommandRuns(command, { ...openOverlays, modalDialog: modalDialogOpen(document) })) return;
     const worktreeIds = projects.flatMap((project) => project.worktrees.map((worktree) => worktree.id));
     const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
     const tabIndex = tabIndexOf(command);
@@ -292,7 +295,7 @@ export function App({ api }: { api: BinnacleApi }) {
     void api.snapshot().then(setSnapshot);
   }, [api]);
 
-  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize) => {
+  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize, focusCreated: boolean) => {
     if (selectedWorktreeId === null) return;
     const result = kind === 'chat' ? await api.createChat(selectedWorktreeId) : await api.createSession(selectedWorktreeId, size.cols, size.rows);
     if (!result.ok) {
@@ -303,7 +306,14 @@ export function App({ api }: { api: BinnacleApi }) {
     if (result.session.state.phase === 'refused') reopenConfirmSheets();
     setSessions((current) => [...current, result.session]);
     setActiveSessionId(result.session.id);
+    if (focusCreated) setFocusCreated(result.session.id);
   }, [api, selectedWorktreeId, reopenConfirmSheets]);
+
+  useEffect(() => {
+    if (!createdSessionToFocus(focusCreated, activeSessionId, sessions.map((session) => session.id))) return;
+    setFocusCreated(null);
+    setFocusSignal((count) => count + 1);
+  }, [focusCreated, activeSessionId, sessions]);
 
   const resumeSession = useCallback(
     async (sessionId: string, size: TerminalSize) => {
@@ -353,6 +363,8 @@ export function App({ api }: { api: BinnacleApi }) {
     [api],
   );
 
+  const dataDirsShell = snapshot && snapshot.loginShell.status !== 'reading' && !snapshot.firstLaunch.dataDirsConfirmed ? snapshot.loginShell : null;
+  const dataDirsSheetOpen = dataDirsShell !== null;
   const pendingPluginDirs = snapshot?.pluginDirs.pending ?? null;
   const pendingCredentialHelper = snapshot?.credentialHelpers.pending ?? null;
   const pendingCredentialHelperId = pendingCredentialHelper && `${pendingCredentialHelper.file}\0${pendingCredentialHelper.key}\0${pendingCredentialHelper.digestPrefix}`;
@@ -376,6 +388,15 @@ export function App({ api }: { api: BinnacleApi }) {
     dataDirsConfirmed: snapshot?.firstLaunch.dataDirsConfirmed ?? false,
     anotherSheetOpen: pluginDirsSheetOpen || credentialHelperSheetOpen || Boolean(keelSheetView) || sheet !== null,
   });
+  const openOverlays: Omit<OpenOverlays, 'modalDialog'> = {
+    appSheet: sheet !== null,
+    palette: paletteOpen,
+    preferences: showPreferencesSheet,
+    keelSetup: Boolean(keelSheetView),
+    dataDirs: dataDirsSheetOpen,
+    pluginDirs: pluginDirsSheetOpen,
+    credentialHelper: credentialHelperSheetOpen,
+  };
   const dismissKeelSheet = () => {
     setKeelSheetRequested(false);
     void api.dismissKeelSetup();
@@ -384,6 +405,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const restartWarning = restartWarningText(runningSessions);
   const readyUpdate = updateView?.state.phase === 'ready' && updateBannerLaterAt !== updateChanges ? updateView.state : null;
   const restartToUpdate = () => void api.updateInstall();
+  const installFailure = updateView?.installFailure ?? null;
+  const dismissInstallFailure = () => void api.dismissInstallFailure();
   const gateInColumn = mode === 'full' && gateExpanded;
   const storedPaneWidths = ownPaneWidths ?? snapshot?.paneWidths ?? DEFAULT_PANE_WIDTHS;
   const resizable: Record<PaneSide, boolean> = { sidebar: mode !== 'compact', gate: gateInColumn };
@@ -420,33 +443,33 @@ export function App({ api }: { api: BinnacleApi }) {
     />
   );
 
-  const panelTabs = <PanelTabs active={panelTab} onSelect={setPanelTab} />;
   const closePanel = mode === 'full' ? undefined : () => setGateExpanded(false);
-  const gatePanel =
-    panelTab === 'gate' ? (
-      <GatePanel
-        worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
-        view={selectedGate}
-        openSessions={sessions}
-        onJumpToSession={setActiveSessionId}
-        tabs={panelTabs}
-        onClose={closePanel}
-      />
-    ) : (
-      <DeliveryPanel
-        worktreeId={selectedWorktreeId}
-        worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
-        view={selectedGate}
-        sessions={sessions.filter((session) => session.worktreeId === selectedWorktreeId)}
-        activeSessionId={activeSessionId}
-        deliveries={deliveries}
-        queue={gate.queue}
-        tabs={panelTabs}
-        onJumpToSession={setActiveSessionId}
-        onOpenApproval={(chainId) => void openApproval(chainId)}
-        onClose={closePanel}
-      />
-    );
+  const gatePanel = (
+    <SidePanel active={panelTab} onSelect={setPanelTab} busy={panelTab === 'gate' && (selectedGate?.checking ?? false)}>
+      {panelTab === 'gate' ? (
+        <GatePanel
+          worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          view={selectedGate}
+          openSessions={sessions}
+          onJumpToSession={setActiveSessionId}
+          onClose={closePanel}
+        />
+      ) : (
+        <DeliveryPanel
+          worktreeId={selectedWorktreeId}
+          worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          view={selectedGate}
+          sessions={sessions.filter((session) => session.worktreeId === selectedWorktreeId)}
+          activeSessionId={activeSessionId}
+          deliveries={deliveries}
+          queue={gate.queue}
+          onJumpToSession={setActiveSessionId}
+          onOpenApproval={(chainId) => void openApproval(chainId)}
+          onClose={closePanel}
+        />
+      )}
+    </SidePanel>
+  );
 
   if (missing.length > 0) {
     return (
@@ -462,8 +485,8 @@ export function App({ api }: { api: BinnacleApi }) {
     <div className="app-window">
       {titleBar}
       <TooltipLayer />
-      {snapshot && snapshot.loginShell.status !== 'reading' && !snapshot.firstLaunch.dataDirsConfirmed && (
-        <DataDirsSheet loginShell={snapshot.loginShell} dataDirs={snapshot.dataDirs} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
+      {snapshot && dataDirsShell && (
+        <DataDirsSheet loginShell={dataDirsShell} dataDirs={snapshot.dataDirs} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
       )}
       {pluginDirsSheetOpen && pendingPluginDirs && (
         <PluginDirsSheet
@@ -491,10 +514,10 @@ export function App({ api }: { api: BinnacleApi }) {
           onDismiss={() => setPreferencesRequested(false)}
           update={updateView}
           runningSessions={runningSessions}
-          installFailure={installFailureDismissed ? null : (updateView?.installFailure ?? null)}
+          installFailure={installFailure}
           onCheckNow={() => void api.updateCheck()}
           onRestartToUpdate={restartToUpdate}
-          onDismissInstallFailure={() => setInstallFailureDismissed(true)}
+          onDismissInstallFailure={dismissInstallFailure}
         />
       )}
       {credentialHelperSheetOpen && pendingCredentialHelper && (
@@ -532,6 +555,7 @@ export function App({ api }: { api: BinnacleApi }) {
       {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div className="banners" role="status">
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
+        {installFailure !== null && <InstallFailureBanner reason={installFailure} onDismiss={dismissInstallFailure} />}
         {readyUpdate && (
           <div className="global-banner notice-banner">
             <span className="update-banner-text">
@@ -616,7 +640,7 @@ export function App({ api }: { api: BinnacleApi }) {
             focusSignal={focusSignal}
             findSignal={findSignal}
             onSelectSession={setActiveSessionId}
-            onCreateSession={(kind, size) => void createSession(kind, size)}
+            onCreateSession={(kind, size, focusCreated) => void createSession(kind, size, focusCreated)}
             onCloseSession={requestCloseTab}
             onResumeSession={(sessionId, size) => void resumeSession(sessionId, size)}
             onOpenWorktree={(opener) => void openWorktree(opener)}

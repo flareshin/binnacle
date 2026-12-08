@@ -73,9 +73,11 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     checkKeel: async () => SNAPSHOT.keelSetup,
     updateView: async () => ({ runningVersion: '0.1.0', automatic: true, state: { phase: 'off', reason: 'development_build' }, installFailure: null }),
     updateCheck: async () => undefined,
+    dismissInstallFailure: async () => undefined,
     updateInstall: async () => false,
     onUpdateChanged: NO_SUBSCRIPTION,
     quit: () => undefined,
+    reloadWindow: () => undefined,
     sendInput: () => undefined,
     resize: () => undefined,
   };

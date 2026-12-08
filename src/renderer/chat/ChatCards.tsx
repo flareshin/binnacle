@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BLOCKED_HEADER, QUESTION_HEADER, type ChatItem, type PermissionChoice } from '../../shared/chat.ts';
-import { answeredLine, imageCountText, outputPreview, permissionLine, toolGroupNames, toolGroupSummary, toolStatusText, type ToolCallItem } from './chatView.ts';
+import { imageCountText, questionLine, outputPreview, permissionLine, toolGroupNames, toolGroupSummary, toolStatusText, type ToolCallItem } from './chatView.ts';
 import { MarkdownView } from './MarkdownView.tsx';
 
 type Item<Kind extends ChatItem['kind']> = Extract<ChatItem, { kind: Kind }>;
@@ -133,7 +133,7 @@ function PermissionCard({ item, actions, readOnly }: { item: Item<'permission'>;
 
 function QuestionCard({ item, actions, readOnly }: { item: Item<'question'>; actions: ChatCardActions; readOnly: boolean }) {
   const [drafts, setDrafts] = useState<string[]>(() => item.questions.map(() => ''));
-  if (item.answer !== null) return <p className="card-resolved">{answeredLine(item.answer)}</p>;
+  if (item.resolution !== null) return <p className="card-resolved">{questionLine(item.resolution)}</p>;
   const single = item.questions.length === 1;
   const ready = drafts.every((draft) => draft.trim() !== '');
   const setDraft = (index: number, value: string) => setDrafts((current) => current.map((draft, position) => (position === index ? value : draft)));

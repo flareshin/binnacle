@@ -1,4 +1,4 @@
-import { isChatImageType, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution } from '../../shared/chat.ts';
+import { isChatImageType, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution, type QuestionResolution } from '../../shared/chat.ts';
 import type { SessionPhase } from '../../shared/ipc.ts';
 
 const IME_PROCESS_KEY_CODE = 229;
@@ -35,11 +35,29 @@ export function isImeKey(event: Pick<ComposerKey, 'isComposing' | 'keyCode'>): b
   return event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE;
 }
 
-export function keptAfterSend<T extends string | readonly unknown[]>(submitted: T, current: T, accepted: boolean): T {
-  return !accepted && current.length === 0 ? submitted : current;
+export function textAfterSend(submitted: string, current: string, accepted: boolean): string {
+  if (accepted) return current;
+  return [submitted, current].filter((part) => part.trim() !== '').join('\n');
+}
+
+export function imagesAfterSend(submitted: readonly ChatImage[], current: readonly ChatImage[], accepted: boolean): ChatImage[] {
+  if (accepted) return [...current];
+  return [...submitted, ...current].slice(0, MAX_CHAT_IMAGES);
 }
 
 export const WORKING_TEXT = 'claude is working';
+
+export interface TickTimer {
+  set(run: () => void, intervalMs: number): unknown;
+  clear(handle: unknown): void;
+}
+
+const SYSTEM_TICK_TIMER: TickTimer = { set: (run, intervalMs) => setInterval(run, intervalMs), clear: (handle) => clearInterval(handle as ReturnType<typeof setInterval>) };
+
+export function startTicking(onTick: () => void, intervalMs: number, timer: TickTimer = SYSTEM_TICK_TIMER): () => void {
+  const handle = timer.set(onTick, intervalMs);
+  return () => timer.clear(handle);
+}
 
 export function elapsedText(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -163,4 +181,8 @@ export function permissionLine(resolution: PermissionResolution): string {
 
 export function answeredLine(answer: string): string {
   return `Answered: ${answer}`;
+}
+
+export function questionLine(resolution: QuestionResolution): string {
+  return resolution.kind === 'cancelled' ? PERMISSION_RESOLUTION_TEXT.cancelled : answeredLine(resolution.answer);
 }

@@ -250,7 +250,7 @@ export class ChatSession {
     const item = this.#items.get(itemId);
     if (pending?.kind !== 'question' || item?.kind !== 'question' || answers.length !== item.questions.length) return false;
     const byQuestion = Object.fromEntries(item.questions.map((question, index) => [question.question, answers[index]!]));
-    this.#upsert({ ...item, answer: answers.join('; ') });
+    this.#upsert({ ...item, resolution: { kind: 'answered', answer: answers.join('; ') } });
     this.#answer(pending, { behavior: 'allow', updatedInput: { ...pending.input, answers: byQuestion } });
     this.#refreshState();
     return true;
@@ -508,7 +508,7 @@ export class ChatSession {
       return Promise.resolve(denied);
     }
     const itemId = this.#newId('q');
-    this.#upsert({ kind: 'question', id: itemId, questions, answer: null });
+    this.#upsert({ kind: 'question', id: itemId, questions, resolution: null });
     return this.#openCard({ kind: 'question', itemId, input, call, waiters: new Set() }, signal);
   }
 
@@ -553,7 +553,7 @@ export class ChatSession {
     if (!pending) return;
     const item = this.#items.get(itemId);
     if (item?.kind === 'permission') this.#upsert({ ...item, resolution });
-    if (item?.kind === 'question') this.#upsert({ ...item, answer: resolution === 'cancelled' ? null : item.answer });
+    if (item?.kind === 'question' && resolution === 'cancelled') this.#upsert({ ...item, resolution: { kind: 'cancelled' } });
     this.#deps.log('chat.permission_answer', { sessionId: this.#request.sessionId, itemId, resolution });
     this.#answer(pending, result);
     this.#refreshState();

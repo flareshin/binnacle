@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 import type { Logger } from '../log.ts';
-import { installPlace, type RunTool } from './bundle.ts';
+import { installPlace, removeUpdateLeftovers, type RunTool } from './bundle.ts';
 import { DEFAULT_FETCH_RULES, type FetchUrl } from './download.ts';
 import { HELPER_SHELL, installHelperArgs, type InstallFailureReason } from './installHelper.ts';
+import { tidyDownloadDir } from './keptDownload.ts';
 import type { UpdateOverrides } from './releaseKeys.ts';
 import type { InstallPaths, UpdaterDeps } from './updater.ts';
 
@@ -13,9 +14,11 @@ export const APP_BUNDLE_ID = 'io.github.flareshin.binnacle';
 export const UPDATE_DOWNLOAD_DIR = 'updates';
 const TOOL_ENV = { PATH: '/usr/bin:/bin' };
 const TOOL_FAILED_EXIT = 127;
+const NOT_RESTORED: InstallFailureReason = 'not_restored';
 
 export interface WebResponse {
   status: number;
+  url: string;
   body: ReadableStream<Uint8Array> | null;
 }
 
@@ -72,7 +75,7 @@ export function fetchOver(netFetch: NetFetch): FetchUrl {
       if (signal.aborted) cancelUnread();
       else signal.addEventListener('abort', cancelUnread, { once: true });
     }
-    return { status: response.status, chunks: bodyChunks(body) };
+    return { status: response.status, url: response.url, chunks: bodyChunks(body) };
   };
 }
 
@@ -113,7 +116,13 @@ export async function removeLeftoversBeside(place: UpdaterDeps['place'], remove:
   }
 }
 
-export type InstallOnExit = 'helper_started' | 'nothing_to_install' | 'sessions_not_closed' | 'check_failed';
+export async function tidyUpdatesAtStart(host: Pick<UpdaterHost, 'isPackaged' | 'execPath' | 'userData' | 'version' | 'arch'>, installFailure: string | null, log: Logger): Promise<void> {
+  const keepPrevious = installFailure === NOT_RESTORED;
+  await removeLeftoversBeside(updatePlace(host.isPackaged, host.execPath, canWrite), (parent) => removeUpdateLeftovers(parent, { keepPrevious }), log);
+  await tidyDownloadDir(path.join(host.userData, UPDATE_DOWNLOAD_DIR), { bundleId: APP_BUNDLE_ID, version: host.version, arch: host.arch }, log);
+}
+
+export type InstallOnExit ='helper_started' | 'nothing_to_install' | 'sessions_not_closed' | 'check_failed';
 
 export interface InstallOnExitDeps {
   installRequested: () => boolean;

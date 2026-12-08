@@ -7,7 +7,7 @@ import { WindowErrorBoundary } from './components/WindowErrorBoundary.tsx';
 const root = document.getElementById('root');
 if (root === null) throw new Error('missing #root');
 createRoot(root).render(
-  <WindowErrorBoundary>
+  <WindowErrorBoundary onReload={() => window.binnacle.reloadWindow()}>
     <App api={window.binnacle} />
   </WindowErrorBoundary>,
 );

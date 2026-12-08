@@ -36,12 +36,12 @@ test('at the session cap both empty-state buttons are disabled and the reason is
   assert.match(html, /<p class="placeholder-note">8\/8 running<\/p>/);
 });
 
-test('the empty-state buttons call the same create handler as the New session menu, with the kind', async () => {
+test('the empty-state buttons call the same create handler as the New session menu, with the kind, and ask for focus in the new session', async () => {
   const source = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
   assert.match(source, /<SessionTabBar\n(?:\s+[^\n]*\n)*?\s+refusedReason=\{gate\.allowed \? null : gate\.reason\}\n(?:\s+[^\n]*\n)*?\s+onCreate=\{create\}\n/);
   const tabBar = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
   assert.match(tabBar, /<NewSessionMenu allowed=\{refusedReason === null\} refusedReason=\{refusedReason \?\? ''\} onCreate=\{onCreate\}/);
-  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{gate\.allowed\} refusedReason=\{refusedReason\} onCreate=\{create\}/);
+  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{gate\.allowed\} refusedReason=\{refusedReason\} onCreate=\{\(kind\) => create\(kind, FOCUS_CREATED\)\}/);
 });
 
 test('the plugin directories to confirm are listed one per line, each whole, in the saved order', () => {

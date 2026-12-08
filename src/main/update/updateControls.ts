@@ -9,6 +9,7 @@ export interface UpdateControlsDeps {
   runningVersion: string;
   automatic: () => boolean;
   installFailure: string | null;
+  clearInstallFailure: () => Promise<void>;
   publish: (view: UpdateView) => void;
   quit: () => void;
   log: Logger;
@@ -18,26 +19,31 @@ export interface UpdateControls {
   view(): UpdateView;
   check(): Promise<void>;
   automaticCheck(): Promise<void>;
+  dismissInstallFailure(): Promise<void>;
   install(): boolean;
   installRequested(): boolean;
   installPaths(): Promise<InstallPaths | null>;
 }
 
-export function updateControls({ makeUpdater, runningVersion, automatic, installFailure, publish, quit, log }: UpdateControlsDeps): UpdateControls {
+export function updateControls({ makeUpdater, runningVersion, automatic, installFailure, clearInstallFailure, publish, quit, log }: UpdateControlsDeps): UpdateControls {
   let lastInstallFailure = installFailure;
   let requested = false;
   const viewOf = (state: UpdateState): UpdateView => ({ runningVersion, automatic: automatic(), state, installFailure: state.phase === 'off' ? null : lastInstallFailure });
   const updater = makeUpdater((state) => publish(viewOf(state)));
+  const forgetInstallFailure = async () => {
+    if (lastInstallFailure === null) return;
+    lastInstallFailure = null;
+    publish(viewOf(updater.state()));
+    await clearInstallFailure();
+  };
   return {
     view: () => viewOf(updater.state()),
-    check: () => {
-      if (lastInstallFailure !== null) {
-        lastInstallFailure = null;
-        publish(viewOf(updater.state()));
-      }
-      return updater.check();
+    check: async () => {
+      await forgetInstallFailure();
+      await updater.check();
     },
     automaticCheck: () => updater.check(),
+    dismissInstallFailure: forgetInstallFailure,
     install: () => {
       if (!updater.requestInstallOnQuit()) return false;
       requested = true;

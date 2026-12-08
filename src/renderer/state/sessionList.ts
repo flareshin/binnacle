@@ -68,6 +68,10 @@ export function withoutSession(sessions: readonly SessionView[], sessionId: stri
   return sessions.some((session) => session.id === sessionId) ? sessions.filter((session) => session.id !== sessionId) : [...sessions];
 }
 
+export function createdSessionToFocus(createdId: string | null, activeSessionId: string | null, renderedIds: readonly string[]): boolean {
+  return createdId !== null && createdId === activeSessionId && renderedIds.includes(createdId);
+}
+
 export function sessionTabId(sessionId: string): string {
   return `session-tab-${sessionId}`;
 }

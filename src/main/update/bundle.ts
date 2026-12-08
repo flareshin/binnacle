@@ -2,10 +2,11 @@ import { execFile } from 'node:child_process';
 import { lstat, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { PREVIOUS_BUNDLE_NAME } from '../../shared/update.ts';
 
 export const APP_BUNDLE_NAME = 'binnacle.app';
 export const STAGING_PREFIX = '.binnacle-update-';
-export const PREVIOUS_BUNDLE_NAME = '.binnacle-previous.app';
+export { PREVIOUS_BUNDLE_NAME };
 const DITTO = '/usr/bin/ditto';
 const PLUTIL = '/usr/bin/plutil';
 const CODESIGN = '/usr/bin/codesign';
@@ -19,6 +20,8 @@ export type RunTool = (file: string, args: readonly string[]) => Promise<{ exitC
 export type InstallPlace = { kind: 'ok'; bundle: string; parent: string } | { kind: 'unsupported'; reason: 'not_a_bundle' | 'translocated' | 'on_a_volume' | 'not_writable' };
 
 export type BundleFailure = 'extract_failed' | 'unexpected_contents' | 'not_a_real_bundle' | 'other_app' | 'other_version' | 'signature_broken';
+
+export const CONTENT_FAILURES: readonly BundleFailure[] = ['unexpected_contents', 'not_a_real_bundle', 'other_app', 'other_version', 'signature_broken'];
 
 export type StagedBundle = { kind: 'staged'; bundle: string; stagingDir: string } | { kind: 'failed'; reason: BundleFailure };
 
@@ -38,13 +41,17 @@ export function installPlace(executable: string, canWrite: (target: string) => b
 }
 
 export async function stageBundle(zipFile: string, stagingDir: string, expected: ExpectedBundle, run: RunTool): Promise<StagedBundle> {
-  const staged = await checkedBundle(zipFile, stagingDir, expected, run);
-  if (staged.kind === 'failed') await removeTree(stagingDir);
-  return staged;
+  let staged: StagedBundle | null = null;
+  try {
+    staged = await checkedBundle(zipFile, stagingDir, expected, run);
+    return staged;
+  } finally {
+    if (staged?.kind !== 'staged') await removeTree(stagingDir);
+  }
 }
 
-export async function removeUpdateLeftovers(parent: string): Promise<string[]> {
-  const leftovers = (await readdir(parent)).filter((name) => name === PREVIOUS_BUNDLE_NAME || name.startsWith(STAGING_PREFIX));
+export async function removeUpdateLeftovers(parent: string, options: { keepPrevious: boolean } = { keepPrevious: false }): Promise<string[]> {
+  const leftovers = (await readdir(parent)).filter((name) => (name === PREVIOUS_BUNDLE_NAME && !options.keepPrevious) || name.startsWith(STAGING_PREFIX));
   for (const name of leftovers) await removeTree(path.join(parent, name));
   return leftovers;
 }

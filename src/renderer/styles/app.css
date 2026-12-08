@@ -1924,6 +1924,12 @@ button.tb-chip.warn[aria-expanded='true'] {
   border-left: 1px solid var(--border);
 }
 
+.side-panel-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .gp-title-row {
   display: flex;
   align-items: baseline;

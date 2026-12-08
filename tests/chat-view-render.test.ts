@@ -49,7 +49,7 @@ test('the composer and the ended footer sit in one dock, which the Jump to lates
 test('a send locks until the request settles, clears the box at once and puts back what the request did not take', () => {
   assert.match(SOURCE, /if \(sendingRef\.current \|\| \(text\.trim\(\) === '' && submittedImages\.length === 0\)\) return;/);
   assert.match(SOURCE, /sendingRef\.current = true;\n\s+setSending\(true\);\n\s+setDraft\(''\);/);
-  assert.match(SOURCE, /\.catch\(\(error: unknown\) => \{[\s\S]*?return false;\n\s+\}\);\n\s+sendingRef\.current = false;\n\s+setSending\(false\);\n\s+setDraft\(\(current\) => keptAfterSend\(text, current, accepted\)\);\n\s+setImages\(\(current\) => keptAfterSend\(submittedImages, current, accepted\)\);/);
+  assert.match(SOURCE, /\.catch\(\(error: unknown\) => \{[\s\S]*?return false;\n\s+\}\);\n\s+sendingRef\.current = false;\n\s+setSending\(false\);\n\s+setDraft\(\(current\) => textAfterSend\(text, current, accepted\)\);\n\s+setImages\(\(current\) => imagesAfterSend\(submittedImages, current, accepted\)\);/);
   assert.match(SOURCE, /disabled=\{sending \|\| \(draft\.trim\(\) === '' && images\.length === 0\)\}>\n\s+\{sending \? 'Sending…' : 'Send'\}/);
   assert.match(render({ phase: 'waiting', estimated: false }), /<button type="button" class="btn-ui" disabled="">Send<\/button>/);
 });

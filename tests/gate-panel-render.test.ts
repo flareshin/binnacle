@@ -30,7 +30,6 @@ test('while keel is being read the rendered gate panel shows checking… in plac
   assert.doesNotMatch(checking, />PASS</);
   assert.doesNotMatch(checking, />recorded</);
   assert.ok((checking.match(/checking…/g) ?? []).length >= 4, checking);
-  assert.match(checking, /aria-busy="true"/);
 
   const settled = render(gatedView(false));
   assert.match(settled, /signed approved/);

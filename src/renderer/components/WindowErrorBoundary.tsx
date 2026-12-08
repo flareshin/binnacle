@@ -7,7 +7,12 @@ interface WindowErrorBoundaryState {
   failed: boolean;
 }
 
-export class WindowErrorBoundary extends Component<{ children: ReactNode }, WindowErrorBoundaryState> {
+interface WindowErrorBoundaryProps {
+  children: ReactNode;
+  onReload: () => void;
+}
+
+export class WindowErrorBoundary extends Component<WindowErrorBoundaryProps, WindowErrorBoundaryState> {
   state: WindowErrorBoundaryState = { failed: false };
 
   static getDerivedStateFromError(): WindowErrorBoundaryState {
@@ -29,7 +34,7 @@ export class WindowErrorBoundary extends Component<{ children: ReactNode }, Wind
         </header>
         <main className="window-error" role="alert">
           <h1 className="welcome-title">{WINDOW_ERROR_TEXT}</h1>
-          <button type="button" className="btn-ui primary" onClick={() => window.location.reload()}>
+          <button type="button" className="btn-ui primary" onClick={this.props.onReload}>
             {RELOAD_WINDOW_LABEL}
           </button>
         </main>

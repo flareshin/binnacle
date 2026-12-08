@@ -288,7 +288,7 @@ const CARDS_CHAT: ChatItem[] = [
     kind: 'question',
     id: 'c7',
     questions: [{ header: 'Session expiry', question: 'Should an expired session be deleted at read time or by a sweep job?', options: ['Delete at read time', 'Sweep job every 5 minutes'] }],
-    answer: null,
+    resolution: null,
   },
 ];
 

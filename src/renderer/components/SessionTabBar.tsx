@@ -3,11 +3,13 @@ import { WORKTREE_OPENER_LABELS, WORKTREE_OPENERS, type SessionKind, type Sessio
 import { scrollEdges, type ScrollEdges } from '../state/layout.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 import { sessionPanelId, sessionTabId } from '../state/sessionList.ts';
+import { focusAfterTabsChanged, observeStripAndTabs } from '../state/tabFocus.ts';
 import { sessionTabMark } from '../state/viewModel.ts';
 import { NewSessionMenu } from './NewSessionMenu.tsx';
 import { tip } from './Tooltip.tsx';
 
 const TAB_SELECTOR = '[role="tab"]';
+const NEW_SESSION_BUTTON_SELECTOR = '.new-tab-btn:not(:disabled)';
 
 interface SessionTabBarProps {
   tabs: SessionView[];
@@ -25,14 +27,16 @@ interface SessionTabBarProps {
 
 export function SessionTabBar({ tabs, activeSessionId, worktreeSelected, refusedReason, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onDismissError }: SessionTabBarProps) {
   const focusableTabId = tabs.some((session) => session.id === activeSessionId) ? activeSessionId : (tabs[0]?.id ?? null);
-  const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.length);
+  const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\n'));
+  const barRef = useRef<HTMLDivElement>(null);
+  useFocusAfterTabClosed(tabs, focusableTabId, barRef);
   useEffect(() => {
     if (activeSessionId !== null) document.getElementById(sessionTabId(activeSessionId))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeSessionId]);
 
   return (
     <>
-      <div className="tab-bar">
+      <div className="tab-bar" ref={barRef}>
         <div
           ref={stripRef}
           className="tab-strip"
@@ -91,7 +95,7 @@ function useScrollEdges<T extends HTMLElement>(contentKey: unknown): [RefObject<
     const update = () => setEdges(scrollEdges(element.scrollLeft, element.scrollWidth, element.clientWidth));
     update();
     const observer = new ResizeObserver(update);
-    observer.observe(element);
+    observeStripAndTabs(element, observer);
     element.addEventListener('scroll', update, { passive: true });
     return () => {
       observer.disconnect();
@@ -99,6 +103,19 @@ function useScrollEdges<T extends HTMLElement>(contentKey: unknown): [RefObject<
     };
   }, [contentKey]);
   return [ref, edges];
+}
+
+function useFocusAfterTabClosed(tabs: readonly SessionView[], focusableTabId: string | null, barRef: RefObject<HTMLDivElement | null>): void {
+  const previousIds = useRef<readonly string[]>([]);
+  const ids = tabs.map((session) => session.id);
+  const idsKey = ids.join('\n');
+  useEffect(() => {
+    const focusLost = document.activeElement === null || document.activeElement === document.body;
+    const target = focusAfterTabsChanged(previousIds.current, ids, focusLost);
+    previousIds.current = ids;
+    if (target === 'selected-tab' && focusableTabId !== null) document.getElementById(sessionTabId(focusableTabId))?.focus();
+    else if (target === 'new-session-button') barRef.current?.querySelector<HTMLElement>(NEW_SESSION_BUTTON_SELECTOR)?.focus();
+  }, [idsKey]);
 }
 
 interface SessionTabProps {

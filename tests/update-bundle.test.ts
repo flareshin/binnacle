@@ -102,3 +102,21 @@ test('leftovers that hold an app.asar archive are removed whole, by a tool outsi
   assert.match(source, /runFile\(RM, \['-rf', '--', target\]/);
   assert.doesNotMatch(source, /\brm\b[^;]*from 'node:fs/);
 });
+
+test('a staging step that throws still removes its staging folder before the error goes on', async () => {
+  const dir = scratch();
+  const zip = zipOf(makeBundle(path.join(dir, 'src'), '0.2.0'), path.join(dir, 'update.zip'));
+  const stagingDir = path.join(dir, '.binnacle-update-t');
+  await assert.rejects(stageBundle(zip, stagingDir, EXPECTED, async () => {
+    throw new Error('ditto could not start');
+  }), /ditto could not start/);
+  assert.equal(existsSync(stagingDir), false);
+});
+
+test('after an install that could not put the previous app back, the previous bundle is kept so the failure text stays true; staging folders still go', async () => {
+  const applications = scratch();
+  makeBundle(applications, '0.1.0', { name: '.binnacle-previous.app' });
+  mkdirSync(path.join(applications, '.binnacle-update-a'));
+  assert.deepEqual(await removeUpdateLeftovers(applications, { keepPrevious: true }), ['.binnacle-update-a']);
+  assert.deepEqual(readdirSync(applications), ['.binnacle-previous.app']);
+});
