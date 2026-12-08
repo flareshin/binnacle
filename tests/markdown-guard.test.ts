@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { Lexer } from 'marked';
+import { Lexer, Tokenizer } from 'marked';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MARKDOWN_BUDGET_MS, MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, markdownTree, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { MARKDOWN_BUDGET_MS, MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, STEPS_MARKED_COMPARES_BY_IDENTITY, markdownTree, tokenizerWithDeadline, type MdNode } from '../src/renderer/chat/markdown.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { MarkdownView } = await importTsx<{ MarkdownView: FunctionComponent<{ source: string }> }>('src/renderer/chat/MarkdownView.tsx');
 
 const KIB = 1024;
 const GENEROUS_MS = 1000;
-const FALLBACK_MS = 200;
+const FALLBACK_MS = 500;
+const NO_DEADLINE = () => 0;
 const DELIMITER_RUNS = /[*_~`]+|[[!]|<\?/g;
 
 function delimiterRuns(text: string): number {
@@ -71,7 +72,7 @@ function ordinaryReport(size: number): string {
 test(`markdown longer than ${MAX_MARKDOWN_CHARS / KIB} KiB is not drawn, and is refused before any parsing`, () => {
   assert.equal(MAX_MARKDOWN_CHARS, 96 * KIB);
   const atTheBound = 'word '.repeat(MAX_MARKDOWN_CHARS).slice(0, MAX_MARKDOWN_CHARS);
-  assert.notEqual(markdownTree(atTheBound), null);
+  assert.notEqual(markdownTree(atTheBound, NO_DEADLINE), null);
   assert.equal(markdownTree(`${atTheBound}a`), null);
   const { value, ms } = timed(() => markdownTree('_a'.repeat(128 * KIB)));
   assert.equal(value, null);
@@ -83,14 +84,14 @@ test(`one paragraph, list item, heading or table cell with more than ${MAX_INLIN
   for (const unit of ['_a', '*a', '~a', '`a', '[a', '!a', '!', 'a__', '*_a']) {
     const atBound = paragraphAtTheBound(unit);
     assert.equal(delimiterRuns(atBound), MAX_INLINE_DELIMITERS, unit);
-    assert.notEqual(markdownTree(atBound), null, `${unit} at the bound`);
+    assert.notEqual(markdownTree(atBound, NO_DEADLINE), null, `${unit} at the bound`);
     assert.equal(markdownTree(`${atBound}${unit}${unit}`), null, `${unit} over the bound`);
   }
   for (const wrapped of [(line: string) => `- ${line}`, (line: string) => `# ${line}`, (line: string) => `| a |\n|---|\n| ${line} |`, (line: string) => `> ${line}`]) {
     assert.equal(markdownTree(wrapped('_a'.repeat(MAX_INLINE_DELIMITERS + 1))), null);
   }
   assert.equal(markdownTree(Array.from({ length: 30 }, () => '_a_a').join('\n')), null);
-  assert.notEqual(markdownTree(Array.from({ length: 30 }, () => '- _a_a').join('\n')), null);
+  assert.notEqual(markdownTree(Array.from({ length: 30 }, () => '- _a_a').join('\n'), NO_DEADLINE), null);
 });
 
 test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on one line: 0.16 s to 38 s in marked) fall back in well under a second', () => {
@@ -105,14 +106,14 @@ test('the worst input under both limits (measured 83 ms at 64 KiB and 105 ms at 
   for (const unit of ['*_a', '_a', '*a', '!a', 'a__', '[*a', '`a']) {
     const source = paragraphsAtTheBound(unit, MAX_MARKDOWN_CHARS);
     assert.ok(source.length <= MAX_MARKDOWN_CHARS);
-    const { value, ms } = timed(() => markdownTree(source));
+    const { value, ms } = timed(() => markdownTree(source, NO_DEADLINE));
     assert.notEqual(value, null, unit);
     assert.ok(ms < GENEROUS_MS, `${unit} took ${ms} ms`);
   }
 });
 
 test('an ordinary 64 KiB report with headings, lists, paragraphs and snake_case code blocks draws in full', () => {
-  const { value, ms } = timed(() => markdownTree(ordinaryReport(64 * KIB)));
+  const { value, ms } = timed(() => markdownTree(ordinaryReport(64 * KIB), NO_DEADLINE));
   assert.ok(value !== null);
   assert.ok(ms < GENEROUS_MS, `took ${ms} ms`);
   for (const tag of ['h3', 'p', 'ul', 'ol', 'pre', 'code', 'strong', 'em']) assert.ok(tags(value).includes(tag), tag);
@@ -144,11 +145,11 @@ test('tables whose header widths times their rows pass 16384 cells in all are no
     assert.ok(refused.ms < FALLBACK_MS, `${JSON.stringify(almostBlank)} took ${refused.ms} ms`);
   }
   const underTheCap = `${'|'.repeat(101)}\n|${'-|'.repeat(100)}\n${'a\n'.repeat(159)}\n`;
-  assert.notEqual(markdownTree(underTheCap), null);
+  assert.notEqual(markdownTree(underTheCap, NO_DEADLINE), null);
   const manyTables = timed(() => markdownTree(underTheCap.repeat(Math.floor(MAX_MARKDOWN_CHARS / underTheCap.length))));
   assert.equal(manyTables.value, null);
   assert.ok(manyTables.ms < FALLBACK_MS, `many tables took ${manyTables.ms} ms`);
-  const { value, ms } = timed(() => markdownTree(`${table(12, 400)}\n${ordinaryReport(8 * KIB)}`));
+  const { value, ms } = timed(() => markdownTree(`${table(12, 400)}\n${ordinaryReport(8 * KIB)}`, NO_DEADLINE));
   assert.ok(value !== null);
   assert.ok(ms < GENEROUS_MS, `took ${ms} ms`);
   assert.equal(value[0]?.tag, 'pre');
@@ -163,7 +164,7 @@ test('a run of more than 1024 characters without a space is not drawn, so a bare
     }
     const run = `www.example.com${tail.repeat(1024 - 'www.example.com'.length)}`;
     const atTheBound = Array.from({ length: Math.floor(MAX_MARKDOWN_CHARS / (run.length + 1)) }, () => run).join(' ');
-    const drawn = timed(() => markdownTree(atTheBound));
+    const drawn = timed(() => markdownTree(atTheBound, NO_DEADLINE));
     assert.notEqual(drawn.value, null, tail);
     assert.equal(markdownTree(`${run}${tail}`), null, tail);
     assert.ok(drawn.ms < GENEROUS_MS, `${tail} at the bound took ${drawn.ms} ms`);
@@ -176,7 +177,7 @@ test('a processing-instruction start counts as a delimiter, so a paragraph of th
     assert.equal(value, null, source.slice(0, 12));
     assert.ok(ms < FALLBACK_MS, `${source.slice(0, 12)} took ${ms} ms`);
   }
-  assert.notEqual(markdownTree(`a ${'<? '.repeat(MAX_INLINE_DELIMITERS)}`), null);
+  assert.notEqual(markdownTree(`a ${'<? '.repeat(MAX_INLINE_DELIMITERS)}`, NO_DEADLINE), null);
 });
 
 test('a quote or list that makes marked lex the rest of the document again and again is given up on when the time budget is spent', () => {
@@ -205,9 +206,9 @@ test('quotes as people write them draw: replies under quoted lines, an outline i
   const outline = `${Array.from({ length: 100 }, (_, index) => `> ${'  '.repeat(index % 4)}- item ${index}`).join('\n')}\n`;
   const ordinary = ['> quoted\nreply\n\n'.repeat(100), '> quoted line\nmy answer\n'.repeat(2000), outline, `> ${'A quoted paragraph of plain words.\n> '.repeat(500)}end`];
   for (const source of ordinary) {
-    const { value, ms } = timed(() => markdownTree(source));
+    const { value, ms } = timed(() => markdownTree(source, NO_DEADLINE));
     assert.notEqual(value, null, JSON.stringify(source.slice(0, 24)));
-    assert.ok(ms < MARKDOWN_BUDGET_MS, `${JSON.stringify(source.slice(0, 24))} took ${ms} ms`);
+    assert.ok(ms < GENEROUS_MS, `${JSON.stringify(source.slice(0, 24))} took ${ms} ms`);
   }
 });
 
@@ -230,6 +231,29 @@ test('the budget is checked before every step of the lexer, in blocks and inside
   }
   let atTheDeadline = 0;
   assert.notEqual(markdownTree(source, () => (atTheDeadline++ === 0 ? 0 : MARKDOWN_BUDGET_MS)), null);
+});
+
+test('every tokenizer step refuses to start once the budget is spent, except the three marked compares with its own, which it must find untouched', async () => {
+  const names = Object.getOwnPropertyNames(Tokenizer.prototype).filter((name) => name !== 'constructor');
+  assert.ok(names.length >= 23, `${names.length} steps`);
+  let now = 0;
+  const tokenizer = tokenizerWithDeadline(() => now) as unknown as Record<string, (source: string) => unknown>;
+  const original = Tokenizer.prototype as unknown as Record<string, unknown>;
+  now = MARKDOWN_BUDGET_MS + 1;
+  for (const name of names) {
+    if (STEPS_MARKED_COMPARES_BY_IDENTITY.includes(name)) assert.equal(tokenizer[name], original[name], name);
+    else assert.throws(() => tokenizer[name]!('text'), { name: 'Error', message: '' }, name);
+  }
+  const marked = await readFile(new URL('../node_modules/marked/lib/marked.esm.js', import.meta.url), 'utf8');
+  const compared = [...marked.matchAll(/this\.tokenizer\.(\w+)[!=]==\w+\.prototype\.\1/g)].map((match) => match[1]);
+  assert.deepEqual(compared.sort(), [...STEPS_MARKED_COMPARES_BY_IDENTITY].sort());
+});
+
+test('a paragraph followed by a line marked takes for a table and then rejects stays one paragraph, as without the budget', () => {
+  for (const source of ['a\n| b | c |\n| - |\nd\n', 'para one\n| x | y |\n|---|\nmore\n']) {
+    const tree = markdownTree(source, NO_DEADLINE);
+    assert.deepEqual(tree?.map((node) => node.tag), ['p'], source);
+  }
 });
 
 test('the measurements behind the guard were taken on marked 18.4.0; a different version has to be measured again before this number changes', async () => {

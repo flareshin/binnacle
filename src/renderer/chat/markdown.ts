@@ -26,6 +26,7 @@ const BLOCK_MARKER = />|[*+-]|\d{1,9}[.)]/g;
 const DELIMITER_RUN = /[*_~`]+|[[!]|<\?/g;
 const BLANK_LINE = /^ *$/;
 export const MARKDOWN_BUDGET_MS = 250;
+export const STEPS_MARKED_COMPARES_BY_IDENTITY: readonly string[] = ['paragraph', 'emStrong', 'del'];
 const LINE_BREAKS = /\r\n?/g;
 
 export type Clock = () => number;
@@ -81,13 +82,13 @@ function tableIsTooLarge(lines: readonly string[]): boolean {
   return false;
 }
 
-function tokenizerWithDeadline(clock: Clock): Tokenizer {
+export function tokenizerWithDeadline(clock: Clock): Tokenizer {
   const deadline = clock() + MARKDOWN_BUDGET_MS;
   const tokenizer = new Tokenizer();
   const steps = tokenizer as unknown as Record<string, (...args: unknown[]) => unknown>;
   for (const name of Object.getOwnPropertyNames(Tokenizer.prototype)) {
     const step = steps[name];
-    if (name === 'constructor' || typeof step !== 'function') continue;
+    if (name === 'constructor' || typeof step !== 'function' || STEPS_MARKED_COMPARES_BY_IDENTITY.includes(name)) continue;
     steps[name] = (...args) => {
       if (clock() > deadline) throw new MarkdownBudgetSpent();
       return step.apply(tokenizer, args);
