@@ -8,6 +8,7 @@ export interface KeelCheckView {
   label: string;
   ok: boolean;
   detail: string;
+  reported?: string[];
 }
 
 export type KeelRegistryView = { kind: 'none' } | { kind: 'rows'; count: number } | { kind: 'broken'; detail: string };

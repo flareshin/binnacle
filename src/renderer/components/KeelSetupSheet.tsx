@@ -58,6 +58,16 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
             <span className="keel-check-label">{check.label}</span>
             <span className="keel-check-state">{check.ok ? 'pass' : 'missing'}</span>
             <span className="keel-check-detail">{check.detail}</span>
+            {check.reported !== undefined && check.reported.length > 0 && (
+              <>
+                <span className="keel-check-detail">bin/link reported:</span>
+                {check.reported.map((line, index) => (
+                  <span className="keel-check-detail" key={index}>
+                    {line}
+                  </span>
+                ))}
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -66,6 +76,7 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
         {view.installAvailable
           ? 'Install keel opens Terminal.app and runs the install script bundled with binnacle. It prints each command, skips steps already done and stops at the first failure.'
           : 'Install runs only from the packaged app. Copy the commands and run them in Terminal.app.'}{' '}
+        {view.status === 'link_drift' && 'Install keel never passes --force or --adopt, so whatever bin/link refuses to overwrite stays as it is. '}
         These are the commands from keel&apos;s README:
       </p>
       <pre className="keel-commands">{KEEL_README_COMMANDS}</pre>

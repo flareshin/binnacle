@@ -186,7 +186,7 @@ function pluginDirsFinding(file: string, env: Record<string, unknown>, policy: S
   return value === policy.confirmedPluginDirs ? null : { kind: 'plugin_dirs_unconfirmed', file, value };
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

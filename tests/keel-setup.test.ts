@@ -141,6 +141,56 @@ test('without a checkout, bin/link is not run and both the checkout and link che
   assert.equal(detection.missing, true);
 });
 
+async function linkReported(stdout: string, exitCode: number | null = 1): Promise<string[] | undefined> {
+  const world = installedWorld();
+  world.linkCheck = { exitCode, stdout };
+  return (await detectKeel(probe(world).deps)).checks.find((check) => check.id === 'link')?.reported;
+}
+
+test('a drifted link check carries what bin/link printed, one line per problem and per pending change, and keeps its exit-code detail', async () => {
+  const stdout =
+    '{"actions":[{"op":"symlink","path":"/Users/owner/.claude/bin/keel"}],"problems":[{"kind":"settings-drift","path":"/Users/owner/.claude/settings.json","detail":"permissions.allow: live=3 merged=2 only_live=1 only_merged=0; permissions changed since the last --write (--force overwrites)"}]}\n';
+  const world = installedWorld();
+  world.linkCheck = { exitCode: 1, stdout };
+  const link = (await detectKeel(probe(world).deps)).checks.find((check) => check.id === 'link')!;
+  assert.equal(link.detail, 'exit 1 (drift)');
+  assert.deepEqual(link.reported, [
+    'settings-drift: /Users/owner/.claude/settings.json: permissions.allow: live=3 merged=2 only_live=1 only_merged=0; permissions changed since the last --write (--force overwrites)',
+    'pending symlink: /Users/owner/.claude/bin/keel',
+  ]);
+});
+
+test('output that is not the shape bin/link prints adds no line, and the check still reads as drift', async () => {
+  for (const stdout of ['', 'not json', '[]', 'null', '{"problems":"x","actions":7}', '{"problems":[1,null,"x",{"kind":1,"path":"/p","detail":"d"},{"kind":"k","path":"/p"}],"actions":[{"op":"symlink"},{"path":"/p"}]}']) {
+    assert.deepEqual(await linkReported(stdout), [], stdout);
+  }
+  const world = installedWorld();
+  world.linkCheck = { exitCode: 1, stdout: 'not json' };
+  const detection = await detectKeel(probe(world).deps);
+  assert.equal(detection.status, 'link_drift');
+  assert.equal(detection.checks.find((check) => check.id === 'link')!.detail, 'exit 1 (drift)');
+});
+
+test('reported lines are capped in number and length and carry no control character', async () => {
+  const problems = Array.from({ length: 100 }, (_, index) => ({ kind: `k${index}`, path: '/p', detail: 'd' }));
+  const many = await linkReported(JSON.stringify({ actions: [], problems }));
+  assert.equal(many!.length, 7);
+  assert.equal(many![0], 'k0: /p: d');
+  assert.equal(many![6], 'and 94 more');
+  const hostile = await linkReported(JSON.stringify({ actions: [], problems: [{ kind: 'a\u001b[31mb\nc', path: '/p\u0000q\u202e', detail: 'x'.repeat(5000) }] }));
+  assert.equal(hostile!.length, 1);
+  assert.equal(hostile![0]!.length, 300);
+  assert.ok(hostile![0]!.startsWith('a [31mb c: /p q : xxx'), hostile![0]);
+  assert.ok(hostile![0]!.endsWith('…'));
+  assert.doesNotMatch(hostile![0]!, /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
+});
+
+test('only a finished run that exits 1 carries reported lines', async () => {
+  const stdout = '{"actions":[],"problems":[{"kind":"k","path":"/p","detail":"d"}]}';
+  assert.deepEqual(await linkReported(stdout, 1), ['k: /p: d']);
+  for (const exitCode of [0, 2, 3, 70, null]) assert.equal(await linkReported(stdout, exitCode), undefined, String(exitCode));
+});
+
 test('the link check names its exit code; node and jq name what they found', async () => {
   const world = installedWorld();
   world.linkCheck = { exitCode: 1, stdout: '' };

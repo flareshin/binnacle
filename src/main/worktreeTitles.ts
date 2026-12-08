@@ -4,7 +4,7 @@ import type { Logger } from './log.ts';
 
 export const MAX_TITLE_CHARS = 80;
 
-const UNSHOWN_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\u2800\u3164\ufeff\uffa0\u{e0000}-\u{e007f}]/gu;
+export const UNSHOWN_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\u2800\u3164\ufeff\uffa0\u{e0000}-\u{e007f}]/gu;
 const STATE_MARKS = /[\u26bf\u25cf\u25b2\u25cc]/g;
 const VISIBLE_CHAR = /[\p{L}\p{N}\p{P}\p{S}]/u;
 

@@ -117,6 +117,30 @@ test('the title bar shows the keel: not installed chip only while keel is missin
   assert.doesNotMatch(drift, /not installed/);
 });
 
+const DRIFT_LINE = 'settings-drift: /Users/owner/.claude/settings.json: permissions.allow: live=3 merged=2';
+
+function driftView(reported: string[] | undefined) {
+  return readView({ status: 'link_drift', checks: CHECKS.map((check) => (check.id === 'link' ? { ...check, ok: false, reported } : { ...check, ok: true })) });
+}
+
+test('a drifted link row shows what bin/link reported as text under its exit code, named as bin/link output', () => {
+  const html = renderSheet(driftView([DRIFT_LINE, '<b>pending</b> symlink: /x']));
+  const row = /<li class="keel-check" data-check="link"[^>]*>(.*?)<\/li>/.exec(html)![1]!;
+  assert.match(row, /<span class="keel-check-detail">exit 1 \(drift\)<\/span><span class="keel-check-detail">bin\/link reported:<\/span>/);
+  assert.ok(row.includes(`<span class="keel-check-detail">${DRIFT_LINE}</span>`), row);
+  assert.ok(row.includes('<span class="keel-check-detail">&lt;b&gt;pending&lt;/b&gt; symlink: /x</span>'), row);
+  for (const none of [driftView(undefined), driftView([])]) assert.doesNotMatch(renderSheet(none), /bin\/link reported/);
+  assert.equal(renderSheet(driftView([DRIFT_LINE])).match(/bin\/link reported:/g)?.length, 1);
+});
+
+test('only the drift sheet says Install keel never forces a write, since Install reruns the link write and bin/link may refuse it', () => {
+  const sentence = /Install keel never passes --force or --adopt, so whatever bin\/link refuses to overwrite stays as it is\./;
+  assert.match(renderSheet(driftView([DRIFT_LINE])), sentence);
+  assert.match(renderSheet(driftView(undefined)), sentence);
+  assert.doesNotMatch(renderSheet(readView()), sentence);
+  assert.doesNotMatch(renderSheet(readView(INSTALLED)), sentence);
+});
+
 test('link drift gets its own sheet title and wording, still refusing like missing', () => {
   const html = renderSheet(readView({ status: 'link_drift' }));
   assert.match(html, /<h1[^>]*>keel&#x27;s links have drifted<\/h1>/);
