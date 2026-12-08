@@ -53,7 +53,9 @@ const HANGUL_CELLS = 2;
 const HELD_SIGN = /\?(?=[?)"'/!.,:;\]}])|-(?=[?)/!.,:;$\]}])/.source;
 const BREAKING_SIGN = /\?(?![?)"'/!.,:;\]}])|-(?![?)/!.,:;$\]}])/.source;
 const WORD_PART = `(?:[^\\s?${HANGUL}-]|${HELD_SIGN})`;
-const BREAK_PIECES = new RegExp(`\\s+|[${HANGUL}]|${WORD_PART}*(?:${BREAKING_SIGN})|${WORD_PART}+`, 'g');
+const WORD = `${WORD_PART}*(?:${BREAKING_SIGN})|${WORD_PART}+`;
+const HELD_AFTER_HANGUL = '[/.),?!:;\\]}-]';
+const BREAK_PIECES = new RegExp(`\\s+|[${HANGUL}](?:(?=${HELD_AFTER_HANGUL})(?:${WORD}))?|${WORD}`, 'g');
 const HANGUL_LETTER = new RegExp(`[${HANGUL}]`, 'g');
 
 const NEUTRAL_MARK = '<span class="neutral-mark" aria-hidden="true">◇</span>';
@@ -132,7 +134,6 @@ function rowHtml(row: OwnerWindowRow): string {
   const value = row.underReview ? `<span class="kv-v owner-window-review">${escapeHtml(row.value)}</span>` : `<span class="kv-v">${escapeHtml(row.value)}</span>`;
   return `<div class="kv-row"><span class="kv-k">${NEUTRAL_MARK} ${escapeHtml(row.key)}</span>${value}</div>`;
 }
-
 
 function blockHeight(block: OwnerWindowBlock, next: OwnerWindowBlock | undefined): number {
   if (block.kind === 'rows') return block.rows.reduce((height, row) => height + rowHeight(row), 0);

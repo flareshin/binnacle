@@ -443,8 +443,11 @@ test('the height counts the lines a value wraps into: a run of spaces hangs at t
   }
   assert.equal(sized(...four, box(`aaaa--!${'b'.repeat(90)}`)) - sized(...four, box('x')), 2 * 16);
   assert.equal(sized(...four, box(`aaaa?-/${'b'.repeat(90)}`)) - sized(...four, box('x')), 2 * 16);
-  const literalMark = `${'x'.repeat(30)} ${'a'.repeat(22)}\u2423${'b'.repeat(10)} ${'q'.repeat(45)}`;
-  assert.equal(sized(...four, { key: 'value', value: literalMark }) - sized(...four, { key: 'value', value: '/a' }), 2 * 16);
+  for (const [held, extraLines] of [['/', 2], ['.', 2], [')', 2], [',', 2], ['-', 1], ['?', 1]] as const) {
+    const glued = `/Users/\uc0ac${held}${'b'.repeat(62)}`;
+    assert.equal(sized(...four, { key: 'file', value: glued }) - sized(...four, { key: 'file', value: '/a' }), extraLines * 16, held);
+  }
+  assert.equal(sized(...four, { key: 'file', value: `/Users/\uc0acx${'b'.repeat(62)}` }) - sized(...four, { key: 'file', value: '/a' }), 16);
   assert.equal(sized(...four, reviewRow(' '.repeat(400))), sized(...four, reviewRow('/a')));
   assert.equal(sized(...four, box('\uac00'.repeat(33))), sized(...four, box('x')));
   assert.equal(sized(...four, box('\uac00'.repeat(34))) - sized(...four, box('x')), 16);

@@ -315,6 +315,24 @@ test('a file path with Hangul syllables, composed or as the jamo that compose on
     assert.equal(fileLine(shown), `file: /Users/\uc0ac${escape}/settings.json`, escape);
     assert.equal(textOf(shown).split('\n')[0], fileWarning, escape);
   }
+  const lone: Array<[string, string]> = [
+    ['\u115f\u1175b', '\\u{115F}\\u{1175}b'],
+    ['\u110b\u1160wner', '\\u{110B}\\u{1160}wner'],
+    ['\uac00\u11f0b', '\uac00\\u{11F0}b'],
+    ['\u1100\u1161\u11c3', '\u1100\u1161\\u{11C3}'],
+    ['\u1113\u1161', '\\u{1113}\\u{1161}'],
+    ['\u1100\u1176', '\\u{1100}\\u{1176}'],
+    ['\u{1f600}x\u1175s', '\\u{1F600}x\\u{1175}s'],
+  ];
+  for (const [hidden, escape] of lone) {
+    const shown = withFile(`/a/${hidden}`);
+    assert.equal(fileLine(shown), `file: /a/${escape}`, escape);
+    assert.equal(textOf(shown).split('\n')[0], fileWarning, escape);
+  }
+  const afterAstral = withFile('/a/\u{1f600}\u110b\u1175s');
+  assert.equal(fileLine(afterAstral), 'file: /a/\\u{1F600}\u110b\u1175s');
+  const refusedValue = credentialHelperDialog({ file: '/Users/owner/settings.json', key: 'apiKeyHelper', value: `/bin/\ud55c\uae00\u3163 ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz')}` });
+  assert.ok(textOf(refusedValue).includes('/bin/\ud55c\uae00\\u{3163} [Anthropic API key hidden]'));
   const inValue = credentialHelperDialog({ file: '/Users/owner/settings.json', key: 'apiKeyHelper', value: '/bin/\ud55c\uae00' });
   assert.ok(textOf(inValue).includes('value: /bin/\ud55c\uae00'));
   assert.ok(!textOf(inValue).includes('Contains non-ASCII characters'));
