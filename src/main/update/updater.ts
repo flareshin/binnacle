@@ -4,6 +4,7 @@ import type { UpdateState, UpdateStep } from '../../shared/update.ts';
 import type { Logger } from '../log.ts';
 import { checkStagedBundle, CONTENT_FAILURES, PREVIOUS_BUNDLE_NAME, stageBundle, STAGING_PREFIX, type InstallPlace, type RunTool } from './bundle.ts';
 import { DEFAULT_FETCH_RULES, downloadVerified, fetchSmall, type DownloadResult, type FetchRules, type FetchUrl } from './download.ts';
+import type { InstallFailureReason } from './installHelper.ts';
 import { keptZipMatches, readKeptRecord, writeKeptRecord } from './keptDownload.ts';
 import { judgeManifest, MAX_MANIFEST_BYTES, type RunningApp, type UpdateManifest } from './manifest.ts';
 
@@ -37,6 +38,12 @@ export interface InstallPaths {
   staged: string;
   previous: string;
 }
+
+export type InstallRefusal = Extract<InstallFailureReason, 'check_failed' | 'tool_failed'>;
+
+export type InstallCheck = { kind: 'install'; paths: InstallPaths } | { kind: 'refused'; reason: InstallRefusal };
+
+export const NOTHING_STAGED: InstallCheck = { kind: 'refused', reason: 'check_failed' };
 
 export class Updater {
   readonly #deps: UpdaterDeps;
@@ -73,18 +80,18 @@ export class Updater {
     return true;
   }
 
-  async installPaths(): Promise<InstallPaths | null> {
+  async installPaths(): Promise<InstallCheck> {
     const { place, run, running } = this.#deps;
     const staged = this.#staged;
-    if (!this.#installOnQuit || staged === null || place.kind !== 'ok' || this.#state.phase !== 'ready') return null;
+    if (!this.#installOnQuit || staged === null || place.kind !== 'ok' || this.#state.phase !== 'ready') return NOTHING_STAGED;
     const failure = await checkStagedBundle(staged, { bundleId: running.bundleId, version: this.#state.version }, run);
     if (failure !== null) {
       this.#installOnQuit = false;
       this.#staged = null;
       this.#fail('install', failure);
-      return null;
+      return { kind: 'refused', reason: failure === 'tool_failed' ? 'tool_failed' : 'check_failed' };
     }
-    return { installed: place.bundle, staged, previous: path.join(place.parent, PREVIOUS_BUNDLE_NAME) };
+    return { kind: 'install', paths: { installed: place.bundle, staged, previous: path.join(place.parent, PREVIOUS_BUNDLE_NAME) } };
   }
 
   async #checkAndStage(parent: string, trigger: CheckTrigger): Promise<void> {

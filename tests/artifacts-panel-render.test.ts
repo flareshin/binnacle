@@ -128,7 +128,7 @@ test('markdown that nests deeper than the renderer can take is shown as plain te
   for (const hostile of ['- '.repeat(5000) + 'x', '1. '.repeat(5000) + 'x', '> - '.repeat(3000) + 'x', '>'.repeat(100_000), `${' '.repeat(4000)}- deep`]) {
     const html = detail({ kind: 'text', format: 'markdown', text: hostile, cut: false });
     assert.match(html, /<pre class="artifact-content artifact-pre" role="region"/);
-    assert.match(html, /Shown as plain text: the markdown is longer, denser or more deeply nested than binnacle draws\./);
+    assert.match(html, /Shown as plain text: this markdown is past a limit binnacle sets for drawing it\./);
     assert.doesNotMatch(html, /class="md"/);
   }
 });

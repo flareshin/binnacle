@@ -3,13 +3,24 @@ import { open, rm, type FileHandle } from 'node:fs/promises';
 
 export interface FetchedBody {
   status: number;
-  url: string | null;
   chunks: AsyncIterable<Uint8Array>;
 }
 
-export type FetchUrl = (url: string, signal?: AbortSignal) => Promise<FetchedBody>;
+export type FollowHop = (to: string) => boolean;
 
-export type DownloadFailure = 'not_https' | 'redirected_off_https' | 'http_status' | 'too_large' | 'too_small' | 'hash_mismatch' | 'network' | 'stalled';
+export type FetchUrl = (url: string, signal: AbortSignal, followHop: FollowHop) => Promise<FetchedBody>;
+
+export type DownloadFailure =
+  | 'not_https'
+  | 'redirected_off_https'
+  | 'redirect_loop'
+  | 'too_many_redirects'
+  | 'http_status'
+  | 'too_large'
+  | 'too_small'
+  | 'hash_mismatch'
+  | 'network'
+  | 'stalled';
 
 export type DownloadResult = { kind: 'saved' } | { kind: 'failed'; reason: DownloadFailure; detail: string };
 
@@ -29,6 +40,7 @@ export interface FetchRules {
 }
 
 export const STALL_MS = 60 * 1000;
+export const MAX_REDIRECTS = 5;
 const HTTP_OK = 200;
 const LOOPBACK_HOST = '127.0.0.1';
 const SYSTEM_TIMER: StallTimer = { set: (run, delayMs) => setTimeout(run, delayMs), clear: (handle) => clearTimeout(handle as NodeJS.Timeout) };
@@ -119,15 +131,43 @@ export function isAllowedUrl(url: string, allowLoopbackHttp: boolean): boolean {
   }
 }
 
+export interface RedirectHops {
+  follow: FollowHop;
+  refusal(): DownloadResult | null;
+}
+
+export function redirectHops(start: string, allowLoopbackHttp: boolean): RedirectHops {
+  const visited = new Set([start]);
+  let refusal: DownloadResult | null = null;
+  return {
+    follow: (to) => {
+      refusal ??= hopRefusal(to, visited, allowLoopbackHttp);
+      visited.add(to);
+      return refusal === null;
+    },
+    refusal: () => refusal,
+  };
+}
+
+function hopRefusal(to: string, visited: ReadonlySet<string>, allowLoopbackHttp: boolean): DownloadResult | null {
+  if (!isAllowedUrl(to, allowLoopbackHttp)) return failed('redirected_off_https', to);
+  if (visited.has(to)) return failed('redirect_loop', to);
+  const hopsFollowed = visited.size - 1;
+  if (hopsFollowed >= MAX_REDIRECTS) return failed('too_many_redirects', `more than ${MAX_REDIRECTS} redirects, the next to ${to}`);
+  return null;
+}
+
 async function openAllowed(fetchUrl: FetchUrl, url: string, rules: FetchRules, abort: AbortController): Promise<FetchedBody | DownloadResult> {
   if (!isAllowedUrl(url, rules.allowLoopbackHttp)) return failed('not_https', url);
+  const hops = redirectHops(url, rules.allowLoopbackHttp);
   let fetched: FetchedBody;
   try {
-    fetched = await withinStall(fetchUrl(url, abort.signal), rules.timer, abort);
+    fetched = await withinStall(fetchUrl(url, abort.signal, hops.follow), rules.timer, abort);
   } catch (error) {
-    return failedRead(error);
+    return hops.refusal() ?? failedRead(error);
   }
-  if (fetched.url !== null && !isAllowedUrl(fetched.url, rules.allowLoopbackHttp)) return failed('redirected_off_https', fetched.url);
+  const refused = hops.refusal();
+  if (refused !== null) return refused;
   return fetched.status === HTTP_OK ? fetched : failed('http_status', String(fetched.status));
 }
 

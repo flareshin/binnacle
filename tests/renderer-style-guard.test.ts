@@ -112,6 +112,21 @@ test('text is never muted by opacity, a filter or a translucent color; opacity a
   for (const color of textColors) assert.ok(allowed.has(color), `color: ${color}`);
 });
 
+test('every modal backdrop, sheets, the command palette and the full output viewer, dims with the one scrim token, and in both themes the sheet surface stands clear of the dimmed window', () => {
+  const backdrops = innermostRules(CSS).filter((rule) => rule.selector.endsWith('::backdrop'));
+  assert.deepEqual(backdrops.map((rule) => rule.selector), ['.full-output::backdrop', 'dialog.sheet::backdrop', '.palette::backdrop']);
+  for (const rule of backdrops) assert.match(rule.body, /\n  background: var\(--scrim\);\n/, rule.selector);
+  const scrim = /--scrim: light-dark\(rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\), rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)\);/.exec(CSS);
+  assert.ok(scrim);
+  const hex = (channels: string[]) => `#${channels.map((channel) => Number(channel).toString(16).padStart(2, '0')).join('')}`;
+  const tokens = colorTokens();
+  const themed = { light: { color: hex(scrim.slice(1, 4)), alpha: Number(scrim[4]) }, dark: { color: hex(scrim.slice(5, 8)), alpha: Number(scrim[8]) } };
+  const dimmed = (theme: (typeof THEMES)[number]) => over(themed[theme].color, themed[theme].alpha, tokens.get('bg-app')![theme]);
+  assert.ok(contrast(tokens.get('bg-app')!.light, dimmed('light')) >= 3, 'the light window dims to a third of its brightness or less');
+  assert.ok(contrast(tokens.get('bg-panel')!.light, dimmed('light')) >= 3, 'a light sheet stands 3:1 clear of the dimmed window');
+  assert.ok(contrast(tokens.get('bg-panel')!.dark, dimmed('dark')) > contrast(tokens.get('bg-panel')!.dark, tokens.get('bg-app')!.dark), 'a dark sheet stands further from the dimmed window than from the plain one');
+});
+
 test('no selector list is declared twice, so no later block silently overrides an earlier one', () => {
   const selectors = ruleSelectors(CSS);
   assert.ok(selectors.length > 150);

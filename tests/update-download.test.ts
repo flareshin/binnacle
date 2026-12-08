@@ -4,16 +4,15 @@ import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from '
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { DEFAULT_FETCH_RULES, downloadVerified, fetchSmall, isAllowedUrl, STALL_MS, writeAll, type FetchUrl, type StallTimer } from '../src/main/update/download.ts';
+import { DEFAULT_FETCH_RULES, downloadVerified, fetchSmall, isAllowedUrl, MAX_REDIRECTS, redirectHops, STALL_MS, writeAll, type FetchUrl, type StallTimer } from '../src/main/update/download.ts';
 
 const BODY = Buffer.from('a release zip, in three chunks');
 const SHA = createHash('sha512').update(BODY).digest('hex');
 const URL = 'https://downloads.example/binnacle.zip';
 
-function serving(body: Uint8Array, status = 200, failAfter: number | null = null, finalUrl: string | null = null): FetchUrl {
-  return async (url) => ({
+function serving(body: Uint8Array, status = 200, failAfter: number | null = null): FetchUrl {
+  return async () => ({
     status,
-    url: finalUrl ?? url,
     chunks: (async function* () {
       for (let at = 0; at < body.byteLength; at += 10) {
         if (failAfter !== null && at >= failAfter) throw new Error('socket closed');
@@ -21,6 +20,24 @@ function serving(body: Uint8Array, status = 200, failAfter: number | null = null
       }
     })(),
   });
+}
+
+function redirecting(hops: readonly string[], body: Uint8Array, options: { obeys: boolean } = { obeys: true }) {
+  const seen = { hopsReported: [] as string[], chunksPulled: 0 };
+  const fetchUrl: FetchUrl = async (_url, _signal, followHop) => {
+    for (const hop of hops) {
+      seen.hopsReported.push(hop);
+      if (!followHop(hop) && options.obeys) throw new Error('the request was stopped');
+    }
+    return {
+      status: 200,
+      chunks: (async function* () {
+        seen.chunksPulled++;
+        yield body;
+      })(),
+    };
+  };
+  return { fetchUrl, seen };
 }
 
 function target(): string {
@@ -54,9 +71,9 @@ test('a download that is longer, shorter, different, cut off or refused leaves n
 
 test('nothing is fetched over plain http, and a file already at the target is never overwritten', async () => {
   let asked = 0;
-  const counting: FetchUrl = (url) => {
+  const counting: FetchUrl = (url, signal, followHop) => {
     asked++;
-    return serving(BODY)(url);
+    return serving(BODY)(url, signal, followHop);
   };
   const file = target();
   const plain = await downloadVerified(counting, 'http://downloads.example/binnacle.zip', file, { size: BODY.byteLength, sha512: SHA }, () => {});
@@ -100,7 +117,7 @@ test('a download that stops sending for 60 s is aborted and leaves no file; ever
   let signal: AbortSignal | undefined;
   const hanging: FetchUrl = async (_url, given) => {
     signal = given;
-    return { status: 200, url: URL, chunks: (async function* () { yield BODY.subarray(0, 10); await new Promise(() => undefined); })() };
+    return { status: 200, chunks: (async function* () { yield BODY.subarray(0, 10); await new Promise(() => undefined); })() };
   };
   const file = target();
   let received = 0;
@@ -127,9 +144,9 @@ test('a download that stops sending for 60 s is aborted and leaves no file; ever
 
 test('a refused status, a finished read and a capped read each abort the request so no body is left open', async () => {
   const signals: AbortSignal[] = [];
-  const recording = (status: number): FetchUrl => async (url, signal) => {
-    signals.push(signal!);
-    return serving(BODY, status)(url);
+  const recording = (status: number): FetchUrl => async (url, signal, followHop) => {
+    signals.push(signal);
+    return serving(BODY, status)(url, signal, followHop);
   };
   await fetchSmall(recording(404), URL, 64);
   await fetchSmall(recording(200), URL, 64);
@@ -151,20 +168,6 @@ test('plain http is refused unless loopback http is allowed, and then only to 12
   assert.equal('kind' in refused && refused.kind === 'failed' && refused.reason, 'not_https');
 });
 
-test('a redirect that ends on plain http is refused with its own reason for the manifest and the zip, and leaves no file; a redirect to another https host is followed', async () => {
-  const plain = 'http://objects.example/binnacle.zip';
-  const file = target();
-  assert.deepEqual(await downloadVerified(serving(BODY, 200, null, plain), URL, file, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'failed', reason: 'redirected_off_https', detail: plain });
-  assert.equal(existsSync(file), false);
-  assert.deepEqual(await fetchSmall(serving(BODY, 200, null, plain), URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: plain });
-  const loopback = 'http://127.0.0.1:8765/update.json';
-  assert.deepEqual(await fetchSmall(serving(BODY, 200, null, loopback), URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: loopback });
-  assert.deepEqual(await fetchSmall(serving(BODY, 200, null, loopback), loopback, 64, { ...DEFAULT_FETCH_RULES, allowLoopbackHttp: true }), BODY);
-  const other = target();
-  assert.deepEqual(await downloadVerified(serving(BODY, 200, null, 'https://objects.githubusercontent.example/binnacle.zip'), URL, other, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'saved' });
-  assert.deepEqual(readFileSync(other), BODY);
-});
-
 test('a chunk is written in full even when the file takes it a few bytes at a time', async () => {
   const written: number[] = [];
   const slow = {
@@ -178,12 +181,67 @@ test('a chunk is written in full even when the file takes it a few bytes at a ti
   assert.deepEqual(Buffer.from(written), BODY);
 });
 
-test('a response that reports no final url, as Electron net.fetch does, is read; the signature and the hash still decide what is taken', async () => {
-  const unreported: FetchUrl = async () => ({ status: 200, url: null, chunks: (async function* () { yield BODY; })() });
-  assert.deepEqual(await fetchSmall(unreported, URL, 64), BODY);
-  const file = target();
-  assert.deepEqual(await downloadVerified(unreported, URL, file, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'saved' });
+test('a redirect hop to another https host is followed and the body is saved; a hop to plain http is refused before any body byte is read, for the manifest and the zip, and leaves no file', async () => {
+  const other = 'https://objects.githubusercontent.example/binnacle.zip';
+  const followed = redirecting([other], BODY);
+  const saved = target();
+  assert.deepEqual(await downloadVerified(followed.fetchUrl, URL, saved, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'saved' });
+  assert.deepEqual(readFileSync(saved), BODY);
+  assert.deepEqual(followed.seen.hopsReported, [other]);
+
+  const plain = 'http://objects.example/binnacle.zip';
+  for (const obeys of [true, false]) {
+    const zip = redirecting([other, plain], BODY, { obeys });
+    const file = target();
+    assert.deepEqual(await downloadVerified(zip.fetchUrl, URL, file, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'failed', reason: 'redirected_off_https', detail: plain });
+    assert.equal(existsSync(file), false);
+    assert.equal(zip.seen.chunksPulled, 0, `zip, adapter obeys: ${obeys}`);
+    const manifest = redirecting([plain], BODY, { obeys });
+    assert.deepEqual(await fetchSmall(manifest.fetchUrl, URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: plain });
+    assert.equal(manifest.seen.chunksPulled, 0, `manifest, adapter obeys: ${obeys}`);
+  }
+});
+
+test(`at most ${MAX_REDIRECTS} redirect hops are followed; one more is refused as too many`, async () => {
+  const hops = (count: number) => Array.from({ length: count }, (_, at) => `https://hop${at}.example/update.json`);
+  assert.equal(MAX_REDIRECTS, 5);
+  assert.deepEqual(await fetchSmall(redirecting(hops(MAX_REDIRECTS), BODY).fetchUrl, URL, 64), BODY);
+  const tooMany = redirecting(hops(MAX_REDIRECTS + 1), BODY);
+  assert.deepEqual(await fetchSmall(tooMany.fetchUrl, URL, 64), { kind: 'failed', reason: 'too_many_redirects', detail: `more than 5 redirects, the next to https://hop5.example/update.json` });
+  assert.equal(tooMany.seen.chunksPulled, 0);
+});
+
+test('a redirect back to a url already visited is refused as a loop, also when it points at the url first asked for', async () => {
+  const back = redirecting(['https://a.example/x', 'https://b.example/x', 'https://a.example/x'], BODY);
+  assert.deepEqual(await fetchSmall(back.fetchUrl, URL, 64), { kind: 'failed', reason: 'redirect_loop', detail: 'https://a.example/x' });
+  assert.deepEqual(back.seen.hopsReported, ['https://a.example/x', 'https://b.example/x', 'https://a.example/x']);
+  assert.equal(back.seen.chunksPulled, 0);
+  assert.deepEqual(await fetchSmall(redirecting([URL], BODY).fetchUrl, URL, 64), { kind: 'failed', reason: 'redirect_loop', detail: URL });
+});
+
+test('the smoke loopback override lets hops between 127.0.0.1 ports through, and nothing else; without it a hop to 127.0.0.1 over http is refused', async () => {
+  const loopback = { ...DEFAULT_FETCH_RULES, allowLoopbackHttp: true };
+  const feed = 'http://127.0.0.1:8765/releases/latest/download/update.json';
+  const asset = 'http://127.0.0.1:8766/assets/update.json';
+  assert.deepEqual(await fetchSmall(redirecting([asset], BODY).fetchUrl, feed, 64, loopback), BODY);
+  assert.deepEqual(await fetchSmall(redirecting(['https://objects.example/update.json'], BODY).fetchUrl, feed, 64, loopback), BODY);
+  for (const hop of ['http://localhost:8766/update.json', 'http://127.0.0.1:8766@evil.example/update.json', 'http://example.com/update.json']) {
+    assert.deepEqual(await fetchSmall(redirecting([hop], BODY).fetchUrl, feed, 64, loopback), { kind: 'failed', reason: 'redirected_off_https', detail: hop }, hop);
+  }
+  assert.deepEqual(await fetchSmall(redirecting([asset], BODY).fetchUrl, URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: asset });
+});
+
+test('a response is taken only after every hop it followed passed; once a hop is refused no later hop is followed, and the signed hash still decides what is kept', async () => {
+  const hops = redirectHops(URL, false);
+  assert.equal(hops.follow('https://objects.example/a'), true);
+  assert.equal(hops.refusal(), null);
+  assert.equal(hops.follow('http://objects.example/b'), false);
+  assert.equal(hops.follow('https://objects.example/c'), false);
+  assert.deepEqual(hops.refusal(), { kind: 'failed', reason: 'redirected_off_https', detail: 'http://objects.example/b' });
+
+  const noRedirect = redirecting([], BODY);
+  assert.deepEqual(await fetchSmall(noRedirect.fetchUrl, URL, 64), BODY);
   const wrong = target();
-  assert.deepEqual((await downloadVerified(unreported, URL, wrong, { size: BODY.byteLength, sha512: '0'.repeat(128) }, () => {})).kind, 'failed');
+  assert.deepEqual((await downloadVerified(redirecting(['https://objects.example/binnacle.zip'], BODY).fetchUrl, URL, wrong, { size: BODY.byteLength, sha512: '0'.repeat(128) }, () => {})).kind, 'failed');
   assert.equal(existsSync(wrong), false);
 });

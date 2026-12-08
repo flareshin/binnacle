@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { MenuCommand } from '../../shared/menu.ts';
 import type { NoticeTarget } from '../../shared/notice.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 
@@ -7,6 +8,12 @@ export type PanelTab = (typeof PANEL_TABS)[number];
 
 export function panelTabAfterNotice(shown: PanelTab, target: NoticeTarget): PanelTab {
   return target.kind === 'gate' ? 'gate' : shown;
+}
+
+const TAB_COMMANDS: Partial<Record<MenuCommand, PanelTab>> = { 'show-gate': 'gate', 'show-delivery': 'delivery', 'show-artifacts': 'artifacts' };
+
+export function panelTabRequestedBy(command: MenuCommand): PanelTab | null {
+  return TAB_COMMANDS[command] ?? null;
 }
 
 const TAB_LABELS: Record<PanelTab, string> = { gate: 'Gate', delivery: 'Delivery', artifacts: 'Artifacts' };

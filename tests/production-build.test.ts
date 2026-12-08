@@ -18,6 +18,22 @@ test('the production build compiles the smoke gate to false even when the smoke 
   const bundle = readFileSync(path.join(outDir, 'main', 'index.js'), 'utf8');
   const gate = /SMOKE_PATH_ENABLED = [^;\n]*/.exec(bundle)?.[0];
   assert.equal(gate, 'SMOKE_PATH_ENABLED = !app.isPackaged || false');
+  assert.equal(/RUN_SETTING_SOURCES = [^;\n]*/.exec(bundle)?.[0], 'RUN_SETTING_SOURCES = CHAT_SETTING_SOURCES');
+  assert.ok(!bundle.includes('smokeSettingSources'));
+  assert.ok(!bundle.includes('SETTING_SOURCES_WITHOUT_USER'));
+});
+
+test('only a smoke build carries the switch that starts chats without user settings', (t) => {
+  const outDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-smoke-build-'));
+  t.after(() => rmSync(outDir, { recursive: true, force: true }));
+  execFileSync('npx', ['electron-vite', 'build', '--outDir', outDir, '--logLevel', 'error'], {
+    cwd: REPO,
+    env: { ...process.env, BINNACLE_SMOKE_BUILD: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const bundle = readFileSync(path.join(outDir, 'main', 'index.js'), 'utf8');
+  assert.equal(/RUN_SETTING_SOURCES = [^;\n]*/.exec(bundle)?.[0], 'RUN_SETTING_SOURCES = smokeSettingSources(process.env)');
+  assert.ok(bundle.includes('SETTING_SOURCES_WITHOUT_USER = ["project", "local"]'));
 });
 
 test('the Agent SDK is an exact-pinned runtime dependency loaded from node_modules, and the packaged app leaves out its platform claude', () => {

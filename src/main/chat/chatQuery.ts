@@ -1,8 +1,10 @@
-import type { HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUserMessage, SettingSource, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
+export const SETTING_SOURCES_WITHOUT_USER = ['project', 'local'] as const;
+export const USER_SETTINGS_LEFT_OUT_STEP = 's15-questions';
 export const BACKGROUND_WAIT_CEILING_ENV = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS';
 export const UNREADABLE_TOOL_CALL = 'binnacle could not read this tool call, so it was not shown and not allowed.';
 const OWNER_ANSWER_TIMEOUT_SECONDS = 24 * 60 * 60;
@@ -30,14 +32,19 @@ export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'c
 
 export type ChatQueryStarter = (prompt: AsyncIterable<SDKUserMessage>, request: ChatQueryRequest) => ChatQuery;
 
-export function chatQueryOptions(request: ChatQueryRequest): Options {
+export function smokeSettingSources(env: NodeJS.ProcessEnv): readonly SettingSource[] {
+  const stepAsks = Boolean(env.BINNACLE_SMOKE_REPO) && env.BINNACLE_SMOKE_STEP === USER_SETTINGS_LEFT_OUT_STEP;
+  return stepAsks ? SETTING_SOURCES_WITHOUT_USER : CHAT_SETTING_SOURCES;
+}
+
+export function chatQueryOptions(request: ChatQueryRequest, settingSources: readonly SettingSource[] = CHAT_SETTING_SOURCES): Options {
   return {
     cwd: request.cwd,
     ...(request.resume ? { resume: request.sessionId } : { sessionId: request.sessionId }),
     pathToClaudeCodeExecutable: request.claudePath,
     env: { ...request.env, [BACKGROUND_WAIT_CEILING_ENV]: '0', [TASK_LIST_TOOLS_ENV]: '1' },
     systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
-    settingSources: [...CHAT_SETTING_SOURCES],
+    settingSources: [...settingSources],
     permissionMode: CHAT_PERMISSION_MODE,
     canUseTool: (tool, input, { signal, toolUseID, title }) => request.askOwner(tool, input, { signal, toolUseId: keyedToolUseId(toolUseID), title: title ?? null }),
     hooks: { PermissionRequest: [{ timeout: OWNER_ANSWER_TIMEOUT_SECONDS, onFailure: 'block', hooks: [ownerAnswerHook(request.askOwner)] }] },

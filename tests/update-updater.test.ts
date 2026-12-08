@@ -11,7 +11,8 @@ import type { FetchUrl } from '../src/main/update/download.ts';
 import { HELPER_SHELL, installHelperArgs } from '../src/main/update/installHelper.ts';
 import { KEPT_RECORD_NAME, keptZipMatches, readKeptRecord, tidyDownloadDir } from '../src/main/update/keptDownload.ts';
 import { zipNameFor } from '../src/main/update/manifest.ts';
-import { REFUSED_BEFORE, Updater, type UpdaterDeps } from '../src/main/update/updater.ts';
+import { NOTHING_STAGED, REFUSED_BEFORE, Updater, type InstallCheck, type InstallPaths, type UpdaterDeps } from '../src/main/update/updater.ts';
+import { updateStatusText } from '../src/renderer/state/updateText.ts';
 import { BUNDLE_ID, makeBundle, runTool, zipOf } from './helpers/fakeBundle.ts';
 
 const FEED = 'https://downloads.example/releases';
@@ -40,7 +41,7 @@ function feed(served: Release | null, asked: string[] = []): FetchUrl {
   return async (url) => {
     asked.push(url);
     const body = served?.files.get(url);
-    return { status: body ? 200 : 404, url, chunks: (async function* () { if (body) yield body; })() };
+    return { status: body ? 200 : 404, chunks: (async function* () { if (body) yield body; })() };
   };
 }
 
@@ -71,7 +72,12 @@ function installed(version = '0.1.0') {
 
 const NO_SUCH_PID = 2 ** 22 + 1;
 
-function runHelper(root: string, paths: { installed: string; staged: string; previous: string }): void {
+function pathsOf(check: InstallCheck): InstallPaths {
+  assert.equal(check.kind, 'install');
+  return (check as Extract<InstallCheck, { kind: 'install' }>).paths;
+}
+
+function runHelper(root: string, paths: InstallPaths): void {
   const opener = path.join(root, 'opener.sh');
   writeFileSync(opener, '#!/bin/sh\n', { mode: 0o755 });
   execFileSync(HELPER_SHELL, installHelperArgs({ appPid: NO_SUCH_PID, ...paths, failureFile: path.join(root, 'failed.txt'), opener }), { stdio: 'ignore' });
@@ -88,13 +94,13 @@ test('a newer signed release is fetched, checked, staged beside the app, and han
   assert.deepEqual(readdirSync(app.applications).sort(), ['.binnacle-update-a1', 'binnacle.app']);
   assert.deepEqual(readdirSync(path.join(app.root, 'userData', 'updates')).sort(), [zipNameFor('0.2.0', 'arm64'), KEPT_RECORD_NAME]);
   assert.match(app.runs(), /echo 0\.1\.0/);
-  assert.equal(await updater.installPaths(), null);
+  assert.deepEqual(await updater.installPaths(), NOTHING_STAGED);
   assert.equal(updater.requestInstallOnQuit(), true);
-  const paths = await updater.installPaths();
+  const check = await updater.installPaths();
   const staged = path.join(app.applications, '.binnacle-update-a1', 'binnacle.app');
-  assert.deepEqual(paths, { installed: app.bundle, staged, previous: path.join(app.applications, '.binnacle-previous.app') });
+  assert.deepEqual(check, { kind: 'install', paths: { installed: app.bundle, staged, previous: path.join(app.applications, '.binnacle-previous.app') } });
   assert.match(app.runs(), /echo 0\.1\.0/);
-  runHelper(app.root, paths!);
+  runHelper(app.root, pathsOf(check));
   assert.match(app.runs(), /echo 0\.2\.0/);
   assert.ok(app.logged.includes('update.ready'));
 });
@@ -105,11 +111,11 @@ test('a staged bundle changed after staging is refused at quit: the update shows
   await updater.check();
   assert.equal(updater.requestInstallOnQuit(), true);
   appendFileSync(path.join(app.applications, '.binnacle-update-a1', 'binnacle.app', 'Contents', 'MacOS', 'binnacle'), 'echo planted\n');
-  assert.equal(await updater.installPaths(), null);
+  assert.deepEqual(await updater.installPaths(), { kind: 'refused', reason: 'check_failed' });
   assert.deepEqual(updater.state(), { phase: 'failed', step: 'install', reason: 'signature_broken' });
   assert.deepEqual(app.states.at(-1), { phase: 'failed', step: 'install', reason: 'signature_broken' });
   assert.equal(updater.requestInstallOnQuit(), false);
-  assert.equal(await updater.installPaths(), null);
+  assert.deepEqual(await updater.installPaths(), NOTHING_STAGED);
   assert.match(app.runs(), /echo 0\.1\.0/);
 });
 
@@ -131,7 +137,7 @@ test('a tampered zip, a manifest signed by someone else, a downgrade and a zip h
     assert.equal(state.phase, phase, name);
     if (state.phase === 'failed') assert.ok(state.reason.includes(reason!), `${name}: ${state.reason}`);
     assert.equal(updater.requestInstallOnQuit(), false, name);
-    assert.equal(await updater.installPaths(), null, name);
+    assert.deepEqual(await updater.installPaths(), NOTHING_STAGED, name);
     assert.match(app.runs(), /echo 0\.1\.0/, name);
     assert.deepEqual(readdirSync(app.applications), ['binnacle.app'], name);
   }
@@ -214,7 +220,7 @@ test('after Later or a plain quit, the next launch stages the kept zip without f
   assert.equal(asked.length, 5);
   assert.deepEqual(readdirSync(app.applications).sort(), ['.binnacle-update-a1', 'binnacle.app']);
   assert.equal(second.requestInstallOnQuit(), true);
-  runHelper(app.root, (await second.installPaths())!);
+  runHelper(app.root, pathsOf(await second.installPaths()));
   assert.match(app.runs(), /echo 0\.2\.0/);
 });
 
@@ -334,6 +340,36 @@ function plutilNotRunOnce(): UpdaterDeps['run'] {
     return { exitCode: null, stdout: '' };
   };
 }
+
+test('a zip whose download redirects to plain http fails at download with the hop named in the status text, and nothing is staged', async () => {
+  const app = installed();
+  const served = release(app.root, '0.2.0');
+  const plain = 'http://objects.example/binnacle.zip';
+  const redirectsZip: FetchUrl = async (url, signal, followHop) => {
+    if (url === ZIP_0_2_0 && !followHop(plain)) throw new Error('the request was stopped');
+    return feed(served)(url, signal, followHop);
+  };
+  const updater = new Updater(app.deps(redirectsZip));
+  await updater.check();
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'download', reason: `redirected_off_https: ${plain}` });
+  assert.equal(updateStatusText({ runningVersion: '0.1.0', automatic: true, state: updater.state(), installFailure: null }), `Update failed at download: redirected_off_https: ${plain}`);
+  assert.deepEqual(readdirSync(app.applications), ['binnacle.app']);
+  assert.equal(updater.requestInstallOnQuit(), false);
+});
+
+test('a tool that could not run when the staged bundle is checked again at quit is reported as tool_failed, not as a failed check, and nothing is handed over', async () => {
+  const app = installed();
+  let plutilRuns = true;
+  const run: UpdaterDeps['run'] = async (file, args) => (file === PLUTIL && !plutilRuns ? { exitCode: null, stdout: '' } : runTool(file, args));
+  const updater = new Updater(app.deps(feed(release(app.root, '0.2.0')), { run }));
+  await updater.check();
+  assert.equal(updater.requestInstallOnQuit(), true);
+  plutilRuns = false;
+  assert.deepEqual(await updater.installPaths(), { kind: 'refused', reason: 'tool_failed' });
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'install', reason: 'tool_failed' });
+  assert.deepEqual(await updater.installPaths(), NOTHING_STAGED);
+  assert.match(app.runs(), /echo 0\.1\.0/);
+});
 
 test('a tool that could not run fails the check without refusing the release, so the next check stages it', async () => {
   const app = installed();

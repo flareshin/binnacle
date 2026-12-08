@@ -4,7 +4,7 @@ import type { Logger } from '../log.ts';
 export const HELPER_SHELL = '/bin/sh';
 export const BUNDLE_OPENER = '/usr/bin/open';
 export const INSTALL_FAILURE_FILE = 'update-install-failed.txt';
-export const INSTALL_FAILURE_REASONS = ['still_running', 'old_not_moved', 'new_not_moved', 'not_restored', 'check_failed', 'sessions_not_closed'] as const;
+export const INSTALL_FAILURE_REASONS = ['still_running', 'old_not_moved', 'new_not_moved', 'not_restored', 'check_failed', 'tool_failed', 'sessions_not_closed'] as const;
 export type InstallFailureReason = (typeof INSTALL_FAILURE_REASONS)[number];
 export const UNKNOWN_INSTALL_FAILURE = 'unknown';
 const HELPER_NAME = 'binnacle-update';
@@ -31,8 +31,10 @@ export const INSTALL_SCRIPT = [
   'if ! /bin/mv "$2" "$4"; then echo old_not_moved > "$5"; "$6" "$2"; exit 1; fi',
   'if ! /bin/mv "$3" "$2"; then',
   '  if [ -e "$2" ] || [ -L "$2" ] || ! /bin/mv "$4" "$2"; then echo not_restored > "$5"; exit 1; fi',
+  '  if [ -e "$2/${4##*/}" ] || [ -L "$2/${4##*/}" ]; then /bin/mv "$2/${4##*/}" "$4"; echo not_restored > "$5"; exit 1; fi',
   '  echo new_not_moved > "$5"; "$6" "$2"; exit 1',
   'fi',
+  'if [ -e "$2/${3##*/}" ] || [ -L "$2/${3##*/}" ]; then /bin/mv "$2/${3##*/}" "$3"; echo not_restored > "$5"; exit 1; fi',
   '/bin/rm -f "$5"',
   '"$6" "$2"',
 ].join('\n');

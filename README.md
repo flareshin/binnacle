@@ -122,7 +122,7 @@ On first run binnacle asks you once to confirm the three data directories it rea
 Once active, it works as follows. Electron's own updater needs an Apple-signed app, so trust comes from the project's own release key instead:
 
 1. **Check.** binnacle downloads the release's `update.json` and its signature `update.json.sig`, and checks the Ed25519 signature with a public key built into the app before it reads anything else. The manifest names the bundle id, the version, the architecture, and the zip's name, size and SHA-512. A version that is not higher than the one running is not an update.
-2. **Download.** The request goes to an HTTPS address only. The zip is refused when it is longer, shorter or different from what the manifest signed. A zip that passed is kept in the data folder, so an update you postponed is not downloaded again; a zip that failed its check is not fetched again automatically.
+2. **Download.** The request goes to an HTTPS address only, and so does every redirect it follows: each hop is checked before it is followed, at most five are followed, a redirect back to an address already visited is refused, and no cookie or saved login is sent. A refused hop stops the request before the next server is asked, and Settings shows the reason (for example `redirected_off_https`). The zip is refused when it is longer, shorter or different from what the manifest signed. A zip that passed is kept in the data folder, so an update you postponed is not downloaded again; a zip that failed its check is not fetched again automatically.
 3. **Check the bundle.** The zip must hold exactly one `binnacle.app` with the same bundle id and the signed version, and `codesign --verify --deep --strict` must pass.
 4. **Replace.** Nothing is replaced while binnacle runs. A banner says the new version is ready and offers **Restart to Update**. Running sessions close, the bundle is checked once more, and after binnacle has exited a helper moves the old app aside, moves the new one in and opens it. If that move fails, the old app is put back and opened, and a banner says why until you dismiss it. If the old app cannot be put back either, nothing is opened; the next launch of any copy says so and names the hidden folder beside the app where the previous version is.
 
@@ -147,6 +147,7 @@ From the app menu (`src/shared/menu.ts`, and `src/main/appMenu.ts` for tab selec
 | `⌥⌘↓` | Next Worktree |
 | `⇧⌘D` | Toggle Diff |
 | `⇧⌘G` | Toggle Side Panel |
+| `⌥⌘1`, `⌥⌘2`, `⌥⌘3` | Show Gate, Show Delivery, Show Artifacts |
 | `⇧⌘P` | Command Palette… |
 | `⌘F` | Find in Chat… |
 | `⌘,` | Settings… |

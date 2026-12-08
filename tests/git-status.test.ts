@@ -14,7 +14,7 @@ import { importTsx } from './helpers/renderTsx.ts';
 const CLEAN: Extract<GitReading, { kind: 'read' }> = { kind: 'read', branch: 'main', upstream: null, ahead: null, behind: null, staged: 0, unstaged: 0, untracked: 0, conflicted: 0, commits: [] };
 
 test('the two git reads are fixed argv: a porcelain v2 status and a five-commit log that shows no patch and checks no signature', () => {
-  assert.deepEqual(gitArgv('branchStatus'), ['-c', 'core.fsmonitor=false', '--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=all']);
+  assert.deepEqual(gitArgv('branchStatus'), ['-c', 'core.fsmonitor=false', '--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty']);
   assert.deepEqual(gitArgv('recentCommits'), ['-c', 'core.fsmonitor=false', 'log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI']);
 });
 

@@ -3,6 +3,9 @@ export const TAB_SHORTCUT_COUNT = 9;
 export const MENU_ITEMS = {
   'toggle-diff': { label: 'Toggle Diff', accelerator: 'CmdOrCtrl+Shift+D' },
   'toggle-gate-panel': { label: 'Toggle Side Panel', accelerator: 'CmdOrCtrl+Shift+G' },
+  'show-gate': { label: 'Show Gate', accelerator: 'CmdOrCtrl+Alt+1' },
+  'show-delivery': { label: 'Show Delivery', accelerator: 'CmdOrCtrl+Alt+2' },
+  'show-artifacts': { label: 'Show Artifacts', accelerator: 'CmdOrCtrl+Alt+3' },
   'command-palette': { label: 'Command Palette…', accelerator: 'CmdOrCtrl+Shift+P' },
   'find-in-chat': { label: 'Find in Chat…', accelerator: 'CmdOrCtrl+F' },
   'new-session': { label: 'New Agent Terminal', accelerator: 'CmdOrCtrl+T' },

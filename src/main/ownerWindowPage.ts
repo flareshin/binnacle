@@ -10,7 +10,12 @@ export interface OwnerWindowValue {
   text: string;
 }
 
-export type OwnerWindowBlock = { kind: 'rows'; rows: OwnerWindowRow[] } | { kind: 'text'; text: string } | OwnerWindowValue;
+export interface OwnerWindowCodePoints {
+  kind: 'codePoints';
+  text: string;
+}
+
+export type OwnerWindowBlock = { kind: 'rows'; rows: OwnerWindowRow[] } | { kind: 'text'; text: string } | OwnerWindowValue | OwnerWindowCodePoints;
 
 export interface OwnerWindowOptions {
   type: 'none' | 'warning' | 'refused';
@@ -48,6 +53,8 @@ const CUT_LINE_HEIGHT = 8;
 const VALUE_BOX_MAX_LINES = 8;
 const VALUE_BOX_FRAME_HEIGHT = 46;
 const VALUE_BOX_CHARS_PER_LINE = 66;
+const CODE_POINTS_CHARS_PER_LINE = Math.floor(CONTENT_WIDTH / ROW_CHAR_WIDTH);
+const CODE_POINTS_CLASS = 'chat-box-note';
 const HANGUL = String.raw`ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿`;
 const HANGUL_CELLS = 2;
 const HELD_SIGN = /\?(?=[?)"'/!.,:;\]}])|-(?=[?)/!.,:;$\]}])/.source;
@@ -101,7 +108,7 @@ export function ownerWindowHeight(options: OwnerWindowOptions): number {
   return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, FRAME_HEIGHT + titleHeight + contentHeight));
 }
 
-export function ownerWindowBlocks(...items: Array<OwnerWindowRow | OwnerWindowValue | string>): OwnerWindowBlock[] {
+export function ownerWindowBlocks(...items: Array<OwnerWindowRow | OwnerWindowValue | OwnerWindowCodePoints | string>): OwnerWindowBlock[] {
   const blocks: OwnerWindowBlock[] = [];
   for (const item of items) {
     const last = blocks.at(-1);
@@ -124,6 +131,7 @@ function badgeHtml(type: OwnerWindowOptions['type']): string {
 
 function blockHtml(block: OwnerWindowBlock): string {
   if (block.kind === 'text') return `<p class="sheet-text">${escapeHtml(block.text)}</p>`;
+  if (block.kind === 'codePoints') return `<div class="${CODE_POINTS_CLASS}">${escapeHtml(block.text)}</div>`;
   if (block.kind === 'value') {
     return `<div class="owner-window-value"><div class="kv-k">${NEUTRAL_MARK} ${escapeHtml(block.label)}</div><div class="owner-window-value-text">${escapeHtml(block.text)}</div></div>`;
   }
@@ -137,6 +145,7 @@ function rowHtml(row: OwnerWindowRow): string {
 
 function blockHeight(block: OwnerWindowBlock, next: OwnerWindowBlock | undefined): number {
   if (block.kind === 'rows') return block.rows.reduce((height, row) => height + rowHeight(row), 0);
+  if (block.kind === 'codePoints') return wordWrappedLines(block.text, CODE_POINTS_CHARS_PER_LINE) * ROW_LINE_HEIGHT;
   if (block.kind === 'value') return VALUE_BOX_FRAME_HEIGHT + Math.min(VALUE_BOX_MAX_LINES, wordWrappedLines(block.text, VALUE_BOX_CHARS_PER_LINE)) * ROW_LINE_HEIGHT;
   const marginBelow = next?.kind === 'text' ? 0 : TEXT_MARGIN;
   return TEXT_MARGIN + linesAt(block.text, TEXT_CHARS_PER_LINE) * TEXT_LINE_HEIGHT + marginBelow;

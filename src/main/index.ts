@@ -50,6 +50,8 @@ import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
 import { AppStateStore, loggedDelayedSave, openTabsIn, STATE_FILE } from './appStateStore.ts';
+import { PROCESS_ONLY_CONFIRMATION_KEY } from './confirmationKey.ts';
+import { openKeychainConfirmationKey } from './confirmationKeyElectron.ts';
 import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
 import { listProcessMemory, osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
@@ -64,7 +66,7 @@ import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
 import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
-import { installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updaterDeps } from './update/electronUpdater.ts';
+import { installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updaterDeps, type UpdateRequestOptions } from './update/electronUpdater.ts';
 import { reloadMainWindow } from './windowReload.ts';
 import { clearInstallFailure, INSTALL_FAILURE_FILE, readInstallFailure, writeInstallFailure } from './update/installHelper.ts';
 import { updateOverrides } from './update/releaseKeys.ts';
@@ -177,11 +179,13 @@ async function startServices(
 ): Promise<Services> {
   const appState = new AppStateStore(dataDir, loggedDelayedSave(log, path.join(dataDir, STATE_FILE)));
   loadAppState(appState, applyTheme, log);
+  const confirmationKey = SMOKE_PATH_ENABLED ? Promise.resolve(PROCESS_ONLY_CONFIRMATION_KEY) : openKeychainConfirmationKey(dataDir, log);
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
   const runtime = await prepareRuntime(log);
   const restoresSessions = readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv);
   const loginShellValues = runtime.loginShell.status === 'read' ? runtime.loginShell.values : null;
+  log('confirmations.checked', { ...appState.useConfirmationKey(await confirmationKey) });
   const dataDirChanges = appState.seeDataDirs(loginShellValues);
   const firstLaunch = { dataDirsConfirmed: appState.dataDirsConfirmedFor(loginShellValues ?? {}), dataDirChanges };
   log('first_launch.state', { ...firstLaunch, stateFile: appState.file });
@@ -354,7 +358,7 @@ async function startUpdates(dataDir: string, log: Logger, currentWindow: () => B
     userData: dataDir,
     version: app.getVersion(),
     arch: process.arch,
-    netFetch: (url: string, signal?: AbortSignal) => net.fetch(url, { cache: 'no-store', signal: signal ?? null }),
+    request: (options: UpdateRequestOptions) => net.request(options),
     overrides: UPDATE_OVERRIDES,
   };
   const failureFile = path.join(dataDir, INSTALL_FAILURE_FILE);

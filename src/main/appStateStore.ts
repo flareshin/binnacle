@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type SessionKind } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
+import { isMacText, PROCESS_ONLY_CONFIRMATION_KEY, type ConfirmationKey, type ConfirmationKind } from './confirmationKey.ts';
 import { isSessionId } from './ipcArgs.ts';
 import { DEFAULT_PREFERENCES, preferencesFromStored, type Preferences } from '../shared/preferences.ts';
 import { readJsonFile, writeJsonFileAtomic } from './jsonFile.ts';
@@ -65,11 +66,31 @@ export interface AppState {
   selection: StoredSelection | null;
 }
 
-const EMPTY_STATE: AppState = {
-  confirmedDataDirs: null,
+type ConfirmedField = 'confirmedDataDirs' | 'confirmedPluginDirs' | 'confirmedCredentialHelpers';
+type UnconfirmedState = Omit<AppState, ConfirmedField>;
+
+interface Confirmation<T> {
+  record: T;
+  mac: string | null;
+  madeThisRun: boolean;
+}
+
+interface Confirmations {
+  dataDirs: Confirmation<DataDirValues> | null;
+  pluginDirs: Confirmation<string> | null;
+  credentialHelpers: Confirmation<PinnedCredentialHelper>[];
+}
+
+export type ConfirmationStatus = 'none' | 'confirmed' | 'unsigned' | 'refused';
+
+export interface ConfirmationCheck {
+  dataDirs: ConfirmationStatus;
+  pluginDirs: ConfirmationStatus;
+  credentialHelpers: Record<ConfirmationStatus, number>;
+}
+
+const EMPTY_STATE: UnconfirmedState = {
   lastSeenDataDirs: null,
-  confirmedPluginDirs: null,
-  confirmedCredentialHelpers: [],
   spawned: [],
   worktreeBases: {},
   paneWidths: { ...DEFAULT_PANE_WIDTHS },
@@ -84,7 +105,9 @@ export class AppStateStore {
   readonly #file: string;
   readonly #legacyFile: string;
   readonly #delayed: DelayedSave;
-  #state: AppState = structuredClone(EMPTY_STATE);
+  #state: UnconfirmedState = structuredClone(EMPTY_STATE);
+  #confirmations: Confirmations = noConfirmations();
+  #key: ConfirmationKey = PROCESS_ONLY_CONFIRMATION_KEY;
   #pendingSave: unknown = null;
 
   constructor(dataDir: string, delayed: DelayedSave = WARNED_DELAYED_SAVE) {
@@ -100,16 +123,34 @@ export class AppStateStore {
   load(): { ok: true } | { ok: false; error: string } {
     try {
       const stored = readJsonFile(this.#file) ?? readJsonFile(this.#legacyFile);
-      this.#state = stored === undefined ? structuredClone(EMPTY_STATE) : parseState(stored);
+      if (stored === undefined) {
+        this.#state = structuredClone(EMPTY_STATE);
+        this.#confirmations = noConfirmations();
+      } else ({ state: this.#state, confirmations: this.#confirmations } = parseState(stored));
       return { ok: true };
     } catch (error) {
       this.#state = structuredClone(EMPTY_STATE);
+      this.#confirmations = noConfirmations();
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
 
+  useConfirmationKey(key: ConfirmationKey): ConfirmationCheck {
+    this.#key = key;
+    const { dataDirs, pluginDirs, credentialHelpers } = this.#confirmations;
+    const counts: Record<ConfirmationStatus, number> = { none: 0, confirmed: 0, unsigned: 0, refused: 0 };
+    for (const helper of credentialHelpers) counts[this.#status('credential_helper', helper, helperRecord)]++;
+    return { dataDirs: this.#status('data_dirs', dataDirs, dataDirsRecord), pluginDirs: this.#status('plugin_dirs', pluginDirs, pluginDirsRecord), credentialHelpers: counts };
+  }
+
   state(): AppState {
-    return structuredClone(this.#state);
+    const { dataDirs, pluginDirs, credentialHelpers } = this.#confirmations;
+    return structuredClone({
+      ...this.#state,
+      confirmedDataDirs: this.#holds('data_dirs', dataDirs, dataDirsRecord) ? dataDirs!.record : null,
+      confirmedPluginDirs: this.#holds('plugin_dirs', pluginDirs, pluginDirsRecord) ? pluginDirs!.record : null,
+      confirmedCredentialHelpers: credentialHelpers.filter((helper) => this.#holds('credential_helper', helper, helperRecord)).map((helper) => helper.record),
+    });
   }
 
   seeDataDirs(current: DataDirValues | null): DataDirChange[] {
@@ -122,24 +163,38 @@ export class AppStateStore {
   }
 
   confirmDataDirs(values: DataDirValues): void {
-    this.#state.confirmedDataDirs = { ...values };
+    this.#confirmations.dataDirs = this.#confirmedNow('data_dirs', { ...values }, dataDirsRecord);
     this.#save();
   }
 
   dataDirsConfirmedFor(values: DataDirValues): boolean {
-    const confirmed = this.#state.confirmedDataDirs;
+    const confirmed = this.state().confirmedDataDirs;
     return confirmed !== null && DATA_DIR_NAMES.every((name) => (confirmed[name] ?? null) === (values[name] ?? null));
   }
 
   confirmPluginDirs(value: string): void {
-    this.#state.confirmedPluginDirs = value;
+    this.#confirmations.pluginDirs = this.#confirmedNow('plugin_dirs', value, pluginDirsRecord);
     this.#save();
   }
 
   pinCredentialHelper(pinned: PinnedCredentialHelper): void {
-    const others = this.#state.confirmedCredentialHelpers.filter((entry) => entry.file !== pinned.file || entry.key !== pinned.key);
-    this.#state.confirmedCredentialHelpers = [...others, { ...pinned }];
+    const others = this.#confirmations.credentialHelpers.filter((entry) => entry.record.file !== pinned.file || entry.record.key !== pinned.key);
+    this.#confirmations.credentialHelpers = [...others, this.#confirmedNow('credential_helper', { file: pinned.file, key: pinned.key, sha256: pinned.sha256 }, helperRecord)];
     this.#save();
+  }
+
+  #confirmedNow<T>(kind: ConfirmationKind, record: T, signed: (record: T) => unknown): Confirmation<T> {
+    return { record, mac: this.#key.sign(kind, signed(record)), madeThisRun: true };
+  }
+
+  #holds<T>(kind: ConfirmationKind, confirmation: Confirmation<T> | null, signed: (record: T) => unknown): boolean {
+    return confirmation !== null && (confirmation.madeThisRun || this.#key.verifies(kind, signed(confirmation.record), confirmation.mac));
+  }
+
+  #status<T>(kind: ConfirmationKind, confirmation: Confirmation<T> | null, signed: (record: T) => unknown): ConfirmationStatus {
+    if (confirmation === null) return 'none';
+    if (this.#holds(kind, confirmation, signed)) return 'confirmed';
+    return confirmation.mac === null ? 'unsigned' : 'refused';
   }
 
   addSpawn(record: SpawnRecord): void {
@@ -230,8 +285,37 @@ export class AppStateStore {
   #save(): void {
     if (this.#pendingSave !== null) this.#delayed.timer.clear(this.#pendingSave);
     this.#pendingSave = null;
-    writeJsonFileAtomic(this.#file, { version: FORMAT_VERSION, ...this.#state });
+    const { dataDirs, pluginDirs, credentialHelpers } = this.#confirmations;
+    writeJsonFileAtomic(this.#file, {
+      version: FORMAT_VERSION,
+      ...this.#state,
+      confirmedDataDirs: dataDirs?.record ?? null,
+      confirmedDataDirsMac: dataDirs?.mac ?? null,
+      confirmedPluginDirs: pluginDirs?.record ?? null,
+      confirmedPluginDirsMac: pluginDirs?.mac ?? null,
+      confirmedCredentialHelpers: credentialHelpers.map((helper) => ({ ...helper.record, mac: helper.mac })),
+    });
   }
+}
+
+function noConfirmations(): Confirmations {
+  return { dataDirs: null, pluginDirs: null, credentialHelpers: [] };
+}
+
+function dataDirsRecord(values: DataDirValues): Record<string, string | null> {
+  return Object.fromEntries(DATA_DIR_NAMES.map((name) => [name, values[name] ?? null]));
+}
+
+function pluginDirsRecord(value: string): { value: string } {
+  return { value };
+}
+
+function helperRecord(pinned: PinnedCredentialHelper): PinnedCredentialHelper {
+  return { file: pinned.file, key: pinned.key, sha256: pinned.sha256 };
+}
+
+function loadedConfirmation<T>(record: T | null, mac: unknown): Confirmation<T> | null {
+  return record === null ? null : { record, mac: isMacText(mac) ? mac : null, madeThisRun: false };
 }
 
 export function openTabsIn(store: AppStateStore): OpenTabs {
@@ -250,15 +334,25 @@ export function dataDirChanges(previous: DataDirValues | null, current: DataDirV
   }));
 }
 
-function parseState(stored: unknown): AppState {
+function parseState(stored: unknown): { state: UnconfirmedState; confirmations: Confirmations } {
   if (typeof stored !== 'object' || stored === null) throw new Error(`${STATE_FILE} is not an object`);
   const raw = stored as Record<string, unknown>;
   if (raw.version !== FORMAT_VERSION) throw new Error(`${STATE_FILE} has version ${String(raw.version)}`);
+  return { state: parseUnconfirmedState(raw), confirmations: parseConfirmations(raw) };
+}
+
+function parseConfirmations(raw: Record<string, unknown>): Confirmations {
+  const helpers = Array.isArray(raw.confirmedCredentialHelpers) ? raw.confirmedCredentialHelpers.filter(isPinnedCredentialHelper) : [];
   return {
-    confirmedDataDirs: parseDataDirs(raw.confirmedDataDirs),
+    dataDirs: loadedConfirmation(parseDataDirs(raw.confirmedDataDirs), raw.confirmedDataDirsMac),
+    pluginDirs: loadedConfirmation(typeof raw.confirmedPluginDirs === 'string' ? raw.confirmedPluginDirs : null, raw.confirmedPluginDirsMac),
+    credentialHelpers: helpers.map((helper) => loadedConfirmation(helperRecord(helper), (helper as PinnedCredentialHelper & { mac?: unknown }).mac)!),
+  };
+}
+
+function parseUnconfirmedState(raw: Record<string, unknown>): UnconfirmedState {
+  return {
     lastSeenDataDirs: parseDataDirs(raw.lastSeenDataDirs),
-    confirmedPluginDirs: typeof raw.confirmedPluginDirs === 'string' ? raw.confirmedPluginDirs : null,
-    confirmedCredentialHelpers: Array.isArray(raw.confirmedCredentialHelpers) ? raw.confirmedCredentialHelpers.filter(isPinnedCredentialHelper) : [],
     spawned: Array.isArray(raw.spawned) ? raw.spawned.filter(isSpawnRecord) : [],
     worktreeBases: parseWorktreeBases(raw.worktreeBases),
     paneWidths: parsePaneWidths(raw.paneWidths),

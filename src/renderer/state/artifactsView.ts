@@ -7,7 +7,7 @@ export const UNVERIFIED_FILE_TEXT = 'Unverified file from the worktree';
 export const CUT_TEXT = 'Showing the first 1 MB; the rest of the file is not shown.';
 export const NO_LONGER_LISTED = 'This file is no longer among the new or changed files of this worktree.';
 export const READING_TEXT = 'reading…';
-export const PLAIN_MARKDOWN_TEXT = 'Shown as plain text: the markdown is longer, denser or more deeply nested than binnacle draws.';
+export const PLAIN_MARKDOWN_TEXT = 'Shown as plain text: this markdown is past a limit binnacle sets for drawing it.';
 
 const TYPE_WORDS: Record<ArtifactType, string> = { markdown: 'markdown', text: 'text', source: 'source', image: 'image' };
 const BYTES_PER_KB = 1024;

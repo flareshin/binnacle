@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { codePointsOf } from '../src/main/ownerConfirm.ts';
 import { askInOwnerWindow, PRESS_GUARD_MS, type KeyHandling, type OwnerWindowHandle, type OwnerWindowKey, type OwnerWindowPage } from '../src/main/ownerWindow.ts';
 import { ownerWindowAnswer, ownerWindowBlocks, ownerWindowHeight, ownerWindowHtml, ownerWindowText, valueBoxHidesLines, type OwnerWindowOptions } from '../src/main/ownerWindowPage.ts';
 
@@ -512,4 +514,43 @@ test('Command-W under a Korean input source, where the key reads as ㅈ but the 
   assert.equal(refusal.window.closes, 0);
   refusal.window.navigate(answerUrl(refusal.pages[0]!, '0'));
   assert.equal(await refusal.answer, 0);
+});
+
+test('a code point line is drawn under the block before it as one escaped muted mono line, splits the rows it sits between, and reads as its text', () => {
+  const blocks = ownerWindowBlocks({ key: 'file', value: '/Users/\ud55c', underReview: true }, { kind: 'codePoints', text: 'outside printable ASCII: <b> & \ud55c U+D55C' }, { key: 'key', value: 'apiKeyHelper' });
+  assert.deepEqual(blocks.map((block) => block.kind), ['rows', 'codePoints', 'rows']);
+  const html = ownerWindowHtml({ ...CONFIRM, blocks }, '', TOKEN);
+  assert.ok(html.includes('<span class="kv-v owner-window-review">/Users/\ud55c</span></div></div><div class="chat-box-note">outside printable ASCII: &lt;b&gt; &amp; \ud55c U+D55C</div><div class="owner-window-rows">'));
+  assert.equal(ownerWindowText(blocks), 'file: /Users/\ud55c\noutside printable ASCII: <b> & \ud55c U+D55C\nkey: apiKeyHelper');
+});
+
+test('the class the code point line borrows is exactly a muted 11 px mono line in the app stylesheet, so the height estimate of an 11 px row line holds for it', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/(^|\n)([^{}]*)\{([^}]*)\}/g)].filter((match) => match[2]!.split(',').some((selector) => selector.trim().split(/\s+/).some((part) => part.includes('.chat-box-note'))));
+  assert.deepEqual(
+    rules.map((match) => [match[2]!.trim(), match[3]!.trim().split(/;\s*/).filter(Boolean)]),
+    [['.chat-box-note', ['font-family: var(--font-mono)', 'font-size: 11px', 'color: var(--text-muted)']]],
+  );
+});
+
+test('the window height counts a code point line in 16 px lines wrapped as a row is: none for zero characters, one line for one, three for sixteen syllables, four for seventeen, and a second line once the text passes 71 cells', () => {
+  const row = { key: 'value', value: '/bin/helper' };
+  const four = [row, row, row, row];
+  const sized = (...items: Parameters<typeof ownerWindowBlocks>) => ownerWindowHeight({ ...CONFIRM, blocks: ownerWindowBlocks(...items) });
+  const linesFor = (text: string) => (sized(...four, ...codePointsOf(text)) - sized(...four)) / 16;
+  const syllables = (count: number) => Array.from({ length: count }, (_unused, index) => String.fromCodePoint(0xac00 + index)).join('');
+  const latin1 = (count: number) => Array.from({ length: count }, (_unused, index) => String.fromCodePoint(0xa0 + index)).join('');
+  assert.deepEqual(codePointsOf('/bin/helper'), []);
+  assert.equal(linesFor('/bin/helper'), 0);
+  assert.equal(linesFor(syllables(1)), 1);
+  assert.equal(linesFor(syllables(4)), 1);
+  assert.equal(linesFor(syllables(5)), 2);
+  assert.equal(linesFor(syllables(16)), 3);
+  assert.equal(linesFor(syllables(17)), 4);
+  assert.equal(linesFor(syllables(400)), 4);
+  assert.equal(codePointsOf(latin1(6))[0]!.text.length, 71);
+  assert.equal(linesFor(latin1(6)), 1);
+  assert.equal(linesFor(latin1(7)), 2);
+  assert.equal(linesFor(latin1(16)), 3);
+  assert.equal(linesFor(latin1(17)), 3);
 });

@@ -99,7 +99,7 @@ test('View has Actual Size, Zoom In and Zoom Out on Command-0, = and -, which zo
   const view = submenuOf('View');
   assert.deepEqual(labelsOf(view), [
     'Command Palette…', 'separator',
-    'Toggle Diff', 'Toggle Side Panel', 'separator',
+    'Toggle Diff', 'Toggle Side Panel', 'Show Gate', 'Show Delivery', 'Show Artifacts', 'separator',
     'Actual Size', 'Zoom In', 'Zoom Out', 'separator',
     'Theme', 'separator',
     'role:togglefullscreen',
@@ -182,6 +182,9 @@ test('the shortcuts follow UI-DESIGN §8', () => {
     'Settings…': 'CmdOrCtrl+,',
     'Toggle Diff': 'CmdOrCtrl+Shift+D',
     'Toggle Side Panel': 'CmdOrCtrl+Shift+G',
+    'Show Gate': 'CmdOrCtrl+Alt+1',
+    'Show Delivery': 'CmdOrCtrl+Alt+2',
+    'Show Artifacts': 'CmdOrCtrl+Alt+3',
     'Command Palette…': 'CmdOrCtrl+Shift+P',
     'Find in Chat…': 'CmdOrCtrl+F',
     'New Agent Terminal': 'CmdOrCtrl+T',
@@ -209,6 +212,12 @@ test('the shortcuts follow UI-DESIGN §8', () => {
   assert.equal(tabIndexOf('select-tab-1'), 0);
   assert.equal(tabIndexOf('select-tab-9'), 8);
   assert.equal(tabIndexOf('toggle-diff'), null);
+});
+
+test('Show Gate, Show Delivery and Show Artifacts sit under Toggle Side Panel and each sends its own command', () => {
+  const { items, sent } = menu();
+  for (const label of ['Show Gate', 'Show Delivery', 'Show Artifacts']) click(items.find((item) => item.label === label)!);
+  assert.deepEqual(sent, ['show-gate', 'show-delivery', 'show-artifacts']);
 });
 
 test('the theme radio marks the current choice', () => {

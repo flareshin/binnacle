@@ -29,18 +29,18 @@ export const GIT_COMMAND_TABLE = {
   remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
   localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
   branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
-  changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'],
+  changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
   worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
   worktreeRemove: ['worktree', 'remove', '--', '<path>'],
   originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
-  diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=all', '--numstat', '-z', '--merge-base', '<base>', '--'],
-  diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=all', '--merge-base', '<base>', '--', '<file>'],
+  diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--numstat', '-z', '--merge-base', '<base>', '--'],
+  diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--merge-base', '<base>', '--', '<file>'],
   originUrl: ['remote', 'get-url', 'origin'],
   headCommit: ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'],
   originHeadCommit: ['ls-remote', '--exit-code', 'origin', 'HEAD'],
   commitPresent: ['rev-parse', '--verify', '--quiet', '<commit>^{commit}'],
   headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
-  branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=all'],
+  branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
   recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
   trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
   untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
@@ -62,9 +62,9 @@ export const GIT_COMMAND_CONFIG = {
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 
 const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {
-  diff: ['--no-ext-diff', '--no-textconv', '--ignore-submodules=all'],
+  diff: ['--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty', '--submodule=short'],
   log: ['--no-ext-diff', '--no-textconv'],
-  status: ['--ignore-submodules=all'],
+  status: ['--ignore-submodules=dirty'],
   fetch: ['--no-recurse-submodules'],
 };
 

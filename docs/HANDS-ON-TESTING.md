@@ -80,8 +80,26 @@ The tab shows no cause while its `claude` is blocked (before the first reply it 
 3. macOS asked again once, on the first launch after a rebuild changed the signature form (`linker-signed` with identifier `Electron` to a sealed ad-hoc signature with the bundle id). Later rebuilds and new paths did not ask. The mechanism is not established.
 4. Replay the same start outside the app: call the SDK's `query()` with the options from `src/main/chat/chatQuery.ts` plus `extraArgs: { 'debug-file': <path> }`. The debug log times each hooks module and the API's first byte. If the replay is as slow as the app, the cause is not binnacle. A 104 s answer on 2026-12-07 replayed the same way while the load average was above 250.
 
+## Confirmation records and the Keychain
+
+This check is for the owner to run by hand on a release build (`npm run package`, or an installed release), without CDP and without an agent. A development or smoke build never touches the Keychain and asks for every confirmation at each launch (DESIGN, "Confirmation records are authenticated"). It uses the real Keychain, which no agent, test or smoke run may touch. The user-data folder is `~/Library/Application Support/binnacle`; the log is `~/Library/Logs/binnacle/main.log`. Quit every other binnacle first. Note what you see at each step, including the exact text of any system prompt.
+
+1. First launch of this build over an older one. Expected: binnacle asks again, once, for every confirmation it held: the data-directory sheet, `CLAUDE_CODE_PLUGIN_DIRS` if you set it, and each pinned credential helper. Older records carry no MAC, so this is meant to happen. `main.log` has `confirmation_key.unusable` with `cause: "missing"` and `confirmations.checked` with `unsigned` for each record you had. Confirm each one. After the first confirmation `confirmation-key.bin` appears in the user-data folder. A Keychain prompt may appear here or at start (see step 4 for the wording); allow it.
+2. Quit and launch again. Expected: no question and no Keychain prompt; `confirmations.checked` reads `confirmed` for each record, and there is no `confirmation_key.` line.
+3. A forged record is refused. Quit binnacle. Change the `CLAUDE_CODE_PLUGIN_DIRS` value in `~/.claude/settings.json` to another folder, and in `state.json` set `confirmedPluginDirs` to the same new folder, leaving `confirmedPluginDirsMac` as it is. Launch. Expected: `pluginDirs` reads `refused` in `confirmations.checked` (`unsigned` if you had never confirmed a plugin dirs value, because there was no MAC to copy), and a new session is refused until you confirm the new value in the owner window. Answer `Not now`, then put both files back as they were.
+4. The Keychain prompt you may meet. The expected wording, not yet seen with this build, is "binnacle wants to use your confidential information stored in "binnacle Safe Storage" in your keychain." with a password field and the buttons Always Allow, Deny and Allow. A prompt that names another program, or that appears while binnacle is not starting or confirming, is not binnacle's: deny it.
+5. After an in-app update. An update gives the ad-hoc signed app a new code identity, so macOS may show the prompt from step 4 on the first launch of the new version.
+   - Allow or Always Allow: expected no confirmation question, and `confirmed` for each record.
+   - Deny: expected binnacle still starts, asks again for each confirmation, and logs `confirmation_key.unusable` with a cause (`unavailable` or `undecryptable`). If the cause is `undecryptable`, your next confirmation writes a new `confirmation-key.bin`. macOS may then prompt a second time; that is the most expected for one launch.
+   - No answer: after a minute binnacle goes on starting with `cause: "timed_out"` and asks again. Answer or dismiss the prompt afterwards.
+   - Launch once more and report whether the questions and prompts stop.
+6. Code point line. With a Korean folder in the path of a pinned credential helper, or Hangul in its value, change the value so binnacle asks. Expected under the file row and under the value box: a muted line such as `outside printable ASCII: 한 U+D55C, 글 U+AE00`. Check it in light and dark, and that the buttons stay in view. A value of plain ASCII has no such line.
+
+Report the `confirmations.checked` and `confirmation_key.` lines of each launch, every prompt with its text, and how many prompts each launch showed.
+
 ## Cost and care
 
 - Every chat prompt is a paid turn. Use one short prompt per run and count them in the report.
 - Use a scratch project folder, deny any tool permission card, and never run a command the approval queue shows.
+- With `permissions.denyInsteadOfPrompting` set in the user settings, claude offers no question card here. To see one, use the smoke package's `s15-questions` step instead of this pass (DESIGN, "Permission prompts switched off"): it leaves user settings and with them keel's user-level hooks out, so it runs only against a repo under the temp folder or `/private/tmp`, and it spends about six paid turns.
 - Quit with `Browser.close`, then check that no `binnacle` or session `claude` process is left.

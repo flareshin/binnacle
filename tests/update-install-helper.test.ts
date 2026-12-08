@@ -86,14 +86,34 @@ test('a previous folder that rm cannot fully remove stops the helper before anyt
   assert.equal(readFileSync(opened, 'utf8'), plan.installed);
 });
 
+const RACE_ATTEMPTS = 20;
+const FILE_INTRUDER = [HELPER_SHELL, '-c', 'printf watching; while [ -e "$1" ]; do :; done; : > "$1"', 'intruder'] as const;
+const DIRECTORY_INTRUDER = [process.execPath, '-e', "const fs = require('node:fs'); const at = process.argv[1]; process.stdout.write('watching'); while (fs.existsSync(at)); fs.mkdirSync(at);"] as const;
+
+interface RaceWon {
+  plan: ReturnType<typeof scene>['plan'];
+  opened: string;
+  exitCode: unknown;
+}
+
+async function helperRunWhereAnIntruderTookThePlace(intruderCommand: readonly string[], newBundle: 'missing' | 'staged' = 'missing'): Promise<RaceWon> {
+  for (let attempt = 0; attempt < RACE_ATTEMPTS; attempt++) {
+    const { plan, opened } = scene();
+    const run = { ...plan, appPid: 2 ** 22 + 1, staged: newBundle === 'missing' ? path.join(path.dirname(plan.staged), 'gone.app') : plan.staged };
+    const intruder = spawn(intruderCommand[0]!, [...intruderCommand.slice(1), plan.installed], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const intruderExit = new Promise<boolean>((resolve) => intruder.on('exit', (code) => resolve(code === 0)));
+    await new Promise((resolve) => intruder.stdout.once('data', resolve));
+    const helper = spawn(HELPER_SHELL, installHelperArgs(run), { stdio: 'ignore' });
+    const exitCode = await new Promise((resolve) => helper.on('exit', resolve));
+    const tookThePlace = await Promise.race([intruderExit, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 200))]);
+    intruder.kill('SIGKILL');
+    if (tookThePlace) return { plan, opened, exitCode };
+  }
+  throw new Error(`the intruder never took the installed app's place in ${RACE_ATTEMPTS} runs`);
+}
+
 test('when the installed app cannot be put back because something took its place, not_restored is written and nothing is opened', async () => {
-  const { plan, opened } = scene();
-  const missing = { ...plan, appPid: 2 ** 22 + 1, staged: path.join(path.dirname(plan.staged), 'gone.app') };
-  const intruder = spawn(HELPER_SHELL, ['-c', 'while [ -e "$1" ]; do :; done; : > "$1"', 'intruder', plan.installed], { stdio: 'ignore' });
-  const intruderExited = new Promise((resolve) => intruder.on('exit', resolve));
-  const helper = spawn(HELPER_SHELL, installHelperArgs(missing), { stdio: 'ignore' });
-  const exitCode = await new Promise((resolve) => helper.on('exit', resolve));
-  await intruderExited;
+  const { plan, opened, exitCode } = await helperRunWhereAnIntruderTookThePlace(FILE_INTRUDER);
   assert.notEqual(exitCode, 0);
   assert.equal(readFileSync(plan.failureFile, 'utf8').trim(), 'not_restored');
   assert.match(versionAt(plan.previous), /echo 0\.1\.0/);
@@ -101,21 +121,23 @@ test('when the installed app cannot be put back because something took its place
   assert.equal(existsSync(opened), false);
 });
 
-const DIRECTORY_INTRUDER = "const fs = require('node:fs'); const at = process.argv[1]; process.stdout.write('watching'); while (fs.existsSync(at)); fs.mkdirSync(at);";
-
 test('when a folder takes the installed app\'s place before the restore, not_restored is written, nothing is moved into that folder and nothing is opened', async () => {
-  const { plan, opened } = scene();
-  const missing = { ...plan, appPid: 2 ** 22 + 1, staged: path.join(path.dirname(plan.staged), 'gone.app') };
-  const intruder = spawn(process.execPath, ['-e', DIRECTORY_INTRUDER, plan.installed], { stdio: ['ignore', 'pipe', 'ignore'] });
-  const intruderExited = new Promise((resolve) => intruder.on('exit', resolve));
-  await new Promise((resolve) => intruder.stdout.once('data', resolve));
-  const helper = spawn(HELPER_SHELL, installHelperArgs(missing), { stdio: 'ignore' });
-  const exitCode = await new Promise((resolve) => helper.on('exit', resolve));
-  await intruderExited;
+  const { plan, opened, exitCode } = await helperRunWhereAnIntruderTookThePlace(DIRECTORY_INTRUDER);
   assert.notEqual(exitCode, 0);
   assert.equal(readFileSync(plan.failureFile, 'utf8').trim(), 'not_restored');
   assert.equal(statSync(plan.installed).isDirectory(), true);
   assert.deepEqual(readdirSync(plan.installed), []);
+  assert.match(versionAt(plan.previous), /echo 0\.1\.0/);
+  assert.equal(existsSync(opened), false);
+});
+
+test('when a folder takes the installed app\'s place just before the new bundle moves in, the new bundle is taken back out of it, not_restored is written and nothing is opened', async () => {
+  const { plan, opened, exitCode } = await helperRunWhereAnIntruderTookThePlace(DIRECTORY_INTRUDER, 'staged');
+  assert.notEqual(exitCode, 0);
+  assert.equal(readFileSync(plan.failureFile, 'utf8').trim(), 'not_restored');
+  assert.equal(statSync(plan.installed).isDirectory(), true);
+  assert.deepEqual(readdirSync(plan.installed), []);
+  assert.match(versionAt(plan.staged), /echo 0\.2\.0/);
   assert.match(versionAt(plan.previous), /echo 0\.1\.0/);
   assert.equal(existsSync(opened), false);
 });

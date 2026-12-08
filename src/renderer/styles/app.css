@@ -28,6 +28,7 @@
   --scroll-thumb: light-dark(#8c959f, #5b6470);
   --shadow-color: light-dark(rgb(31 35 40 / 0.16), rgb(0 0 0 / 0.55));
   --shadow-overlay: 0 1px 2px var(--shadow-color), 0 12px 32px var(--shadow-color);
+  --scrim: light-dark(rgb(31 35 40 / 0.55), rgb(1 4 9 / 0.6));
 
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1726,7 +1727,7 @@ button.tb-chip.warn[aria-expanded='true'] {
 }
 
 .full-output::backdrop {
-  background: rgb(0 0 0 / 0.4);
+  background: var(--scrim);
 }
 
 .full-output-header {
@@ -2151,7 +2152,7 @@ dialog.sheet:modal {
 dialog.sheet::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgb(0 0 0 / 0.4);
+  background: var(--scrim);
 }
 
 .sheet-title {
@@ -2520,7 +2521,7 @@ dialog.sheet .inline-error {
 }
 
 .palette::backdrop {
-  background: rgb(0 0 0 / 0.25);
+  background: var(--scrim);
 }
 
 .palette-input {

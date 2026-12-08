@@ -1,4 +1,4 @@
-import { ownerWindowBlocks, valueBoxHidesLines, type OwnerWindowBlock, type OwnerWindowOptions, type OwnerWindowRow, type OwnerWindowValue } from './ownerWindowPage.ts';
+import { ownerWindowBlocks, valueBoxHidesLines, type OwnerWindowBlock, type OwnerWindowCodePoints, type OwnerWindowOptions, type OwnerWindowRow, type OwnerWindowValue } from './ownerWindowPage.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
 
 export const DIGEST_PREFIX_CHARS = 12;
@@ -21,6 +21,9 @@ const MAX_REVIEWABLE_CHARS = 1024;
 const HIDDEN_MARK = '[hidden]';
 const FIRST_PRINTABLE = 0x20;
 const LAST_PRINTABLE = 0x7e;
+const CODE_POINTS_LABEL = 'outside printable ASCII:';
+const MAX_LISTED_CODE_POINTS = 16;
+const COMPOSED_HANGUL = /^[\uAC00-\uD7A3]$/;
 
 interface SecretShape {
   kind: string;
@@ -82,7 +85,7 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
   const shownFile = escapedForReview(file);
   const escapeWarnings = shownFile.escaped || shownFile.edgeSpace ? [FILE_WARNING] : [];
   const fileWarnings = [...escapeWarnings, ...(mixesHangulAndLatin(file) || mixesHangulAndLatin(value) ? [MIXED_SCRIPT_WARNING] : [])];
-  const fileRows: OwnerWindowRow[] = [{ key: 'file', value: shownFile.text, underReview: true }, ...extraRows];
+  const fileRows: Array<OwnerWindowRow | OwnerWindowCodePoints> = [{ key: 'file', value: shownFile.text, underReview: true }, ...codePointsOf(file), ...extraRows];
   const assessed = assessValue(value);
   if (assessed.kind === 'too_long') {
     return refusedDialog(name, ownerWindowBlocks(...fileWarnings, ...fileRows, `Value too long to review here (${assessed.length} chars). Shorten it in settings.`));
@@ -96,6 +99,7 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
         ...reviewWarnings(shown),
         ...fileRows,
         valueUnderReview(shown),
+        ...codePointsOf(assessed.shown),
         `This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`,
       ),
     );
@@ -115,6 +119,7 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
         ...fileRows,
         { key: 'SHA-256', value: `${digestPrefix(value)}…` },
         valueUnderReview(shown),
+        ...codePointsOf(value),
         confirmText,
       ),
     ),
@@ -123,6 +128,23 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
 
 function valueUnderReview(shown: ReviewText): OwnerWindowValue {
   return { kind: 'value', label: 'value', text: shown.text };
+}
+
+export function codePointsOf(text: string): OwnerWindowCodePoints[] {
+  const outside = [...new Set(text)].filter((char) => !isPrintableAscii(char));
+  if (outside.length === 0) return [];
+  const listed = outside.slice(0, MAX_LISTED_CODE_POINTS).map((char) => (COMPOSED_HANGUL.test(char) ? `${char} ${codePointName(char)}` : codePointName(char)));
+  const unlisted = outside.length - listed.length;
+  return [{ kind: 'codePoints', text: `${CODE_POINTS_LABEL} ${listed.join(', ')}${unlisted > 0 ? `, and ${unlisted} more` : ''}` }];
+}
+
+function codePointName(char: string): string {
+  return `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+}
+
+function isPrintableAscii(char: string): boolean {
+  const codePoint = char.codePointAt(0)!;
+  return codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE;
 }
 
 function refusedDialog(name: string, blocks: OwnerWindowBlock[]): OwnerDialog {
@@ -202,7 +224,7 @@ function escapedForReview(text: string): ReviewText {
     const atEdge = char === ' ' && (at < innerStart || at >= innerEnd);
     const keptAsItIs = kept.has(at);
     at += char.length;
-    if (!atEdge && ((codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE && char !== '\\') || keptAsItIs)) {
+    if (!atEdge && ((isPrintableAscii(char) && char !== '\\') || keptAsItIs)) {
       shown += char;
       continue;
     }

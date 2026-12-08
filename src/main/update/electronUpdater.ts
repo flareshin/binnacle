@@ -2,26 +2,29 @@ import { execFile, spawn, type ExecFileException } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
+import type { ClientRequest } from 'electron';
 import type { Logger } from '../log.ts';
 import { installPlace, removeUpdateLeftovers, type RunTool } from './bundle.ts';
 import { DEFAULT_FETCH_RULES, type FetchUrl } from './download.ts';
 import { HELPER_SHELL, installHelperArgs, type InstallFailureReason } from './installHelper.ts';
 import { tidyDownloadDir } from './keptDownload.ts';
 import type { UpdateOverrides } from './releaseKeys.ts';
-import type { InstallPaths, UpdaterDeps } from './updater.ts';
+import type { InstallCheck, UpdaterDeps } from './updater.ts';
 
 export const APP_BUNDLE_ID = 'io.github.flareshin.binnacle';
 export const UPDATE_DOWNLOAD_DIR = 'updates';
 const TOOL_ENV = { PATH: '/usr/bin:/bin' };
 const NOT_RESTORED: InstallFailureReason = 'not_restored';
 
-export interface WebResponse {
-  status: number;
-  url: string;
-  body: ReadableStream<Uint8Array> | null;
-}
+export const UPDATE_REQUEST = { redirect: 'manual', credentials: 'omit', cache: 'no-store' } as const;
+export const REQUEST_ABORTED = 'the request was stopped';
+export const BODY_NOT_READABLE = 'the response body cannot be read as a stream';
 
-export type NetFetch = (url: string, signal?: AbortSignal) => Promise<WebResponse>;
+export type UpdateRequestOptions = typeof UPDATE_REQUEST & { url: string };
+
+export type NetRequest = Pick<ClientRequest, 'on' | 'followRedirect' | 'abort' | 'end'>;
+
+export type OpenRequest = (options: UpdateRequestOptions) => NetRequest;
 
 export interface UpdaterHost {
   isPackaged: boolean;
@@ -29,7 +32,7 @@ export interface UpdaterHost {
   userData: string;
   version: string;
   arch: string;
-  netFetch: NetFetch;
+  request: OpenRequest;
   overrides: UpdateOverrides;
 }
 
@@ -41,7 +44,7 @@ export function updaterDeps(host: UpdaterHost, wiring: Pick<UpdaterDeps, 'onChan
     running: { bundleId: APP_BUNDLE_ID, version: host.version, arch: host.arch },
     place: updatePlace(host.isPackaged, host.execPath, canWrite),
     downloadDir: path.join(host.userData, UPDATE_DOWNLOAD_DIR),
-    fetchUrl: fetchOver(host.netFetch),
+    fetchUrl: fetchOver(host.request),
     run: runTool,
     now: Date.now,
     newId: randomUUID,
@@ -63,39 +66,30 @@ export function canWrite(target: string): boolean {
   }
 }
 
-const UNREPORTED_URL = '';
-
-export function fetchOver(netFetch: NetFetch): FetchUrl {
-  return async (url, signal) => {
-    const response = await netFetch(url, signal);
-    const { body } = response;
-    if (body !== null && signal !== undefined) {
-      const cancelUnread = () => {
-        if (!body.locked) void body.cancel().catch(() => undefined);
-      };
-      if (signal.aborted) cancelUnread();
-      else signal.addEventListener('abort', cancelUnread, { once: true });
-    }
-    return { status: response.status, url: response.url === UNREPORTED_URL ? null : response.url, chunks: bodyChunks(body) };
-  };
+export function fetchOver(openRequest: OpenRequest): FetchUrl {
+  return (url, signal, followHop) =>
+    new Promise((resolve, reject) => {
+      const request = openRequest({ url, ...UPDATE_REQUEST });
+      request.on('redirect', (_statusCode, _method, redirectUrl) => {
+        if (followHop(redirectUrl)) request.followRedirect();
+        else request.abort();
+      });
+      request.on('response', (response) => {
+        const chunks = streamedBody(response);
+        if (chunks !== null) return resolve({ status: response.statusCode, chunks });
+        request.abort();
+        reject(new Error(BODY_NOT_READABLE));
+      });
+      request.on('error', reject);
+      request.on('abort', () => reject(new Error(REQUEST_ABORTED)));
+      signal.addEventListener('abort', () => request.abort(), { once: true });
+      request.end();
+      if (signal.aborted) request.abort();
+    });
 }
 
-export async function* bodyChunks(body: ReadableStream<Uint8Array> | null): AsyncGenerator<Uint8Array> {
-  if (body === null) return;
-  const reader = body.getReader();
-  let finished = false;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        finished = true;
-        return;
-      }
-      yield value;
-    }
-  } finally {
-    if (!finished) await reader.cancel().catch(() => undefined);
-  }
+function streamedBody(response: object): AsyncIterable<Uint8Array> | null {
+  return Symbol.asyncIterator in response ? (response as AsyncIterable<Uint8Array>) : null;
 }
 
 export const runTool: RunTool = (file, args) =>
@@ -123,12 +117,12 @@ export async function tidyUpdatesAtStart(host: Pick<UpdaterHost, 'isPackaged' | 
   await tidyDownloadDir(path.join(host.userData, UPDATE_DOWNLOAD_DIR), { bundleId: APP_BUNDLE_ID, version: host.version, arch: host.arch }, log);
 }
 
-export type InstallOnExit ='helper_started' | 'nothing_to_install' | 'sessions_not_closed' | 'check_failed';
+export type InstallOnExit = 'helper_started' | 'nothing_to_install' | 'sessions_not_closed' | 'check_failed' | 'tool_failed';
 
 export interface InstallOnExitDeps {
   installRequested: () => boolean;
   writeFailure: (reason: InstallFailureReason) => Promise<void>;
-  installPaths: () => Promise<InstallPaths | null>;
+  installPaths: () => Promise<InstallCheck>;
   spawnHelper: (args: string[]) => void;
   appPid: number;
   failureFile: string;
@@ -144,14 +138,14 @@ export async function installOnExit(sessionsClosed: boolean, deps: InstallOnExit
     await writeFailure('sessions_not_closed');
     return 'sessions_not_closed';
   }
-  const paths = await installPaths();
-  if (paths === null) {
-    log('update.install_check_failed');
-    await writeFailure('check_failed');
-    return 'check_failed';
+  const check = await installPaths();
+  if (check.kind === 'refused') {
+    log('update.install_check_failed', { reason: check.reason });
+    await writeFailure(check.reason);
+    return check.reason;
   }
-  spawnHelper(installHelperArgs({ appPid, ...paths, failureFile, opener }));
-  log('update.helper_started', { ...paths, failureFile });
+  spawnHelper(installHelperArgs({ appPid, ...check.paths, failureFile, opener }));
+  log('update.helper_started', { ...check.paths, failureFile });
   return 'helper_started';
 }
 

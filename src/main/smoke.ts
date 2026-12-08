@@ -1,20 +1,25 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { app, BrowserWindow, Menu, type MenuItem } from 'electron';
-import { isNewConversationCommand } from '../shared/chat.ts';
+import { isNewConversationCommand, type ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
+import { isAwaitingOwner } from '../shared/ownerAttention.ts';
+import { RUN_SETTING_SOURCES } from './chat/sdkQuery.ts';
 import type { AppController } from './controller.ts';
+import { MAIN_LOG_NAME } from './finderPlaces.ts';
 import type { GateProvider } from './gateProvider.ts';
 import type { Logger } from './log.ts';
 import type { NoticeCenter } from './noticeCenter.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
+import { scratchRepoRefusal } from './smokeScratch.ts';
 import type { UpdateControls } from './update/updateControls.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 'first-run', 'update'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 's15-questions', 'first-run', 'update'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -31,6 +36,11 @@ const UPDATE_SETTLE_TIMEOUT_MS = 120_000;
 const SHOWN_CHAT = '.chat-pane:not([hidden])';
 const CHAT_INPUT = `${SHOWN_CHAT} .chat-input:not(:disabled)`;
 const CHAT_ROWS = `${SHOWN_CHAT} .chat-rows`;
+const OPEN_QUESTION = `${SHOWN_CHAT} .question-card`;
+const OPEN_PERMISSION = `${SHOWN_CHAT} .permission-card button:not(:disabled)`;
+const QUESTIONS_STEP = 's15-questions';
+const SCRATCH_ROOTS = [os.tmpdir(), '/private/tmp'];
+const BOTH_PATHS_EVENTS = ['chat.permission_same_card', 'chat.permission_already_answered'];
 const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
 export type SmokeOutput = Map<string, string>;
@@ -66,7 +76,7 @@ export function smokeRequest(env: NodeJS.ProcessEnv): SmokeRequest | null {
 export async function runSmoke(request: SmokeRequest, context: SmokeContext): Promise<void> {
   const { log, window } = context;
   await rendererReady(window);
-  log('smoke.begin', { step: request.step, repo: request.repo, userData: app.getPath('userData') });
+  log('smoke.begin', { step: request.step, repo: request.repo, userData: app.getPath('userData'), settingSources: RUN_SETTING_SOURCES });
   try {
     if (request.step === 's2') await worktreeAndSettingsScenario(request.repo, context);
     else if (request.step === 'orphan') await orphanScenario(request.repo, context);
@@ -76,6 +86,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's15') await liveChatScenario(request.repo, context);
     else if (request.step === 's15-restore') await restoredChatScenario(context);
     else if (request.step === 's15-tools') await toolTurnScenario(request.repo, context);
+    else if (request.step === 's15-questions') await questionCardScenario(request.repo, context);
     else if (request.step === 'first-run') await firstRunScenario(request.repo, context);
     else if (request.step === 'update') await updateScenario(context);
     else await persistedScenario(context);
@@ -358,6 +369,246 @@ async function toolTurnScenario(repo: string, context: SmokeContext): Promise<vo
   await pressKey(window, 'Enter');
   log('smoke.s15_after_stop', { ended: await turnEnded(), tail: ((await pageText(window, CHAT_ROWS)) ?? '').slice(-120), usage: chatView(sessions)?.usage ?? null });
   log('smoke.s15-tools_done', {});
+}
+
+async function questionCardScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  const refusal = scratchRepoRefusal(repo, SCRATCH_ROOTS) ?? userSettingsStillLoaded();
+  if (refusal !== null) throw new Error(`${QUESTIONS_STEP} refused: ${refusal}`);
+  confirmPendingPluginDirs(context);
+  controller.dismissKeelSetup();
+  window.focus();
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+
+  const first = await openChat(context);
+  await answeredQuestion(first, context);
+  log(`smoke.${QUESTIONS_STEP}_notices`, { notices: noticeTexts(sessions.chatItems(first)) });
+  await cancelledQuestion(first, context);
+  const second = await openChat(context);
+  await oneCardForTwoAsks(second, worktree.path, context);
+  await planModeRoundTrip(second, context);
+  log(`smoke.${QUESTIONS_STEP}_done`, { usage: sessionView(sessions, second)?.usage ?? null });
+}
+
+function userSettingsStillLoaded(): string | null {
+  if (!RUN_SETTING_SOURCES.includes('user')) return null;
+  return `chat sessions still load user settings (settingSources ${RUN_SETTING_SOURCES.join(', ')}); only a smoke build started with BINNACLE_SMOKE_STEP=${QUESTIONS_STEP} leaves them out`;
+}
+
+async function openChat(context: SmokeContext): Promise<string> {
+  const { sessions, log, window } = context;
+  await clickByLabelPrefix(window, 'New session');
+  await clickByLabelPrefix(window, 'New Chat');
+  if (!(await waitForElement(window, CHAT_INPUT))) throw new Error('chat input never became ready');
+  const chat = chatView(sessions);
+  if (!chat) throw new Error('no chat session listed');
+  log(`smoke.${QUESTIONS_STEP}_chat`, { packaged: app.isPackaged, sessionId: chat.id, label: chat.label, settingSources: RUN_SETTING_SOURCES });
+  return chat.id;
+}
+
+async function answeredQuestion(sessionId: string, context: SmokeContext): Promise<void> {
+  const { sessions, log, window } = context;
+  const badgeBefore = dockBadge();
+  const logFrom = logSize();
+  await typeInChat(window, 'Use the AskUserQuestion tool once to ask me to pick a colour, with exactly two options: red and blue. After my answer, reply with the picked colour in capital letters and nothing else.');
+  await pressKey(window, 'Enter');
+  const shown = await waitForElement(window, `${OPEN_QUESTION} .answer-chip:not(:disabled)`);
+  await sleep(1000);
+  const chips = await chipLabels(window);
+  const whileOpen = { badge: dockBadge(), phase: sessionView(sessions, sessionId)?.state.phase, awaiting: awaitingCount(sessions.chatItems(sessionId)), cards: await elementCount(window, OPEN_QUESTION) };
+  await captureWindow(window, 'smoke-s15-questions-card.png', log);
+  const picked = chips.at(-1) ?? null;
+  if (picked !== null) await clickButtonByText(window, `${OPEN_QUESTION} .answer-chip`, `"${picked}"`);
+  const replied = picked !== null && (await waitForChatText(window, new RegExp(`\\b${escapeRegExp(picked.toUpperCase())}\\b`)));
+  await waitFor(() => turnOver(sessions, sessionId), CHAT_TURN_TIMEOUT_MS);
+  await sleep(SETTLE_MS);
+  const items = sessions.chatItems(sessionId);
+  const after = { badge: dockBadge(), awaiting: awaitingCount(items), openQuestions: await elementCount(window, OPEN_QUESTION), resolution: lastQuestion(items)?.resolution ?? null };
+  await captureWindow(window, 'smoke-s15-questions-answered.png', log);
+  logAndRequire(log, 'answered', { shown, chips, picked, badgeBefore, whileOpen, replied, after, secondAsks: secondAsksLogged(logFrom, sessionId), tail: await chatTail(window) }, {
+    'question card shown with answer chips': shown && chips.length >= 2,
+    'open card raised the Dock badge': whileOpen.badge !== badgeBefore,
+    'card resolved as answered': after.resolution?.kind === 'answered',
+    'claude replied with the picked answer': replied,
+    'Dock badge back to its value before the card': after.badge === badgeBefore,
+    'nothing awaits the owner': after.awaiting === 0 && after.openQuestions === 0,
+  });
+}
+
+async function cancelledQuestion(sessionId: string, context: SmokeContext): Promise<void> {
+  const { sessions, log, window } = context;
+  const chat = sessions.chat(sessionId);
+  const label = sessionView(sessions, sessionId)?.label;
+  if (!chat || !label) throw new Error('first chat no longer listed');
+  const badgeBefore = dockBadge();
+  await typeInChat(window, 'Use the AskUserQuestion tool once to ask me yes or no, with exactly two options: yes and no.');
+  await pressKey(window, 'Enter');
+  const shown = await waitForElement(window, `${OPEN_QUESTION} .answer-chip:not(:disabled)`);
+  await sleep(1000);
+  const stopOffered = await buttonShown(window, `${SHOWN_CHAT} .chat-composer-actions .btn-ui`, 'Stop');
+  let closeSheet: string | null = null;
+  if (stopOffered) await clickButtonByText(window, `${SHOWN_CHAT} .chat-composer-actions .btn-ui`, 'Stop');
+  else if (shown) {
+    await clickByLabelPrefix(window, `Close ${label}`);
+    closeSheet = await pageText(window, 'dialog.sheet[open]');
+    await clickButtonByText(window, 'dialog.sheet[open] .btn-ui', 'Close Tab');
+  }
+  await waitFor(() => lastQuestion(chat.items())?.resolution != null, DRIVER_TIMEOUT_MS);
+  await sleep(SETTLE_MS);
+  const after = { badge: dockBadge(), awaiting: awaitingCount(chat.items()), resolution: lastQuestion(chat.items())?.resolution ?? null, running: sessions.isRunning(sessionId) };
+  logAndRequire(log, 'cancelled', { shown, stopOffered, closedBy: stopOffered ? 'stop' : 'close_tab', closeSheet, badgeBefore, after }, {
+    'question card shown': shown,
+    'card resolved as cancelled': after.resolution?.kind === 'cancelled',
+    'nothing awaits the owner': after.awaiting === 0,
+    'Dock badge back to its value before the card': after.badge === badgeBefore,
+  });
+}
+
+async function oneCardForTwoAsks(sessionId: string, worktreePath: string, context: SmokeContext): Promise<void> {
+  const { log } = context;
+  const fileName = `smoke-questions-${Date.now().toString(36)}.txt`;
+  const file = path.join(worktreePath, fileName);
+  const denied = await permissionRound(sessionId, `Use the Write tool to create the file ${fileName} in this folder containing the single word hello. If the tool is denied, say DENIED and stop; do not try another way.`, 'Deny', context);
+  logAndRequire(log, 'deny', { ...denied, fileName, fileExists: existsSync(file) }, {
+    'one card shown': denied.shown && denied.cardsWhileOpen === 1,
+    'one permission item for the call': denied.newPermissionItems === 1,
+    'Deny left no file': !existsSync(file),
+    'no live button remains': denied.liveButtons === 0 && denied.awaiting === 0,
+  });
+  const allowed = await permissionRound(sessionId, 'Now try the same Write once more.', 'Allow once', context);
+  logAndRequire(log, 'allow_once', { ...allowed, fileName, fileExists: existsSync(file) }, {
+    'one card shown': allowed.shown && allowed.cardsWhileOpen === 1,
+    'one permission item for the call': allowed.newPermissionItems === 1,
+    'Allow once wrote the file': existsSync(file),
+    'no second card or live button remains': allowed.liveButtons === 0 && allowed.awaiting === 0,
+  });
+  logAndRequire(log, 'two_paths', { deny: denied.secondAsks, allowOnce: allowed.secondAsks }, {
+    'claude asked a second time about the denied call and it joined the same card': denied.secondAsks > 0,
+    'claude asked a second time about the allowed call and it joined the same card': allowed.secondAsks > 0,
+  });
+}
+
+async function permissionRound(sessionId: string, prompt: string, choice: string, context: SmokeContext) {
+  const { sessions, log, window } = context;
+  const logFrom = logSize();
+  const permissionsBefore = permissionCount(sessions.chatItems(sessionId));
+  await typeInChat(window, prompt);
+  await pressKey(window, 'Enter');
+  const shown = await waitForElement(window, OPEN_PERMISSION);
+  await sleep(1000);
+  const cardsWhileOpen = await elementCount(window, `${SHOWN_CHAT} .permission-card`);
+  const text = await pageText(window, `${SHOWN_CHAT} .permission-card`);
+  await captureWindow(window, `smoke-s15-questions-${choice === 'Deny' ? 'deny' : 'allow'}.png`, log);
+  if (shown) await clickButtonByText(window, OPEN_PERMISSION, choice);
+  const ended = await waitFor(() => turnOver(sessions, sessionId), CHAT_TURN_TIMEOUT_MS);
+  await sleep(1000);
+  const items = sessions.chatItems(sessionId);
+  return {
+    shown,
+    cardsWhileOpen,
+    text,
+    ended,
+    newPermissionItems: permissionCount(items) - permissionsBefore,
+    liveButtons: await elementCount(window, OPEN_PERMISSION),
+    awaiting: awaitingCount(items),
+    secondAsks: secondAsksLogged(logFrom, sessionId),
+    tail: await chatTail(window),
+  };
+}
+
+async function planModeRoundTrip(sessionId: string, context: SmokeContext): Promise<void> {
+  const { log } = context;
+  try {
+    const entered = await planTurn(sessionId, 'If you have a tool named EnterPlanMode, call it now and do nothing else. If you do not have it, reply with the single word NOPLAN.', 'EnterPlanMode', context);
+    log(`smoke.${QUESTIONS_STEP}_plan_enter`, entered);
+    if (!entered.called) return;
+    const exited = await planTurn(sessionId, 'Call the ExitPlanMode tool now with the plan: make no changes. Use no other tool.', 'ExitPlanMode', context);
+    log(`smoke.${QUESTIONS_STEP}_plan_exit`, exited);
+  } catch (error) {
+    log(`smoke.${QUESTIONS_STEP}_plan_unfinished`, { message: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+async function planTurn(sessionId: string, prompt: string, tool: string, context: SmokeContext) {
+  const { sessions, window } = context;
+  const itemsBefore = sessions.chatItems(sessionId).length;
+  await typeInChat(window, prompt);
+  await pressKey(window, 'Enter');
+  await waitFor(() => sessionView(sessions, sessionId)?.state.phase === 'working', DRIVER_TIMEOUT_MS);
+  const notWorking = () => sessionView(sessions, sessionId)?.state.phase !== 'working';
+  await waitFor(notWorking, CHAT_TURN_TIMEOUT_MS);
+  const card = await pageText(window, `${SHOWN_CHAT} .permission-card`);
+  const question = await pageText(window, OPEN_QUESTION);
+  if (card !== null) await clickButtonByText(window, OPEN_PERMISSION, 'Allow once');
+  await waitFor(notWorking, CHAT_TURN_TIMEOUT_MS);
+  await sleep(1000);
+  const added = sessions.chatItems(sessionId).slice(itemsBefore);
+  const called = added.some((item) => (item.kind === 'permission' || item.kind === 'tool_call') && item.tool === tool);
+  return { tool, called, card, question, phase: sessionView(sessions, sessionId)?.state ?? null, notices: noticeTexts(added), tail: await chatTail(window) };
+}
+
+function logAndRequire(log: Logger, name: string, facts: Record<string, unknown>, required: Record<string, boolean>): void {
+  log(`smoke.${QUESTIONS_STEP}_${name}`, { ...facts, required });
+  const missed = Object.entries(required).flatMap(([what, held]) => (held ? [] : [what]));
+  if (missed.length > 0) throw new Error(`${QUESTIONS_STEP} ${name}: not seen: ${missed.join('; ')}`);
+}
+
+function turnOver(sessions: SessionManager, sessionId: string): boolean {
+  return sessionView(sessions, sessionId)?.state.phase === 'waiting' && awaitingCount(sessions.chatItems(sessionId)) === 0;
+}
+
+function awaitingCount(items: readonly ChatItem[]): number {
+  return items.filter(isAwaitingOwner).length;
+}
+
+function permissionCount(items: readonly ChatItem[]): number {
+  return items.filter((item) => item.kind === 'permission').length;
+}
+
+function lastQuestion(items: readonly ChatItem[]) {
+  return items.findLast((item): item is Extract<ChatItem, { kind: 'question' }> => item.kind === 'question');
+}
+
+function noticeTexts(items: readonly ChatItem[]): string[] {
+  return items.flatMap((item) => (item.kind === 'notice' ? [item.text] : []));
+}
+
+function dockBadge(): string | null {
+  return app.dock?.getBadge() ?? null;
+}
+
+async function chipLabels(window: BrowserWindow): Promise<string[]> {
+  const texts: unknown = await pageEval(window, `[...document.querySelectorAll(${JSON.stringify(`${OPEN_QUESTION} .answer-chip`)})].map((chip) => chip.innerText)`);
+  if (!Array.isArray(texts)) return [];
+  return texts.flatMap((text) => (typeof text === 'string' ? [/^Answer: "(.*)"$/.exec(text)?.[1] ?? text] : []));
+}
+
+async function buttonShown(window: BrowserWindow, selector: string, text: string): Promise<boolean> {
+  return (await pageEval(window, `[...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => el.innerText.includes(${JSON.stringify(text)}))`)) === true;
+}
+
+async function chatTail(window: BrowserWindow): Promise<string> {
+  return ((await pageText(window, CHAT_ROWS)) ?? '').slice(-300);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function mainLogFile(): string {
+  return path.join(app.getPath('logs'), MAIN_LOG_NAME);
+}
+
+function logSize(): number {
+  return existsSync(mainLogFile()) ? statSync(mainLogFile()).size : 0;
+}
+
+function secondAsksLogged(fromByte: number, sessionId: string): number {
+  const added = readFileSync(mainLogFile()).subarray(fromByte).toString('utf8');
+  return added.split('\n').filter((line) => BOTH_PATHS_EVENTS.includes(line.split(' ')[1] ?? '') && line.includes(`"sessionId":${JSON.stringify(sessionId)}`)).length;
 }
 
 async function firstRunScenario(repo: string, context: SmokeContext): Promise<void> {
