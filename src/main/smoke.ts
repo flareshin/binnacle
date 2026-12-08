@@ -451,8 +451,17 @@ async function ownerConfirmScenario(context: SmokeContext): Promise<void> {
     const point = await reviewButtonCentre(review, 1);
     await sleep(PRESS_GUARD_MS / 2);
     review.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
-    await sleep(PRESS_GUARD_MS - 100);
-    review.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+    await sleep(PRESS_GUARD_MS + 200);
+    if (!review.isDestroyed()) review.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+  });
+  await answeredBy('early_drag_off', 'light', false, async (review) => {
+    const point = await reviewButtonCentre(review, 1);
+    review.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
+    await sleep(PRESS_GUARD_MS + 200);
+    if (!review.isDestroyed()) {
+      review.webContents.sendInputEvent({ type: 'mouseUp', x: 20, y: 20, button: 'left', clickCount: 1 });
+      review.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    }
   });
   const longValue = `${'\u00e9'.repeat(1022)}  `;
   await reviewStaysReadable('long', credentialHelperDialog({ file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', value: longValue }).options, 2, askOwner, shownReview, log);
@@ -472,7 +481,7 @@ async function reviewStaysReadable(name: string, options: OwnerDialogOptions, wa
   const pageHeight = review.getContentBounds().height;
   const boxes = { warnings: await reviewBoxes(review, '.warning'), fields: await reviewBoxes(review, 'dd'), value: await reviewBoxes(review, '.value-text'), note: await reviewBoxes(review, '.note'), buttons: await reviewBoxes(review, 'button') };
   const scrolledParts = [...boxes.warnings, ...boxes.fields, ...boxes.value, ...boxes.note];
-  const inView = scrolled !== undefined && scrolledParts.every((box) => box.top >= scrolled.top && box.bottom <= scrolled.bottom && box.bottom > box.top) && boxes.buttons.every((box) => box.top >= scrolled.bottom && box.bottom <= pageHeight);
+  const inView = scrolled !== undefined && scrolledParts.every((box) => box.top >= scrolled.top && box.bottom <= scrolled.bottom && box.bottom > box.top) && boxes.value.every((box) => box.bottom - box.top >= MIN_VALUE_BOX_HEIGHT) && boxes.buttons.every((box) => box.top >= scrolled.bottom && box.bottom <= pageHeight);
   log(`smoke.owner_confirm_${name}`, { pageHeight, scrolled, boxes, inView });
   review.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   const button = await answered;
@@ -482,6 +491,8 @@ async function reviewStaysReadable(name: string, options: OwnerDialogOptions, wa
 function lastWebPreferences(window: BrowserWindow): { javascript?: boolean } | null {
   return (window.webContents as unknown as { getLastWebPreferences: () => { javascript?: boolean } | null }).getLastWebPreferences();
 }
+
+const MIN_VALUE_BOX_HEIGHT = 40;
 
 interface ReviewBox {
   left: number;
@@ -517,7 +528,7 @@ async function reviewButtonCentre(review: BrowserWindow, index: number): Promise
 async function clickReviewButton(review: BrowserWindow, index: number): Promise<void> {
   const point = await reviewButtonCentre(review, index);
   review.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
-  review.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+  if (!review.isDestroyed()) review.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
 }
 
 async function restoredChatScenario(context: SmokeContext): Promise<void> {

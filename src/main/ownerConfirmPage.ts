@@ -22,13 +22,13 @@ main > * { flex: none; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; padding: 10px 12px; border: 1px solid light-dark(#d8dee4, #212a36); border-radius: 8px; background: light-dark(#f6f8fa, #0d1119); }
 dt, h2 { color: light-dark(#59636e, #7d8590); font-size: 13px; font-weight: 400; }
 dd { max-height: 58px; overflow-y: auto; }
-.space { color: light-dark(#8c959f, #6e7681); }
+.space { color: light-dark(#59636e, #9198a1); }
 dd, .value-text { font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; cursor: text; }
 main > .value { flex: 0 1 auto; min-height: 72px; display: flex; flex-direction: column; gap: 4px; }
 .value-text { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 8px 12px; border: 1px solid light-dark(#d8dee4, #212a36); border-radius: 8px; background: light-dark(#f6f8fa, #0d1119); }
 main::-webkit-scrollbar, dd::-webkit-scrollbar, .value-text::-webkit-scrollbar { width: 10px; }
 main::-webkit-scrollbar-track, dd::-webkit-scrollbar-track, .value-text::-webkit-scrollbar-track { background: light-dark(#eef1f4, #161c26); border-radius: 5px; }
-main::-webkit-scrollbar-thumb, dd::-webkit-scrollbar-thumb, .value-text::-webkit-scrollbar-thumb { background: light-dark(#afb8c1, #344152); border-radius: 5px; }
+main::-webkit-scrollbar-thumb, dd::-webkit-scrollbar-thumb, .value-text::-webkit-scrollbar-thumb { background: light-dark(#6e7781, #8b949e); border-radius: 5px; }
 .warning { padding-left: 10px; border-left: 3px solid light-dark(#9a5b00, #f59e0b); color: light-dark(#9a5b00, #f59e0b); }
 .note { color: light-dark(#424a53, #a9b4c2); }
 form { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid light-dark(#d8dee4, #212a36); }

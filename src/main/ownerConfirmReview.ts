@@ -138,7 +138,7 @@ export function answerFromReview({ window, options, token, now, log, closePage }
       if (quietSince !== null) quietSince = now();
     });
     contents.on('input-event', (_event, input) => {
-      if (input.type === 'mouseDown' && quietSince !== null && guarded()) quietSince = now();
+      if (input.type === 'mouseDown' && guarded()) answer(options.cancelId, 'early_press');
     });
     contents.on('render-process-gone', () => answer(options.cancelId, 'page_gone'));
     window.on('closed', () => answer(options.cancelId, 'closed'));

@@ -80,6 +80,11 @@ test('warnings and the short fields come before the value, so a long value canno
   assert.match(html, /\nmain > \.value \{ flex: 0 1 auto; min-height: 72px;/);
   assert.match(html, /\nmain \{ flex: 1; min-height: 0; [^}]*overflow-y: auto;/);
   assert.match(html, /<form method="get" action="\/answer">/);
+  assert.equal(count(html, /<button type="submit" name="button" value="[01]"/g), 2);
+  assert.match(html, /\ndd, \.value-text \{ font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere;/);
+  assert.match(html, /\nmain::-webkit-scrollbar-thumb, dd::-webkit-scrollbar-thumb, \.value-text::-webkit-scrollbar-thumb \{ background: light-dark\(#6e7781, #8b949e\); border-radius: 5px; \}/);
+  assert.match(html, /\n\.space \{ color: light-dark\(#59636e, #9198a1\); \}/);
+  assert.doesNotMatch(html, /display: none|visibility: hidden|transparent|opacity/);
 });
 
 test('every space in a field or the value is drawn as a mark, so none can hide at a line end or beside a colon', () => {

@@ -248,6 +248,9 @@ test('a space that starts, ends or repeats in a value or in one plugin directory
   assert.deepEqual(warnings(helper('helper  --flag ')), [spaces]);
   assert.deepEqual(warnings(helper('caf\u00e9  x')), ['Contains non-ASCII characters (shown escaped). Check the path carefully.', spaces]);
   assert.equal(shownValue(helper('a\u007fb')), 'a\\u{007F}b');
+  assert.equal(shownValue(helper('a\u001fb')), 'a\\u{001F}b');
+  assert.deepEqual(warnings(helper(`printf ${'0123456789abcdef'.repeat(2)}`)), ['Contains a long encoded string that may be a secret.']);
+  assert.deepEqual(warnings(helper(`printf ${'0123456789abcdef'.repeat(2).slice(1)}`)), []);
   assert.equal(shownValue(helper('a~b')), 'a~b');
 });
 

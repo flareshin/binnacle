@@ -157,16 +157,29 @@ test('keys inside the guard never reach the page and start the guard again, so a
   assert.equal(await review.settled(), 'open');
 });
 
-test('a mouse button that goes down inside the guard starts the guard again, so a press held across its end does not confirm', async () => {
+test('a mouse button that goes down before the window is shown or inside the guard answers Not now at once, so a held press or a press dragged off a button cannot confirm later', async () => {
+  const unseen = openReview();
+  unseen.mouse('mouseDown');
+  assert.equal(await unseen.settled(), 0);
+  assert.deepEqual(unseen.events('owner_confirm.answered'), [{ how: 'early_press', button: 0 }]);
+
   const held = openReview();
-  held.mouse('mouseDown');
   held.show();
-  held.clock.at += PRESS_GUARD_MS - 200;
+  held.clock.at += 100;
   held.mouse('mouseDown');
-  held.clock.at += 400;
+  assert.equal(await held.settled(), 0);
+  assert.equal(held.window.destroyed, 1);
+  held.clock.at += 650;
   held.navigate(PRESS_CONFIRM);
+  held.key({ key: 'Enter' });
   assert.equal(await held.settled(), 0);
   assert.deepEqual(held.events('owner_confirm.answered'), [{ how: 'early_press', button: 0 }]);
+
+  const edge = openReview();
+  edge.show();
+  edge.clock.at += PRESS_GUARD_MS - 1;
+  edge.mouse('mouseDown');
+  assert.equal(await edge.settled(), 0);
 
   const late = openReview();
   late.show();
@@ -271,7 +284,7 @@ test('a review page is served only while its review is open, with the policy hea
   assert.equal(served.headers.get('content-security-policy'), OWNER_CONFIRM_CSP);
   assert.equal(served.headers.get('cache-control'), 'no-store');
   assert.equal(served.headers.get('content-type'), 'text/html; charset=utf-8');
-  for (const url of [ownerConfirmReviewUrl('d'.repeat(32)), 'app://owner-confirm/review/', 'app://owner-confirm/', `app://binnacle/review/${TOKEN}`, `app://owner-confirm/answer?token=${TOKEN}&button=1`]) assert.equal(pages.response(url).status, 404, url);
+  for (const url of [ownerConfirmReviewUrl('d'.repeat(32)), `app://owner-confirm/answer/${TOKEN}`, `app://owner-confirm/review/x/${TOKEN}`, 'app://owner-confirm/review/', 'app://owner-confirm/', `app://binnacle/review/${TOKEN}`, `app://owner-confirm/answer?token=${TOKEN}&button=1`]) assert.equal(pages.response(url).status, 404, url);
   pages.close(TOKEN);
   assert.equal(pages.response(ownerConfirmReviewUrl(TOKEN)).status, 404);
 });
