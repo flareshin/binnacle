@@ -169,7 +169,8 @@ test('keel runs with only the allowlisted environment', async (t) => {
   process.env.NODE_OPTIONS_PROBE = 'leak';
   t.after(() => delete process.env.NODE_OPTIONS_PROBE);
   await provider.refreshAll('test');
-  const allowed = new Set<string>([...ALLOWED_ENV_NAMES, 'PWD', 'SHLVL', '_']);
+  const addedByNodeUnderCoverage = process.env.NODE_V8_COVERAGE === undefined ? [] : ['NODE_V8_COVERAGE'];
+  const allowed = new Set<string>([...ALLOWED_ENV_NAMES, 'PWD', 'SHLVL', '_', ...addedByNodeUnderCoverage]);
   assert.deepEqual(keel.envNames().filter((name) => !allowed.has(name)), []);
 });
 

@@ -1,6 +1,6 @@
 import type { NoticeTarget } from '../../shared/notice.ts';
 
-export const PANEL_TABS =['gate', 'delivery'] as const;
+export const PANEL_TABS = ['gate', 'delivery'] as const;
 export type PanelTab = (typeof PANEL_TABS)[number];
 
 export function panelTabAfterNotice(shown: PanelTab, target: NoticeTarget): PanelTab {

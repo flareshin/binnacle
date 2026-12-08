@@ -63,6 +63,11 @@ test('a real zsh whose rc file blocks is killed with its children at the timeout
   assert.deepEqual(leftovers(), []);
 });
 
+test('a shell that writes more to stderr than a pipe holds still returns its stdout', async () => {
+  const run = execShellRunner({ PATH: '/usr/bin:/bin' });
+  assert.equal(await run('/bin/sh', ['-c', '/usr/bin/head -c 1000000 /dev/zero >&2; echo ran'], 5000), 'ran\n');
+});
+
 test('rc-file noise before the block is ignored and set values are kept verbatim', () => {
   const stdout = `Welcome!\nmotd line\n${BEGIN}\0KEEL_DATA_DIR=/data dir/x\0CLAUDE_CONFIG_DIR=\0${END}\0trailing`;
   assert.deepEqual(parseLoginShellOutput(stdout), { KEEL_DATA_DIR: '/data dir/x', CLAUDE_CONFIG_DIR: '' });
