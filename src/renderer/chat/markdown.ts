@@ -1,4 +1,4 @@
-import { Lexer, type Token, type Tokens } from 'marked';
+import { Lexer, Tokenizer, type Token, type Tokens } from 'marked';
 
 export const BLOCK_TAGS = ['p', 'h3', 'h4', 'h5', 'ul', 'ol', 'li', 'blockquote', 'pre', 'hr'] as const;
 export const INLINE_TAGS = ['em', 'strong', 'del', 'code', 'br'] as const;
@@ -25,18 +25,21 @@ const BLOCK_LEAD = /^(?:[ \t]|>|[*+-](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))*/;
 const BLOCK_MARKER = />|[*+-]|\d{1,9}[.)]/g;
 const DELIMITER_RUN = /[*_~`]+|[[!]|<\?/g;
 const BLANK_LINE = /^ *$/;
-const MAX_QUOTE_RESUMES = 256;
-const QUOTE_ONLY_LINE = /^[ \t>]*$/;
+export const MARKDOWN_BUDGET_MS = 250;
 const LINE_BREAKS = /\r\n?/g;
 
-export function markdownTree(source: string): MdNode[] | null {
+export type Clock = () => number;
+
+class MarkdownBudgetSpent extends Error {}
+
+export function markdownTree(source: string, clock: Clock = () => performance.now()): MdNode[] | null {
   if (source.length > MAX_MARKDOWN_CHARS) return null;
   const text = source.replace(LINE_BREAKS, '\n');
   if (UNBROKEN_RUN.test(text)) return null;
   const lines = text.split('\n');
-  if (markdownNestsTooDeep(text) || tableIsTooLarge(lines) || quoteResumesTooOften(lines)) return null;
+  if (markdownNestsTooDeep(text) || tableIsTooLarge(lines)) return null;
   try {
-    const lexer = new Lexer({ gfm: true, breaks: false });
+    const lexer = new Lexer({ gfm: true, breaks: false, tokenizer: tokenizerWithDeadline(clock) });
     const tokens = lexer.blockTokens(text, lexer.tokens);
     if (lexer.inlineQueue.some((run) => delimiterRuns(run.src) > MAX_INLINE_DELIMITERS)) return null;
     for (const run of lexer.inlineQueue) {
@@ -45,7 +48,7 @@ export function markdownTree(source: string): MdNode[] | null {
     }
     return blocks(tokens);
   } catch (error) {
-    if (error instanceof RangeError) return null;
+    if (error instanceof RangeError || error instanceof MarkdownBudgetSpent) return null;
     throw error;
   }
 }
@@ -78,15 +81,19 @@ function tableIsTooLarge(lines: readonly string[]): boolean {
   return false;
 }
 
-function quoteResumesTooOften(lines: readonly string[]): boolean {
-  let resumes = 0;
-  let previousLead = '';
-  for (const line of lines) {
-    const lead = (BLOCK_LEAD.exec(line)?.[0] ?? '').replace(/\d+/g, '1').trimEnd();
-    if (previousLead.includes('>') && lead !== previousLead && !QUOTE_ONLY_LINE.test(line) && ++resumes > MAX_QUOTE_RESUMES) return true;
-    previousLead = lead;
+function tokenizerWithDeadline(clock: Clock): Tokenizer {
+  const deadline = clock() + MARKDOWN_BUDGET_MS;
+  const tokenizer = new Tokenizer();
+  const steps = tokenizer as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const name of Object.getOwnPropertyNames(Tokenizer.prototype)) {
+    const step = steps[name];
+    if (name === 'constructor' || typeof step !== 'function') continue;
+    steps[name] = (...args) => {
+      if (clock() > deadline) throw new MarkdownBudgetSpent();
+      return step.apply(tokenizer, args);
+    };
   }
-  return false;
+  return tokenizer;
 }
 
 function delimiterRuns(text: string): number {

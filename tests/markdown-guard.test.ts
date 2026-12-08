@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Lexer } from 'marked';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, markdownTree, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { MARKDOWN_BUDGET_MS, MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, markdownTree, type MdNode } from '../src/renderer/chat/markdown.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { MarkdownView } = await importTsx<{ MarkdownView: FunctionComponent<{ source: string }> }>('src/renderer/chat/MarkdownView.tsx');
@@ -179,31 +179,57 @@ test('a processing-instruction start counts as a delimiter, so a paragraph of th
   assert.notEqual(markdownTree(`a ${'<? '.repeat(MAX_INLINE_DELIMITERS)}`), null);
 });
 
-test('a quote whose lines change their lead more than 256 times is not drawn, since marked lexes the rest of the quote again at each change; ordinary quotes are', () => {
-  const filled = (head: string, unit: string) => head + unit.repeat(Math.floor((MAX_MARKDOWN_CHARS - head.length) / unit.length));
+test('a quote or list that makes marked lex the rest of the document again and again is given up on when the time budget is spent', () => {
+  const filled = (head: string, unit: string) => (head + unit.repeat(Math.ceil(MAX_MARKDOWN_CHARS / unit.length))).slice(0, MAX_MARKDOWN_CHARS);
+  const deepQuoteThenHeading = `a\n${'> '.repeat(31)}# h\n`;
   const hostile = [
     filled('', '> > a\nb\n>\n'),
-    filled('', '> > > > a\nb\n>\n'),
-    filled('', '>-\n\t-\n'),
-    filled('- x\n', '  > > a\n  b\n  >\n'),
     filled('', '> > > a\n> b\n> >\n'),
     filled('', '> > a\n    > > b\n>\n'),
     filled('', '> - a\nb\n'),
     filled('', '> - a\n    > > b\n'),
-    filled('', '> - a\n    -\n'),
+    filled('', `${'> '.repeat(31)}\n    >\n`),
+    filled(deepQuoteThenHeading.repeat(16), 'a\n'),
+    filled(deepQuoteThenHeading.repeat(255), 'a\n'),
+    filled(`${'- '.repeat(31)}x\n`, 'a\n'),
+    filled(`${'- '.repeat(16)}x\n`, 'a\n'),
   ];
   for (const source of hostile) {
     const { value, ms } = timed(() => markdownTree(source));
     assert.equal(value, null, JSON.stringify(source.slice(0, 24)));
-    assert.ok(ms < FALLBACK_MS, `${JSON.stringify(source.slice(0, 24))} took ${ms} ms`);
+    assert.ok(ms < MARKDOWN_BUDGET_MS + GENEROUS_MS, `${JSON.stringify(source.slice(0, 24))} took ${ms} ms`);
   }
+});
+
+test('quotes as people write them draw: replies under quoted lines, an outline inside a quote, a long quoted text', () => {
   const outline = `${Array.from({ length: 100 }, (_, index) => `> ${'  '.repeat(index % 4)}- item ${index}`).join('\n')}\n`;
-  const ordinary = ['> quoted\nreply\n\n'.repeat(100), outline, `> ${'A quoted paragraph of plain words.\n> '.repeat(500)}end`, '> > a\nb\n>\n'.repeat(128) + ordinaryReport(64 * KIB)];
+  const ordinary = ['> quoted\nreply\n\n'.repeat(100), '> quoted line\nmy answer\n'.repeat(2000), outline, `> ${'A quoted paragraph of plain words.\n> '.repeat(500)}end`];
   for (const source of ordinary) {
     const { value, ms } = timed(() => markdownTree(source));
     assert.notEqual(value, null, JSON.stringify(source.slice(0, 24)));
-    assert.ok(ms < GENEROUS_MS, `${JSON.stringify(source.slice(0, 24))} took ${ms} ms`);
+    assert.ok(ms < MARKDOWN_BUDGET_MS, `${JSON.stringify(source.slice(0, 24))} took ${ms} ms`);
   }
+});
+
+test('the budget is checked before every step of the lexer, in blocks and inside a line, and a spent budget at any of them gives plain text', () => {
+  const source = ['# Title', '', 'A **bold** _word_, `code`, a [link](https://example.com), <b>tag</b>, www.example.com and a\\* escape.', '', '> quoted', '> - item in a quote', 'lazy line', '', '1. one', '   - nested ~~gone~~', '', '| a | b |', '|---|---|', '| 1 | 2 |', '', '```', 'code', '```', '', 'Setext', '------', '', '[ref]: https://example.com', '', '***'].join('\n');
+  let checks = 0;
+  assert.notEqual(
+    markdownTree(source, () => {
+      checks++;
+      return 0;
+    }),
+    null,
+  );
+  const stepsChecked = checks - 1;
+  assert.ok(stepsChecked > 100, `${stepsChecked} checks`);
+  for (let spentAt = 1; spentAt <= stepsChecked; spentAt++) {
+    let calls = 0;
+    const clock = () => (calls++ < spentAt ? 0 : MARKDOWN_BUDGET_MS + 1);
+    assert.equal(markdownTree(source, clock), null, `budget spent at check ${spentAt}`);
+  }
+  let atTheDeadline = 0;
+  assert.notEqual(markdownTree(source, () => (atTheDeadline++ === 0 ? 0 : MARKDOWN_BUDGET_MS)), null);
 });
 
 test('the measurements behind the guard were taken on marked 18.4.0; a different version has to be measured again before this number changes', async () => {

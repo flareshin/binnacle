@@ -68,7 +68,7 @@ Accepted in [docs/DESIGN.md](docs/DESIGN.md) and not fixed today.
 
 ### Drawing agent content
 
-- Markdown from a chat message or a worktree file is drawn only after a guard has refused the slow shapes measured on `marked` 18.4.0. One measured shape is still open: a list item or quote nested several levels deep (worse toward the 32 markers the guard allows), followed by many plain lines, can stall or crash the window that draws it. This is a stall, not a way to read or change anything.
+- Markdown from a chat message or a worktree file is drawn only if a guard accepts its shape and the parse ends within a quarter of a second; otherwise it is shown as plain text. The time check runs between the steps of the `marked` 18.4.0 lexer, so a single step that is slow by itself, of a kind not yet measured, could still stall the window that draws it. That would be a stall, not a way to read or change anything.
 
 ### Updates
 
