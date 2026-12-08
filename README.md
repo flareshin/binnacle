@@ -160,6 +160,7 @@ Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queu
 - [docs/SCREENS.md](docs/SCREENS.md): screens and states
 - [docs/UI-DESIGN.md](docs/UI-DESIGN.md): visual rules, tokens and card grammar
 - [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md): build stages, tests and reviews
+- [docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md): driving the packaged app from a script, and what that cannot test
 
 ## License
 
