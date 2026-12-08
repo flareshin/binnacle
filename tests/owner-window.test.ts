@@ -432,6 +432,12 @@ test('review text is sized with every space as a drawn mark that a line can brea
   assert.equal(sized(...four, box(`${'a'.repeat(50)} bbbbb?.${'c'.repeat(50)} ${'d'.repeat(13)}`)) - sized(...four, box('x')), 2 * 16);
   assert.equal(sized(...four, box(`${'a'.repeat(50)} bbbbb?x${'c'.repeat(50)} ${'d'.repeat(13)}`)) - sized(...four, box('x')), 16);
   assert.equal(sized(...four, box(`aaaaa-?/${'b'.repeat(70)}`)) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box(`${'a'.repeat(60)} /${'b'.repeat(70)}`)) - sized(...four, box('x')), 2 * 16);
+  assert.equal(sized(...four, box(Array.from({ length: 8 }, (_unused, index) => `/Users/owner/tools/helper${index}/bin/runsh`).join(' '))) - sized(...four, box('x')), 7 * 16);
+  assert.equal(sized(...four, box(`${'a'.repeat(50)}-"${'b'.repeat(70)}`)) - sized(...four, box('x')), 2 * 16);
+  assert.equal(sized(...four, box(`${'a'.repeat(50)}-.${'b'.repeat(70)}`)) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box(`${'a'.repeat(50)}?"${'b'.repeat(70)}`)) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box(`${'a'.repeat(50)}-;${'b'.repeat(70)}`)) - sized(...four, box('x')), 16);
   assert.equal(sized(...four, reviewRow(' '.repeat(400))) - sized(...four, reviewRow('/a')), 2 * 16 + 8);
   assert.equal(sized(...four, { key: 'file', value: `a${' '.repeat(400)}b` }) - sized(...four, { key: 'file', value: 'a b' }), 16);
 });
