@@ -35,3 +35,13 @@ test('an empty or blank entry in the plugin directories is shown as such, not as
     ['/a/one', '(blank entry)', '/a/two', '(blank entry)', '(blank entry)'],
   );
 });
+
+test('the new-session menu and its button share one name, and both items are disabled with the reason on the button when no session may start', async () => {
+  const { NewSessionMenu } = await importTsx<{ NewSessionMenu: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/NewSessionMenu.tsx');
+  const menu = (allowed: boolean) => renderToStaticMarkup(createElement(NewSessionMenu, { allowed, refusedReason: 'session cap reached', onCreate: () => {} }));
+  assert.match(menu(true), /<div[^>]*role="menu"[^>]*aria-label="New session"/);
+  assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*title="New session"[^>]*aria-label="New session"/);
+  assert.deepEqual([...menu(true).matchAll(/role="menuitem" aria-label="([^"]*)"/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
+  assert.match(menu(false), /class="new-tab-btn" disabled="" title="session cap reached"/);
+  assert.equal([...menu(false).matchAll(/role="menuitem"[^>]*disabled=""/g)].length, 2);
+});

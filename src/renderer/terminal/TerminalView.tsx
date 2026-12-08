@@ -2,7 +2,7 @@ import type { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { chunkInput, FitThenAttach } from '../state/sessionList.ts';
-import { isLiveSession, NO_RETRY_TEXT, settingsFindingText } from '../state/viewModel.ts';
+import { isLiveSession, settingsFindingText, settingsNextStepText } from '../state/viewModel.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
 import { openTerminal } from './openTerminal.ts';
@@ -81,7 +81,7 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
     <div className="terminal-pane" hidden={!visible}>
       {state.phase === 'stopped' && (
         <div className="stopped-banner" role="alert">
-          ▲ Session stopped by settings watcher · {settingsFindingText(state.finding)}. {NO_RETRY_TEXT}
+          ▲ Session stopped by settings watcher · {settingsFindingText(state.finding)}. {settingsNextStepText(state.finding)}
         </div>
       )}
       <div className="terminal-host" ref={hostRef} />

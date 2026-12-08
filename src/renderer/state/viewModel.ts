@@ -68,7 +68,7 @@ export function settingsFindingText(finding: SettingsFinding): string {
     case 'forbidden_env':
       return `${finding.variable} in ${finding.file}`;
     case 'plugin_dirs_unconfirmed':
-      return `CLAUDE_CODE_PLUGIN_DIRS in ${finding.file} is not the value you confirmed`;
+      return `CLAUDE_CODE_PLUGIN_DIRS in ${finding.file} is not a value you confirmed`;
     case 'credential_helper_forbidden':
       return `${finding.key} in ${finding.file}: a command-running auth setting, allowed only in user settings`;
     case 'credential_helper_unconfirmed':
@@ -132,7 +132,12 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
   }
 }
 
-export const NO_RETRY_TEXT = 'No Retry and no automatic restart. After fixing the file, open a new session.';
+const NO_RETRY_TEXT = 'No Retry and no automatic restart. After fixing the file, open a new session.';
+const CONFIRM_THEN_NEW_SESSION_TEXT = 'No Retry and no automatic restart. Confirm the value in the sheet binnacle opened, or change the file, then open a new session.';
+
+export function settingsNextStepText(finding: SettingsFinding): string {
+  return finding.kind === 'plugin_dirs_unconfirmed' ? CONFIRM_THEN_NEW_SESSION_TEXT : NO_RETRY_TEXT;
+}
 
 export function canCreateSession(
   runningSessions: number,

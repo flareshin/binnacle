@@ -26,7 +26,9 @@ const NOTICE_SETTLE_MS = 5000;
 const LAYOUT_WIDTHS = [1000, 850] as const;
 const LAYOUT_HEIGHT = 800;
 const CHAT_TURN_TIMEOUT_MS = 180_000;
-const CHAT_INPUT = '.chat-input:not(:disabled)';
+const SHOWN_CHAT = '.chat-pane:not([hidden])';
+const CHAT_INPUT = `${SHOWN_CHAT} .chat-input:not(:disabled)`;
+const CHAT_ROWS = `${SHOWN_CHAT} .chat-rows`;
 const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
 export type SmokeOutput = Map<string, string>;
@@ -265,7 +267,7 @@ async function liveChatScenario(repo: string, context: SmokeContext): Promise<vo
   log('smoke.s15_file_picked', { box: await chatBoxValue(window) });
   await typeInChat(window, 'Which fruit does this file name? Answer with that one word only.');
   await pressKey(window, 'Enter');
-  log('smoke.s15_file_turn', { answered: await waitForChatText(window, /mango/i), rows: await pageText(window, '.chat-rows') });
+  log('smoke.s15_file_turn', { answered: await waitForChatText(window, /mango/i), rows: await pageText(window, CHAT_ROWS) });
 
   await typeInChat(window, '/clear');
   await pressKey(window, 'Enter');
@@ -296,7 +298,7 @@ async function liveChatScenario(repo: string, context: SmokeContext): Promise<vo
   await sleep(800);
   log('smoke.s15_palette', { drawerBefore, drawerAfter: await pageEval(window, `document.querySelector('.diff-drawer')?.className ?? null`), paletteOpen: await pageEval(window, `Boolean(document.querySelector('.palette[open]'))`) });
   await captureWindow(window, 'smoke-s15-end.png', log);
-  log('smoke.s15_done', { rows: await pageText(window, '.chat-rows'), usage: chatView(sessions)?.usage ?? null });
+  log('smoke.s15_done', { rows: await pageText(window, CHAT_ROWS), usage: chatView(sessions)?.usage ?? null });
 }
 
 async function toolTurnScenario(repo: string, context: SmokeContext): Promise<void> {
@@ -312,22 +314,22 @@ async function toolTurnScenario(repo: string, context: SmokeContext): Promise<vo
   await clickByLabelPrefix(window, 'New Chat');
   if (!(await waitForElement(window, CHAT_INPUT))) throw new Error('chat input never became ready');
   const written = path.join(worktree.path, 'smoke-written.txt');
-  const cardText = () => pageText(window, '.permission-card');
-  const openCard = '.permission-card button:not(:disabled)';
+  const cardText = () => pageText(window, `${SHOWN_CHAT} .permission-card`);
+  const openCard = `${SHOWN_CHAT} .permission-card button:not(:disabled)`;
   const turnEnded = () => waitFor(() => chatView(sessions)?.state.phase === 'waiting', CHAT_TURN_TIMEOUT_MS);
 
   await typeInChat(window, 'Use the Write tool to create the file smoke-written.txt in this folder containing the single word hello. If the tool is denied, say DENIED and stop; do not try another way.');
   await pressKey(window, 'Enter');
-  log('smoke.s15_permission_card', { shown: await waitForElement(window, openCard), cards: await elementCount(window, '.permission-card'), text: await cardText(), phase: chatView(sessions)?.state.phase });
+  log('smoke.s15_permission_card', { shown: await waitForElement(window, openCard), cards: await elementCount(window, `${SHOWN_CHAT} .permission-card`), text: await cardText(), phase: chatView(sessions)?.state.phase });
   await captureWindow(window, 'smoke-s15-permission.png', log);
-  await clickButtonByText(window, '.permission-card button', 'Deny');
-  log('smoke.s15_denied', { ended: await turnEnded(), fileExists: existsSync(written), cards: await elementCount(window, '.permission-card'), openCards: await elementCount(window, openCard), rows: await pageText(window, '.chat-rows') });
+  await clickButtonByText(window, `${SHOWN_CHAT} .permission-card button`, 'Deny');
+  log('smoke.s15_denied', { ended: await turnEnded(), fileExists: existsSync(written), cards: await elementCount(window, `${SHOWN_CHAT} .permission-card`), openCards: await elementCount(window, openCard), rows: await pageText(window, CHAT_ROWS) });
 
   await typeInChat(window, 'Now try the same Write once more.');
   await pressKey(window, 'Enter');
   log('smoke.s15_permission_again', { shown: await waitForElement(window, openCard), text: await cardText() });
   await clickButtonByText(window, openCard, 'Allow once');
-  log('smoke.s15_allowed', { ended: await turnEnded(), fileExists: existsSync(written), rows: await pageText(window, '.chat-rows') });
+  log('smoke.s15_allowed', { ended: await turnEnded(), fileExists: existsSync(written), rows: await pageText(window, CHAT_ROWS) });
   log('smoke.s15_panels_after_write', { drawerListsFile: await waitForPage(() => pageText(window, '.diff-drawer'), /smoke-written\.txt/), gitCountsFile: await waitForPage(() => pageText(window, '.gp-git'), /2 untracked/), drawer: await pageText(window, '.diff-drawer'), git: await pageText(window, '.gp-git') });
   await captureWindow(window, 'smoke-s15-allowed.png', log);
 
@@ -340,17 +342,17 @@ async function toolTurnScenario(repo: string, context: SmokeContext): Promise<vo
   await typeInChat(window, 'Call the Write tool once more with exactly the same file path and content as your last call, then reply with the single word again.');
   await pressKey(window, 'Enter');
   await waitFor(() => chatView(sessions)?.state.phase === 'working', DRIVER_TIMEOUT_MS);
-  log('smoke.s15_session_reused', { ended: await turnEnded(), openCard: await pageText(window, openCard), tail: ((await pageText(window, '.chat-rows')) ?? '').slice(-400) });
+  log('smoke.s15_session_reused', { ended: await turnEnded(), openCard: await pageText(window, openCard), tail: ((await pageText(window, CHAT_ROWS)) ?? '').slice(-400) });
 
   await typeInChat(window, 'Write the numbers from 1 to 400 as words, one per line, with no tools.');
   await pressKey(window, 'Enter');
   await waitFor(() => chatView(sessions)?.state.phase === 'working', DRIVER_TIMEOUT_MS);
   await sleep(4000);
-  await clickButtonByText(window, '.chat-composer-actions .btn-ui', 'Stop');
-  log('smoke.s15_stopped', { ended: await waitFor(() => chatView(sessions)?.state.phase === 'waiting', DRIVER_TIMEOUT_MS), phase: chatView(sessions)?.state.phase, tail: ((await pageText(window, '.chat-rows')) ?? '').slice(-200) });
+  await clickButtonByText(window, `${SHOWN_CHAT} .chat-composer-actions .btn-ui`, 'Stop');
+  log('smoke.s15_stopped', { ended: await waitFor(() => chatView(sessions)?.state.phase === 'waiting', DRIVER_TIMEOUT_MS), phase: chatView(sessions)?.state.phase, tail: ((await pageText(window, CHAT_ROWS)) ?? '').slice(-200) });
   await typeInChat(window, 'Reply with the single word ready.');
   await pressKey(window, 'Enter');
-  log('smoke.s15_after_stop', { ended: await turnEnded(), tail: ((await pageText(window, '.chat-rows')) ?? '').slice(-120), usage: chatView(sessions)?.usage ?? null });
+  log('smoke.s15_after_stop', { ended: await turnEnded(), tail: ((await pageText(window, CHAT_ROWS)) ?? '').slice(-120), usage: chatView(sessions)?.usage ?? null });
   log('smoke.s15-tools_done', {});
 }
 
@@ -393,8 +395,8 @@ async function restoredChatScenario(context: SmokeContext): Promise<void> {
   const { controller, sessions, log, window } = context;
   controller.dismissKeelSetup();
   window.focus();
-  const restored = await waitForElement(window, '.chat-rows');
-  log('smoke.s15_restored', { restored, rows: await pageText(window, '.chat-rows'), views: viewsWithoutChatDetail(sessions) });
+  const restored = await waitForElement(window, CHAT_ROWS);
+  log('smoke.s15_restored', { restored, rows: await pageText(window, CHAT_ROWS), views: viewsWithoutChatDetail(sessions) });
   await captureWindow(window, 'smoke-s15-restored.png', log);
   await clickButtonByText(window, '.btn-ui', 'Resume chat');
   const inputReady = await waitForElement(window, CHAT_INPUT);
@@ -402,7 +404,7 @@ async function restoredChatScenario(context: SmokeContext): Promise<void> {
   if (!inputReady) throw new Error('resumed chat input never became ready');
   await typeInChat(window, 'What is 17 + 25? Reply with the number only.');
   await pressKey(window, 'Enter');
-  log('smoke.s15_resumed_turn', { answered: await waitForChatText(window, /\b42\b/), rows: await pageText(window, '.chat-rows'), views: viewsWithoutChatDetail(sessions) });
+  log('smoke.s15_resumed_turn', { answered: await waitForChatText(window, /\b42\b/), rows: await pageText(window, CHAT_ROWS), views: viewsWithoutChatDetail(sessions) });
   await captureWindow(window, 'smoke-s15-resumed.png', log);
   log('smoke.s15-restore_done', {});
 }
@@ -412,7 +414,7 @@ function viewsWithoutChatDetail(sessions: SessionManager) {
 }
 
 function chatView(sessions: SessionManager): SessionView | undefined {
-  return sessions.views().find((view) => view.kind === 'chat');
+  return sessions.views().findLast((view) => view.kind === 'chat');
 }
 
 async function typeInChat(window: BrowserWindow, text: string): Promise<void> {
@@ -422,7 +424,7 @@ async function typeInChat(window: BrowserWindow, text: string): Promise<void> {
 }
 
 async function chatBoxValue(window: BrowserWindow): Promise<unknown> {
-  return pageEval(window, `document.querySelector('.chat-input')?.value ?? null`);
+  return pageEval(window, `document.querySelector(${JSON.stringify(SHOWN_CHAT)} + ' .chat-input')?.value ?? null`);
 }
 
 async function emptyChatBox(window: BrowserWindow): Promise<void> {
@@ -445,7 +447,7 @@ async function waitForElement(window: BrowserWindow, selector: string): Promise<
 }
 
 function waitForChatText(window: BrowserWindow, pattern: RegExp): Promise<boolean> {
-  return waitForPage(() => pageText(window, '.chat-rows'), pattern, CHAT_TURN_TIMEOUT_MS);
+  return waitForPage(() => pageText(window, CHAT_ROWS), pattern, CHAT_TURN_TIMEOUT_MS);
 }
 
 async function focusRingScenario({ log, window }: SmokeContext): Promise<void> {

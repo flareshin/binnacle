@@ -1,12 +1,13 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ChatItem } from '../../shared/chat.ts';
 import { WORKTREE_OPENER_LABELS, WORKTREE_OPENERS, type BinnacleApi, type SessionKind, type SessionView, type StartRefusal, type WorktreeOpener } from '../../shared/ipc.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { spawnSize, type TerminalSize } from '../state/sessionList.ts';
-import { canCreateSession, isLiveSession, NO_RETRY_TEXT, refusalText, sessionTabMark } from '../state/viewModel.ts';
+import { canCreateSession, isLiveSession, refusalText, sessionTabMark, settingsNextStepText } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
+import { NewSessionMenu } from './NewSessionMenu.tsx';
 import { SessionEmptyState } from './SessionEmptyState.tsx';
 
 interface SessionAreaProps {
@@ -38,10 +39,7 @@ export function SessionArea(props: SessionAreaProps) {
   const gate = canCreateSession(running, props.sessionCap, false, false);
   const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
   const measureRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const menuRef = useRef<HTMLDivElement>(null);
   const create = (kind: SessionKind) => {
-    menuRef.current?.hidePopover?.();
     const measured = kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current) : undefined;
     props.onCreateSession(kind, spawnSize(measured));
   };
@@ -73,28 +71,7 @@ export function SessionArea(props: SessionAreaProps) {
             onClose={() => props.onCloseSession(session.id)}
           />
         ))}
-        {worktreeSelected && (
-          <>
-            <button
-              type="button"
-              className="new-tab-btn"
-              disabled={!gate.allowed}
-              title={gate.allowed ? 'New session' : gate.reason}
-              aria-label="New session"
-              popoverTarget={menuId}
-            >
-              +
-            </button>
-            <div id={menuId} ref={menuRef} popover="auto" className="new-session-menu" role="menu">
-              <button type="button" role="menuitem" aria-label="New Agent Terminal" disabled={!gate.allowed} onClick={createAtFittedSize}>
-                <span className="tab-kind" aria-hidden="true">&gt;_</span> New Agent Terminal
-              </button>
-              <button type="button" role="menuitem" aria-label="New Chat" disabled={!gate.allowed} onClick={() => create('chat')}>
-                <span className="tab-kind tab-kind-chat" aria-hidden="true">💬</span> New Chat
-              </button>
-            </div>
-          </>
-        )}
+        {worktreeSelected && <NewSessionMenu allowed={gate.allowed} refusedReason={gate.allowed ? '' : gate.reason} onCreate={create} />}
         {!gate.allowed && <span className="cap-tag">{gate.reason}</span>}
         {worktreeSelected && (
           <span className="worktree-openers">
@@ -136,7 +113,7 @@ function RefusalPanel({ refusal, visible }: { refusal: StartRefusal; visible: bo
       <h2>▲ Refused at start</h2>
       <p className="refusal-title">{text.title}</p>
       <p className="mono">{text.detail}</p>
-      {refusal.kind === 'settings' && <p>{NO_RETRY_TEXT}</p>}
+      {refusal.kind === 'settings' && <p>{settingsNextStepText(refusal.finding)}</p>}
     </div>
   );
 }

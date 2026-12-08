@@ -181,7 +181,7 @@ All 10 states from SCREENS.md, plus the native surfaces:
 
 1. **Session refused at start (forbidden `env`).**
    - A centered crimson-bordered panel replaces the empty canvas. It shows the settings file path (e.g. `.claude/settings.local.json`) and the variable (`NODE_OPTIONS`).
-   - Text: `No Retry and no automatic restart. After fixing the file, open a new session.`
+   - Text: `No Retry and no automatic restart. After fixing the file, open a new session.` When the finding is plugin directories the owner has not confirmed, the fix is a confirmation, so the text is `No Retry and no automatic restart. Confirm the value in the sheet binnacle opened, or change the file, then open a new session.`
 2. **Session stopped mid-run (settings watcher).** A sticky banner reads `Session stopped by settings watcher · NODE_OPTIONS in .claude/settings.local.json`. History stays read-only and the input is disabled.
 3. **Session cap reached.** `[+]` is disabled and shows `8/8 running`.
 4. **Memory budget.**
