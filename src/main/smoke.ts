@@ -266,6 +266,7 @@ async function chatEntryScenario(repo: string, context: SmokeContext): Promise<v
 async function liveChatScenario(repo: string, context: SmokeContext): Promise<void> {
   const { controller, sessions, log, window } = context;
   confirmPendingPluginDirs(context);
+  await ownerConfirmsPluginDirs(context);
   controller.dismissKeelSetup();
   window.focus();
   const project = await projectFor(repo, context);
@@ -339,6 +340,7 @@ async function liveChatScenario(repo: string, context: SmokeContext): Promise<vo
 async function toolTurnScenario(repo: string, context: SmokeContext): Promise<void> {
   const { controller, sessions, log, window } = context;
   confirmPendingPluginDirs(context);
+  await ownerConfirmsPluginDirs(context);
   controller.dismissKeelSetup();
   window.focus();
   const project = await projectFor(repo, context);
@@ -397,6 +399,7 @@ async function questionCardScenario(repo: string, context: SmokeContext): Promis
   if (refusal !== null) throw new Error(`${QUESTIONS_STEP} refused: ${refusal}`);
   confirmPendingPluginDirs(context);
   controller.dismissKeelSetup();
+  await ownerConfirmsPluginDirs(context);
   window.focus();
   const project = await projectFor(repo, context);
   const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
@@ -913,6 +916,7 @@ async function openArtifactMarkdown(window: BrowserWindow, name: string): Promis
 }
 
 async function restoredChatScenario(context: SmokeContext): Promise<void> {
+  await ownerConfirmsPluginDirs(context);
   const { controller, sessions, log, window } = context;
   controller.dismissKeelSetup();
   window.focus();
@@ -1046,6 +1050,14 @@ async function clickButtonByText(window: BrowserWindow, selector: string, text: 
   const script = `(() => { const target = [...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.innerText.includes(${JSON.stringify(text)})); target?.click(); return Boolean(target); })()`;
   if ((await pageEval(window, script)) !== true) throw new Error(`no ${selector} with ${text}`);
   await sleep(500);
+}
+
+async function ownerConfirmsPluginDirs({ controller, log }: SmokeContext): Promise<void> {
+  if (!controller.snapshot().pluginDirs.pending) return;
+  log('smoke.waiting_for_owner', { window: 'plugin directories confirmation' });
+  const confirmed = await controller.confirmPluginDirs();
+  log('smoke.owner_answered', { confirmed });
+  if (!confirmed) throw new Error('the owner did not confirm the plugin directories, so no chat can start');
 }
 
 function confirmPendingPluginDirs({ controller, log }: SmokeContext): void {
