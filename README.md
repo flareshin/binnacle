@@ -141,7 +141,7 @@ In place of steps 2 and 3 you can clear the download mark yourself:
 xattr -dr com.apple.quarantine /Applications/binnacle.app
 ```
 
-There is no auto-update: install a newer download over the old one. Your projects and settings live in `~/Library/Application Support/binnacle` and are kept.
+binnacle updates itself once it is in the Applications folder: it checks the releases for a newer version, verifies it against the project's release key, downloads it in the background and offers **Restart to Update**. Settings has a switch for the automatic check, and the app menu has **Check for Updates…**. A build made without a release key does not check. Your projects and settings live in `~/Library/Application Support/binnacle` and are kept.
 
 ## Build from source
 

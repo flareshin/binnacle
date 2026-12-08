@@ -4,6 +4,7 @@ import type { SessionDelivery } from '../shared/delivery.ts';
 import { EVENT_CHANNELS, INVOKE_CHANNELS, SEND_CHANNELS, type BinnacleApi, type SessionState } from '../shared/ipc.ts';
 import type { MenuCommand } from '../shared/menu.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
+import type { UpdateView } from '../shared/update.ts';
 
 function subscribe<Args extends unknown[]>(channel: string, listener: (...args: Args) => void): () => void {
   const handler = (_event: IpcRendererEvent, ...args: unknown[]) => listener(...(args as Args));
@@ -51,6 +52,10 @@ const api: BinnacleApi = {
   chatSetEffort: (sessionId, effort) => ipcRenderer.invoke(INVOKE_CHANNELS.chatSetEffort, sessionId, effort),
   chatPermission: (sessionId, itemId, choice) => ipcRenderer.invoke(INVOKE_CHANNELS.chatPermission, sessionId, itemId, choice),
   chatAnswer: (sessionId, itemId, answers) => ipcRenderer.invoke(INVOKE_CHANNELS.chatAnswer, sessionId, itemId, answers),
+  updateView: () => ipcRenderer.invoke(INVOKE_CHANNELS.updateView),
+  updateCheck: () => ipcRenderer.invoke(INVOKE_CHANNELS.updateCheck),
+  updateInstall: () => ipcRenderer.invoke(INVOKE_CHANNELS.updateInstall),
+  onUpdateChanged: (listener) => subscribe<[UpdateView]>(EVENT_CHANNELS.updateChanged, listener),
   onChatItem: (listener) => subscribe<[string, ChatItem]>(EVENT_CHANNELS.chatItem, listener),
   onChatDelivery: (listener) => subscribe<[string, SessionDelivery]>(EVENT_CHANNELS.chatDeliveryChanged, listener),
   sendInput: (sessionId, data) => ipcRenderer.send(SEND_CHANNELS.sessionInput, sessionId, data),

@@ -12,8 +12,20 @@ function menu(theme: ThemeChoice = 'system') {
   const sent: MenuCommand[] = [];
   const themes: ThemeChoice[] = [];
   const shown: FinderPlace[] = [];
-  const template = appMenuTemplate({ send: (command) => sent.push(command), setTheme: (choice) => themes.push(choice), showInFinder: (place) => shown.push(place) }, theme);
-  return { template, items: flatten(template), sent, themes, shown };
+  const order: string[] = [];
+  const template = appMenuTemplate(
+    {
+      send: (command) => {
+        sent.push(command);
+        order.push(`send ${command}`);
+      },
+      setTheme: (choice) => themes.push(choice),
+      showInFinder: (place) => shown.push(place),
+      checkForUpdates: () => order.push('checkForUpdates'),
+    },
+    theme,
+  );
+  return { template, items: flatten(template), sent, themes, shown, order };
 }
 
 function click(item: MenuItemConstructorOptions): void {
@@ -33,6 +45,17 @@ test('the app menu opens the keel sheet in every keel state, so Check again and 
   assert.deepEqual(sent, ['open-keel-setup']);
 });
 
+test('Check for Updates sits directly under About and runs one check, then opens Settings', () => {
+  const { template, order } = menu();
+  const appItems = template[0]!.submenu as MenuItemConstructorOptions[];
+  assert.equal(appItems[0]!.role, 'about');
+  const checkItem = appItems[1]!;
+  assert.equal(checkItem.label, 'Check for Updates…');
+  assert.equal(checkItem.accelerator, undefined);
+  click(checkItem);
+  assert.deepEqual(order, ['checkForUpdates', 'send open-preferences']);
+});
+
 test('roles are only standard ones: no reload, no developer tools, and Edit has copy and paste for the terminal', () => {
   const roles = menu().items.flatMap((item) => (item.role ? [item.role] : []));
   assert.deepEqual(roles, [
@@ -44,13 +67,14 @@ test('roles are only standard ones: no reload, no developer tools, and Edit has 
   ]);
 });
 
-test('every clicked item only sends one known command, sets the theme or shows a place in Finder; nothing names approve, push or merge', () => {
-  const { items, sent, themes, shown } = menu();
+test('every clicked item only sends one known command, sets the theme, shows a place in Finder or checks for updates; nothing names approve, push or merge', () => {
+  const { items, sent, themes, shown, order } = menu();
   for (const item of items) {
     assert.doesNotMatch(`${item.label ?? ''} ${String(item.role ?? '')} ${item.accelerator ?? ''}`, /approve|push|merge/i);
     if (item.click) click(item);
   }
-  assert.deepEqual([...sent].sort(), [...MENU_COMMANDS].sort());
+  assert.deepEqual([...sent].sort(), [...MENU_COMMANDS, 'open-preferences'].sort());
+  assert.equal(order.filter((entry) => entry === 'checkForUpdates').length, 1);
   assert.deepEqual(themes, ['system', 'light', 'dark']);
   assert.deepEqual(shown, ['logs', 'data', 'notices']);
 });

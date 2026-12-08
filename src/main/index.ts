@@ -3,7 +3,7 @@ import { accessSync, existsSync } from 'node:fs';
 import { access, constants, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, protocol, screen, session as electronSession, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, protocol, screen, session as electronSession, shell } from 'electron';
 import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
@@ -57,6 +57,11 @@ import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
 import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
+import { removeUpdateLeftovers } from './update/bundle.ts';
+import { canWrite, removeLeftoversBeside, swapThenRelaunch, updatePlace, updaterDeps } from './update/electronUpdater.ts';
+import { startUpdateSchedule } from './update/schedule.ts';
+import { updateControls, type UpdateControls } from './update/updateControls.ts';
+import { Updater } from './update/updater.ts';
 
 const RENDERER_ROOT = path.join(import.meta.dirname, '../renderer');
 const PRELOAD_SCRIPT = path.join(import.meta.dirname, '../preload/index.cjs');
@@ -84,7 +89,7 @@ async function main(): Promise<void> {
   window.on('closed', () => {
     window = null;
   });
-  const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice));
+  const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice), () => void services.updateCheck());
   const noticeCenter = new NoticeCenter({
     supported: () => Notification.isSupported(),
     create: electronNotice,
@@ -116,8 +121,10 @@ async function main(): Promise<void> {
     log('app.start_failed', { message: error instanceof Error ? error.message : String(error) });
     return;
   }
-  const { runtime, sessions, gate, controller, smokeOutput } = started;
+  const { runtime, sessions, gate, controller, smokeOutput, updates } = started;
   log('app.services_ready', {});
+  quitAfterClosingSessions(sessions, updates, log);
+  startUpdateSchedule({ check: () => updates.check(), automatic: () => updates.view().automatic, timer: { set: (run, delayMs) => setTimeout(run, delayMs) } });
   await controller.checkKeel();
   window?.webContents.send(EVENT_CHANNELS.appChanged);
   window?.webContents.send(EVENT_CHANNELS.gateChanged);
@@ -125,7 +132,6 @@ async function main(): Promise<void> {
   setInterval(() => controller.startKeelUpdateCheck(), KEEL_UPDATE_RECHECK_MS);
   gate.startPolling();
   app.on('before-quit', () => gate.stop());
-  quitAfterClosingSessions(sessions, log);
 
   await probeClaude(runtime, log);
   if (smoke && SMOKE_PATH_ENABLED) {
@@ -142,6 +148,7 @@ interface Services extends StartedApp {
   diff: DiffReader;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   smokeOutput: SmokeOutput;
+  updates: UpdateControls;
 }
 
 async function startServices(
@@ -303,7 +310,30 @@ async function startServices(
     log,
   });
   const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
-  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput };
+  const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
+  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput, updates };
+}
+
+async function startUpdates(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, automatic: () => boolean): Promise<UpdateControls> {
+  await removeLeftoversBeside(updatePlace(app.isPackaged, process.execPath, canWrite), removeUpdateLeftovers, log);
+  const host = {
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    userData: dataDir,
+    version: app.getVersion(),
+    arch: process.arch,
+    netFetch: (url: string) => net.fetch(url, { cache: 'no-store' }),
+  };
+  const updates = updateControls({
+    makeUpdater: (onChange) => new Updater(updaterDeps(host, { onChange, log })),
+    runningVersion: host.version,
+    automatic,
+    publish: (view) => currentWindow()?.webContents.send(EVENT_CHANNELS.updateChanged, view),
+    quit: () => app.quit(),
+    log,
+  });
+  log('update.start', { state: updates.view().state });
+  return updates;
 }
 
 async function readSessionDenies(runtime: Runtime, sessionId: string): Promise<SessionDeny[]> {
@@ -318,7 +348,7 @@ async function readMetrics(roots: SessionRoot[]): Promise<AppMetrics> {
   return memoryReport(metrics, await agentMemoryReader.read(roots));
 }
 
-function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, onThemeChosen: (choice: ThemeChoice) => void): (choice: ThemeChoice) => void {
+function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, onThemeChosen: (choice: ThemeChoice) => void, checkForUpdates: () => void): (choice: ThemeChoice) => void {
   let theme: ThemeChoice = 'system';
   const install = () => {
     const template = appMenuTemplate(
@@ -328,6 +358,7 @@ function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, 
         showInFinder: (place) => {
           showPlaceInFinder(place, log);
         },
+        checkForUpdates,
       },
       theme,
     );
@@ -488,11 +519,15 @@ function denyAllPermissionRequests(): void {
 }
 
 
-function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
+function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<UpdateControls, 'swapIfRequested'>, log: Logger): void {
   const handler = beforeQuitHandler({
     closeAll: () => {
       log('app.quit_running', { running: sessions.runningCount() });
       return sessions.closeAll();
+    },
+    beforeExit: async () => {
+      const outcome = await swapThenRelaunch(() => updates.swapIfRequested(), () => app.relaunch());
+      log('update.quit_outcome', { outcome });
     },
     exit: (code) => app.exit(code),
     log,

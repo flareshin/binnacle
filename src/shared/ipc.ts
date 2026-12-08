@@ -9,6 +9,7 @@ import type { MenuCommand } from './menu.ts';
 import type { PaneSide, StoredPaneWidths } from './paneWidths.ts';
 import type { Preferences, PreferencesPatch } from './preferences.ts';
 import type { Notice, NoticeTarget } from './notice.ts';
+import type { UpdateView } from './update.ts';
 
 export const INVOKE_CHANNELS = {
   snapshot: 'app:snapshot',
@@ -50,6 +51,9 @@ export const INVOKE_CHANNELS = {
   chatSetEffort: 'chat:set-effort',
   chatPermission: 'chat:permission',
   chatAnswer: 'chat:answer',
+  updateView: 'update:view',
+  updateCheck: 'update:check',
+  updateInstall: 'update:install',
 } as const;
 
 export const SEND_CHANNELS = {
@@ -67,6 +71,7 @@ export const EVENT_CHANNELS = {
   noticeFocus: 'notice:focus',
   chatItem: 'chat:item',
   chatDeliveryChanged: 'chat:delivery-changed',
+  updateChanged: 'update:changed',
 } as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
@@ -287,6 +292,10 @@ export interface BinnacleApi {
   chatSetEffort(sessionId: string, effort: EffortLevel | null): Promise<boolean>;
   chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): Promise<boolean>;
   chatAnswer(sessionId: string, itemId: string, answers: string[]): Promise<boolean>;
+  updateView(): Promise<UpdateView>;
+  updateCheck(): Promise<void>;
+  updateInstall(): Promise<boolean>;
+  onUpdateChanged(listener: (view: UpdateView) => void): () => void;
   onChatItem(listener: (sessionId: string, item: ChatItem) => void): () => void;
   onChatDelivery(listener: (sessionId: string, delivery: SessionDelivery) => void): () => void;
   sendInput(sessionId: string, data: string): void;

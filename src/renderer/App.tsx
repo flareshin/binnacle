@@ -26,6 +26,8 @@ import { TooltipLayer } from './components/Tooltip.tsx';
 import { memoryBannerText } from './state/memory.ts';
 import { DEFAULT_PANE_WIDTHS, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
 import { DEFAULT_PREFERENCES } from '../shared/preferences.ts';
+import type { UpdateView } from '../shared/update.ts';
+import { readyBannerText, restartWarningText } from './state/updateText.ts';
 import { PaneSplitter } from './components/PaneSplitter.tsx';
 import { ElementWidthTracker } from './state/elementWidth.ts';
 import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
@@ -76,6 +78,9 @@ export function App({ api }: { api: BinnacleApi }) {
   const [keelSheetRequested, setKeelSheetRequested] = useState(false);
   const [preferencesRequested, setPreferencesRequested] = useState(false);
   const [ownPaneWidths, setOwnPaneWidths] = useState<StoredPaneWidths | null>(null);
+  const [updateView, setUpdateView] = useState<UpdateView | null>(null);
+  const [updateChanges, setUpdateChanges] = useState(0);
+  const [updateBannerLaterAt, setUpdateBannerLaterAt] = useState<number | null>(null);
   const [workspaceRef, workspaceWidth] = useElementWidth();
   const closeSheet = useCallback(() => setSheet(null), []);
 
@@ -132,6 +137,18 @@ export function App({ api }: { api: BinnacleApi }) {
   useEffect(() => {
     if (selectedWorktreeId !== null) void api.focusWorktree(selectedWorktreeId);
   }, [api, selectedWorktreeId]);
+
+  useEffect(() => {
+    let pushed = false;
+    void api.updateView().then((view) => {
+      if (!pushed) setUpdateView(view);
+    });
+    return api.onUpdateChanged((view) => {
+      pushed = true;
+      setUpdateView(view);
+      setUpdateChanges((count) => count + 1);
+    });
+  }, [api]);
 
   const openApproval = useCallback(
     async (chainId: string) => {
@@ -327,6 +344,10 @@ export function App({ api }: { api: BinnacleApi }) {
     setKeelSheetRequested(false);
     void api.dismissKeelSetup();
   };
+  const runningSessions = sessions.filter((session) => isLiveSession(session.state)).length;
+  const restartWarning = restartWarningText(runningSessions);
+  const readyUpdate = updateView?.state.phase === 'ready' && updateBannerLaterAt !== updateChanges ? updateView.state : null;
+  const restartToUpdate = () => void api.updateInstall();
   const gateInColumn = mode === 'full' && gateExpanded;
   const storedPaneWidths = ownPaneWidths ?? snapshot?.paneWidths ?? DEFAULT_PANE_WIDTHS;
   const resizable: Record<PaneSide, boolean> = { sidebar: mode !== 'compact', gate: gateInColumn };
@@ -432,6 +453,10 @@ export function App({ api }: { api: BinnacleApi }) {
           binaries={snapshot?.binaries ?? []}
           onChange={(patch) => void api.setPreferences(patch)}
           onDismiss={() => setPreferencesRequested(false)}
+          update={updateView}
+          runningSessions={runningSessions}
+          onCheckNow={() => void api.updateCheck()}
+          onRestartToUpdate={restartToUpdate}
         />
       )}
       {credentialHelperSheetOpen && pendingCredentialHelper && (
@@ -458,6 +483,20 @@ export function App({ api }: { api: BinnacleApi }) {
       {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div className="banners" role="status">
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
+        {readyUpdate && (
+          <div className="global-banner notice-banner">
+            <span className="update-banner-text">
+              <span>{readyBannerText(readyUpdate.version)}</span>
+              {restartWarning !== null && <span>{restartWarning}</span>}
+            </span>
+            <button type="button" className="link-btn" onClick={restartToUpdate}>
+              Restart to Update
+            </button>
+            <button type="button" className="link-btn" onClick={() => setUpdateBannerLaterAt(updateChanges)}>
+              Later
+            </button>
+          </div>
+        )}
         {noticeBanners.map((notice) => (
           <div className="global-banner notice-banner" key={notice.text}>
             <span>{notice.text}</span>

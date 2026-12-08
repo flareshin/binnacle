@@ -6,6 +6,7 @@ import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import { isPaneSide, isStoredPaneWidth, type PaneSide } from '../shared/paneWidths.ts';
 import { isPreferencesPatch, type PreferencesPatch } from '../shared/preferences.ts';
+import type { UpdateView } from '../shared/update.ts';
 import {
   INVOKE_CHANNELS,
   SEND_CHANNELS,
@@ -67,6 +68,9 @@ export interface AppServices {
   updateKeel(): Promise<KeelInstallResult>;
   copyKeelCommands(): boolean;
   dismissKeelSetup(): void;
+  updateView(): Promise<UpdateView>;
+  updateCheck(): Promise<void>;
+  updateInstall(): Promise<boolean>;
   quit(): void;
   gateSnapshot(): GateSnapshot;
   focusWorktree(worktreeId: string): void;
@@ -162,6 +166,9 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.updateKeel, () => services.updateKeel());
   handle(INVOKE_CHANNELS.copyKeelCommands, () => services.copyKeelCommands());
   handle(INVOKE_CHANNELS.dismissKeelSetup, () => services.dismissKeelSetup());
+  handle(INVOKE_CHANNELS.updateView, () => services.updateView());
+  handle(INVOKE_CHANNELS.updateCheck, () => services.updateCheck());
+  handle(INVOKE_CHANNELS.updateInstall, () => services.updateInstall());
   handle(INVOKE_CHANNELS.quit, () => services.quit());
   handle(INVOKE_CHANNELS.gateSnapshot, () => services.gateSnapshot());
   handle(INVOKE_CHANNELS.focusWorktree, (worktreeId) => {

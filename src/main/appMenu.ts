@@ -5,10 +5,13 @@ export interface AppMenuActions {
   send(command: MenuCommand): void;
   setTheme(choice: ThemeChoice): void;
   showInFinder(place: FinderPlace): void;
+  checkForUpdates(): void;
 }
 
 export const FINDER_PLACES = ['logs', 'data', 'notices'] as const;
 export type FinderPlace = (typeof FINDER_PLACES)[number];
+
+const CHECK_FOR_UPDATES_LABEL = 'Check for Updates…';
 
 const FINDER_PLACE_LABELS: Record<FinderPlace, string> = {
   logs: 'Show Logs in Finder',
@@ -33,6 +36,13 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): Me
       label: 'binnacle',
       submenu: [
         { role: 'about' },
+        {
+          label: CHECK_FOR_UPDATES_LABEL,
+          click: () => {
+            actions.checkForUpdates();
+            actions.send('open-preferences');
+          },
+        },
         { type: 'separator' },
         command('open-preferences'),
         command('open-keel-setup'),

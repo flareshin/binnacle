@@ -61,3 +61,52 @@ test('a failing close is logged and the app still exits, with the close time log
     ['app.sessions_closed', { closeMs: 250 }],
   ]);
 });
+
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
+}
+
+test('the step before exit runs after the sessions are closed and before the exit, once, and a quit during it is held', async () => {
+  const steps: string[] = [];
+  let finishStep!: () => void;
+  const handler = beforeQuitHandler({
+    closeAll: async () => void steps.push('close'),
+    beforeExit: () => {
+      steps.push('before exit');
+      return new Promise<void>((resolve) => (finishStep = resolve));
+    },
+    exit: (code) => steps.push(`exit ${code}`),
+    log: (event) => steps.push(event),
+    now: () => 0,
+  });
+  handler(quitEvent().event);
+  await settle();
+  assert.deepEqual(steps, ['app.quit_requested', 'close', 'app.sessions_closed', 'before exit']);
+  const during = quitEvent();
+  handler(during.event);
+  assert.equal(during.prevented(), true);
+
+  finishStep();
+  await settle();
+  assert.deepEqual(steps, ['app.quit_requested', 'close', 'app.sessions_closed', 'before exit', 'exit 0']);
+});
+
+test('a failing step before exit is logged and the app still exits', async () => {
+  const logged: Array<[string, Record<string, unknown> | undefined]> = [];
+  const exits: number[] = [];
+  const handler = beforeQuitHandler({
+    closeAll: async () => undefined,
+    beforeExit: () => Promise.reject(new Error('rename failed')),
+    exit: (code) => exits.push(code),
+    log: (event, fields) => logged.push([event, fields]),
+    now: () => 0,
+  });
+  handler(quitEvent().event);
+  await settle();
+  assert.deepEqual(exits, [0]);
+  assert.deepEqual(logged, [
+    ['app.quit_requested', undefined],
+    ['app.sessions_closed', { closeMs: 0 }],
+    ['app.before_exit_failed', { message: 'rename failed' }],
+  ]);
+});

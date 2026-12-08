@@ -850,8 +850,8 @@ test('opening a worktree runs the fixed open command on the path main holds, and
 
 test('saved preferences persist, apply the theme and tell the renderer; a change to one field keeps the others', (t) => {
   const { controller, dataDir, appliedThemes, changeNotices } = controllerFor(t);
-  assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000 });
-  const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000 };
+  assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, checkForUpdates: true });
+  const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000, checkForUpdates: false };
   const noticesBefore = changeNotices.count;
   assert.equal(controller.setPreferences(chosen), true);
   assert.deepEqual(controller.snapshot().preferences, chosen);
@@ -862,8 +862,9 @@ test('saved preferences persist, apply the theme and tell the renderer; a change
   assert.deepEqual(appliedThemes, ['dark', 'light']);
   controller.setPreferences({ terminalFontFamily: 'Monaco' });
   controller.setPreferences({ terminalFontSize: 18 });
-  assert.deepEqual(appliedThemes, ['dark', 'light', 'light', 'light']);
+  controller.setPreferences({ checkForUpdates: true });
+  assert.deepEqual(appliedThemes, ['dark', 'light', 'light', 'light', 'light']);
   const reloaded = new AppStateStore(dataDir);
   reloaded.load();
-  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000 });
+  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000, checkForUpdates: true });
 });

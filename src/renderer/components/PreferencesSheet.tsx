@@ -10,7 +10,9 @@ import {
   type Preferences,
   type PreferencesPatch,
 } from '../../shared/preferences.ts';
+import type { UpdateView } from '../../shared/update.ts';
 import { fontFamilyCommit, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
+import { checkNowDisabled, restartWarningText, updateStatusText } from '../state/updateText.ts';
 import { Sheet } from './Sheet.tsx';
 
 interface PreferencesSheetProps {
@@ -18,9 +20,13 @@ interface PreferencesSheetProps {
   binaries: BinaryView[];
   onChange: (patch: PreferencesPatch) => void;
   onDismiss: () => void;
+  update: UpdateView | null;
+  runningSessions: number;
+  onCheckNow: () => void;
+  onRestartToUpdate: () => void;
 }
 
-export function PreferencesSheet({ preferences, binaries, onChange, onDismiss }: PreferencesSheetProps) {
+export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, update, runningSessions, onCheckNow, onRestartToUpdate }: PreferencesSheetProps) {
   const isDefault = Object.entries(DEFAULT_PREFERENCES).every(([name, value]) => preferences[name as keyof Preferences] === value);
   const changeSelect = (field: SelectField, optionValue: string) => {
     const patch = selectPatch(field, optionValue);
@@ -66,6 +72,12 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss }:
           </select>
         </label>
       </div>
+      <h2 className="sheet-section">Updates</h2>
+      <label className="update-toggle">
+        <input type="checkbox" checked={preferences.checkForUpdates} onChange={(event) => onChange({ checkForUpdates: event.target.checked })} />
+        <span>Check for updates automatically</span>
+      </label>
+      {update && <UpdateSection view={update} runningSessions={runningSessions} onCheckNow={onCheckNow} onRestartToUpdate={onRestartToUpdate} />}
       <h2 className="sheet-section">Fixed by binnacle</h2>
       <p className="sheet-text">An agent can edit files, so these are set in code and cannot be changed here.</p>
       {binaries.map((binary) => (
@@ -91,6 +103,30 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss }:
         </button>
       </div>
     </Sheet>
+  );
+}
+
+function UpdateSection({ view, runningSessions, onCheckNow, onRestartToUpdate }: { view: UpdateView; runningSessions: number; onCheckNow: () => void; onRestartToUpdate: () => void }) {
+  const warning = restartWarningText(runningSessions);
+  return (
+    <>
+      <p className="sheet-text">binnacle {view.runningVersion}</p>
+      <p className="sheet-text" role="status">
+        {updateStatusText(view)}
+      </p>
+      <div className="update-actions">
+        <button type="button" className="btn-ui" disabled={checkNowDisabled(view.state)} onClick={onCheckNow}>
+          Check Now
+        </button>
+        {view.state.phase === 'ready' && (
+          <button type="button" className="btn-ui primary" onClick={onRestartToUpdate}>
+            Restart to Update
+          </button>
+        )}
+      </div>
+      {view.state.phase === 'ready' && warning !== null && <p className="sheet-text">{warning}</p>}
+      {view.state.phase === 'ready' && <p className="update-notes">{view.state.notes}</p>}
+    </>
   );
 }
 

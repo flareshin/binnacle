@@ -35,7 +35,7 @@ test('a typed font name is trimmed and saved only when it is a valid name that d
 });
 
 test('preferences map to the terminal font stack, size and scrollback', () => {
-  assert.deepEqual(terminalAppearance({ theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 2000 }), {
+  assert.deepEqual(terminalAppearance({ theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 2000, checkForUpdates: true }), {
     fontFamily: '"Menlo", ui-monospace, Menlo, monospace',
     fontSize: 15,
     scrollback: 2000,

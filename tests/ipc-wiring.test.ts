@@ -159,7 +159,7 @@ test('a pane width reaches the services only for a known side and an integer wit
 test('a preferences change reaches the services only as known fields, each within its limits', async () => {
   const { handlers, calls } = wired();
   const invoke = (preferences: unknown) => handlers.get(INVOKE_CHANNELS.setPreferences)!(APP_FRAME, preferences);
-  const valid = { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 14, terminalScrollback: 8000 };
+  const valid = { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 14, terminalScrollback: 8000, checkForUpdates: false };
   const rejected: unknown[] = [
     undefined,
     'dark',
@@ -174,6 +174,9 @@ test('a preferences change reaches the services only as known fields, each withi
     { ...valid, terminalScrollback: 999 },
     { ...valid, terminalScrollback: 20_001 },
     { ...valid, terminalScrollback: 8000.5 },
+    { ...valid, checkForUpdates: 'yes' },
+    { ...valid, checkForUpdates: 1 },
+    { checkForUpdates: null },
     { ...valid, claudePath: '/tmp/evil' },
     { claudePath: '/tmp/evil' },
     { theme: undefined },
@@ -183,7 +186,8 @@ test('a preferences change reaches the services only as known fields, each withi
   assert.deepEqual(calls, []);
   await invoke(valid);
   await invoke({ terminalFontSize: 11 });
-  assert.deepEqual(calls, [`setPreferences(${JSON.stringify(valid)})`, 'setPreferences({"terminalFontSize":11})']);
+  await invoke({ checkForUpdates: true });
+  assert.deepEqual(calls, [`setPreferences(${JSON.stringify(valid)})`, 'setPreferences({"terminalFontSize":11})', 'setPreferences({"checkForUpdates":true})']);
 });
 
 test('the renderer can only ask main to open an owner dialog: a bad key never reaches the services and no value is forwarded', async () => {
@@ -206,6 +210,23 @@ test('the keel setup channels forward no renderer argument: no command, path or 
     await handlers.get(channel)!(APP_FRAME, ...hostile);
   }
   assert.deepEqual(calls, ['checkKeel()', 'installKeel()', 'updateKeel()', 'copyKeelCommands()', 'dismissKeelSetup()']);
+});
+
+test('the update channels forward no renderer argument: no URL, path or version reaches main', async () => {
+  const { handlers, calls } = wired();
+  const hostile = ['https://evil.example/update.json', '/tmp/binnacle.app', '9.9.9', { feedBase: 'https://evil.example', version: '9.9.9', bundle: '/Applications/binnacle.app' }];
+  for (const channel of [INVOKE_CHANNELS.updateView, INVOKE_CHANNELS.updateCheck, INVOKE_CHANNELS.updateInstall]) {
+    await handlers.get(channel)!(APP_FRAME, ...hostile);
+  }
+  assert.deepEqual(calls, ['updateView()', 'updateCheck()', 'updateInstall()']);
+});
+
+test('the update channels are refused from any frame other than the app, before the services run', () => {
+  const { handlers, calls } = wired();
+  for (const channel of [INVOKE_CHANNELS.updateView, INVOKE_CHANNELS.updateCheck, INVOKE_CHANNELS.updateInstall]) {
+    assert.throws(() => handlers.get(channel)!(FOREIGN_FRAME), /refused/, channel);
+  }
+  assert.deepEqual(calls, []);
 });
 
 test('resume and open-in refuse malformed ids, sizes and openers before any service runs', async () => {

@@ -14,6 +14,7 @@ import type { SessionRoot } from './memory.ts';
 import type { AppServices } from './ipcHandlers.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import type { WorktreeTitleReader } from './worktreeTitles.ts';
+import type { UpdateControls } from './update/updateControls.ts';
 
 export interface StartedApp {
   controller: Pick<
@@ -46,6 +47,7 @@ export interface StartedApp {
   diff: Pick<DiffReader, 'summary' | 'file'>;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   titles: Pick<WorktreeTitleReader, 'read'>;
+  updates: Pick<UpdateControls, 'view' | 'check' | 'install'>;
 }
 
 export interface WindowServices {
@@ -113,6 +115,9 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     updateKeel: async () => (await ready()).controller.updateKeel(),
     copyKeelCommands: () => started?.controller.copyKeelCommands() ?? false,
     dismissKeelSetup: () => started?.controller.dismissKeelSetup(),
+    updateView: async () => (await ready()).updates.view(),
+    updateCheck: async () => (await ready()).updates.check(),
+    updateInstall: async () => (await ready()).updates.install(),
     quit: () => window.quit(),
     gateSnapshot: () => started?.gate.snapshot() ?? NO_GATE_READINGS,
     focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),

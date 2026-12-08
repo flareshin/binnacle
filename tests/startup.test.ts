@@ -4,6 +4,7 @@ import test from 'node:test';
 import type { AppSnapshot } from '../src/shared/ipc.ts';
 import type { ThemeChoice } from '../src/shared/menu.ts';
 import { DEFAULT_PREFERENCES } from '../src/shared/preferences.ts';
+import type { UpdateView } from '../src/shared/update.ts';
 import { loadAppState, servicesWhileStarting, themeChoiceSaver, type StartedApp } from '../src/main/startup.ts';
 
 function deferred<T>() {
@@ -11,6 +12,8 @@ function deferred<T>() {
   const promise = new Promise<T>((done) => (resolve = done));
   return { promise, resolve };
 }
+
+const UPDATE_VIEW: UpdateView = { runningVersion: '0.1.0', automatic: true, state: { phase: 'idle', checkedAt: null, foundNothing: false } };
 
 const READY_SNAPSHOT = { loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login only', values: {} } } as unknown as AppSnapshot;
 
@@ -36,6 +39,11 @@ function fakeStarted(calls: string[]): StartedApp {
     sessions: { write: () => undefined, resize: () => undefined, liveRoots: () => [{ sessionId: 's1', label: 'Agent terminal 1', pid: 4242 }] },
     gate: { snapshot: () => ({ gates: [], queue: [{ chainId: 'rv-1234567890', repo: 'o/r', worktreeIds: [] }] }), refresh: async () => undefined },
     titles: { read: async () => ({ w1: 'keel 업데이트 연동' }) },
+    updates: {
+      view: () => UPDATE_VIEW,
+      check: async () => void calls.push('updateCheck'),
+      install: () => calls.push('updateInstall') > 0,
+    },
   } as unknown as StartedApp;
 }
 
@@ -101,13 +109,30 @@ test('a preferences change is dropped while starting and reaches the controller 
   const saved: unknown[] = [];
   const services = servicesWhileStarting(starting.promise, shell());
   assert.equal(services.setPreferences({ terminalFontSize: 16 }), false);
-  assert.deepEqual(services.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000 });
+  assert.deepEqual(services.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, checkForUpdates: true });
 
   const started = fakeStarted([]);
   starting.resolve({ ...started, controller: { ...started.controller, setPreferences: (patch: unknown) => saved.push(patch) > 0 } } as StartedApp);
   await starting.promise;
   assert.equal(services.setPreferences({ terminalFontSize: 16 }), true);
   assert.deepEqual(saved, [{ terminalFontSize: 16 }]);
+});
+
+test('the update view, a check and an install wait until the services are ready, and none runs before', async () => {
+  const starting = deferred<StartedApp>();
+  const calls: string[] = [];
+  const services = servicesWhileStarting(starting.promise, shell());
+  const view = services.updateView();
+  const checked = services.updateCheck();
+  const installed = services.updateInstall();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, []);
+
+  starting.resolve(fakeStarted(calls));
+  assert.equal(await view, UPDATE_VIEW);
+  await checked;
+  assert.equal(await installed, true);
+  assert.deepEqual(calls, ['updateCheck', 'updateInstall']);
 });
 
 function fakeAppState(loaded: { ok: true } | { ok: false; error: string }, theme: ThemeChoice) {
@@ -171,9 +196,20 @@ test('when the app failed to start, a theme picked in the menu is applied withou
 
 test('main applies the stored theme while the state loads and saves a theme picked from the menu', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-  assert.ok(main.includes('const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice));'));
+  assert.ok(main.includes('const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice), () => void services.updateCheck());'));
   assert.ok(main.includes('const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme);'));
   assert.ok(main.includes('const saveThemeChoice = themeChoiceSaver(starting, applyTheme);'));
   assert.ok(main.includes('  const appState = new AppStateStore(dataDir);\n  loadAppState(appState, applyTheme, log);\n'));
   assert.ok(main.includes('        setTheme: onThemeChosen,'));
+});
+
+test('main removes update leftovers before the updater exists, checks on the schedule only after the services are ready, and swaps only as the last step before exit', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  const leftovers = main.indexOf('await removeLeftoversBeside(updatePlace(app.isPackaged, process.execPath, canWrite), removeUpdateLeftovers, log);');
+  const updater = main.indexOf('makeUpdater: (onChange) => new Updater(updaterDeps(host, { onChange, log })),');
+  assert.ok(leftovers > 0 && updater > leftovers);
+  assert.ok(main.indexOf("log('app.services_ready', {});") < main.indexOf('startUpdateSchedule({'));
+  assert.ok(main.includes('publish: (view) => currentWindow()?.webContents.send(EVENT_CHANNELS.updateChanged, view),'));
+  assert.ok(main.includes('const outcome = await swapThenRelaunch(() => updates.swapIfRequested(), () => app.relaunch());'));
+  assert.ok(main.includes('    exit: (code) => app.exit(code),'));
 });

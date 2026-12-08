@@ -5,6 +5,7 @@ export interface Preferences {
   terminalFontFamily: string;
   terminalFontSize: number;
   terminalScrollback: number;
+  checkForUpdates: boolean;
 }
 
 export interface IntegerRange {
@@ -23,6 +24,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalFontFamily: 'SF Mono',
   terminalFontSize: 13,
   terminalScrollback: 5000,
+  checkForUpdates: true,
 };
 
 export function isTerminalFontFamily(value: unknown): value is string {
@@ -37,6 +39,10 @@ export function isTerminalScrollback(value: unknown): value is number {
   return isIntegerIn(TERMINAL_SCROLLBACK_RANGE, value);
 }
 
+export function isCheckForUpdates(value: unknown): value is boolean {
+  return typeof value === 'boolean';
+}
+
 export type PreferencesPatch = Partial<Preferences>;
 
 const FIELD_VALIDATORS: { [Field in keyof Preferences]: (value: unknown) => value is Preferences[Field] } = {
@@ -44,6 +50,7 @@ const FIELD_VALIDATORS: { [Field in keyof Preferences]: (value: unknown) => valu
   terminalFontFamily: isTerminalFontFamily,
   terminalFontSize: isTerminalFontSize,
   terminalScrollback: isTerminalScrollback,
+  checkForUpdates: isCheckForUpdates,
 };
 const FIELDS = Object.keys(FIELD_VALIDATORS) as Array<keyof Preferences>;
 

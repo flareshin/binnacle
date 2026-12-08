@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { BinaryView } from '../src/shared/ipc.ts';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_PREFERENCES, isPreferencesPatch, terminalFontStack, type Preferences, type PreferencesPatch } from '../src/shared/preferences.ts';
+import type { UpdateState, UpdateView } from '../src/shared/update.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { PreferencesSheet, scrollbackChoices } = await importTsx<{
@@ -17,9 +18,17 @@ const BINARIES: BinaryView[] = [
   { name: 'keel', path: null, searched: ['/Users/owner/.claude/bin/keel'] },
 ];
 
-function renderSheet(preferences: Preferences): string {
+const IDLE: UpdateState = { phase: 'idle', checkedAt: null, foundNothing: false };
+
+function updateView(state: UpdateState = IDLE): UpdateView {
+  return { runningVersion: '0.1.0', automatic: true, state };
+}
+
+function renderSheet(preferences: Preferences, update: UpdateView | null = updateView(), runningSessions = 0): string {
   const noop = () => {};
-  return renderToStaticMarkup(createElement(PreferencesSheet, { preferences, binaries: BINARIES, onChange: noop, onDismiss: noop }));
+  return renderToStaticMarkup(
+    createElement(PreferencesSheet, { preferences, binaries: BINARIES, onChange: noop, onDismiss: noop, update, runningSessions, onCheckNow: noop, onRestartToUpdate: noop }),
+  );
 }
 
 function selectedOptions(html: string): string[] {
@@ -27,7 +36,7 @@ function selectedOptions(html: string): string[] {
 }
 
 test('the sheet shows the stored theme, font, size and scrollback as the current choices', () => {
-  const html = renderSheet({ theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 10_000 });
+  const html = renderSheet({ theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 10_000, checkForUpdates: true });
   assert.deepEqual(selectedOptions(html), ['dark', '16', '10000']);
   assert.match(html, /<input[^>]* value="JetBrains Mono"/);
   assert.match(html, /<h1[^>]*>Settings<\/h1>/);
@@ -38,7 +47,8 @@ test('the fixed values are shown as text with no control: binary paths and the c
   assert.match(html, /claude<\/span><span class="kv-v">\/Users\/owner\/\.local\/bin\/claude</);
   assert.match(html, /keel<\/span><span class="kv-v">not found</);
   assert.match(html, /chat permission mode<\/span><span class="kv-v">default</);
-  assert.equal([...html.matchAll(/<input/g)].length, 1);
+  assert.equal([...html.matchAll(/<input/g)].length, 2);
+  assert.equal([...html.matchAll(/<input type="checkbox"/g)].length, 1);
   assert.equal([...html.matchAll(/<select/g)].length, 3);
 });
 
@@ -80,7 +90,7 @@ function elementsIn(node: unknown): Array<ReactElement<ElementProps>> {
 }
 
 function sheetElements(preferences: Preferences, onChange: (patch: PreferencesPatch) => void): Array<ReactElement<ElementProps>> {
-  return elementsIn(PreferencesSheet({ preferences, binaries: BINARIES, onChange, onDismiss: () => {} }));
+  return elementsIn(PreferencesSheet({ preferences, binaries: BINARIES, onChange, onDismiss: () => {}, update: updateView(), runningSessions: 0, onCheckNow: () => {}, onRestartToUpdate: () => {} }));
 }
 
 test('picking a theme, a font size or a scrollback sends that one field, in the order of the selects', () => {
@@ -101,7 +111,7 @@ test('a committed font name sends only the font, and Reset to defaults sends eve
   (reset!.props.onClick as () => void)();
   assert.deepEqual(sent, [
     { terminalFontFamily: 'JetBrains Mono' },
-    { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000 },
+    { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, checkForUpdates: true },
   ]);
 });
 
@@ -120,6 +130,66 @@ test('the app opens the sheet on the open-preferences command and sends each cha
   assert.match(app, /const showPreferencesSheet = preferencesSheetOpen\(\{\n    requested: preferencesRequested,/);
   assert.match(
     app,
-    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n        \/>/,
+    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n        \/>/,
   );
+});
+
+test('the Updates section shows the running version, the status, the automatic checkbox and Check Now', () => {
+  const html = renderSheet({ ...DEFAULT_PREFERENCES, checkForUpdates: false });
+  assert.match(html, /<h2 class="sheet-section">Updates<\/h2>/);
+  assert.match(html, /<input type="checkbox"\/?>\s*<span>Check for updates automatically<\/span>/);
+  assert.match(html, /<p class="sheet-text">binnacle 0\.1\.0<\/p>/);
+  assert.match(html, /<p class="sheet-text" role="status">Not checked yet\.<\/p>/);
+  assert.match(html, /<button type="button" class="btn-ui">Check Now<\/button>/);
+  assert.doesNotMatch(html, /Restart to Update/);
+  assert.match(renderSheet(DEFAULT_PREFERENCES), /<input type="checkbox" checked=""/);
+});
+
+test('Check Now is disabled while updates are off, checking, downloading or ready, and enabled when idle or failed', () => {
+  const disabled = /<button type="button" class="btn-ui" disabled="">Check Now</;
+  const states: Array<[UpdateState, boolean]> = [
+    [{ phase: 'off', reason: 'no_release_key' }, true],
+    [{ phase: 'checking' }, true],
+    [{ phase: 'downloading', version: '0.2.0', receivedBytes: 1, totalBytes: 2 }, true],
+    [{ phase: 'ready', version: '0.2.0', notes: '' }, true],
+    [IDLE, false],
+    [{ phase: 'failed', step: 'check', reason: 'network: offline' }, false],
+  ];
+  for (const [state, isDisabled] of states) assert.equal(disabled.test(renderSheet(DEFAULT_PREFERENCES, updateView(state))), isDisabled, state.phase);
+});
+
+test('a ready update offers Restart to Update with the running sessions it stops, and its notes are plain text only', () => {
+  const notes = 'Fixes **bold** and [a link](https://evil.example)\n<a href="https://evil.example">click</a><script>alert(1)</script><img src=x onerror=alert(1)>';
+  const html = renderSheet(DEFAULT_PREFERENCES, updateView({ phase: 'ready', version: '0.2.0', notes }), 2);
+  assert.match(html, /<button type="button" class="btn-ui primary">Restart to Update<\/button>/);
+  assert.match(html, /<p class="sheet-text">2 running sessions will stop\.<\/p>/);
+  assert.match(html, /<p class="update-notes">Fixes \*\*bold\*\* and \[a link\]\(https:\/\/evil\.example\)\n&lt;a href=&quot;https:\/\/evil\.example&quot;&gt;click&lt;\/a&gt;&lt;script&gt;/);
+  assert.doesNotMatch(html, /<a |<script|<img|<strong|<em/);
+  assert.doesNotMatch(renderSheet(DEFAULT_PREFERENCES, updateView({ phase: 'ready', version: '0.2.0', notes }), 0), /will stop/);
+});
+
+test('the checkbox sends only the automatic-check preference, and the buttons ask main for a check or an install', () => {
+  const sent: PreferencesPatch[] = [];
+  const asked: string[] = [];
+  const elements = elementsIn(
+    PreferencesSheet({
+      preferences: DEFAULT_PREFERENCES,
+      binaries: BINARIES,
+      onChange: (patch: PreferencesPatch) => sent.push(patch),
+      onDismiss: () => {},
+      update: updateView({ phase: 'ready', version: '0.2.0', notes: '' }),
+      runningSessions: 0,
+      onCheckNow: () => asked.push('check'),
+      onRestartToUpdate: () => asked.push('install'),
+    }),
+  );
+  const checkbox = elements.find((element) => element.type === 'input' && element.props.type === 'checkbox');
+  (checkbox!.props.onChange as (event: unknown) => void)({ target: { checked: false } });
+  assert.deepEqual(sent, [{ checkForUpdates: false }]);
+  const section = elements.find((element) => typeof element.type === 'function' && 'onRestartToUpdate' in element.props);
+  const rendered = elementsIn((section!.type as (props: unknown) => ReactElement)(section!.props));
+  const button = (label: string) => rendered.find((element) => element.type === 'button' && element.props.children === label);
+  (button('Restart to Update')!.props.onClick as () => void)();
+  (button('Check Now')!.props.onClick as () => void)();
+  assert.deepEqual(asked, ['install', 'check']);
 });
