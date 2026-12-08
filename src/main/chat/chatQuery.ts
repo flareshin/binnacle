@@ -4,6 +4,7 @@ import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
 export const BACKGROUND_WAIT_CEILING_ENV = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS';
+const TASK_LIST_TOOLS_ENV = 'CLAUDE_CODE_ENABLE_TODO_TOOLS';
 
 export interface ChatQueryRequest {
   sessionId: string;
@@ -23,7 +24,7 @@ export function chatQueryOptions(request: ChatQueryRequest): Options {
     cwd: request.cwd,
     sessionId: request.sessionId,
     pathToClaudeCodeExecutable: request.claudePath,
-    env: { ...request.env, [BACKGROUND_WAIT_CEILING_ENV]: '0' },
+    env: { ...request.env, [BACKGROUND_WAIT_CEILING_ENV]: '0', [TASK_LIST_TOOLS_ENV]: '1' },
     systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
     settingSources: [...CHAT_SETTING_SOURCES],
     permissionMode: CHAT_PERMISSION_MODE,

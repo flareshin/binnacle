@@ -28,11 +28,11 @@ function request(overrides: Partial<ChatQueryRequest> = {}): ChatQueryRequest {
   };
 }
 
-test('query options pin claude, pass only the allowlist plus the background ceiling, load user, project and local settings, and keep manual permissions', () => {
+test('query options pin claude, pass only the allowlist plus the background ceiling and the task list switch, load user, project and local settings, and keep manual permissions', () => {
   const base = request();
   const options = chatQueryOptions(base);
   assert.equal(options.pathToClaudeCodeExecutable, CLAUDE);
-  assert.deepEqual(options.env, { ...base.env, [BACKGROUND_WAIT_CEILING_ENV]: '0' });
+  assert.deepEqual(options.env, { ...base.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' });
   assert.equal(BACKGROUND_WAIT_CEILING_ENV, 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS');
   assert.deepEqual(options.settingSources, ['user', 'project', 'local']);
   assert.equal(options.permissionMode, 'default');
