@@ -81,6 +81,12 @@ test('a warning page says in words beside the title that the owner must decide; 
   for (const html of [warning, plain]) assert.doesNotMatch(html, /owner-window-warning/);
 });
 
+test('a refusal page, which offers no choice, says action needed instead of needs your decision', () => {
+  const refused = ownerWindowHtml({ ...CONFIRM, type: 'refused', message: 'apiKeyHelper cannot be pinned', buttons: ['Close'] }, '', TOKEN);
+  assert.match(refused, /<header class="owner-window-head"><h1 class="sheet-title">apiKeyHelper cannot be pinned<\/h1><span class="gate-badge badge-amber">action needed<\/span><\/header>/);
+  assert.doesNotMatch(refused, /needs your decision/);
+});
+
 test('the page allows no script, no image and no network: only its inline style and a form post to the app scheme', () => {
   const html = ownerWindowHtml(CONFIRM, '', TOKEN);
   assert.match(html, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action app:">/);

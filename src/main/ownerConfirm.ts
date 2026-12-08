@@ -32,7 +32,7 @@ const SECRET_SHAPES: readonly SecretShape[] = [
 const LONG_HEX_RUN = /[A-Fa-f0-9]{32,}/;
 const LONG_ENCODED_RUN = /[A-Za-z0-9+/=_-]{32,}/g;
 
-export type OwnerDialogOptions = OwnerWindowOptions & { type: 'warning' };
+export type OwnerDialogOptions = OwnerWindowOptions & { type: 'warning' | 'refused' };
 
 export interface OwnerDialog {
   options: OwnerDialogOptions;
@@ -87,6 +87,7 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
   return {
     pinnable: true,
     options: dialogOptions(
+      'warning',
       `Confirm ${name}`,
       CONFIRM_BUTTONS,
       ownerWindowBlocks(
@@ -102,11 +103,11 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
 }
 
 function refusedDialog(name: string, blocks: OwnerWindowBlock[]): OwnerDialog {
-  return { pinnable: false, options: dialogOptions(`${name} cannot be pinned`, REFUSED_BUTTONS, blocks) };
+  return { pinnable: false, options: dialogOptions('refused', `${name} cannot be pinned`, REFUSED_BUTTONS, blocks) };
 }
 
-function dialogOptions(message: string, buttons: readonly string[], blocks: OwnerWindowBlock[]): OwnerDialogOptions {
-  return { type: 'warning', message, blocks, buttons: [...buttons], defaultId: 0, cancelId: 0 };
+function dialogOptions(type: OwnerDialogOptions['type'], message: string, buttons: readonly string[], blocks: OwnerWindowBlock[]): OwnerDialogOptions {
+  return { type, message, blocks, buttons: [...buttons], defaultId: 0, cancelId: 0 };
 }
 
 interface SecretSpan {

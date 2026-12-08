@@ -61,6 +61,7 @@ test('strong secret shapes refuse the pin, in any case, naming each kind and hid
     assert.equal(dialog.options.defaultId, 0);
     assert.equal(dialog.options.cancelId, 0);
     assert.equal(dialog.options.message, 'apiKeyHelper cannot be pinned');
+    assert.equal(dialog.options.type, 'refused');
     assert.equal(valueLine(textOf(dialog)), `value: ${shown}`, value);
     assert.match(
       textOf(dialog),
@@ -83,6 +84,7 @@ test('any other value is shown verbatim in full; a long encoded run only adds a 
   ]) {
     const dialog = helperDialog(value);
     assert.equal(dialog.pinnable, true, value);
+    assert.equal(dialog.options.type, 'warning');
     assert.equal(valueLine(textOf(dialog)), `value: ${value}`, value);
     assert.doesNotMatch(textOf(dialog), /hidden|may be a secret/, value);
   }

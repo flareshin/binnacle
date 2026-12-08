@@ -6,7 +6,7 @@ export interface OwnerWindowRow {
 export type OwnerWindowBlock = { kind: 'rows'; rows: OwnerWindowRow[] } | { kind: 'text'; text: string };
 
 export interface OwnerWindowOptions {
-  type: 'none' | 'warning';
+  type: 'none' | 'warning' | 'refused';
   message: string;
   blocks: OwnerWindowBlock[];
   buttons: string[];
@@ -18,7 +18,7 @@ export const OWNER_WINDOW_WIDTH = 520;
 export const OWNER_WINDOW_TITLE = 'binnacle';
 const ANSWER_URL = 'app://binnacle/owner-window-answer';
 const ANSWER_FIELD = 'answer';
-const WARNING_BADGE = '<span class="gate-badge badge-amber">needs your decision</span>';
+const BADGE_TEXT: Record<OwnerWindowOptions['type'], string | null> = { none: null, warning: 'needs your decision', refused: 'action needed' };
 const TOKEN_PATTERN = /^[A-Za-z0-9-]{16,64}$/;
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action app:";
 const MIN_HEIGHT = 180;
@@ -55,7 +55,7 @@ export function ownerWindowHtml(options: OwnerWindowOptions, appCss: string, ans
     `<style>${appCss.replaceAll('</', '<\\/')}</style>`,
     '</head>',
     '<body class="owner-window">',
-    `<header class="owner-window-head"><h1 class="sheet-title">${escapeHtml(options.message)}</h1>${options.type === 'warning' ? WARNING_BADGE : ''}</header>`,
+    `<header class="owner-window-head"><h1 class="sheet-title">${escapeHtml(options.message)}</h1>${badgeHtml(options.type)}</header>`,
     `<div class="owner-window-content">${options.blocks.map(blockHtml).join('')}</div>`,
     `<form class="sheet-actions" method="get" action="${ANSWER_URL}/${answerToken}">${buttons}</form>`,
     '</body>',
@@ -91,6 +91,11 @@ export function ownerWindowBlocks(...items: Array<OwnerWindowRow | string>): Own
 
 export function ownerWindowText(blocks: readonly OwnerWindowBlock[]): string {
   return blocks.flatMap((block) => (block.kind === 'rows' ? block.rows.map((row) => `${row.key}: ${row.value}`) : [block.text])).join('\n');
+}
+
+function badgeHtml(type: OwnerWindowOptions['type']): string {
+  const text = BADGE_TEXT[type];
+  return text === null ? '' : `<span class="gate-badge badge-amber">${text}</span>`;
 }
 
 function blockHtml(block: OwnerWindowBlock): string {
