@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { UPDATE_OFF_TEXT, type UpdateOffReason, type UpdateState } from '../src/shared/update.ts';
 import { INSTALL_FAILURE_REASONS, UNKNOWN_INSTALL_FAILURE } from '../src/main/update/installHelper.ts';
-import { checkNowDisabled, INSTALL_FAILURE_TEXT, readyBannerText, restartWarningText, updateStatusText } from '../src/renderer/state/updateText.ts';
+import { checkNowDisabled, INSTALL_FAILURE_TEXT, installFailureText, readyBannerText, restartWarningText, updateStatusText } from '../src/renderer/state/updateText.ts';
 
 function status(state: UpdateState): string {
-  return updateStatusText({ runningVersion: '0.1.0', automatic: true, state });
+  return updateStatusText({ runningVersion: '0.1.0', automatic: true, state, installFailure: null });
 }
 
 test('every off reason shows its own text', () => {
@@ -63,6 +63,10 @@ test('every install failure main can report has its own sentence, and a failed r
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'old_not_moved' }), 'The update could not be installed: the installed app could not be moved aside, so it was left as it was.');
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'new_not_moved' }), 'The update could not be installed: the new version could not be moved into place, so the installed app was put back.');
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'unknown' }), 'The update could not be installed.');
+  assert.equal(installFailureText('check_failed'), 'The update could not be installed: the downloaded version failed its check again at restart, so the installed app was left as it was.');
+  assert.equal(installFailureText('sessions_not_closed'), 'The update could not be installed: the sessions did not close cleanly, so the installed app was left as it was.');
+  assert.equal(installFailureText('new_not_moved'), 'The update could not be installed: the new version could not be moved into place, so the installed app was put back.');
+  assert.equal(installFailureText('rm -rf ~'), 'The update could not be installed.');
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'signature_broken' }), 'The update could not be installed: the downloaded version failed its check (signature_broken).');
   assert.equal(status({ phase: 'failed', step: 'install', reason: 'constructor' }), 'The update could not be installed: the downloaded version failed its check (constructor).');
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { accessSync, existsSync } from 'node:fs';
+import { accessSync, existsSync, readFileSync } from 'node:fs';
 import { access, constants, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +9,11 @@ import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate, type FinderPlace } from './appMenu.ts';
+import { aboutPanelOptions } from './aboutPanel.ts';
+import { denyEveryPermission } from './permissions.ts';
+import { dockBadgeRefresher } from './dockBadge.ts';
+import { problemReportUrl } from './problemReport.ts';
+import { zoomLevelAfter, type ZoomStep } from './windowZoom.ts';
 import { refusedSwitch } from './startupSwitches.ts';
 import { finderTarget, MAIN_LOG_NAME } from './finderPlaces.ts';
 import { DiffReader } from './diff.ts';
@@ -60,7 +65,7 @@ import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts'
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
 import { removeUpdateLeftovers } from './update/bundle.ts';
 import { canWrite, installOnExit, removeLeftoversBeside, spawnDetachedHelper, updatePlace, updaterDeps } from './update/electronUpdater.ts';
-import { INSTALL_FAILURE_FILE, takeInstallFailure } from './update/installHelper.ts';
+import { INSTALL_FAILURE_FILE, takeInstallFailure, writeInstallFailure } from './update/installHelper.ts';
 import { updateOverrides } from './update/releaseKeys.ts';
 import { startUpdateSchedule } from './update/schedule.ts';
 import { updateControls, type UpdateControls } from './update/updateControls.ts';
@@ -91,7 +96,8 @@ async function main(): Promise<void> {
   const dataDir = app.getPath('userData');
   log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid, dataDir });
 
-  denyAllPermissionRequests();
+  denyEveryPermission(electronSession.defaultSession, log);
+  app.setAboutPanelOptions(aboutPanelOptions(app.getName(), app.getVersion(), readPackageJson(log)));
   serveRenderer(log);
   let window: BrowserWindow | null = createWindow(log, dataDir);
   window.on('closed', () => {
@@ -132,7 +138,7 @@ async function main(): Promise<void> {
   const { runtime, sessions, gate, controller, smokeOutput, updates } = started;
   log('app.services_ready', {});
   quitAfterClosingSessions(sessions, updates, path.join(dataDir, INSTALL_FAILURE_FILE), log);
-  startUpdateSchedule({ check: () => updates.check(), automatic: () => updates.view().automatic, timer: { set: (run, delayMs) => setTimeout(run, delayMs) } });
+  startUpdateSchedule({ check: () => updates.automaticCheck(), automatic: () => updates.view().automatic, timer: { set: (run, delayMs) => setTimeout(run, delayMs) } });
   await controller.checkKeel();
   window?.webContents.send(EVENT_CHANNELS.appChanged);
   window?.webContents.send(EVENT_CHANNELS.gateChanged);
@@ -178,6 +184,11 @@ async function startServices(
   log('first_launch.state', { ...firstLaunch, stateFile: appState.file });
 
   let gate: GateProvider | null = null;
+  const refreshDockBadge = dockBadgeRefresher({
+    queueLength: () => gate?.snapshot().queue.length ?? 0,
+    liveChatItems: () => sessions.views().filter((view) => view.kind === 'chat' && sessions.isRunning(view.id)).map((view) => sessions.chatItems(view.id)),
+    setBadge: (text) => app.dock?.setBadge(text),
+  });
   const projects = new ProjectRegistry();
   const waitingNotices = new WaitingNotices();
   const verdictNotices = new VerdictNotices();
@@ -200,7 +211,10 @@ async function startServices(
         new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId), permissionPromptsDeniedIn: () => controller.permissionPromptsDeniedIn() }, events, request),
     },
     {
-      chatItem: (sessionId, item) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item),
+      chatItem: (sessionId, item) => {
+        currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item);
+        if (item.kind === 'permission' || item.kind === 'question') refreshDockBadge();
+      },
       chatDelivery: (sessionId, delivery) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatDeliveryChanged, sessionId, delivery),
       chatAuth: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
       chatControls: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
@@ -220,6 +234,7 @@ async function startServices(
       state: (sessionId, state) => {
         log('session.state', { sessionId, state });
         currentWindow()?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
+        refreshDockBadge();
         if (state.phase === 'ended' || state.phase === 'error') currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
         const worktreeId = sessions.worktreeOf(sessionId);
         if (worktreeId === undefined) return;
@@ -233,7 +248,10 @@ async function startServices(
   );
 
   const git = gitRunnerFor(runtime.spawnEnv);
-  const notifyChanged = () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
+  const notifyChanged = () => {
+    currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
+    refreshDockBadge();
+  };
   const keelSetup = new KeelSetup({
     isPackaged: app.isPackaged,
     now: () => new Date(),
@@ -298,7 +316,10 @@ async function startServices(
     readLogTail: (file) => readLogTail(file),
     now: () => new Date(),
     log,
-    notifyChanged: () => currentWindow()?.webContents.send(EVENT_CHANNELS.gateChanged),
+    notifyChanged: () => {
+      currentWindow()?.webContents.send(EVENT_CHANNELS.gateChanged);
+      refreshDockBadge();
+    },
     viewRead: (view) => {
       const notice = verdictNotices.onGateView(view);
       if (notice) void noticeCenter.send(notice);
@@ -332,17 +353,17 @@ async function startUpdates(dataDir: string, log: Logger, currentWindow: () => B
     arch: process.arch,
     netFetch: (url: string, signal?: AbortSignal) => net.fetch(url, { cache: 'no-store', signal: signal ?? null }),
     overrides: UPDATE_OVERRIDES,
-    installFailure: await takeInstallFailure(path.join(dataDir, INSTALL_FAILURE_FILE), log),
   };
   const updates = updateControls({
     makeUpdater: (onChange) => new Updater(updaterDeps(host, { onChange, log })),
     runningVersion: host.version,
     automatic,
+    installFailure: await takeInstallFailure(path.join(dataDir, INSTALL_FAILURE_FILE), log),
     publish: (view) => currentWindow()?.webContents.send(EVENT_CHANNELS.updateChanged, view),
     quit: () => app.quit(),
     log,
   });
-  log('update.start', { state: updates.view().state });
+  log('update.start', { state: updates.view().state, installFailure: updates.view().installFailure });
   return updates;
 }
 
@@ -369,6 +390,8 @@ function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, 
           showPlaceInFinder(place, log);
         },
         checkForUpdates,
+        reportProblem: () => openProblemReport(log),
+        zoom: (step) => zoomMainWindow(currentWindow(), step, log),
       },
       theme,
     );
@@ -524,12 +547,32 @@ function serveRenderer(log: Logger): void {
   });
 }
 
-function denyAllPermissionRequests(): void {
-  electronSession.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+function openProblemReport(log: Logger): void {
+  const url = problemReportUrl({ appVersion: app.getVersion(), macosVersion: process.getSystemVersion(), arch: process.arch });
+  log('help.report_problem', { url });
+  shell.openExternal(url).catch((error: unknown) => log('help.report_problem_failed', { message: error instanceof Error ? error.message : String(error) }));
+}
+
+function zoomMainWindow(window: BrowserWindow | null, step: ZoomStep, log: Logger): void {
+  if (!window) return;
+  const contents = window.webContents;
+  const level = zoomLevelAfter(contents.getZoomLevel(), step);
+  contents.setZoomLevel(level);
+  log('window.zoom', { step, level });
+}
+
+function readPackageJson(log: Logger): string | null {
+  const file = path.join(app.getAppPath(), 'package.json');
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    log('app.package_json_unread', { file, message: error instanceof Error ? error.message : String(error) });
+    return null;
+  }
 }
 
 
-function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<UpdateControls, 'installPaths'>, failureFile: string, log: Logger): void {
+function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<UpdateControls, 'installPaths' | 'installRequested'>, failureFile: string, log: Logger): void {
   const handler = beforeQuitHandler({
     closeAll: () => {
       log('app.quit_running', { running: sessions.runningCount() });
@@ -537,6 +580,8 @@ function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<Update
     },
     beforeExit: async (sessionsClosed) => {
       const outcome = await installOnExit(sessionsClosed, {
+        installRequested: () => updates.installRequested(),
+        writeFailure: (reason) => writeInstallFailure(failureFile, reason, log),
         installPaths: () => updates.installPaths(),
         spawnHelper: (args) => spawnDetachedHelper(args, log),
         appPid: process.pid,

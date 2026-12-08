@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effortLevelsFor, isChatSend, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, attachmentProblem, defaultModelLabel, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, isAwaitingOwner, keptAfterSend, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
+import { answeredLine, attachmentProblem, defaultModelLabel, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, keptAfterSend, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -38,8 +38,6 @@ test('tool status, permission and answer lines use the design wording', () => {
   assert.equal(permissionLine('allow_session'), 'Allowed for this session');
   assert.equal(permissionLine('deny'), 'Denied');
   assert.equal(answeredLine('develop'), 'Answered: develop');
-  assert.equal(isAwaitingOwner({ kind: 'question', id: 'q', questions: [], answer: null }), true);
-  assert.equal(isAwaitingOwner({ kind: 'question', id: 'q', questions: [], answer: 'x' }), false);
 });
 
 function call(id: string, status: 'running' | 'ok' | 'error' = 'ok', durationMs: number | null = 100, tool = 'Bash'): Extract<ChatItem, { kind: 'tool_call' }> {

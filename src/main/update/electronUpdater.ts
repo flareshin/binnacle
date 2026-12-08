@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { Logger } from '../log.ts';
 import { installPlace, type RunTool } from './bundle.ts';
 import { DEFAULT_FETCH_RULES, type FetchUrl } from './download.ts';
-import { HELPER_SHELL, installHelperArgs } from './installHelper.ts';
+import { HELPER_SHELL, installHelperArgs, type InstallFailureReason } from './installHelper.ts';
 import type { UpdateOverrides } from './releaseKeys.ts';
 import type { InstallPaths, UpdaterDeps } from './updater.ts';
 
@@ -29,7 +29,6 @@ export interface UpdaterHost {
   arch: string;
   netFetch: NetFetch;
   overrides: UpdateOverrides;
-  installFailure: string | null;
 }
 
 export function updaterDeps(host: UpdaterHost, wiring: Pick<UpdaterDeps, 'onChange' | 'log'>): UpdaterDeps {
@@ -37,7 +36,6 @@ export function updaterDeps(host: UpdaterHost, wiring: Pick<UpdaterDeps, 'onChan
     releaseKeys: host.overrides.releaseKeys,
     feedBase: host.overrides.feedBase,
     fetchRules: { ...DEFAULT_FETCH_RULES, allowLoopbackHttp: host.overrides.allowLoopbackHttp },
-    installFailure: host.installFailure,
     running: { bundleId: APP_BUNDLE_ID, version: host.version, arch: host.arch },
     place: updatePlace(host.isPackaged, host.execPath, canWrite),
     downloadDir: path.join(host.userData, UPDATE_DOWNLOAD_DIR),
@@ -115,9 +113,11 @@ export async function removeLeftoversBeside(place: UpdaterDeps['place'], remove:
   }
 }
 
-export type InstallOnExit = 'helper_started' | 'nothing_to_install' | 'sessions_not_closed';
+export type InstallOnExit = 'helper_started' | 'nothing_to_install' | 'sessions_not_closed' | 'check_failed';
 
 export interface InstallOnExitDeps {
+  installRequested: () => boolean;
+  writeFailure: (reason: InstallFailureReason) => Promise<void>;
   installPaths: () => Promise<InstallPaths | null>;
   spawnHelper: (args: string[]) => void;
   appPid: number;
@@ -127,13 +127,19 @@ export interface InstallOnExitDeps {
 }
 
 export async function installOnExit(sessionsClosed: boolean, deps: InstallOnExitDeps): Promise<InstallOnExit> {
-  const { installPaths, spawnHelper, appPid, failureFile, opener, log } = deps;
+  const { installRequested, writeFailure, installPaths, spawnHelper, appPid, failureFile, opener, log } = deps;
+  if (!installRequested()) return 'nothing_to_install';
   if (!sessionsClosed) {
     log('update.install_skipped', { reason: 'sessions_not_closed' });
+    await writeFailure('sessions_not_closed');
     return 'sessions_not_closed';
   }
   const paths = await installPaths();
-  if (paths === null) return 'nothing_to_install';
+  if (paths === null) {
+    log('update.install_check_failed');
+    await writeFailure('check_failed');
+    return 'check_failed';
+  }
   spawnHelper(installHelperArgs({ appPid, ...paths, failureFile, opener }));
   log('update.helper_started', { ...paths, failureFile });
   return 'helper_started';

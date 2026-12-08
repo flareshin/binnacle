@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
+import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
+import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 import { worktreeFolder } from '../../shared/worktreeFolder.ts';
 import { KEEL_DEFAULT } from '../state/dataDirs.ts';
-import { worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
+import { closeTabText, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
@@ -302,6 +303,22 @@ export function RemoveProjectSheet({ project, runningSessions, onRemove, onDone 
         </button>
         <button type="button" className="btn-ui danger" onClick={onRemove}>
           Remove from list
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function CloseTabSheet({ session, warning, onClose, onDone }: { session: SessionView; warning: CloseTabWarning; onClose: () => void; onDone: () => void }) {
+  return (
+    <Sheet title={`Close tab · ${session.label}`} onDismiss={onDone}>
+      <p className="sheet-text">{closeTabText(session.label, warning)}</p>
+      <div className="sheet-actions">
+        <button type="button" className="btn-ui" autoFocus onClick={onDone}>
+          Cancel
+        </button>
+        <button type="button" className="btn-ui danger" onClick={onClose}>
+          Close Tab
         </button>
       </div>
     </Sheet>

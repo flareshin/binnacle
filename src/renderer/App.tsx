@@ -18,7 +18,8 @@ import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.t
 import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
 import { PreferencesSheet } from './components/PreferencesSheet.tsx';
 import { keelLessBadge as keelLessBadgeFor } from '../shared/keelSetup.ts';
-import { CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
+import { CloseTabSheet, CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
+import { closeTabWarning, type CloseTabWarning } from '../shared/ownerAttention.ts';
 import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
 import { TitleBar } from './components/TitleBar.tsx';
@@ -44,7 +45,8 @@ const MAX_NOTICE_BANNERS = 3;
 type OpenSheet =
   | { kind: 'newWorktree'; project: ProjectView }
   | { kind: 'removeWorktree'; worktree: WorktreeView }
-  | { kind: 'removeProject'; project: ProjectView };
+  | { kind: 'removeProject'; project: ProjectView }
+  | { kind: 'closeTab'; session: SessionView; warning: CloseTabWarning };
 
 export function App({ api }: { api: BinnacleApi }) {
   const router = useMemo(() => new TerminalOutputRouter(), []);
@@ -56,6 +58,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [panelTab, setPanelTab] = useState<PanelTab>('gate');
   const [selectedWorktreeId, setSelectedWorktreeId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [selectionRestored, setSelectionRestored] = useState(false);
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<AppMetrics | null>(null);
@@ -81,6 +84,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [updateView, setUpdateView] = useState<UpdateView | null>(null);
   const [updateChanges, setUpdateChanges] = useState(0);
   const [updateBannerLaterAt, setUpdateBannerLaterAt] = useState<number | null>(null);
+  const [installFailureDismissed, setInstallFailureDismissed] = useState(false);
   const [workspaceRef, workspaceWidth] = useElementWidth();
   const closeSheet = useCallback(() => setSheet(null), []);
 
@@ -121,12 +125,29 @@ export function App({ api }: { api: BinnacleApi }) {
   }, [api, router]);
 
   useEffect(() => {
+    if (selectionRestored || snapshot === null) return;
+    const last = snapshot.lastSelection;
+    if (last.kind === 'starting') return;
+    if (last.kind === 'restored') {
+      setSelectedWorktreeId(last.worktreeId);
+      setActiveSessionId(last.sessionId);
+    }
+    setSelectionRestored(true);
+  }, [snapshot, selectionRestored]);
+
+  useEffect(() => {
+    if (!selectionRestored) return;
     const worktrees = projects.flatMap((project) => project.worktrees);
     const selected = worktrees.some((worktree) => worktree.id === selectedWorktreeId) ? selectedWorktreeId : (worktrees[0]?.id ?? null);
     if (selected !== selectedWorktreeId) setSelectedWorktreeId(selected);
     const inWorktree = sessions.filter((session) => session.worktreeId === selected);
     if (!inWorktree.some((session) => session.id === activeSessionId)) setActiveSessionId(inWorktree[0]?.id ?? null);
-  }, [projects, sessions, selectedWorktreeId, activeSessionId]);
+  }, [selectionRestored, projects, sessions, selectedWorktreeId, activeSessionId]);
+
+  useEffect(() => {
+    if (!selectionRestored || selectedWorktreeId === null) return;
+    void api.setSelection(selectedWorktreeId, activeSessionId);
+  }, [api, selectionRestored, selectedWorktreeId, activeSessionId]);
 
   useEffect(() => {
     const load = () => void api.gateSnapshot().then(setGate);
@@ -242,7 +263,12 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
     else if (command === 'command-palette') setPaletteOpen(true);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
-    else {
+    else if (command === 'close-tab') {
+      if (activeSessionId !== null) requestCloseTab(activeSessionId);
+    } else if (command === 'next-tab' || command === 'previous-tab') {
+      const next = neighborId(tabs.map((tab) => tab.id), activeSessionId, command === 'next-tab' ? 1 : -1);
+      if (next !== null) setActiveSessionId(next);
+    } else if (command === 'next-worktree' || command === 'previous-worktree') {
       const next = neighborId(worktreeIds, selectedWorktreeId, command === 'next-worktree' ? 1 : -1);
       if (next !== null) selectWorktree(next);
     }
@@ -310,6 +336,14 @@ export function App({ api }: { api: BinnacleApi }) {
     },
     [api, router],
   );
+
+  const requestCloseTab = (sessionId: string) => {
+    const session = sessions.find((candidate) => candidate.id === sessionId);
+    if (!session) return;
+    const warning = closeTabWarning(session.state, chatItems[session.id] ?? []);
+    if (warning === null) void closeSession(session.id);
+    else setSheet({ kind: 'closeTab', session, warning });
+  };
 
   const removeProject = useCallback(
     async (project: ProjectView) => {
@@ -457,8 +491,10 @@ export function App({ api }: { api: BinnacleApi }) {
           onDismiss={() => setPreferencesRequested(false)}
           update={updateView}
           runningSessions={runningSessions}
+          installFailure={installFailureDismissed ? null : (updateView?.installFailure ?? null)}
           onCheckNow={() => void api.updateCheck()}
           onRestartToUpdate={restartToUpdate}
+          onDismissInstallFailure={() => setInstallFailureDismissed(true)}
         />
       )}
       {credentialHelperSheetOpen && pendingCredentialHelper && (
@@ -479,6 +515,17 @@ export function App({ api }: { api: BinnacleApi }) {
             .filter((session) => sheet.project.worktrees.some((worktree) => worktree.id === session.worktreeId) && isLiveSession(session.state))
             .map((session) => session.label)}
           onRemove={() => void removeProject(sheet.project)}
+          onDone={closeSheet}
+        />
+      )}
+      {sheet?.kind === 'closeTab' && (
+        <CloseTabSheet
+          session={sheet.session}
+          warning={sheet.warning}
+          onClose={() => {
+            setSheet(null);
+            void closeSession(sheet.session.id);
+          }}
           onDone={closeSheet}
         />
       )}
@@ -570,7 +617,7 @@ export function App({ api }: { api: BinnacleApi }) {
             findSignal={findSignal}
             onSelectSession={setActiveSessionId}
             onCreateSession={(kind, size) => void createSession(kind, size)}
-            onCloseSession={(sessionId) => void closeSession(sessionId)}
+            onCloseSession={requestCloseTab}
             onResumeSession={(sessionId, size) => void resumeSession(sessionId, size)}
             onOpenWorktree={(opener) => void openWorktree(opener)}
             onDismissError={() => setCreateError(null)}

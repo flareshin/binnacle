@@ -141,6 +141,7 @@ export const SNAPSHOT: AppSnapshot = {
     installAvailable: true,
     updateScriptAvailable: true,
   },
+  lastSelection: { kind: 'none' },
 };
 
 export const METRICS: AppMetrics = {

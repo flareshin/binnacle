@@ -25,7 +25,6 @@ export interface UpdaterDeps {
   onChange: (state: UpdateState) => void;
   log: Logger;
   fetchRules?: FetchRules;
-  installFailure?: string | null;
 }
 
 export interface InstallPaths {
@@ -139,6 +138,5 @@ export class Updater {
 function initialState(deps: UpdaterDeps): UpdateState {
   if (deps.place.kind === 'unsupported') return { phase: 'off', reason: deps.place.reason };
   if (deps.releaseKeys.length === 0) return { phase: 'off', reason: 'no_release_key' };
-  if (deps.installFailure) return { phase: 'failed', step: 'install', reason: deps.installFailure };
   return { phase: 'idle', checkedAt: null, foundNothing: false };
 }

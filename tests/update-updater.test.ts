@@ -112,16 +112,6 @@ test('a staged bundle changed after staging is refused at quit: the update shows
   assert.match(app.runs(), /echo 0\.1\.0/);
 });
 
-test('an install that failed last time starts the updater in that failure, a later check proceeds from it, and off still wins', async () => {
-  const app = installed();
-  const updater = new Updater(app.deps(feed(release(app.root, '0.2.0')), { installFailure: 'new_not_moved' }));
-  assert.deepEqual(updater.state(), { phase: 'failed', step: 'install', reason: 'new_not_moved' });
-  await updater.check();
-  assert.deepEqual(updater.state(), { phase: 'ready', version: '0.2.0', notes: 'What changed in 0.2.0.' });
-  const off = new Updater(app.deps(feed(null), { installFailure: 'still_running', place: { kind: 'unsupported', reason: 'development_build' } }));
-  assert.deepEqual(off.state(), { phase: 'off', reason: 'development_build' });
-  assert.deepEqual(new Updater(app.deps(feed(null), { installFailure: null })).state(), { phase: 'idle', checkedAt: null, foundNothing: false });
-});
 
 test('a tampered zip, a manifest signed by someone else, a downgrade and a zip holding another version each leave the installed app as it was', async () => {
   const stranger = generateKeyPairSync('ed25519').privateKey;

@@ -164,7 +164,3 @@ export function permissionLine(resolution: PermissionResolution): string {
 export function answeredLine(answer: string): string {
   return `Answered: ${answer}`;
 }
-
-export function isAwaitingOwner(item: ChatItem): boolean {
-  return (item.kind === 'permission' && item.resolution === null) || (item.kind === 'question' && item.answer === null);
-}

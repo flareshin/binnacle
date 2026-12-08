@@ -1,10 +1,11 @@
-import { readFile, rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import type { Logger } from '../log.ts';
 
 export const HELPER_SHELL = '/bin/sh';
 export const BUNDLE_OPENER = '/usr/bin/open';
 export const INSTALL_FAILURE_FILE = 'update-install-failed.txt';
-export const INSTALL_FAILURE_REASONS = ['still_running', 'old_not_moved', 'new_not_moved'] as const;
+export const INSTALL_FAILURE_REASONS = ['still_running', 'old_not_moved', 'new_not_moved', 'check_failed', 'sessions_not_closed'] as const;
+export type InstallFailureReason = (typeof INSTALL_FAILURE_REASONS)[number];
 export const UNKNOWN_INSTALL_FAILURE = 'unknown';
 const HELPER_NAME = 'binnacle-update';
 const EXIT_POLLS = 300;
@@ -48,6 +49,15 @@ export async function takeInstallFailure(file: string, log: Logger): Promise<str
   const reason = (INSTALL_FAILURE_REASONS as readonly string[]).includes(word) ? word : UNKNOWN_INSTALL_FAILURE;
   log('update.install_failed_last_time', { reason });
   return reason;
+}
+
+export async function writeInstallFailure(file: string, reason: InstallFailureReason, log: Logger): Promise<void> {
+  try {
+    await writeFile(file, `${reason}\n`);
+    log('update.install_failure_written', { file, reason });
+  } catch (error) {
+    log('update.install_failure_not_written', { file, reason, message: messageOf(error) });
+  }
 }
 
 function messageOf(error: unknown): string {

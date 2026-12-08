@@ -9,7 +9,10 @@ Based on [SCREENS.md](SCREENS.md) and [DESIGN.md](DESIGN.md) v0.5. Rule numbers 
 - **Full-width macOS desktop frame (`100vw × 100vh`)**: zero side margins at every monitor size (13" laptop to 32" 6K display).
 - **Window background**: the native window is painted in `--bg-app` of the current theme (`windowBackground.ts`, kept equal to the CSS value by a test) and repainted when the theme changes, so the area a resize uncovers before the page redraws is not white in the dark theme (the painted colour was checked in a hidden window; the owner saw the trail gone in a live resize on 2026-12-08).
 - **Window place**: the main window opens where it was last left. Its normal bounds are saved to `window.json` in the data folder 400 ms after the last resize or move and once more on close (`windowBounds.ts`). A stored place is used only when its title bar is reachable on a display that is connected now; otherwise the size is kept and macOS places the window. A stored size under the minimum, or a file that is not four whole numbers, gives the default 1440 x 900. Opening the app a second time starts nothing new: the one window leaves the Dock if it was minimized and comes forward.
-- **Help menu**: three entries, each of which only shows a place in Finder: the log file, the data folder and the third-party notices (`finderPlaces.ts`). An entry whose file is not written yet opens its folder. Nothing in Help opens a web page or sends anything.
+- **Selection at launch**: the worktree and the session tab that were selected at quit are selected again when they still exist. Main keeps them in `state.json` (`selection`) as the worktree path and the session id, because worktree ids are new at each launch; the window sends only the ids it shows (`ui:selection`), and main turns the id into a path itself. A stored worktree that is gone gives the first worktree and its first tab, as before; a tab that is gone gives the worktree's first tab. The window picks no default until main has read the stored selection, so the default cannot overwrite it.
+- **Help menu**: `Report a Problem…`, then three entries that each only show a place in Finder: the log file, the data folder and the third-party notices (`finderPlaces.ts`). An entry whose file is not written yet opens its folder. `Report a Problem…` opens the binnacle bug form on GitHub in the default browser with the app version, the macOS version and the chip filled in; main builds the link from its own facts (`problemReport.ts`) and nothing comes from the window. It is the only page main opens; the window itself still cannot open a page or navigate.
+- **Menus**: the app menu has About (name, version and the licence from `package.json`; there is no author there, so no copyright holder is shown), Check for Updates…, Settings…, keel Setup and Updates…, Services, Hide, Hide Others, Show All and Quit. File has Close Tab. Edit has Undo, Redo, Cut, Copy, Paste, Select All and Find in Chat…. View has Command Palette…, Toggle Diff, Toggle Side Panel, Actual Size, Zoom In, Zoom Out, Theme and full screen. Window has Minimize, Zoom, New Agent Terminal, New Chat, Focus Input, the worktree and tab steps, Select Tab and Bring All to Front. Zoom acts on the main window only, half a level a step, three levels at most either way; the confirmation and approval windows are never zoomed, because main sizes them by counting lines. The terminal refits on the resize the zoom causes (read from the source, not run).
+- **Dock badge**: the number of things waiting for the owner: each chain in the approval queue, plus each running chat with a permission card or question not answered yet. It is cleared at zero. An agent terminal is not counted, because binnacle cannot see a prompt inside it.
 - **Title bar (`36px` height)**:
   - Left: macOS traffic lights, the `binnacle` wordmark, and a `DEV BUILD` pill shown only in unpackaged dev builds.
   - Right:
@@ -30,7 +33,7 @@ Based on [SCREENS.md](SCREENS.md) and [DESIGN.md](DESIGN.md) v0.5. Rule numbers 
 
 ## 2. Visual System
 
-Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **No claim about work is green** (Rule #3): no `✓` or green on gate data, the registry, the data directories or diffs, because the renderer is untrusted and a green mark there would read as proof that work passed or was approved. Green is allowed for one kind of claim only: a state of this machine that binnacle's main process measured itself. Today that is a passing keel setup check, where the mark and the word `pass` are green; the label stays neutral and the word always accompanies the color. The sheet shows `checked HH:MM` under the checks, since a measurement is true only as of its time. A healthy state adds no green chip or badge anywhere else. `tests/no-success-green.test.ts` lists every selector that may use the `green` token and fails on any other. `✓` / `✗` appear only as tool-call results in chat, in neutral text color.
+Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **No claim about work is green** (Rule #3): no `✓` or green on gate data, the registry, the data directories or diffs, because the renderer is untrusted and a green mark there would read as proof that work passed or was approved. Green is allowed for one kind of claim only: a state of this machine that binnacle's main process measured itself. Today that is a passing keel setup check, where the mark and the word `pass` are green; the label stays neutral and the word always accompanies the color. The sheet shows `checked HH:MM` under the checks, since a measurement is true only as of its time. A healthy state adds no green chip or badge anywhere else. `tests/no-success-green.test.ts` lists every selector that may use the `green` token and fails on any other. The one other green is counted there too: the ANSI `green` and `brightGreen` entries of each terminal theme (`src/renderer/terminal/theme.ts`, two per theme). They only colour what the agent itself prints in its own terminal, so they make no claim of binnacle's. `✓` / `✗` appear only as tool-call results in chat, in neutral text color.
 
 ### Color tokens (all text tokens ≥ 4.5:1, measured on the base background)
 
@@ -105,6 +108,7 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
   - its state: `starting…`, `◌` working, `●` waiting for input (sky), `■` ended (muted), `▲` failure (crimson); the state's word is in the tooltip and the accessibility label, with a distinct word per failure: `error`, `refused at start`, `stopped by settings watcher`, `restart limit reached`;
   - its memory (e.g. `118 MB`).
 - `[+]` opens a two-item popover: **New Agent Terminal** | **New Chat**. At the session cap it is disabled and shows `8/8 running` inline and in its tooltip.
+- A tab's close button and File → Close Tab (`⌘W`, the selected tab) take the same path. A tab whose session is working, or whose chat has a permission card or question not answered yet, asks first in a sheet titled `Close tab · <label>`: `<label> is working. Closing the tab stops it.` or `<label> is waiting for your answer. Closing the tab stops it.`, with `Cancel` (focused) and `Close Tab`. Any other tab, idle at its prompt or ended, closes at once. With no tab open `⌘W` does nothing; it never closes the window, which is the app's only one.
 
 ### Agent terminal (Rule #2)
 - The PTY runs `claude` directly; no shell prompt is ever drawn.
@@ -199,7 +203,7 @@ All 10 states from SCREENS.md, plus the surfaces main draws:
 10. **Empty states.**
     - No projects: `+ Add project`.
     - No worktrees: `+ New worktree`.
-    - No sessions: `Open Agent Terminal or Chat`.
+    - No sessions: `Open Agent Terminal or Chat`, with two buttons under it, `New Chat ⇧⌘T` and `New Agent Terminal ⌘T` (labels and shortcuts from the menu table). While a session cannot start, both are disabled and the reason is shown under them.
     - No worktree selected: `Select a worktree`.
     - Empty queue: `Nothing needs your approval`.
     - Empty diff: `No changes against <base>`.
@@ -209,7 +213,7 @@ Tooltips: no element has a `title` attribute, so the system tooltip never shows.
 Surfaces drawn by the main process, not the renderer:
 - **Confirmation window** (plugin directories, credential helpers). The owner window with the `needs your decision` badge: warning lines first as plain sheet text, then the file, key and SHA-256 rows, then the value in a bordered mono box that shows eight lines and scrolls inside itself, then the note and the buttons `Not now` (focused) and `Use this value`. The file row shows three and a half lines at most, and a path with a character outside printable ASCII other than a Hangul syllable, a backslash or a space at its start or end is shown escaped under the first warning line `The file path contains unusual characters (shown escaped).` A Hangul path reads as itself with no warning. An early press or a typed character answers `Not now` (DESIGN, "Confirmation guard, spaces and order").
 - **Approval dialog.** It shows the repos, the head verdict, the evidence id, the check to run first (`keel evidence show --root <id>`), the command to type in Terminal.app (`keel approve <id>`) and the Touch ID prompt text exactly as keel shows it: `approve merging review chain <id> in <repos>` (keel `lib/approver/keel-approve-signer.swift`). Its single button is `Close`; there is no Copy and no Run. Escape closes it, and Return presses the focused button, which is `Close` when it opens (`defaultId` and `cancelId` 0). It opens in an owner window: a frameless modal window centred on the app window, in the app theme, drawn like a sheet: the sheet padding, the message as a sheet title, each fact as a `◇ key value` row (`kv-row`), each note as sheet text, and `btn-ui` buttons. Both buttons of a confirmation keep the neutral style, and the focused one is `Not now`. A value breaks after a space, a hyphen or a question mark (not after a hyphen that one of `? ) / ! . , : ; $ ] }` follows, nor after a question mark that one of `? ) " ' / ! . , : ; ] }` follows; this is what the height estimate counts, and Chromium has more rules, such as a break before `(` and none after a hyphen before a digit in `=-1`), and inside a longer run only when that run does not fit a line, so an id can break at one of its own hyphens but not between two letters; it keeps the spaces inside it, shows a space at its start or end escaped as `\u{0020}` with a warning, and is never cut (the file row and value box of a confirmation or of a refused value scroll inside themselves, see "Confirmation window"); the rows and notes scroll while the buttons stay in view. A key takes at most half the row. The text cannot be selected. A credential or plugin-dirs confirmation uses the same window with an amber `needs your decision` badge beside the title, and the Close-only window for a value binnacle will not pin has an amber `action needed` badge there (the gate badge shape, `1px` amber border); no owner window has a coloured edge, because an edge alone would be state by color alone.
-- **External link confirm.** It shows the full URL before opening.
+- **External link confirm.** It shows the full URL before opening. Not built yet: nothing in the window can open a link. Help → Report a Problem… does not pass through it, because its link is not content: main builds it from fixed parts and its own version facts (§1).
 - **Notifications.**
   - `feat-login: waiting for your input`
   - `web-app r-11c0a9f2: review PASS. Still needs your approval in Terminal.app.`
@@ -222,15 +226,18 @@ Surfaces drawn by the main process, not the renderer:
 ## 8. Accessibility
 
 - **Focus order:** title bar, sidebar, tab bar, session, diff, gate panel. A `2px` sky focus ring is always visible on keyboard focus.
-- **Shortcuts:**
-  - `⌘1–9` switch tab;
-  - `⌘T` new agent terminal; `⌘⇧T` new chat;
-  - `⌘F` find in the chat; `⌘⇧P` command palette;
-  - `⌘L` focus the input;
-  - `⌘⇧D` toggle the diff;
-  - `⌘⇧G` toggle the gate panel;
-  - `⌘⌥↑/↓` switch worktree;
-  - `⌘,` open Settings.
+- **Shortcuts** (each is a menu item; the labels are the menu labels in `MENU_ITEMS`):
+  - `⌘1–9` Select Tab → Tab 1–9;
+  - `⌃⇥` and `⇧⌘]` Show Next Tab; `⌃⇧⇥` and `⇧⌘[` Show Previous Tab; both wrap at the ends of the selected worktree's tabs;
+  - `⌘W` Close Tab (asks first while the session works or waits for an answer, see §4);
+  - `⌘T` New Agent Terminal; `⇧⌘T` New Chat;
+  - `⌘F` Find in Chat…; `⇧⌘P` Command Palette…;
+  - `⌘L` Focus Input;
+  - `⇧⌘D` Toggle Diff;
+  - `⇧⌘G` Toggle Side Panel;
+  - `⌥⌘↑/↓` Previous Worktree / Next Worktree;
+  - `⌘0` Actual Size; `⌘=` Zoom In; `⌘-` Zoom Out (the main window only);
+  - `⌘,` Settings….
 - **VoiceOver labels:**
   - worktree row: `feat-login, waiting for your input, gate: needs approval`; a session title is read last and named as one, after the real activity and gate state: `feat-login, waiting for your input, gate: needs approval, session title: Fix the login flow`;
   - badge: `gate: needs fixes`;

@@ -244,3 +244,16 @@ test('resume and open-in refuse malformed ids, sizes and openers before any serv
   await invoke(INVOKE_CHANNELS.openWorktree, 'w1', 'finder');
   assert.deepEqual(calls, [`resumeSession("${sessionId}",80,24)`, 'openWorktree("w1","finder")']);
 });
+
+test('a selection carries only a worktree id and a session id or null; anything else never reaches main', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.setSelection)!(APP_FRAME, ...args);
+  assert.equal(await invoke('/Users/owner/git/keel', null), false);
+  assert.equal(await invoke('w1', '../../etc'), false);
+  assert.equal(await invoke('w1', undefined), false);
+  assert.equal(await invoke('w1'), false);
+  assert.deepEqual(calls, []);
+  await invoke('w1', null);
+  await invoke('w2', '0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10');
+  assert.deepEqual(calls, ['setSelection("w1",null)', 'setSelection("w2","0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10")']);
+});

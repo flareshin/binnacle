@@ -31,6 +31,7 @@ const api: BinnacleApi = {
   confirmCredentialHelper: (key) => ipcRenderer.invoke(INVOKE_CHANNELS.confirmCredentialHelper, key),
   setPaneWidth: (side, px) => ipcRenderer.invoke(INVOKE_CHANNELS.setPaneWidth, side, px),
   setPreferences: (patch) => ipcRenderer.invoke(INVOKE_CHANNELS.setPreferences, patch),
+  setSelection: (worktreeId, sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.setSelection, worktreeId, sessionId),
   checkKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.checkKeel),
   installKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.installKeel),
   updateKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.updateKeel),

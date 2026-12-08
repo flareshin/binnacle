@@ -868,3 +868,21 @@ test('saved preferences persist, apply the theme and tell the renderer; a change
   reloaded.load();
   assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000, checkForUpdates: true });
 });
+
+test('a selection is stored by worktree path and comes back in the snapshot, and none is taken once quitting has begun', async (t) => {
+  const { box, controller, sessions, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  const started = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(started.ok);
+  assert.equal(controller.setSelection(worktree.id, started.session.id), true);
+  assert.deepEqual(appState.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
+  assert.deepEqual(controller.snapshot().lastSelection, { kind: 'restored', worktreeId: worktree.id, sessionId: started.session.id });
+  assert.equal(controller.setSelection('w999', null), false);
+
+  await sessions.closeAll();
+  assert.equal(controller.setSelection(worktree.id, null), false);
+  assert.deepEqual(appState.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
+});

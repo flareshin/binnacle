@@ -1,3 +1,5 @@
+import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
+
 const WORKTREE_ACTION_LABELS = {
   create: { idle: 'Create', busy: 'Creating…' },
   remove: { idle: 'Remove worktree', busy: 'Removing…' },
@@ -6,6 +8,15 @@ const WORKTREE_ACTION_LABELS = {
 export function worktreeActionLabel(action: keyof typeof WORKTREE_ACTION_LABELS, busy: boolean): string {
   const labels = WORKTREE_ACTION_LABELS[action];
   return busy ? labels.busy : labels.idle;
+}
+
+const CLOSE_TAB_WARNING_TEXT: Record<CloseTabWarning, string> = {
+  working: 'is working.',
+  awaiting_owner: 'is waiting for your answer.',
+};
+
+export function closeTabText(label: string, warning: CloseTabWarning): string {
+  return `${label} ${CLOSE_TAB_WARNING_TEXT[warning]} Closing the tab stops it.`;
 }
 
 export function worktreeRemovalText(branch: string | null): string {

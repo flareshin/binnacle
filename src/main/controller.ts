@@ -34,6 +34,7 @@ import type { ProjectRegistry } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
 import { NOT_RESUMABLE_ERROR, SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
+import { restoredSelection, selectionToStore, type KnownWorktree } from './selection.ts';
 import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
 import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
@@ -99,6 +100,7 @@ export class AppController {
       paneWidths: this.#deps.appState.state().paneWidths,
       preferences: this.#deps.appState.state().preferences,
       keelSetup: this.#deps.keelSetup.view(),
+      lastSelection: restoredSelection(this.#deps.appState.state().selection, this.#knownWorktrees(), sessions.views()),
     };
   }
 
@@ -362,6 +364,18 @@ export class AppController {
     } finally {
       this.#ownerDialogOpen = false;
     }
+  }
+
+  setSelection(worktreeId: string, sessionId: string | null): boolean {
+    if (this.#deps.sessions.isQuitting()) return false;
+    const selection = selectionToStore(worktreeId, sessionId, this.#knownWorktrees(), this.#deps.sessions.views());
+    if (selection === null) return false;
+    this.#deps.appState.setSelection(selection);
+    return true;
+  }
+
+  #knownWorktrees(): KnownWorktree[] {
+    return this.#deps.projects.views().flatMap((project) => project.worktrees.map((worktree) => ({ id: worktree.id, path: worktree.path })));
   }
 
   setPaneWidth(side: PaneSide, px: number | null): boolean {

@@ -14,6 +14,7 @@ export interface UpdateView {
   runningVersion: string;
   automatic: boolean;
   state: UpdateState;
+  installFailure: string | null;
 }
 
 export const UPDATE_OFF_TEXT: Record<UpdateOffReason, string> = {

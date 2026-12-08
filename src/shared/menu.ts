@@ -10,11 +10,19 @@ export const MENU_ITEMS = {
   'focus-terminal': { label: 'Focus Input', accelerator: 'CmdOrCtrl+L' },
   'previous-worktree': { label: 'Previous Worktree', accelerator: 'CmdOrCtrl+Alt+Up' },
   'next-worktree': { label: 'Next Worktree', accelerator: 'CmdOrCtrl+Alt+Down' },
+  'previous-tab': { label: 'Show Previous Tab', accelerator: 'Control+Shift+Tab' },
+  'next-tab': { label: 'Show Next Tab', accelerator: 'Control+Tab' },
+  'close-tab': { label: 'Close Tab', accelerator: 'CmdOrCtrl+W' },
   'open-preferences': { label: 'Settings…', accelerator: 'CmdOrCtrl+,' },
   'open-keel-setup': { label: 'keel Setup and Updates…', accelerator: null },
 } as const satisfies Record<string, { label: string; accelerator: string | null }>;
 
 export type NamedMenuCommand = keyof typeof MENU_ITEMS;
+
+export const SECOND_ACCELERATORS: Partial<Record<NamedMenuCommand, string>> = {
+  'previous-tab': 'CmdOrCtrl+Shift+[',
+  'next-tab': 'CmdOrCtrl+Shift+]',
+};
 
 export const MENU_COMMANDS = [
   ...(Object.keys(MENU_ITEMS) as NamedMenuCommand[]),
@@ -23,8 +31,8 @@ export const MENU_COMMANDS = [
 
 export type MenuCommand = (typeof MENU_COMMANDS)[number];
 
-const KEY_SYMBOLS: Record<string, string> = { CmdOrCtrl: '⌘', Shift: '⇧', Alt: '⌥', Up: '↑', Down: '↓' };
-const SYMBOL_ORDER = ['⌥', '⇧', '⌘'];
+const KEY_SYMBOLS: Record<string, string> = { CmdOrCtrl: '⌘', Control: '⌃', Shift: '⇧', Alt: '⌥', Up: '↑', Down: '↓', Tab: '⇥' };
+const SYMBOL_ORDER = ['⌃', '⌥', '⇧', '⌘'];
 
 export function shortcutText(accelerator: string | null): string {
   if (accelerator === null) return '';

@@ -27,6 +27,11 @@ export interface OpenSessionRecord {
   label: string;
 }
 
+export interface StoredSelection {
+  worktreePath: string;
+  sessionId: string | null;
+}
+
 export interface AppState {
   confirmedDataDirs: DataDirValues | null;
   lastSeenDataDirs: DataDirValues | null;
@@ -38,6 +43,7 @@ export interface AppState {
   keelSetupSeen: boolean;
   openSessions: OpenSessionRecord[];
   preferences: Preferences;
+  selection: StoredSelection | null;
 }
 
 const EMPTY_STATE: AppState = {
@@ -51,6 +57,7 @@ const EMPTY_STATE: AppState = {
   keelSetupSeen: false,
   openSessions: [],
   preferences: { ...DEFAULT_PREFERENCES },
+  selection: null,
 };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -150,6 +157,13 @@ export class AppStateStore {
     this.#save();
   }
 
+  setSelection(selection: StoredSelection): void {
+    const current = this.#state.selection;
+    if (current !== null && current.worktreePath === selection.worktreePath && current.sessionId === selection.sessionId) return;
+    this.#state.selection = { ...selection };
+    this.#save();
+  }
+
   markKeelSetupSeen(): void {
     if (this.#state.keelSetupSeen) return;
     this.#state.keelSetupSeen = true;
@@ -209,6 +223,7 @@ function parseState(stored: unknown): AppState {
     keelSetupSeen: raw.keelSetupSeen === true,
     openSessions: Array.isArray(raw.openSessions) ? raw.openSessions.filter(isOpenSessionRecord).slice(-MAX_OPEN_SESSION_RECORDS) : [],
     preferences: preferencesFromStored(raw.preferences),
+    selection: isStoredSelection(raw.selection) ? { worktreePath: raw.selection.worktreePath, sessionId: raw.selection.sessionId } : null,
   };
 }
 
@@ -245,6 +260,12 @@ function isOpenSessionRecord(value: unknown): value is OpenSessionRecord {
   const { sessionId, worktreePath, kind, label } = value as Record<string, unknown>;
   if (!isSessionId(sessionId) || typeof worktreePath !== 'string' || !path.isAbsolute(worktreePath)) return false;
   return (kind === 'terminal' || kind === 'chat') && typeof label === 'string' && label.length > 0 && label.length <= MAX_SESSION_LABEL_CHARS;
+}
+
+function isStoredSelection(value: unknown): value is StoredSelection {
+  if (typeof value !== 'object' || value === null) return false;
+  const { worktreePath, sessionId } = value as Record<string, unknown>;
+  return typeof worktreePath === 'string' && path.isAbsolute(worktreePath) && (sessionId === null || isSessionId(sessionId));
 }
 
 function isSpawnRecord(value: unknown): value is SpawnRecord {

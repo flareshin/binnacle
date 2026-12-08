@@ -35,6 +35,7 @@ export interface StartedApp {
     | 'confirmPluginDirs'
     | 'confirmCredentialHelper'
     | 'setPaneWidth'
+    | 'setSelection'
     | 'setPreferences'
     | 'checkKeel'
     | 'installKeel'
@@ -109,6 +110,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
+    setSelection: (worktreeId, sessionId) => started?.controller.setSelection(worktreeId, sessionId) ?? false,
     setPreferences: (patch) => started?.controller.setPreferences(patch) ?? false,
     checkKeel: async () => (await ready()).controller.checkKeel(),
     installKeel: async () => (await ready()).controller.installKeel(),
@@ -154,5 +156,6 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     paneWidths: { ...DEFAULT_PANE_WIDTHS },
     preferences: { ...DEFAULT_PREFERENCES },
     keelSetup: { state: 'checking' },
+    lastSelection: { kind: 'starting' },
   };
 }

@@ -63,4 +63,7 @@ test('a shortcut reads in macOS order: option, shift, command, then the key', ()
   assert.equal(shortcutText(MENU_ITEMS['command-palette'].accelerator), '⇧⌘P');
   assert.equal(shortcutText('CmdOrCtrl+Alt+Up'), '⌥⌘↑');
   assert.equal(shortcutText(null), '');
+  assert.equal(shortcutText(MENU_ITEMS['previous-tab'].accelerator), '⌃⇧⇥');
+  assert.equal(shortcutText(MENU_ITEMS['next-tab'].accelerator), '⌃⇥');
+  assert.equal(shortcutText(MENU_ITEMS['close-tab'].accelerator), '⌘W');
 });

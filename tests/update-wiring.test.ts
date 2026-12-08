@@ -21,7 +21,7 @@ import {
   updaterDeps,
   type UpdaterHost,
 } from '../src/main/update/electronUpdater.ts';
-import { BUNDLE_OPENER, INSTALL_FAILURE_FILE, takeInstallFailure } from '../src/main/update/installHelper.ts';
+import { BUNDLE_OPENER, INSTALL_FAILURE_FILE, takeInstallFailure, writeInstallFailure, type InstallFailureReason } from '../src/main/update/installHelper.ts';
 import { RELEASE_FEED, RELEASE_KEYS, updateOverrides } from '../src/main/update/releaseKeys.ts';
 import { FIRST_CHECK_DELAY_MS, RECHECK_INTERVAL_MS, startUpdateSchedule } from '../src/main/update/schedule.ts';
 import { updateControls, type UpdaterLike } from '../src/main/update/updateControls.ts';
@@ -65,7 +65,6 @@ function host(overrides: Partial<UpdaterHost> = {}): UpdaterHost {
     arch: 'arm64',
     netFetch: async () => ({ status: 404, body: null }),
     overrides: updateOverrides(false, {}),
-    installFailure: null,
     ...overrides,
   };
 }
@@ -241,26 +240,50 @@ test('the update view carries the running version, the preference and the state,
   const fake = fakeUpdater({ phase: 'idle', checkedAt: null, foundNothing: false });
   const published: UpdateView[] = [];
   let automatic = true;
-  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => automatic, publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
-  assert.deepEqual(controls.view(), { runningVersion: '0.1.0', automatic: true, state: { phase: 'idle', checkedAt: null, foundNothing: false } });
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => automatic, installFailure: null, publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
+  assert.deepEqual(controls.view(), { runningVersion: '0.1.0', automatic: true, state: { phase: 'idle', checkedAt: null, foundNothing: false }, installFailure: null });
   automatic = false;
   fake.change({ phase: 'checking' });
-  assert.deepEqual(published, [{ runningVersion: '0.1.0', automatic: false, state: { phase: 'checking' } }]);
+  assert.deepEqual(published, [{ runningVersion: '0.1.0', automatic: false, state: { phase: 'checking' }, installFailure: null }]);
 });
 
 test('a manual check runs even with automatic checks off, and install quits only when an update is ready', async () => {
   const fake = fakeUpdater({ phase: 'idle', checkedAt: 1, foundNothing: false });
   const quits: string[] = [];
   const logged: string[] = [];
-  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => false, publish: () => undefined, quit: () => quits.push('quit'), log: (event) => logged.push(event) });
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => false, installFailure: null, publish: () => undefined, quit: () => quits.push('quit'), log: (event) => logged.push(event) });
   await controls.check();
   assert.deepEqual(fake.calls, ['check']);
   assert.equal(controls.install(), false);
+  assert.equal(controls.installRequested(), false);
   assert.deepEqual(quits, []);
   fake.change({ phase: 'ready', version: '0.2.0', notes: '' });
   assert.equal(controls.install(), true);
+  assert.equal(controls.installRequested(), true);
   assert.deepEqual(quits, ['quit']);
   assert.deepEqual(logged, ['update.install_requested']);
+});
+
+test('the install failure from last time stays in the view through automatic checks and state changes, and only a manual check clears it', async () => {
+  const fake = fakeUpdater({ phase: 'idle', checkedAt: null, foundNothing: false });
+  const published: UpdateView[] = [];
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'new_not_moved', publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
+  assert.equal(controls.view().installFailure, 'new_not_moved');
+  await controls.automaticCheck();
+  fake.change({ phase: 'idle', checkedAt: 2, foundNothing: false });
+  assert.deepEqual(fake.calls, ['check']);
+  assert.equal(controls.view().installFailure, 'new_not_moved');
+  assert.equal(published.at(-1)!.installFailure, 'new_not_moved');
+  await controls.check();
+  assert.deepEqual(fake.calls, ['check', 'check']);
+  assert.equal(controls.view().installFailure, null);
+  assert.equal(published.at(-1)!.installFailure, null);
+});
+
+test('a development build or a build with updates off shows no install failure', () => {
+  const fake = fakeUpdater({ phase: 'off', reason: 'development_build' });
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'still_running', publish: () => undefined, quit: () => undefined, log: () => undefined });
+  assert.equal(controls.view().installFailure, null);
 });
 
 test('through the adapter, a signed release is fetched as web streams, checked with the real ditto, plutil and codesign, staged, and installed by the detached helper after the app exits', async () => {
@@ -304,6 +327,8 @@ test('through the adapter, a signed release is fetched as web streams, checked w
   const opener = path.join(root, 'opener.sh');
   writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > "${opened}"\n`, { mode: 0o755 });
   const outcome = await installOnExit(true, {
+    installRequested: () => true,
+    writeFailure: async () => undefined,
     installPaths: () => updater.installPaths(),
     spawnHelper: (args) => spawnDetachedHelper(args, () => undefined),
     appPid: app.pid!,
@@ -328,12 +353,15 @@ async function eventually(condition: () => boolean, timeoutMs: number): Promise<
   return condition();
 }
 
-test('at quit, the helper starts only after the sessions closed cleanly and only when there is something to install', async () => {
+test('at quit, the helper starts only after the sessions closed cleanly and only when there is something to install; a requested install that does not start writes why', async () => {
   const paths: InstallPaths = { installed: '/Applications/binnacle.app', staged: '/Applications/.binnacle-update-a1/binnacle.app', previous: '/Applications/.binnacle-previous.app' };
   const spawned: string[][] = [];
   const logged: string[] = [];
+  const failures: InstallFailureReason[] = [];
   let asked = 0;
-  const deps = (found: InstallPaths | null) => ({
+  const deps = (found: InstallPaths | null, requested = true) => ({
+    installRequested: () => requested,
+    writeFailure: async (reason: InstallFailureReason) => void failures.push(reason),
     installPaths: async () => {
       asked++;
       return found;
@@ -344,13 +372,20 @@ test('at quit, the helper starts only after the sessions closed cleanly and only
     opener: BUNDLE_OPENER,
     log: (event: string) => void logged.push(event),
   });
+  assert.equal(await installOnExit(false, deps(paths, false)), 'nothing_to_install');
+  assert.equal(await installOnExit(true, deps(paths, false)), 'nothing_to_install');
+  assert.equal(asked, 0);
+  assert.deepEqual(failures, []);
   assert.equal(await installOnExit(false, deps(paths)), 'sessions_not_closed');
   assert.equal(asked, 0);
-  assert.equal(await installOnExit(true, deps(null)), 'nothing_to_install');
+  assert.deepEqual(failures, ['sessions_not_closed']);
+  assert.equal(await installOnExit(true, deps(null)), 'check_failed');
+  assert.deepEqual(failures, ['sessions_not_closed', 'check_failed']);
   assert.equal(spawned.length, 0);
   assert.equal(await installOnExit(true, deps(paths)), 'helper_started');
+  assert.equal(failures.length, 2);
   assert.deepEqual(spawned.map((args) => args.slice(3)), [['4242', paths.installed, paths.staged, paths.previous, '/Users/owner/Library/Application Support/binnacle/update-install-failed.txt', '/usr/bin/open']]);
-  assert.deepEqual(logged, ['update.install_skipped', 'update.helper_started']);
+  assert.deepEqual(logged, ['update.install_skipped', 'update.install_check_failed', 'update.helper_started']);
 });
 
 test('the install failure the helper left is read once, deleted, and named only by a known word; a broken file never throws', async () => {
@@ -360,15 +395,20 @@ test('the install failure the helper left is read once, deleted, and named only 
   const log = (event: string, fields?: Record<string, unknown>) => void logged.push([event, fields]);
   assert.equal(await takeInstallFailure(file, log), null);
   assert.equal(logged.length, 0);
-  const cases: Array<[string, string]> = [['still_running\n', 'still_running'], ['old_not_moved', 'old_not_moved'], ['new_not_moved\n', 'new_not_moved'], ['rm -rf ~', 'unknown'], ['', 'unknown']];
+  const cases: Array<[string, string]> = [['still_running\n', 'still_running'], ['old_not_moved', 'old_not_moved'], ['new_not_moved\n', 'new_not_moved'], ['check_failed\n', 'check_failed'], ['sessions_not_closed\n', 'sessions_not_closed'], ['rm -rf ~', 'unknown'], ['', 'unknown']];
   for (const [written, reason] of cases) {
     writeFileSync(file, written);
     assert.equal(await takeInstallFailure(file, log), reason, written);
     assert.equal(existsSync(file), false, written);
   }
+  await writeInstallFailure(file, 'check_failed', log);
+  assert.equal(readFileSync(file, 'utf8'), 'check_failed\n');
+  assert.equal(await takeInstallFailure(file, log), 'check_failed');
   mkdirSync(file);
   assert.equal(await takeInstallFailure(file, log), null);
   assert.equal(logged.at(-1)![0], 'update.install_failure_unread');
+  await writeInstallFailure(file, 'sessions_not_closed', log);
+  assert.equal(logged.at(-1)![0], 'update.install_failure_not_written');
 });
 
 test('outside a smoke build the feed, keys, opener and http rule are fixed whatever the environment says', () => {
@@ -428,15 +468,15 @@ test('in a smoke build the loopback feed, its key and the last install failure r
     const body = served.get(url);
     return body === undefined ? { status: 404, body: null } : { status: 200, body: streamOf([body]) };
   };
-  const smokeHost = host({ isPackaged: true, execPath: path.join(bundle, 'Contents', 'MacOS', 'binnacle'), userData: path.join(root, 'userData'), netFetch, overrides: updateOverrides(true, env), installFailure: 'still_running' });
+  const smokeHost = host({ isPackaged: true, execPath: path.join(bundle, 'Contents', 'MacOS', 'binnacle'), userData: path.join(root, 'userData'), netFetch, overrides: updateOverrides(true, env) });
   const updater = new Updater(updaterDeps(smokeHost, { onChange: () => undefined, log: () => undefined }));
-  assert.deepEqual(updater.state(), { phase: 'failed', step: 'install', reason: 'still_running' });
+  assert.deepEqual(updater.state(), { phase: 'idle', checkedAt: null, foundNothing: false });
   await updater.check();
   assert.deepEqual(updater.state(), { phase: 'ready', version: '0.2.0', notes: 'n' });
   assert.deepEqual(asked, [...served.keys()]);
 
   asked.length = 0;
-  const shipped = new Updater(updaterDeps({ ...smokeHost, overrides: updateOverrides(false, env), installFailure: null }, { onChange: () => undefined, log: () => undefined }));
+  const shipped = new Updater(updaterDeps({ ...smokeHost, overrides: updateOverrides(false, env) }, { onChange: () => undefined, log: () => undefined }));
   assert.deepEqual(shipped.state(), { phase: 'off', reason: 'no_release_key' });
   await shipped.check();
   assert.deepEqual(asked, []);

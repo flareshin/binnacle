@@ -30,6 +30,7 @@ export const INVOKE_CHANNELS = {
   confirmCredentialHelper: 'credential-helper:confirm',
   setPaneWidth: 'ui:pane-width',
   setPreferences: 'ui:preferences',
+  setSelection: 'ui:selection',
   checkKeel: 'keel-setup:check',
   installKeel: 'keel-setup:install',
   updateKeel: 'keel-setup:update',
@@ -200,7 +201,10 @@ export interface AppSnapshot {
   paneWidths: StoredPaneWidths;
   preferences: Preferences;
   keelSetup: KeelSetupView;
+  lastSelection: LastSelection;
 }
+
+export type LastSelection = { kind: 'starting' } | { kind: 'none' } | { kind: 'restored'; worktreeId: string; sessionId: string | null };
 
 export interface ProcessMemory {
   pid: number;
@@ -271,6 +275,7 @@ export interface BinnacleApi {
   confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
   setPreferences(patch: PreferencesPatch): Promise<boolean>;
+  setSelection(worktreeId: string, sessionId: string | null): Promise<boolean>;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
   updateKeel(): Promise<KeelInstallResult>;

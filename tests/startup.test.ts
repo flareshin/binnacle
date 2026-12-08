@@ -13,7 +13,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const UPDATE_VIEW: UpdateView = { runningVersion: '0.1.0', automatic: true, state: { phase: 'idle', checkedAt: null, foundNothing: false } };
+const UPDATE_VIEW: UpdateView = { runningVersion: '0.1.0', automatic: true, state: { phase: 'idle', checkedAt: null, foundNothing: false }, installFailure: null };
 
 const READY_SNAPSHOT = { loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login only', values: {} } } as unknown as AppSnapshot;
 
@@ -218,4 +218,17 @@ test('main removes update leftovers and reads the last install failure before th
   assert.ok(main.includes('    installFailure: await takeInstallFailure(path.join(dataDir, INSTALL_FAILURE_FILE), log),'));
   assert.ok(main.includes('  quitAfterClosingSessions(sessions, updates, path.join(dataDir, INSTALL_FAILURE_FILE), log);'));
   assert.ok(main.includes('    exit: (code) => app.exit(code),'));
+});
+
+test('while starting the snapshot says the last selection is not read yet and a selection is dropped; once ready it reaches the controller', async () => {
+  const starting = deferred<StartedApp>();
+  const saved: unknown[] = [];
+  const services = servicesWhileStarting(starting.promise, shell());
+  assert.deepEqual(services.snapshot().lastSelection, { kind: 'starting' });
+  assert.equal(services.setSelection('w1', null), false);
+  const started = fakeStarted([]);
+  starting.resolve({ ...started, controller: { ...started.controller, setSelection: (worktreeId: string, sessionId: string | null) => saved.push([worktreeId, sessionId]) > 0 } } as StartedApp);
+  await starting.promise;
+  assert.equal(services.setSelection('w1', null), true);
+  assert.deepEqual(saved, [['w1', null]]);
 });

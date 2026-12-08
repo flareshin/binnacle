@@ -24,6 +24,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'credential-helper:confirm',
     'ui:pane-width',
     'ui:preferences',
+    'ui:selection',
     'keel-setup:check',
     'keel-setup:install',
     'keel-setup:update',

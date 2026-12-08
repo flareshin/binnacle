@@ -175,3 +175,33 @@ test('preferences persist; each missing or out-of-range stored field reads as it
   assert.deepEqual(older.state().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, checkForUpdates: true });
   assert.equal(older.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/a' }), true);
 });
+
+test('the last selection persists by worktree path and session id; a stored value of the wrong shape reads as none', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.equal(store.state().selection, null);
+  store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId: '0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10' });
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().selection, { worktreePath: '/Users/owner/git/app', sessionId: '0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10' });
+
+  const file = path.join(dir, STATE_FILE);
+  const stored = JSON.parse(readFileSync(file, 'utf8'));
+  for (const selection of [
+    { worktreePath: 'relative/app', sessionId: null },
+    { worktreePath: '/Users/owner/git/app', sessionId: '../../etc' },
+    { worktreePath: 42, sessionId: null },
+    'w1',
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...stored, selection }));
+    const bad = new AppStateStore(dir);
+    bad.load();
+    assert.equal(bad.state().selection, null, JSON.stringify(selection));
+    assert.equal(bad.state().keelSetupSeen, stored.keelSetupSeen);
+  }
+  writeFileSync(file, JSON.stringify({ ...stored, selection: { worktreePath: '/Users/owner/git/app', sessionId: null } }));
+  const noTab = new AppStateStore(dir);
+  noTab.load();
+  assert.deepEqual(noTab.state().selection, { worktreePath: '/Users/owner/git/app', sessionId: null });
+});

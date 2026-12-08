@@ -12,7 +12,7 @@ import {
 } from '../../shared/preferences.ts';
 import type { UpdateView } from '../../shared/update.ts';
 import { fontFamilyCommit, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
-import { checkNowDisabled, restartWarningText, updateStatusText } from '../state/updateText.ts';
+import { checkNowDisabled, installFailureText, restartWarningText, updateStatusText } from '../state/updateText.ts';
 import { Sheet } from './Sheet.tsx';
 
 interface PreferencesSheetProps {
@@ -22,11 +22,13 @@ interface PreferencesSheetProps {
   onDismiss: () => void;
   update: UpdateView | null;
   runningSessions: number;
+  installFailure: string | null;
   onCheckNow: () => void;
   onRestartToUpdate: () => void;
+  onDismissInstallFailure: () => void;
 }
 
-export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, update, runningSessions, onCheckNow, onRestartToUpdate }: PreferencesSheetProps) {
+export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, update, runningSessions, installFailure, onCheckNow, onRestartToUpdate, onDismissInstallFailure }: PreferencesSheetProps) {
   const isDefault = Object.entries(DEFAULT_PREFERENCES).every(([name, value]) => preferences[name as keyof Preferences] === value);
   const changeSelect = (field: SelectField, optionValue: string) => {
     const patch = selectPatch(field, optionValue);
@@ -77,7 +79,16 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
         <input type="checkbox" checked={preferences.checkForUpdates} onChange={(event) => onChange({ checkForUpdates: event.target.checked })} />
         <span>Check for updates automatically</span>
       </label>
-      {update && <UpdateSection view={update} runningSessions={runningSessions} onCheckNow={onCheckNow} onRestartToUpdate={onRestartToUpdate} />}
+      {update && (
+        <UpdateSection
+          view={update}
+          runningSessions={runningSessions}
+          installFailure={installFailure}
+          onCheckNow={onCheckNow}
+          onRestartToUpdate={onRestartToUpdate}
+          onDismissInstallFailure={onDismissInstallFailure}
+        />
+      )}
       <h2 className="sheet-section">Fixed by binnacle</h2>
       <p className="sheet-text">An agent can edit files, so these are set in code and cannot be changed here.</p>
       {binaries.map((binary) => (
@@ -106,7 +117,16 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
   );
 }
 
-function UpdateSection({ view, runningSessions, onCheckNow, onRestartToUpdate }: { view: UpdateView; runningSessions: number; onCheckNow: () => void; onRestartToUpdate: () => void }) {
+interface UpdateSectionProps {
+  view: UpdateView;
+  runningSessions: number;
+  installFailure: string | null;
+  onCheckNow: () => void;
+  onRestartToUpdate: () => void;
+  onDismissInstallFailure: () => void;
+}
+
+function UpdateSection({ view, runningSessions, installFailure, onCheckNow, onRestartToUpdate, onDismissInstallFailure }: UpdateSectionProps) {
   const warning = restartWarningText(runningSessions);
   return (
     <>
@@ -114,6 +134,14 @@ function UpdateSection({ view, runningSessions, onCheckNow, onRestartToUpdate }:
       <p className="sheet-text" role="status">
         {updateStatusText(view)}
       </p>
+      {installFailure !== null && (
+        <p className="sheet-text">
+          {installFailureText(installFailure)}{' '}
+          <button type="button" className="link-btn" onClick={onDismissInstallFailure}>
+            Dismiss
+          </button>
+        </p>
+      )}
       <div className="update-actions">
         <button type="button" className="btn-ui" disabled={checkNowDisabled(view.state)} onClick={onCheckNow}>
           Check Now

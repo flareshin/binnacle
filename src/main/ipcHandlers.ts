@@ -62,6 +62,7 @@ export interface AppServices {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
+  setSelection(worktreeId: string, sessionId: string | null): boolean;
   setPreferences(patch: PreferencesPatch): boolean;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
@@ -161,6 +162,7 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
   handle(INVOKE_CHANNELS.setPreferences, (patch) => isPreferencesPatch(patch) && services.setPreferences(patch));
+  handle(INVOKE_CHANNELS.setSelection, (worktreeId, sessionId) => isWorktreeId(worktreeId) && (sessionId === null || isSessionId(sessionId)) && services.setSelection(worktreeId, sessionId));
   handle(INVOKE_CHANNELS.checkKeel, () => services.checkKeel());
   handle(INVOKE_CHANNELS.installKeel, () => services.installKeel());
   handle(INVOKE_CHANNELS.updateKeel, () => services.updateKeel());

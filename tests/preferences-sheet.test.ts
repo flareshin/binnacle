@@ -20,14 +20,14 @@ const BINARIES: BinaryView[] = [
 
 const IDLE: UpdateState = { phase: 'idle', checkedAt: null, foundNothing: false };
 
-function updateView(state: UpdateState = IDLE): UpdateView {
-  return { runningVersion: '0.1.0', automatic: true, state };
+function updateView(state: UpdateState = IDLE, installFailure: string | null = null): UpdateView {
+  return { runningVersion: '0.1.0', automatic: true, state, installFailure };
 }
 
-function renderSheet(preferences: Preferences, update: UpdateView | null = updateView(), runningSessions = 0): string {
+function renderSheet(preferences: Preferences, update: UpdateView | null = updateView(), runningSessions = 0, installFailure: string | null = null): string {
   const noop = () => {};
   return renderToStaticMarkup(
-    createElement(PreferencesSheet, { preferences, binaries: BINARIES, onChange: noop, onDismiss: noop, update, runningSessions, onCheckNow: noop, onRestartToUpdate: noop }),
+    createElement(PreferencesSheet, { preferences, binaries: BINARIES, onChange: noop, onDismiss: noop, update, runningSessions, installFailure, onCheckNow: noop, onRestartToUpdate: noop, onDismissInstallFailure: noop }),
   );
 }
 
@@ -130,7 +130,7 @@ test('the app opens the sheet on the open-preferences command and sends each cha
   assert.match(app, /const showPreferencesSheet = preferencesSheetOpen\(\{\n    requested: preferencesRequested,/);
   assert.match(
     app,
-    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n        \/>/,
+    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          installFailure=\{installFailureDismissed \? null : \(updateView\?\.installFailure \?\? null\)\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n          onDismissInstallFailure=\{\(\) => setInstallFailureDismissed\(true\)\}\n        \/>/,
   );
 });
 
@@ -179,8 +179,10 @@ test('the checkbox sends only the automatic-check preference, and the buttons as
       onDismiss: () => {},
       update: updateView({ phase: 'ready', version: '0.2.0', notes: '' }),
       runningSessions: 0,
+      installFailure: null,
       onCheckNow: () => asked.push('check'),
       onRestartToUpdate: () => asked.push('install'),
+      onDismissInstallFailure: () => asked.push('dismiss'),
     }),
   );
   const checkbox = elements.find((element) => element.type === 'input' && element.props.type === 'checkbox');
@@ -192,4 +194,39 @@ test('the checkbox sends only the automatic-check preference, and the buttons as
   (button('Restart to Update')!.props.onClick as () => void)();
   (button('Check Now')!.props.onClick as () => void)();
   assert.deepEqual(asked, ['install', 'check']);
+});
+
+test('an install that failed last time is shown under the status with Dismiss, whatever the update state is now', () => {
+  const html = renderSheet(DEFAULT_PREFERENCES, updateView({ phase: 'idle', checkedAt: 2, foundNothing: false }, 'check_failed'), 0, 'check_failed');
+  assert.match(html, /<p class="sheet-text" role="status">binnacle is up to date\.<\/p><p class="sheet-text">The update could not be installed: the downloaded version failed its check again at restart, so the installed app was left as it was\. <button type="button" class="link-btn">Dismiss<\/button><\/p>/);
+  assert.doesNotMatch(renderSheet(DEFAULT_PREFERENCES), /Dismiss/);
+  const dismissed: string[] = [];
+  const elements = elementsIn(
+    PreferencesSheet({
+      preferences: DEFAULT_PREFERENCES,
+      binaries: BINARIES,
+      onChange: () => {},
+      onDismiss: () => {},
+      update: updateView(IDLE, 'still_running'),
+      runningSessions: 0,
+      installFailure: 'still_running',
+      onCheckNow: () => {},
+      onRestartToUpdate: () => {},
+      onDismissInstallFailure: () => dismissed.push('dismiss'),
+    }),
+  );
+  const section = elements.find((element) => typeof element.type === 'function' && 'onRestartToUpdate' in element.props);
+  const rendered = elementsIn((section!.type as (props: unknown) => ReactElement)(section!.props));
+  const dismiss = rendered.find((element) => element.type === 'button' && element.props.children === 'Dismiss');
+  (dismiss!.props.onClick as () => void)();
+  assert.deepEqual(dismissed, ['dismiss']);
+});
+
+test('the window hides the install failure once dismissed, and the main view keeps it until a manual check', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /installFailure=\{installFailureDismissed \? null : \(updateView\?\.installFailure \?\? null\)\}/);
+  assert.match(app, /onDismissInstallFailure=\{\(\) => setInstallFailureDismissed\(true\)\}/);
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.match(main, /startUpdateSchedule\(\{ check: \(\) => updates\.automaticCheck\(\),/);
+  assert.match(main, /installRequested: \(\) => updates\.installRequested\(\),\n\s+writeFailure: \(reason\) => writeInstallFailure\(failureFile, reason, log\),/);
 });

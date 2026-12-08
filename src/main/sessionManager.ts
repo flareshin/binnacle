@@ -306,6 +306,10 @@ export class SessionManager {
     await Promise.allSettled([...this.#pendingKills]);
   }
 
+  isQuitting(): boolean {
+    return this.#closing;
+  }
+
   runningCount(): number {
     const live = [...this.#sessions.values()].filter(isLive).length;
     return live + this.#pendingKills.size;
