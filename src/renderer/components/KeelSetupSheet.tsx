@@ -60,13 +60,17 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
           </li>
         ))}
       </ul>
-      <p className="sheet-text">
-        {view.installAvailable
-          ? 'Install keel opens Terminal.app and runs the install script bundled with binnacle. It prints each command, skips steps already done and stops at the first failure.'
-          : 'Install runs only from the packaged app. Copy the commands and run them in Terminal.app.'}{' '}
-        These are the commands from keel&apos;s README:
-      </p>
-      <pre className="keel-commands">{KEEL_README_COMMANDS}</pre>
+      {view.missing && (
+        <>
+          <p className="sheet-text">
+            {view.installAvailable
+              ? 'Install keel opens Terminal.app and runs the install script bundled with binnacle. It prints each command, skips steps already done and stops at the first failure.'
+              : 'Install runs only from the packaged app. Copy the commands and run them in Terminal.app.'}{' '}
+            These are the commands from keel&apos;s README:
+          </p>
+          <pre className="keel-commands">{KEEL_README_COMMANDS}</pre>
+        </>
+      )}
       {updateText !== null && (
         <p className="sheet-text" data-keel-update={view.update.kind}>
           {updateText}
@@ -81,12 +85,16 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
             Update keel
           </button>
         )}
-        <button type="button" className="btn-ui primary" autoFocus={view.missing && view.installAvailable} disabled={!view.installAvailable} onClick={() => void install()}>
-          Install keel
-        </button>
-        <button type="button" className="btn-ui" onClick={() => void copy()}>
-          Copy commands
-        </button>
+        {view.missing && (
+          <>
+            <button type="button" className="btn-ui primary" autoFocus={view.installAvailable} disabled={!view.installAvailable} onClick={() => void install()}>
+              Install keel
+            </button>
+            <button type="button" className="btn-ui" onClick={() => void copy()}>
+              Copy commands
+            </button>
+          </>
+        )}
         <button type="button" className="btn-ui" onClick={() => void checkAgain()}>
           Check again
         </button>

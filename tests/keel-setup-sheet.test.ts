@@ -41,7 +41,7 @@ test('an available update shows both commits, the Update keel button first and t
   const view = readView({ ...INSTALLED, update: { kind: 'available', head: HEAD, latest: LATEST } });
   const html = renderSheet(view);
   const buttons = [...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text);
-  assert.deepEqual(buttons, ['Update keel', 'Install keel', 'Copy commands', 'Check again', 'Close']);
+  assert.deepEqual(buttons, ['Update keel', 'Check again', 'Close']);
   assert.match(html, /data-keel-update="available"[^>]*>A newer keel is on origin \(1111111111 here, 2222222222 there\)\./);
   assert.match(html, /~\/git\/keel\/bin\/keel update/);
   assert.match(html, /start new ones afterwards/);
@@ -87,10 +87,12 @@ test('the buttons come in the brief order with Install first, focused while keel
   assert.match(html, /role="status"/);
 });
 
-test('with keel installed the sheet closes with Close, and a dev build offers no Install', () => {
-  const installed = renderSheet(readView({ missing: false, status: 'installed', checks: CHECKS.map((check) => ({ ...check, ok: true })) }));
-  assert.match(installed, />Close</);
-  assert.doesNotMatch(installed, /Continue without keel/);
+test('with every check passing the sheet shows no install text, commands or buttons, only Check again and Close; while keel is missing a dev build offers no Install', () => {
+  const installed = renderSheet(readView(INSTALLED));
+  assert.deepEqual([...installed.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text), ['Check again', 'Close']);
+  assert.match(installed, /<button[^>]*autofocus=""[^>]*>Close</);
+  assert.doesNotMatch(installed, /keel-commands|git clone|Install keel|Copy commands|packaged app|Continue without keel/);
+  assert.match(renderSheet(readView()), /class="keel-commands"[^>]*>git clone/);
   const dev = renderSheet(readView({ installAvailable: false }));
   assert.match(dev, /<button[^>]*disabled=""[^>]*>Install keel</);
   assert.match(dev, /packaged app/);
