@@ -11,7 +11,7 @@ const { MarkdownView } = await importTsx<{ MarkdownView: FunctionComponent<{ sou
 
 const KIB = 1024;
 const GENEROUS_MS = 1000;
-const FALLBACK_MS = 500;
+const FALLBACK_MS = 1000;
 const NO_DEADLINE = () => 0;
 const DELIMITER_RUNS = /[*_~`]+|[[!]|<\?/g;
 
