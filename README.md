@@ -121,9 +121,9 @@ On first run binnacle asks you once to confirm the three data directories it rea
 Once active, it works as follows. Electron's own updater needs an Apple-signed app, so trust comes from the project's own release key instead:
 
 1. **Check.** binnacle downloads the release's `update.json` and its signature `update.json.sig`, and checks the Ed25519 signature with a public key built into the app before it reads anything else. The manifest names the bundle id, the version, the architecture, and the zip's name, size and SHA-512. A version that is not higher than the one running is not an update.
-2. **Download.** Over HTTPS only. The zip is refused when it is longer, shorter or different from what the manifest signed.
+2. **Download.** The request goes to an HTTPS address only. The zip is refused when it is longer, shorter or different from what the manifest signed. A zip that passed is kept in the data folder, so an update you postponed is not downloaded again; a zip that failed its check is not fetched again automatically.
 3. **Check the bundle.** The zip must hold exactly one `binnacle.app` with the same bundle id and the signed version, and `codesign --verify --deep --strict` must pass.
-4. **Replace.** Nothing is replaced while binnacle runs. A banner says the new version is ready and offers **Restart to Update**. Running sessions close, the bundle is checked once more, and after binnacle has exited a helper moves the old app aside, moves the new one in and opens it. If that move fails, the old app is put back and opened, and it shows the failure.
+4. **Replace.** Nothing is replaced while binnacle runs. A banner says the new version is ready and offers **Restart to Update**. Running sessions close, the bundle is checked once more, and after binnacle has exited a helper moves the old app aside, moves the new one in and opens it. If that move fails, the old app is put back and opened, and a banner says why until you dismiss it. If the old app cannot be put back either, nothing is opened; the next launch of any copy says so and names the hidden folder beside the app where the previous version is.
 
 Settings (`⌘,`) has a **Check for updates automatically** switch, on by default, and the app menu has **Check for Updates…**. With the switch on, binnacle checks 15 seconds after launch and every 6 hours.
 
@@ -171,6 +171,7 @@ External links open in your browser only after a confirmation that shows the ful
 ### What binnacle stores
 
 - `~/Library/Application Support/binnacle`: the project list, preferences, pane widths, window place, the data-directory values you confirmed, spawn records, and the open tabs (session id, worktree path, kind and label). A confirmed credential helper is kept only as its SHA-256, never its value. No conversation text, token or environment is stored.
+- `~/Library/Application Support/binnacle/updates`: the last update zip that passed its checks (at most 400 MB) and a small record of its version and hash, removed once that version is installed; and `update-install-failed.txt`, one word saying why the last install did not finish, removed when you dismiss it.
 - `~/Library/Logs/binnacle/main.log`: app events. It keeps no tool target and no raw stderr: a tool is logged by name with the kind and length of its target, and claude's stderr by its length and a first line with credential shapes hidden. Your account e-mail is never logged.
 
 ### Trust model

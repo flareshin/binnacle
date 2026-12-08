@@ -134,6 +134,7 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
   - indigo `1px` border and the header `Question from Claude`;
   - options are answer chips (`Answer: "<text>"`), not primary buttons, plus a free-text reply;
   - after a choice it becomes a read-only line, `Answered: <text>`.
+  - when the turn is stopped before a choice it becomes the read-only line `Cancelled: the turn stopped`, offers no answers, and no longer counts as waiting on the owner (Dock badge, Close Tab).
 - **Input:**
   - a multiline box with `Send`, and `Stop` while a turn runs;
   - Enter while the IME is composing (`isComposing`) never sends;
@@ -200,6 +201,8 @@ The panel has three tabs, `Gate`, `Delivery` and `Artifacts`, in one tab list ab
 ## 7. Required States & Owner Windows
 
 All 10 states from SCREENS.md, plus the surfaces main draws:
+
+**Update banners.** Above the session area, amber, one line each: `binnacle <version> is ready. Restart to update.` with **Restart to Update**, and, when the last install did not finish, `The update could not be installed: <why>` with **Dismiss**. The second stays across launches until Dismiss or a manual check; Settings shows the same line under the update status.
 
 1. **Session refused at start (forbidden `env`).**
    - A centered crimson-bordered panel replaces the empty canvas. It shows the settings file path (e.g. `.claude/settings.local.json`) and the variable (`NODE_OPTIONS`).
