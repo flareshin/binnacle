@@ -142,3 +142,9 @@ test('a notice that points at the gate shows the Gate tab, and a session or keel
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes('    setPanelTab((shown) => panelTabAfterNotice(shown, target));'));
 });
+
+test('the stages of an ungated repo are one line saying the repo is not in the registry, shown for no other repo', () => {
+  const note = /<div class="gp-detail">ungated: this repo is not in keel&#x27;s registry<\/div>/;
+  assert.match(render({ view: { ...GATE, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] } } }), note);
+  assert.doesNotMatch(render(), note);
+});

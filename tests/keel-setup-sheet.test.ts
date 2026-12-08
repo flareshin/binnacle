@@ -203,3 +203,12 @@ test('the sheet opens unasked while keel is missing, and on a first run only whe
   assert.equal(keelSheetOpensUnasked(readView({ missing: false, status: 'installed', firstRun: false })), false);
   assert.equal(keelSheetOpensUnasked(readView({ dismissed: true })), false);
 });
+
+test('the sheet starts on Install only when keel is missing and Install can run; otherwise it starts on the button that closes it', () => {
+  const startsOn = (html: string) => [...html.matchAll(/<button[^>]*data-initial-focus=""[^>]*>([^<]+)</g)].map(([, text]) => text);
+  const oneCheckFailed = INSTALLED.checks.map((check) => (check.id === 'jq' ? { ...check, ok: false } : check));
+
+  assert.deepEqual(startsOn(renderSheet(readView())), ['Install keel']);
+  assert.deepEqual(startsOn(renderSheet(readView({ installAvailable: false }))), ['Continue without keel']);
+  assert.deepEqual(startsOn(renderSheet(readView({ ...INSTALLED, checks: oneCheckFailed }))), ['Close']);
+});

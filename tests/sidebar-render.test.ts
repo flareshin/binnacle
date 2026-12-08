@@ -53,6 +53,7 @@ test('a worktree row with no session title keeps its branch-only label and draws
   const html = render({});
   assert.doesNotMatch(html, /wt-title/);
   assert.doesNotMatch(html, /session title/);
+  assert.doesNotMatch(html, /No other worktrees yet/);
   assert.match(html, /aria-label="main, [^",]+, [^",]+"/);
 });
 

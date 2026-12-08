@@ -200,15 +200,7 @@ export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktre
               ))}
             </select>
           </label>
-          <label className="field">
-            <span>New branch name</span>
-            <input value={branch} {...initialFocus()} spellCheck={false} aria-invalid={branchName !== '' && !nameIsValid} onChange={(event) => editBranch(event.target.value)} />
-            {branchName !== '' && !nameIsValid && (
-              <span className="inline-error">
-                {BRANCH_NAME_RULE}
-              </span>
-            )}
-          </label>
+          <BranchNameField value={branch} onChange={editBranch} />
           <div className="field">
             <span>Folder</span>
             <code className="folder-preview">{nameIsValid ? worktreeFolder(project.root, branchName) : '—'}</code>
@@ -236,6 +228,18 @@ export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktre
         </div>
       )}
     </Sheet>
+  );
+}
+
+export function BranchNameField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const name = value.trim();
+  const breaksRule = name !== '' && !isBranchName(name);
+  return (
+    <label className="field">
+      <span>New branch name</span>
+      <input value={value} {...initialFocus()} spellCheck={false} aria-invalid={breaksRule} onChange={(event) => onChange(event.target.value)} />
+      {breaksRule && <span className="inline-error">{BRANCH_NAME_RULE}</span>}
+    </label>
   );
 }
 

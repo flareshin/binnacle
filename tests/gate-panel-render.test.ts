@@ -48,3 +48,28 @@ test('an ungated repo says what ungated means, and the risk and gated rows carry
   assert.doesNotMatch(gated, /keel does not check its pushes and merges/);
   assert.match(gated, /data-tip="The latest review&#x27;s result: PASS or NEEDS_FIXES"[^>]*><span class="gp-label">review</);
 });
+
+test('the gated row says yes or no, and a check that could not be read is not called ungated', () => {
+  const gatedRow = (html: string) => /<span class="gp-label">gated<\/span><span class="gp-value">([^<]*)</.exec(html)?.[1];
+  const ungated = render({ ...gatedView(false), check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] } } as GateView);
+  assert.equal(gatedRow(render(gatedView(false))), 'yes');
+  assert.equal(gatedRow(ungated), 'no');
+
+  const unread = render({ ...gatedView(false), check: { kind: 'unknown', detail: 'keel not found' } } as GateView);
+  assert.match(unread, /keel not found/);
+  assert.doesNotMatch(unread, /ungated: this repo is not in keel/);
+});
+
+test('only a NEEDS_FIXES review is drawn in the warning tone, and the chain row appears only when a chain was read', () => {
+  const reviewRow = (html: string) => /<span class="gp-label">review<\/span><span class="([^"]*)">([^<]*)</.exec(html)?.slice(1);
+  const view = gatedView(false);
+  const withChain = (chain: unknown) => render({ ...view, show: { ...view.show, chain } } as GateView);
+
+  assert.deepEqual(reviewRow(render(view)), ['gp-value', 'PASS']);
+  assert.deepEqual(reviewRow(withChain({ id: 'rv-1', repo: 'owner/web-app', verdict: 'NEEDS_FIXES', headEvidenceId: 'review-1', approved: false })), ['gp-value tone-rose', 'NEEDS_FIXES']);
+  assert.match(render(view), /<span class="gp-label">chain<\/span><span class="gp-value mono">rv-20261207T101712Z-f58ac8</);
+
+  const noChain = withChain(null);
+  assert.deepEqual(reviewRow(noChain), ['gp-value', 'none']);
+  assert.doesNotMatch(noChain, /<span class="gp-label">chain</);
+});

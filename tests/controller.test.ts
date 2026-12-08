@@ -40,6 +40,7 @@ interface SavedWorld {
 
 interface KeelWorld {
   missing: boolean;
+  failedChecks?: KeelCheckView[];
   clock: Date;
   isPackaged: boolean;
   script: string | null;
@@ -113,7 +114,7 @@ function controllerFor(
   const keelSetup = new KeelSetup({
     isPackaged,
     now: () => keel.clock,
-    probe: install?.probe(spawnEnv) ?? (async () => ({ ...KEEL_PRESENT, missing: keel.missing, status: keel.missing ? 'not_installed' : 'installed' })),
+    probe: install?.probe(spawnEnv) ?? (async () => ({ ...KEEL_PRESENT, checks: keel.failedChecks ?? KEEL_PRESENT.checks, missing: keel.missing, status: keel.missing ? 'not_installed' : 'installed' })),
     projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
     hooksDisabled: (cwd) => hooksDisabledIn([path.join(claudeUserConfigDir(host.home, spawnEnv), 'settings.json'), ...projectSettingsFiles(cwd)]),
     readRegistry: () => readGatedRegistry(gatedReposFile(spawnEnv.KEEL_OVERLAY_DIR!)),
@@ -716,6 +717,14 @@ test('a check that finds keel healthy ends the first run without a sheet, so a c
   keel.missing = true;
   const later = await controller.checkKeel();
   assert.equal(later.state === 'read' && later.missing && !later.firstRun, true);
+});
+
+test('a check that finds keel present with a failed check leaves the first run open', async (t) => {
+  const { controller, appState, keel } = controllerFor(t);
+  keel.failedChecks = [{ ...KEEL_CHECKOUT_FOUND, ok: false, detail: 'not found' }];
+  const view = await controller.checkKeel();
+  assert.equal(view.state === 'read' && !view.missing && view.firstRun, true);
+  assert.equal(appState.state().keelSetupSeen, false);
 });
 
 test('dismissing the keel sheet marks it seen for later launches and copy goes through main', async (t) => {

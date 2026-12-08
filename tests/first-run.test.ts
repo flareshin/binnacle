@@ -100,6 +100,8 @@ test('a refusal offers the way back to the confirmation sheet only while its own
   assert.equal(refusalAwaitsConfirmation(helper, { pluginDirs: null, credentialHelper: sameHelper }), true);
   assert.equal(refusalAwaitsConfirmation(helper, { pluginDirs: samePluginDirs, credentialHelper: { ...sameHelper, key: 'awsAuthRefresh' } }), false);
   assert.equal(refusalAwaitsConfirmation(forbidden, { pluginDirs: samePluginDirs, credentialHelper: sameHelper }), false);
+  assert.equal(refusalAwaitsConfirmation(helper, { pluginDirs: null, credentialHelper: { ...sameHelper, file: '/wt/.claude/settings.json' } }), false);
+  assert.equal(refusalAwaitsConfirmation({ kind: 'dev_build', gate: 'gated', detail: 'dev build' }, { pluginDirs: samePluginDirs, credentialHelper: sameHelper }), false);
 });
 
 test('the refusal panel draws the confirmation button only when it is given a way to open the sheet', async () => {
@@ -193,4 +195,29 @@ test('the window wires the first-use paths: the sheet effect opens through showS
   assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(created\) selectWorktree\(created\.id\);/);
   assert.match(app, /pendingConfirmations=\{\{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper \}\}\n            onOpenConfirmation=\{reopenConfirmSheets\}/);
   assert.match(sessionArea, /const awaitsConfirmation = refusalAwaitsConfirmation\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{awaitsConfirmation \? props\.onOpenConfirmation : undefined\}/);
+});
+
+test('the branch name field shows the name rule only for a typed name that breaks it', async () => {
+  const { BranchNameField } = await importTsx<{ BranchNameField: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const { BRANCH_NAME_RULE } = await import('../src/shared/refName.ts');
+  const field = (value: string) => renderToStaticMarkup(createElement(BranchNameField, { value, onChange: () => {} }));
+  const ruleShown = (html: string) => html.includes('<span class="inline-error">Use letters, digits,');
+
+  assert.equal(ruleShown(field('Fix Login Bug!')), true);
+  assert.match(field('Fix Login Bug!'), /<input[^>]*aria-invalid="true"/);
+  assert.ok(field('refs/heads/x').includes(BRANCH_NAME_RULE.slice(-30).replaceAll('"', '&quot;')));
+
+  for (const value of ['', '   ', 'fix-login', ' fix-login ']) {
+    assert.equal(ruleShown(field(value)), false, value);
+    assert.match(field(value), /<input[^>]*aria-invalid="false"/, value);
+  }
+});
+
+test('the new worktree sheet shows only the fetching line until the base branches arrive', async () => {
+  const { NewWorktreeSheet } = await importTsx<{ NewWorktreeSheet: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const html = renderToStaticMarkup(
+    createElement(NewWorktreeSheet, { api: { listBases: () => new Promise(() => {}) }, project: { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] }, onCreated: () => {}, onDone: () => {} }),
+  );
+  assert.match(html, /Fetching branches…/);
+  assert.doesNotMatch(html, /<form|<button/);
 });
