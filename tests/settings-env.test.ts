@@ -10,6 +10,7 @@ import {
   credentialHelperDigest,
   isAllowedSettingsEnvName,
   pendingCredentialHelper,
+  permissionPromptsDeniedIn,
   PLUGIN_DIRS_NAME,
   scanSettings,
   settingsSources,
@@ -335,4 +336,26 @@ test('a half-written tick of local settings is not read as removed permissions',
   await pause(100);
   assert.deepEqual(watch.changed, []);
   assert.deepEqual(watch.findings, []);
+});
+
+test('permission prompts are reported off only by a user file that sets denyInsteadOfPrompting to true', () => {
+  const deniedIn = (texts: Record<string, string>) => permissionPromptsDeniedIn(Object.keys(texts), (file) => texts[file] ?? null);
+
+  assert.equal(deniedIn({ '/u/settings.json': '{"permissions":{"denyInsteadOfPrompting":true}}' }), '/u/settings.json');
+  assert.equal(deniedIn({ '/u/settings.json': '{"permissions":{"denyInsteadOfPrompting":false}}' }), null);
+  assert.equal(deniedIn({ '/u/settings.json': '{"permissions":{"denyInsteadOfPrompting":"true"}}' }), null);
+  assert.equal(deniedIn({ '/u/settings.json': '{"permissions":{"allow":["Read"]}}' }), null);
+  assert.equal(deniedIn({ '/u/settings.json': '{"permissions":"denyInsteadOfPrompting"}' }), null);
+  assert.equal(deniedIn({ '/u/settings.json': '{"denyInsteadOfPrompting":true}' }), null);
+  assert.equal(deniedIn({ '/u/settings.json': '{"permissions":' }), null);
+  assert.equal(deniedIn({ '/u/settings.json': '' }), null);
+  assert.equal(deniedIn({}), null);
+  assert.equal(permissionPromptsDeniedIn(['/u/missing.json'], () => null), null);
+  assert.equal(
+    permissionPromptsDeniedIn(['/u/settings.json'], () => {
+      throw new Error('EACCES');
+    }),
+    null,
+  );
+  assert.equal(deniedIn({ '/a/settings.json': '{"permissions":{}}', '/b/settings.json': '{"permissions":{"denyInsteadOfPrompting":true}}', '/c/settings.json': '{"permissions":{"denyInsteadOfPrompting":true}}' }), '/b/settings.json');
 });

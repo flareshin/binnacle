@@ -31,7 +31,7 @@ import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
 import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
-import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
+import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
 
@@ -326,6 +326,10 @@ export class AppController {
   #pluginDirs(): PluginDirsView {
     const finding = scanSettings(this.#userSettingsFiles(), this.settingsPolicy());
     return { pending: finding?.kind === 'plugin_dirs_unconfirmed' ? { file: finding.file, value: finding.value } : null };
+  }
+
+  permissionPromptsDeniedIn(): string | null {
+    return permissionPromptsDeniedIn(this.#userSettingsFiles());
   }
 
   #userSettingsFiles(): string[] {

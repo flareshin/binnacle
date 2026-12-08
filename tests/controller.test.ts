@@ -231,6 +231,19 @@ test('the settings sources include CLAUDE_CONFIG_DIR when the spawn env sets it'
   ]);
 });
 
+test('the controller reports the user settings file that turns permission prompts off, and none when no user file does', (t) => {
+  const { box, controller } = controllerFor(t);
+  const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
+  assert.equal(controller.permissionPromptsDeniedIn(), null);
+
+  mkdirSync(path.dirname(userSettings), { recursive: true });
+  writeFileSync(userSettings, '{"permissions":{"denyInsteadOfPrompting":true}}');
+  assert.equal(controller.permissionPromptsDeniedIn(), userSettings);
+
+  writeFileSync(userSettings, '{"permissions":{"denyInsteadOfPrompting":false}}');
+  assert.equal(controller.permissionPromptsDeniedIn(), null);
+});
+
 test('the user plugin dirs refuse a session until the owner presses Use this value in the owner window, which then persists', async (t) => {
   const { box, dataDir, controller, dialog } = controllerFor(t);
   const repo = box.initRepo('web-app');

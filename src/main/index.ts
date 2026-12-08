@@ -169,7 +169,7 @@ async function startServices(
         released: (pid) => appState.removeSpawn(pid),
       },
       startChat: (request, events) =>
-        new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId) }, events, request),
+        new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId), permissionPromptsDeniedIn: () => controller.permissionPromptsDeniedIn() }, events, request),
     },
     {
       chatItem: (sessionId, item) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item),

@@ -315,6 +315,41 @@ test('claude that starts in another permission mode is closed with a notice', as
   assert.deepEqual(items.at(-1), { kind: 'notice', id: 'n1', text: 'Chat closed: claude started in permission mode "auto", not "default".' });
 });
 
+test('a chat whose user settings turn permission prompts off says so once, naming the file', async () => {
+  const { query, items } = chatHarness({ permissionPromptsDeniedIn: '/Users/owner/.claude/settings.json' });
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default' });
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default' });
+  await flush();
+  assert.deepEqual(
+    items.filter((item) => item.kind === 'notice'),
+    [
+      {
+        kind: 'notice',
+        id: 'n1',
+        text: 'Permission prompts are off: /Users/owner/.claude/settings.json sets permissions.denyInsteadOfPrompting, so claude denies a tool call that needs approval without asking and no permission card appears.',
+      },
+    ],
+  );
+});
+
+test('a chat with permission prompts on, or one closed for its permission mode, gets no prompts-off notice', async () => {
+  const promptsOn = chatHarness();
+  promptsOn.query.emit({ type: 'system', subtype: 'init', permissionMode: 'default' });
+  await flush();
+  assert.deepEqual(
+    promptsOn.items.filter((item) => item.kind === 'notice'),
+    [],
+  );
+
+  const wrongMode = chatHarness({ permissionPromptsDeniedIn: '/Users/owner/.claude/settings.json' });
+  wrongMode.query.emit({ type: 'system', subtype: 'init', permissionMode: 'auto' });
+  await flush();
+  assert.deepEqual(
+    wrongMode.items.filter((item) => item.kind === 'notice'),
+    [{ kind: 'notice', id: 'n1', text: 'Chat closed: claude started in permission mode "auto", not "default".' }],
+  );
+});
+
 test('a failed turn leaves a notice and returns to waiting', async () => {
   const { session, query, items, states } = chatHarness();
   session.send('x');

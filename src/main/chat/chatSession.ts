@@ -38,6 +38,7 @@ export interface ChatSessionDeps {
   now: () => number;
   log: (event: string, fields: Record<string, unknown>) => void;
   readDenies: (sessionId: string) => Promise<SessionDeny[]>;
+  permissionPromptsDeniedIn: () => string | null;
   spawnChild?: SpawnChild;
 }
 
@@ -66,7 +67,7 @@ export class ChatSession {
   #nextId = 0;
   #auth: ChatAuth | null = null;
   #initKeySource: string | null = null;
-  #accountRequested = false;
+  #initHandled = false;
   #authFailed = false;
   #turnAuthFailed = false;
   #notSignedInShown = false;
@@ -200,8 +201,12 @@ export class ChatSession {
       this.close();
       return;
     }
-    if (this.#accountRequested) return;
-    this.#accountRequested = true;
+    if (this.#initHandled) return;
+    this.#initHandled = true;
+    const promptsDeniedIn = this.#deps.permissionPromptsDeniedIn();
+    if (promptsDeniedIn !== null) {
+      this.#notice(`Permission prompts are off: ${promptsDeniedIn} sets permissions.denyInsteadOfPrompting, so claude denies a tool call that needs approval without asking and no permission card appears.`);
+    }
     this.#initKeySource = apiKeySource;
     void this.#readAccount(apiKeySource);
   }

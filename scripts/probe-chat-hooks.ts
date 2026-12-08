@@ -14,7 +14,7 @@ import { FIRES_LOG, keelLogsDir } from '../src/main/keelLogs.ts';
 import { execShellRunner, readLoginShellValues } from '../src/main/loginShell.ts';
 import { osProcessControl } from '../src/main/processControl.ts';
 import { killSessionTree } from '../src/main/processTree.ts';
-import { scanSettings, settingsSources, watchSettings, type SettingsPolicy } from '../src/main/settingsEnv.ts';
+import { permissionPromptsDeniedIn, scanSettings, settingsSources, watchSettings, type SettingsPolicy } from '../src/main/settingsEnv.ts';
 import { buildSpawnEnv, hostIdentityFrom } from '../src/main/spawnEnv.ts';
 
 const USAGE = 'node scripts/probe-chat-hooks.ts --repo <scratch repo> --session-id <uuid> --out <raw stream jsonl> [--prompt <text>]';
@@ -61,7 +61,7 @@ const tapped: ChatQueryStarter = (prompt, request) => {
 
 let stoppedBySettings: unknown = null;
 const session = new ChatSession(
-  { startQuery: tapped, now: () => performance.now(), log: report, readDenies: async () => [] },
+  { startQuery: tapped, now: () => performance.now(), log: report, readDenies: async () => [], permissionPromptsDeniedIn: () => permissionPromptsDeniedIn(policy().userFiles) },
   {
     item: (item) => {
       report('probe.item', { item });

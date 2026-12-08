@@ -82,7 +82,7 @@ export class FakeQuery implements ChatQuery {
   }
 }
 
-export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean } = {}) {
+export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean; permissionPromptsDeniedIn?: string } = {}) {
   let clock = 0;
   const items: ChatItem[] = [];
   const states: SessionState[] = [];
@@ -103,6 +103,7 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean }
       now: () => clock,
       log: (event, fields) => logs.push([event, fields]),
       readDenies: () => Promise.resolve(denies),
+      permissionPromptsDeniedIn: () => options.permissionPromptsDeniedIn ?? null,
       spawnChild: (command, args, spawnOptions) => {
         const child = new FakeChild(4242, command, args, spawnOptions);
         children.push(child);
@@ -134,6 +135,7 @@ export function fakeChatStarter(pid: number) {
         now: () => 0,
         log: () => undefined,
         readDenies: () => Promise.resolve([]),
+        permissionPromptsDeniedIn: () => null,
         spawnChild: (command, args, options) => new FakeChild(pid, command, args, options) as unknown as ChildProcess,
       },
       events,
