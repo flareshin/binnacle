@@ -952,7 +952,7 @@ test('a Stop that never settles in one turn leaves a real error in the next turn
   assert.deepEqual(lastNoticeText(items), FAILED_TURN_SHOWN);
 });
 
-test('a request already withdrawn on arrival stores nothing under its tool-use id and does not join the card open for that id', async () => {
+test('a request already withdrawn on arrival stores nothing under its tool-use id, does not join the card open for that id and does not get the answer stored for it', async () => {
   const { session, query, items } = chatHarness();
   session.send('list');
   const withdrawn = new AbortController();
@@ -969,6 +969,8 @@ test('a request already withdrawn on arrival stores nothing under its tool-use i
   assert.deepEqual(openPermissionCards(items).map((card) => card.id), cards);
   session.answerPermission(cards[0]!, 'allow_once');
   assert.deepEqual(await live.result, { behavior: 'allow' });
+
+  assert.deepEqual(await options.canUseTool!('Bash', list, { signal: withdrawn.signal, toolUseID: 'toolu_late', requestId: 'r3' }), { behavior: 'deny', message: CANCELLED_BY_STOP, interrupt: true });
 });
 
 test('two tools whose names differ only by an unpaired surrogate are different calls under one tool-use id', async () => {
@@ -977,7 +979,9 @@ test('two tools whose names differ only by an unpaired surrogate are different c
   const list = { command: 'ls' };
   void query.ask('Bash\uD800', list, undefined, 'toolu_same');
   await flush();
-  void query.ask('Bash�', list, undefined, 'toolu_same');
+  void query.ask('Bash\uFFFD', list, undefined, 'toolu_same');
   await flush();
-  assert.equal(openPermissionCards(items).length, 2);
+  void query.ask('Bash\uD900', list, undefined, 'toolu_same');
+  await flush();
+  assert.equal(openPermissionCards(items).length, 3);
 });
