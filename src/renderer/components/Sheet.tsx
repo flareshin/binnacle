@@ -6,6 +6,12 @@ export function initialFocus(wanted = true): { autoFocus?: true; [INITIAL_FOCUS_
   return wanted ? { autoFocus: true, [INITIAL_FOCUS_ATTRIBUTE]: '' } : {};
 }
 
+export function showSheetOnce(dialog: Pick<HTMLDialogElement, 'open' | 'showModal' | 'querySelector'>): void {
+  if (dialog.open) return;
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>(`[${INITIAL_FOCUS_ATTRIBUTE}]`)?.focus();
+}
+
 interface SheetProps {
   title: string;
   onDismiss: () => void;
@@ -20,10 +26,7 @@ export function Sheet({ title, onDismiss, dismissible = true, children }: SheetP
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (!dialog.open) {
-      dialog.showModal();
-      dialog.querySelector<HTMLElement>(`[${INITIAL_FOCUS_ATTRIBUTE}]`)?.focus();
-    }
+    showSheetOnce(dialog);
     const onCancel = (event: Event) => {
       if (!dismissible) event.preventDefault();
     };

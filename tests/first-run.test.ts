@@ -149,3 +149,48 @@ test('the worktree to select after a create is the one on the new branch in that
   assert.equal(worktreeOnBranch(projects, 'p1', 'not-listed'), null);
   assert.equal(worktreeOnBranch(projects, 'gone', 'fix-login'), null);
 });
+
+test('a sheet is opened once, and the marked element is focused only after the dialog is open', async () => {
+  const { showSheetOnce } = await importTsx<{ showSheetOnce: (dialog: Record<string, unknown>) => void }>('src/renderer/components/Sheet.tsx');
+  const steps: string[] = [];
+  const dialogWith = (marked: boolean) => {
+    const dialog = {
+      open: false,
+      showModal: () => {
+        dialog.open = true;
+        steps.push('showModal');
+      },
+      querySelector: (selector: string) => {
+        steps.push(`query ${selector} open=${String(dialog.open)}`);
+        return marked ? { focus: () => steps.push('focus') } : null;
+      },
+    };
+    return dialog;
+  };
+
+  const marked = dialogWith(true);
+  showSheetOnce(marked);
+  assert.deepEqual(steps, ['showModal', 'query [data-initial-focus] open=true', 'focus']);
+  showSheetOnce(marked);
+  assert.equal(steps.length, 3);
+
+  steps.length = 0;
+  showSheetOnce(dialogWith(false));
+  assert.deepEqual(steps, ['showModal', 'query [data-initial-focus] open=true']);
+});
+
+test('the window wires the first-use paths: the sheet effect opens through showSheetOnce, an unasked keel sheet is held until dismissed, a created worktree is selected, and a refusal reaches the confirmation sheets', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (file: string) => readFileSync(new URL(`../src/renderer/${file}`, import.meta.url), 'utf8');
+  const sheet = read('components/Sheet.tsx');
+  const app = read('App.tsx');
+  const sessionArea = read('components/SessionArea.tsx');
+
+  assert.match(sheet, /useEffect\(\(\) => \{\n    const dialog = ref\.current;\n    if \(!dialog\) return;\n    showSheetOnce\(dialog\);/);
+  assert.match(app, /useEffect\(\(\) => \{\n    if \(keelSheetOpenedUnasked\) setKeelSheetRequested\(true\);\n  \}, \[keelSheetOpenedUnasked\]\);/);
+  assert.match(app, /\(keelSheetRequested \|\| keelSheetOpenedUnasked\)\n      \? keelSetup/);
+  assert.match(app, /onCreated=\{\(branch\) => \{\n            setSheet\(null\);\n            void selectCreatedWorktree\(sheet\.project\.id, branch\);/);
+  assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(created\) selectWorktree\(created\.id\);/);
+  assert.match(app, /pendingConfirmations=\{\{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper \}\}\n            onOpenConfirmation=\{reopenConfirmSheets\}/);
+  assert.match(sessionArea, /const awaitsConfirmation = refusalAwaitsConfirmation\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{awaitsConfirmation \? props\.onOpenConfirmation : undefined\}/);
+});
