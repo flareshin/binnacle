@@ -3,12 +3,13 @@ import { accessSync, existsSync } from 'node:fs';
 import { access, constants, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, protocol, session as electronSession } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, protocol, screen, session as electronSession, shell } from 'electron';
 import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
-import { appMenuTemplate } from './appMenu.ts';
+import { appMenuTemplate, type FinderPlace } from './appMenu.ts';
+import { finderTarget, MAIN_LOG_NAME } from './finderPlaces.ts';
 import { DiffReader } from './diff.ts';
 import { oneReadAtATime, readWorktreeFiles } from './worktreeFiles.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
@@ -20,6 +21,7 @@ import { openApprovalDialog } from './approvalDialog.ts';
 import { askInOwnerWindow } from './ownerWindow.ts';
 import { openOwnerWindow } from './ownerWindowElectron.ts';
 import { keepWindowBackgroundInTheme, windowBackground } from './windowBackground.ts';
+import { bringToFront, keepWindowBounds, MIN_WINDOW_SIZE, readStoredBounds, restoredPlacement, windowBoundsFile, writeStoredBounds, type Rect } from './windowBounds.ts';
 import type { OwnerWindowOptions } from './ownerWindowPage.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
@@ -40,7 +42,7 @@ import { startSdkQuery } from './chat/sdkQuery.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
-import { AppStateStore, openTabsIn } from './appStateStore.ts';
+import { AppStateStore, openTabsIn, STATE_FILE } from './appStateStore.ts';
 import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
 import { listProcessMemory, osProcessControl } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
@@ -72,13 +74,13 @@ else app.quit();
 
 async function main(): Promise<void> {
   await app.whenReady();
-  const log = createFileLogger(path.join(app.getPath('logs'), 'main.log'));
+  const log = createFileLogger(path.join(app.getPath('logs'), MAIN_LOG_NAME));
   const dataDir = app.getPath('userData');
   log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid, dataDir });
 
   denyAllPermissionRequests();
   serveRenderer(log);
-  let window: BrowserWindow | null = createWindow(log);
+  let window: BrowserWindow | null = createWindow(log, dataDir);
   window.on('closed', () => {
     window = null;
   });
@@ -100,6 +102,9 @@ async function main(): Promise<void> {
     openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showOwnerWindow: (options) => askOwner(window, options, log), log }, chainId),
   });
   registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, services, log);
+  app.on('second-instance', () => {
+    if (window) bringToFront(window);
+  });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => log('app.will_quit'));
   app.on('quit', (_event, exitCode) => log('app.quit', { exitCode }));
@@ -320,6 +325,9 @@ function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, 
       {
         send: (command) => currentWindow()?.webContents.send(EVENT_CHANNELS.menuCommand, command),
         setTheme: onThemeChosen,
+        showInFinder: (place) => {
+          showPlaceInFinder(place, log);
+        },
       },
       theme,
     );
@@ -408,12 +416,15 @@ async function pickFolder(window: BrowserWindow | null): Promise<string | null> 
   return picked.canceled || folder === undefined ? null : folder;
 }
 
-function createWindow(log: Logger): BrowserWindow {
+function createWindow(log: Logger, dataDir: string): BrowserWindow {
+  const boundsFile = windowBoundsFile(dataDir);
   const window = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 640,
-    minHeight: 560,
+    ...restoredPlacement(
+      readStoredBounds(boundsFile),
+      screen.getAllDisplays().map((display) => display.workArea),
+    ),
+    minWidth: MIN_WINDOW_SIZE.width,
+    minHeight: MIN_WINDOW_SIZE.height,
     title: 'binnacle',
     titleBarStyle: 'hiddenInset',
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
@@ -428,6 +439,7 @@ function createWindow(log: Logger): BrowserWindow {
   });
   keepWindowBackgroundInTheme(window, nativeTheme);
   const contents = window.webContents;
+  keepWindowBounds(window, (bounds) => saveWindowBounds(boundsFile, bounds, log), { set: (run, delayMs) => setTimeout(run, delayMs), clear: (handle) => clearTimeout(handle as NodeJS.Timeout) });
   contents.setWindowOpenHandler(({ url }) => {
     log('window.open_denied', { url });
     return { action: 'deny' };
@@ -445,6 +457,14 @@ function createWindow(log: Logger): BrowserWindow {
   contents.on('did-finish-load', () => log('renderer.loaded', { url: contents.getURL() }));
   void window.loadURL(APP_INDEX_URL);
   return window;
+}
+
+function saveWindowBounds(file: string, bounds: Rect, log: Logger): void {
+  try {
+    writeStoredBounds(file, bounds);
+  } catch (error) {
+    log('window.bounds_not_saved', { message: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 function serveRenderer(log: Logger): void {
@@ -479,6 +499,14 @@ function quitAfterClosingSessions(sessions: SessionManager, log: Logger): void {
     now: () => performance.now(),
   });
   app.on('before-quit', handler);
+}
+
+function showPlaceInFinder(place: FinderPlace, log: Logger): void {
+  const dirs = { logs: app.getPath('logs'), data: app.getPath('userData'), resources: app.isPackaged ? process.resourcesPath : app.getAppPath(), stateFile: STATE_FILE };
+  const target = finderTarget(place, dirs, existsSync);
+  log('help.show_in_finder', { place, kind: target.kind });
+  if (target.kind === 'item') shell.showItemInFolder(target.path);
+  else void shell.openPath(target.path);
 }
 
 function bundledScript(name: string): string | null {

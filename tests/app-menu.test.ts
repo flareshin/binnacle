@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenuTemplate } from '../src/main/appMenu.ts';
+import { appMenuTemplate, type FinderPlace } from '../src/main/appMenu.ts';
 import { MENU_COMMANDS, tabIndexOf, type MenuCommand, type ThemeChoice } from '../src/shared/menu.ts';
 
 function flatten(items: readonly MenuItemConstructorOptions[]): MenuItemConstructorOptions[] {
@@ -11,16 +11,17 @@ function flatten(items: readonly MenuItemConstructorOptions[]): MenuItemConstruc
 function menu(theme: ThemeChoice = 'system') {
   const sent: MenuCommand[] = [];
   const themes: ThemeChoice[] = [];
-  const template = appMenuTemplate({ send: (command) => sent.push(command), setTheme: (choice) => themes.push(choice) }, theme);
-  return { template, items: flatten(template), sent, themes };
+  const shown: FinderPlace[] = [];
+  const template = appMenuTemplate({ send: (command) => sent.push(command), setTheme: (choice) => themes.push(choice), showInFinder: (place) => shown.push(place) }, theme);
+  return { template, items: flatten(template), sent, themes, shown };
 }
 
 function click(item: MenuItemConstructorOptions): void {
   (item.click as () => void)();
 }
 
-test('the top-level menus are the app menu, Edit, View and Window', () => {
-  assert.deepEqual(menu().template.map((item) => item.label), ['binnacle', 'Edit', 'View', 'Window']);
+test('the top-level menus are the app menu, Edit, View, Window and Help', () => {
+  assert.deepEqual(menu().template.map((item) => item.label ?? item.role), ['binnacle', 'Edit', 'View', 'Window', 'help']);
 });
 
 test('the app menu opens the keel sheet in every keel state, so Check again and the update text stay reachable', () => {
@@ -39,17 +40,30 @@ test('roles are only standard ones: no reload, no developer tools, and Edit has 
     'undo', 'redo', 'cut', 'copy', 'paste', 'selectAll',
     'togglefullscreen',
     'minimize', 'zoom', 'front',
+    'help',
   ]);
 });
 
-test('every clicked item only sends one known command or sets the theme; nothing names approve, push or merge', () => {
-  const { items, sent, themes } = menu();
+test('every clicked item only sends one known command, sets the theme or shows a place in Finder; nothing names approve, push or merge', () => {
+  const { items, sent, themes, shown } = menu();
   for (const item of items) {
     assert.doesNotMatch(`${item.label ?? ''} ${String(item.role ?? '')} ${item.accelerator ?? ''}`, /approve|push|merge/i);
     if (item.click) click(item);
   }
   assert.deepEqual([...sent].sort(), [...MENU_COMMANDS].sort());
   assert.deepEqual(themes, ['system', 'light', 'dark']);
+  assert.deepEqual(shown, ['logs', 'data', 'notices']);
+});
+
+test('Help shows the log, the data folder and the third-party notices in Finder and opens nothing itself', () => {
+  const { template, shown } = menu();
+  const help = template.at(-1)!;
+  assert.equal(help.role, 'help');
+  const entries = help.submenu as MenuItemConstructorOptions[];
+  assert.deepEqual(entries.map((item) => item.label), ['Show Logs in Finder', 'Show Data Folder in Finder', 'Show Third-Party Notices in Finder']);
+  click(entries[1]!);
+  assert.deepEqual(shown, ['data']);
+  assert.ok(entries.every((item) => item.accelerator === undefined && item.role === undefined));
 });
 
 test('the shortcuts follow UI-DESIGN §8', () => {

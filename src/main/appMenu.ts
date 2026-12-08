@@ -4,7 +4,17 @@ import { MENU_ITEMS, TAB_SHORTCUT_COUNT, THEME_LABELS, type MenuCommand, type Na
 export interface AppMenuActions {
   send(command: MenuCommand): void;
   setTheme(choice: ThemeChoice): void;
+  showInFinder(place: FinderPlace): void;
 }
+
+export const FINDER_PLACES = ['logs', 'data', 'notices'] as const;
+export type FinderPlace = (typeof FINDER_PLACES)[number];
+
+const FINDER_PLACE_LABELS: Record<FinderPlace, string> = {
+  logs: 'Show Logs in Finder',
+  data: 'Show Data Folder in Finder',
+  notices: 'Show Third-Party Notices in Finder',
+};
 
 export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): MenuItemConstructorOptions[] {
   const command = (name: NamedMenuCommand): MenuItemConstructorOptions => {
@@ -74,6 +84,10 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): Me
         { type: 'separator' },
         { role: 'front' },
       ],
+    },
+    {
+      role: 'help',
+      submenu: FINDER_PLACES.map((place): MenuItemConstructorOptions => ({ label: FINDER_PLACE_LABELS[place], click: () => actions.showInFinder(place) })),
     },
   ];
 }

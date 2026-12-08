@@ -8,6 +8,8 @@ Based on [SCREENS.md](SCREENS.md) and [DESIGN.md](DESIGN.md) v0.5. Rule numbers 
 
 - **Full-width macOS desktop frame (`100vw × 100vh`)**: zero side margins at every monitor size (13" laptop to 32" 6K display).
 - **Window background**: the native window is painted in `--bg-app` of the current theme (`windowBackground.ts`, kept equal to the CSS value by a test) and repainted when the theme changes, so the area a resize uncovers before the page redraws is not white in the dark theme (the painted colour was checked in a hidden window; the owner saw the trail gone in a live resize on 2026-12-08).
+- **Window place**: the main window opens where it was last left. Its normal bounds are saved to `window.json` in the data folder 400 ms after the last resize or move and once more on close (`windowBounds.ts`). A stored place is used only when its title bar is reachable on a display that is connected now; otherwise the size is kept and macOS places the window. A stored size under the minimum, or a file that is not four whole numbers, gives the default 1440 x 900. Opening the app a second time starts nothing new: the one window leaves the Dock if it was minimized and comes forward.
+- **Help menu**: three entries, each of which only shows a place in Finder: the log file, the data folder and the third-party notices (`finderPlaces.ts`). An entry whose file is not written yet opens its folder. Nothing in Help opens a web page or sends anything.
 - **Title bar (`36px` height)**:
   - Left: macOS traffic lights, the `binnacle` wordmark, and a `DEV BUILD` pill shown only in unpackaged dev builds.
   - Right:
