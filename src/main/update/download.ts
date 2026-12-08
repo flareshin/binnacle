@@ -3,7 +3,7 @@ import { open, rm, type FileHandle } from 'node:fs/promises';
 
 export interface FetchedBody {
   status: number;
-  url: string;
+  url: string | null;
   chunks: AsyncIterable<Uint8Array>;
 }
 
@@ -127,7 +127,7 @@ async function openAllowed(fetchUrl: FetchUrl, url: string, rules: FetchRules, a
   } catch (error) {
     return failedRead(error);
   }
-  if (!isAllowedUrl(fetched.url, rules.allowLoopbackHttp)) return failed('redirected_off_https', fetched.url);
+  if (fetched.url !== null && !isAllowedUrl(fetched.url, rules.allowLoopbackHttp)) return failed('redirected_off_https', fetched.url);
   return fetched.status === HTTP_OK ? fetched : failed('http_status', String(fetched.status));
 }
 

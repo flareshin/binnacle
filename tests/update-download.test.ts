@@ -160,7 +160,6 @@ test('a redirect that ends on plain http is refused with its own reason for the 
   const loopback = 'http://127.0.0.1:8765/update.json';
   assert.deepEqual(await fetchSmall(serving(BODY, 200, null, loopback), URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: loopback });
   assert.deepEqual(await fetchSmall(serving(BODY, 200, null, loopback), loopback, 64, { ...DEFAULT_FETCH_RULES, allowLoopbackHttp: true }), BODY);
-  assert.deepEqual(await fetchSmall(serving(BODY, 200, null, ''), URL, 64), { kind: 'failed', reason: 'redirected_off_https', detail: '' });
   const other = target();
   assert.deepEqual(await downloadVerified(serving(BODY, 200, null, 'https://objects.githubusercontent.example/binnacle.zip'), URL, other, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'saved' });
   assert.deepEqual(readFileSync(other), BODY);
@@ -177,4 +176,14 @@ test('a chunk is written in full even when the file takes it a few bytes at a ti
   };
   await writeAll(slow as unknown as Parameters<typeof writeAll>[0], BODY);
   assert.deepEqual(Buffer.from(written), BODY);
+});
+
+test('a response that reports no final url, as Electron net.fetch does, is read; the signature and the hash still decide what is taken', async () => {
+  const unreported: FetchUrl = async () => ({ status: 200, url: null, chunks: (async function* () { yield BODY; })() });
+  assert.deepEqual(await fetchSmall(unreported, URL, 64), BODY);
+  const file = target();
+  assert.deepEqual(await downloadVerified(unreported, URL, file, { size: BODY.byteLength, sha512: SHA }, () => {}), { kind: 'saved' });
+  const wrong = target();
+  assert.deepEqual((await downloadVerified(unreported, URL, wrong, { size: BODY.byteLength, sha512: '0'.repeat(128) }, () => {})).kind, 'failed');
+  assert.equal(existsSync(wrong), false);
 });

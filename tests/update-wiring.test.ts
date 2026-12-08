@@ -146,6 +146,12 @@ test('the fetch adapter passes the status, the asked url and the final url after
   assert.deepEqual(asked, ['https://github.com/flareshin/binnacle/releases/latest/download/update.json']);
 });
 
+test('the fetch adapter reads the empty url Electron net.fetch reports as no final url, not as a redirect off https', async () => {
+  const fetched = await fetchOver(async () => ({ status: 200, url: '', body: null }))('https://github.com/flareshin/binnacle/releases/latest/download/update.json');
+  assert.equal(fetched.url, null);
+  assert.equal(fetched.status, 200);
+});
+
 test('a tool run gives its exit code and output, a tool that cannot start fails, and no app environment reaches it', async () => {
   assert.deepEqual(await runTool('/bin/sh', ['-c', 'printf hi; exit 3']), { exitCode: 3, stdout: 'hi' });
   assert.deepEqual(await runTool('/bin/sh', ['-c', 'printf "%s|%s" "$HOME" "$PATH"']), { exitCode: 0, stdout: '|/usr/bin:/bin' });

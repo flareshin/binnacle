@@ -64,6 +64,8 @@ export function canWrite(target: string): boolean {
   }
 }
 
+const UNREPORTED_URL = '';
+
 export function fetchOver(netFetch: NetFetch): FetchUrl {
   return async (url, signal) => {
     const response = await netFetch(url, signal);
@@ -75,7 +77,7 @@ export function fetchOver(netFetch: NetFetch): FetchUrl {
       if (signal.aborted) cancelUnread();
       else signal.addEventListener('abort', cancelUnread, { once: true });
     }
-    return { status: response.status, url: response.url, chunks: bodyChunks(body) };
+    return { status: response.status, url: response.url === UNREPORTED_URL ? null : response.url, chunks: bodyChunks(body) };
   };
 }
 
