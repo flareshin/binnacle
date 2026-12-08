@@ -16,7 +16,7 @@ import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
 import { KeelUpdateNotices, VerdictNotices, WaitingNotices } from './notices.ts';
 import { openApprovalDialog, type ApprovalDialogOptions } from './approvalDialog.ts';
-import type { OwnerDialogOptions } from './ownerConfirm.ts';
+import { ownerConfirmWindows } from './ownerConfirmWindow.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
@@ -247,7 +247,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     log,
     notifyChanged,
     now: () => new Date(),
-    askOwner: (options) => askOwner(currentWindow(), options),
+    askOwner: ownerConfirmWindows({ parentWindow: currentWindow, log }),
     savedSessions: restoresSessions ? sdkSavedSessions : null,
     openInMacOs: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),
   });
@@ -343,11 +343,6 @@ function focusNoticeTarget(window: BrowserWindow | null, target: NoticeTarget): 
 
 function showMessageBox(window: BrowserWindow | null, options: ApprovalDialogOptions): Promise<unknown> {
   return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
-}
-
-async function askOwner(window: BrowserWindow | null, options: OwnerDialogOptions): Promise<number> {
-  const answer = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
-  return answer.response;
 }
 
 async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {

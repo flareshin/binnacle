@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { SessionKind } from '../../shared/ipc.ts';
 
 const MENU_NAME = 'New session';
@@ -7,11 +7,15 @@ interface NewSessionMenuProps {
   allowed: boolean;
   refusedReason: string;
   onCreate: (kind: SessionKind) => void;
+  closeSignal: number;
 }
 
-export function NewSessionMenu({ allowed, refusedReason, onCreate }: NewSessionMenuProps) {
+export function NewSessionMenu({ allowed, refusedReason, onCreate, closeSignal }: NewSessionMenuProps) {
   const menuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    menuRef.current?.hidePopover?.();
+  }, [closeSignal]);
   const createFromMenu = (kind: SessionKind) => {
     menuRef.current?.hidePopover?.();
     onCreate(kind);

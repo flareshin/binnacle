@@ -225,6 +225,12 @@ export function App({ api }: { api: BinnacleApi }) {
     }
   };
 
+  const reopenConfirmSheets = useCallback(() => {
+    setPluginDirsDismissed(null);
+    setCredentialHelperDismissed(null);
+    void api.snapshot().then(setSnapshot);
+  }, [api]);
+
   const createSession = useCallback(async (kind: SessionKind, size: TerminalSize) => {
     if (selectedWorktreeId === null) return;
     const result = kind === 'chat' ? await api.createChat(selectedWorktreeId) : await api.createSession(selectedWorktreeId, size.cols, size.rows);
@@ -233,24 +239,21 @@ export function App({ api }: { api: BinnacleApi }) {
       return;
     }
     setCreateError(null);
-    if (result.session.state.phase === 'refused') {
-      setPluginDirsDismissed(null);
-      setCredentialHelperDismissed(null);
-      void api.snapshot().then(setSnapshot);
-    }
+    if (result.session.state.phase === 'refused') reopenConfirmSheets();
     setSessions((current) => [...current, result.session]);
     setActiveSessionId(result.session.id);
-  }, [api, selectedWorktreeId]);
+  }, [api, selectedWorktreeId, reopenConfirmSheets]);
 
   const resumeSession = useCallback(
     async (sessionId: string, size: TerminalSize) => {
       const result = await api.resumeSession(sessionId, size.cols, size.rows);
       setCreateError(result.ok ? null : result.error);
       if (!result.ok) return;
+      if (result.session.state.phase === 'refused') reopenConfirmSheets();
       setSessions((current) => (current.some((session) => session.id === result.session.id) ? current.map((session) => (session.id === result.session.id ? result.session : session)) : [...current, result.session]));
       setActiveSessionId(result.session.id);
     },
-    [api],
+    [api, reopenConfirmSheets],
   );
 
   const openWorktree = useCallback(

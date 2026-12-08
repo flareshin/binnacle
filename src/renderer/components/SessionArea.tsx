@@ -3,11 +3,12 @@ import type { ChatItem } from '../../shared/chat.ts';
 import { WORKTREE_OPENER_LABELS, WORKTREE_OPENERS, type BinnacleApi, type SessionKind, type SessionView, type StartRefusal, type WorktreeOpener } from '../../shared/ipc.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { spawnSize, type TerminalSize } from '../state/sessionList.ts';
-import { canCreateSession, isLiveSession, refusalText, sessionTabMark, settingsNextStepText } from '../state/viewModel.ts';
+import { canCreateSession, isLiveSession, sessionTabMark } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
 import { NewSessionMenu } from './NewSessionMenu.tsx';
+import { RefusalPanel } from './RefusalPanel.tsx';
 import { SessionEmptyState } from './SessionEmptyState.tsx';
 
 interface SessionAreaProps {
@@ -71,7 +72,7 @@ export function SessionArea(props: SessionAreaProps) {
             onClose={() => props.onCloseSession(session.id)}
           />
         ))}
-        {worktreeSelected && <NewSessionMenu allowed={gate.allowed} refusedReason={gate.allowed ? '' : gate.reason} onCreate={create} />}
+        {worktreeSelected && <NewSessionMenu allowed={gate.allowed} refusedReason={gate.allowed ? '' : gate.reason} onCreate={create} closeSignal={props.newSessionSignal + props.newChatSignal} />}
         {!gate.allowed && <span className="cap-tag">{gate.reason}</span>}
         {worktreeSelected && (
           <span className="worktree-openers">
@@ -102,18 +103,6 @@ export function SessionArea(props: SessionAreaProps) {
           );
         })}
       </div>
-    </div>
-  );
-}
-
-function RefusalPanel({ refusal, visible }: { refusal: StartRefusal; visible: boolean }) {
-  const text = refusalText(refusal);
-  return (
-    <div className="refusal-panel" role="alert" hidden={!visible}>
-      <h2>▲ Refused at start</h2>
-      <p className="refusal-title">{text.title}</p>
-      <p className="mono">{text.detail}</p>
-      {refusal.kind === 'settings' && <p>{settingsNextStepText(refusal.finding)}</p>}
     </div>
   );
 }

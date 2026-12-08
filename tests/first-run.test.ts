@@ -38,10 +38,21 @@ test('an empty or blank entry in the plugin directories is shown as such, not as
 
 test('the new-session menu and its button share one name, and both items are disabled with the reason on the button when no session may start', async () => {
   const { NewSessionMenu } = await importTsx<{ NewSessionMenu: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/NewSessionMenu.tsx');
-  const menu = (allowed: boolean) => renderToStaticMarkup(createElement(NewSessionMenu, { allowed, refusedReason: 'session cap reached', onCreate: () => {} }));
+  const menu = (allowed: boolean) => renderToStaticMarkup(createElement(NewSessionMenu, { allowed, refusedReason: 'session cap reached', onCreate: () => {}, closeSignal: 0 }));
   assert.match(menu(true), /<div[^>]*role="menu"[^>]*aria-label="New session"/);
   assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*title="New session"[^>]*aria-label="New session"/);
   assert.deepEqual([...menu(true).matchAll(/role="menuitem" aria-label="([^"]*)"/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
   assert.match(menu(false), /class="new-tab-btn" disabled="" title="session cap reached"/);
   assert.equal([...menu(false).matchAll(/role="menuitem"[^>]*disabled=""/g)].length, 2);
+});
+
+test('a refusal over a value the owner has not confirmed tells them to confirm it; any other settings refusal tells them to fix the file', async () => {
+  const { RefusalPanel } = await importTsx<{ RefusalPanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/RefusalPanel.tsx');
+  const panel = (finding: Record<string, unknown>) => renderToStaticMarkup(createElement(RefusalPanel, { refusal: { kind: 'settings', finding }, visible: true }));
+  const confirm = 'Confirm the value in the sheet binnacle opened, or change the file, then open a new session.';
+  assert.ok(panel({ kind: 'plugin_dirs_unconfirmed', file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins' }).includes(confirm));
+  assert.ok(panel({ kind: 'credential_helper_unconfirmed', file: '/Users/o/.claude/settings.json', key: 'apiKeyHelper' }).includes(`apiKeyHelper in /Users/o/.claude/settings.json is not a value you confirmed</p><p>No Retry and no automatic restart. ${confirm}`));
+  const forbidden = panel({ kind: 'forbidden_env', file: '/wt/.claude/settings.local.json', variable: 'NODE_OPTIONS' });
+  assert.ok(forbidden.includes('After fixing the file, open a new session.'));
+  assert.ok(!forbidden.includes(confirm));
 });

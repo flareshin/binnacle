@@ -54,7 +54,7 @@ export function PluginDirsSheet({ file, value, onReview, onClose }: { file: stri
   return (
     <Sheet title="Confirm CLAUDE_CODE_PLUGIN_DIRS" onDismiss={onClose} dismissible>
       <p className="sheet-text">
-        Sessions stay refused until you confirm this value in the system dialog. An agent can edit settings files, so check it is yours.
+        Sessions stay refused until you confirm this value in the confirmation window. An agent can edit settings files, so check it is yours.
       </p>
       <div className="kv-row">
         <span className="kv-k">
@@ -79,7 +79,7 @@ export function PluginDirsSheet({ file, value, onReview, onClose }: { file: stri
           Not now
         </button>
         <button type="button" className="btn-ui primary" onClick={onReview}>
-          Review in system dialog…
+          Review and confirm…
         </button>
       </div>
     </Sheet>
@@ -98,7 +98,7 @@ export function CredentialHelperSheet({ file, settingKey, digestPrefix, onReview
   return (
     <Sheet title={`Confirm ${settingKey}`} onDismiss={onClose} dismissible>
       <p className="sheet-text">
-        Claude runs this command for credentials. Sessions stay refused until you confirm it. binnacle shows the command in full only in the system dialog, and
+        Claude runs this command for credentials. Sessions stay refused until you confirm it. binnacle shows the command in full only in the confirmation window, and
         will not pin a value that contains a credential. An agent can edit settings files, so check it is yours.
       </p>
       <div className="kv-row">
@@ -118,7 +118,7 @@ export function CredentialHelperSheet({ file, settingKey, digestPrefix, onReview
           Not now
         </button>
         <button type="button" className="btn-ui primary" onClick={onReview}>
-          Review in system dialog…
+          Review and confirm…
         </button>
       </div>
     </Sheet>

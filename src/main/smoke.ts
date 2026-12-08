@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, Menu, type BrowserWindow, type MenuItem } from 'electron';
+import { app, BrowserWindow, Menu, type MenuItem } from 'electron';
 import { isNewConversationCommand } from '../shared/chat.ts';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
@@ -13,7 +13,7 @@ import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 'first-run'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 'first-run', 'owner-confirm'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -74,6 +74,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's15-restore') await restoredChatScenario(context);
     else if (request.step === 's15-tools') await toolTurnScenario(request.repo, context);
     else if (request.step === 'first-run') await firstRunScenario(request.repo, context);
+    else if (request.step === 'owner-confirm') await ownerConfirmScenario(context);
     else await persistedScenario(context);
   } catch (error) {
     log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
@@ -391,6 +392,54 @@ async function firstRunScenario(repo: string, context: SmokeContext): Promise<vo
   log('smoke.first-run_done', {});
 }
 
+async function ownerConfirmScenario(context: SmokeContext): Promise<void> {
+  const { controller, log, window, setTheme } = context;
+  controller.confirmDataDirs();
+  controller.dismissKeelSetup();
+  window.focus();
+  if (controller.snapshot().pluginDirs.pending === null) throw new Error('no plugin directories wait for confirmation in this profile');
+  const reviewWindow = async () => {
+    const opened = await waitFor(() => BrowserWindow.getAllWindows().some((candidate) => candidate !== window && candidate.isVisible()), DRIVER_TIMEOUT_MS);
+    const review = BrowserWindow.getAllWindows().find((candidate) => candidate !== window);
+    if (!opened || review === undefined) throw new Error('the confirm window never opened');
+    await sleep(300);
+    return review;
+  };
+  const answeredBy = async (name: string, theme: ThemeChoice, act: (review: BrowserWindow) => Promise<void>) => {
+    setTheme(theme);
+    const confirmed = controller.confirmPluginDirs();
+    const review = await reviewWindow();
+    await captureWindow(review, `smoke-owner-confirm-${name}.png`, log);
+    const page = { url: review.webContents.getURL().replace(/[0-9a-f]{32}/, '<token>'), title: review.getTitle(), modal: review.isModal(), parentIsMain: review.getParentWindow() === window, bounds: review.getBounds() };
+    await act(review);
+    log(`smoke.owner_confirm_${name}`, { ...page, confirmed: await confirmed, windowsLeft: BrowserWindow.getAllWindows().length, stillPending: controller.snapshot().pluginDirs.pending !== null });
+  };
+  await answeredBy('escape', 'light', async (review) => review.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }));
+  await answeredBy('closed', 'light', async (review) => review.close());
+  await answeredBy('not_now', 'light', async (review) => clickReviewButton(review, 0));
+  await answeredBy('use_this_value', 'dark', async (review) => clickReviewButton(review, 1));
+  setTheme('system');
+  log('smoke.owner-confirm_done', {});
+}
+
+async function clickReviewButton(review: BrowserWindow, index: number): Promise<void> {
+  const inspector = review.webContents.debugger;
+  inspector.attach('1.3');
+  try {
+    const { root } = (await inspector.sendCommand('DOM.getDocument')) as { root: { nodeId: number } };
+    const { nodeIds } = (await inspector.sendCommand('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'button' })) as { nodeIds: number[] };
+    const { model } = (await inspector.sendCommand('DOM.getBoxModel', { nodeId: nodeIds[index] })) as { model: { content: number[] } };
+    const [left, top, right, , , bottom] = model.content as [number, number, number, number, number, number];
+    const point = { x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) };
+    inspector.detach();
+    review.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
+    review.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+  } catch (error) {
+    if (inspector.isAttached()) inspector.detach();
+    throw error;
+  }
+}
+
 async function restoredChatScenario(context: SmokeContext): Promise<void> {
   const { controller, sessions, log, window } = context;
   controller.dismissKeelSetup();
@@ -400,7 +449,7 @@ async function restoredChatScenario(context: SmokeContext): Promise<void> {
   await captureWindow(window, 'smoke-s15-restored.png', log);
   await clickButtonByText(window, '.btn-ui', 'Resume chat');
   const inputReady = await waitForElement(window, CHAT_INPUT);
-  log('smoke.s15_resumed', { inputReady, inlineError: await pageText(window, '.inline-error'), phase: chatView(sessions)?.state.phase });
+  log('smoke.s15_resumed', { inputReady, inlineError: await pageText(window, '.inline-error'), phases: sessions.views().filter((view) => view.kind === 'chat').map((view) => view.state.phase) });
   if (!inputReady) throw new Error('resumed chat input never became ready');
   await typeInChat(window, 'What is 17 + 25? Reply with the number only.');
   await pressKey(window, 'Enter');

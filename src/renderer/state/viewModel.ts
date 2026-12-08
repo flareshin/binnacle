@@ -72,7 +72,7 @@ export function settingsFindingText(finding: SettingsFinding): string {
     case 'credential_helper_forbidden':
       return `${finding.key} in ${finding.file}: a command-running auth setting, allowed only in user settings`;
     case 'credential_helper_unconfirmed':
-      return `${finding.key} in ${finding.file} is not the value you confirmed`;
+      return `${finding.key} in ${finding.file} is not a value you confirmed`;
     case 'unreadable':
       return `${finding.file} could not be read (${finding.detail})`;
     case 'keel_plugin_disabled':
@@ -136,7 +136,7 @@ const NO_RETRY_TEXT = 'No Retry and no automatic restart. After fixing the file,
 const CONFIRM_THEN_NEW_SESSION_TEXT = 'No Retry and no automatic restart. Confirm the value in the sheet binnacle opened, or change the file, then open a new session.';
 
 export function settingsNextStepText(finding: SettingsFinding): string {
-  return finding.kind === 'plugin_dirs_unconfirmed' ? CONFIRM_THEN_NEW_SESSION_TEXT : NO_RETRY_TEXT;
+  return finding.kind === 'plugin_dirs_unconfirmed' || finding.kind === 'credential_helper_unconfirmed' ? CONFIRM_THEN_NEW_SESSION_TEXT : NO_RETRY_TEXT;
 }
 
 export function canCreateSession(

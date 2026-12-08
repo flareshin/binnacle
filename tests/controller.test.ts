@@ -264,7 +264,7 @@ test('the user plugin dirs refuse a session until the owner presses Use this val
 
   assert.equal(await controller.confirmPluginDirs(), false);
   assert.equal(dialog.shown.length, 1);
-  assert.match(dialog.shown[0]!.detail, /Value: \/Users\/owner\/plugins/);
+  assert.deepEqual(dialog.shown[0]!.lines.find((line) => line.kind === 'field' && line.label === 'Value'), { kind: 'field', label: 'Value', value: '/Users/owner/plugins' });
   assert.deepEqual(controller.snapshot().pluginDirs, { pending: { file: userSettings, value: '/Users/owner/plugins' } });
 
   dialog.answer = () => Promise.resolve(CONFIRM_BUTTON);
@@ -303,7 +303,7 @@ test('a user apiKeyHelper is pinned only when the native dialog returns the conf
   assert.equal(dialog.shown.length, 0);
   assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), false);
   assert.equal(dialog.shown.length, 1);
-  assert.match(dialog.shown[0]!.detail, /^Value: \/Users\/owner\/bin\/OWNERHELPER --profile work$/m);
+  assert.deepEqual(dialog.shown[0]!.lines.find((line) => line.kind === 'field' && line.label === 'Value'), { kind: 'field', label: 'Value', value: '/Users/owner/bin/OWNERHELPER --profile work' });
   assert.equal(appState.state().confirmedCredentialHelpers.length, 0);
   assert.notEqual(controller.snapshot().credentialHelpers.pending, null);
 

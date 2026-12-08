@@ -30,14 +30,14 @@ const SECRET_SHAPES: readonly SecretShape[] = [
 const LONG_HEX_RUN = /[A-Fa-f0-9]{32,}/;
 const LONG_ENCODED_RUN = /[A-Za-z0-9+/=_-]{32,}/g;
 
+export type ReviewLine = { kind: 'field'; label: string; value: string } | { kind: 'warning'; text: string } | { kind: 'note'; text: string };
+
 export interface OwnerDialogOptions {
-  type: 'warning';
   message: string;
-  detail: string;
+  lines: ReviewLine[];
   buttons: string[];
   defaultId: number;
   cancelId: number;
-  noLink: boolean;
 }
 
 export interface OwnerDialog {
@@ -64,53 +64,61 @@ export function assessValue(value: string): ValueAssessment {
 }
 
 export function credentialHelperDialog(pending: PendingCredentialHelper): OwnerDialog {
-  return ownerDialog(pending.key, pending.file, pending.value, [
-    `Key: ${pending.key}`,
-  ], 'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.');
+  return ownerDialog(pending.key, pending.file, pending.value, [field('Key', pending.key)], 'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.');
 }
 
 export function pluginDirsDialog(pending: { file: string; value: string }): OwnerDialog {
   return ownerDialog('CLAUDE_CODE_PLUGIN_DIRS', pending.file, pending.value, [], 'Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is yours.');
 }
 
-function ownerDialog(name: string, file: string, value: string, extraLines: string[], confirmText: string): OwnerDialog {
+function ownerDialog(name: string, file: string, value: string, extraLines: ReviewLine[], confirmText: string): OwnerDialog {
   const assessed = assessValue(value);
   if (assessed.kind === 'too_long') {
-    return refusedDialog(name, [`File: ${file}`, ...extraLines, '', `Value too long to review here (${assessed.length} chars). Shorten it in settings.`]);
+    return refusedDialog(name, [field('File', file), ...extraLines, note(`Value too long to review here (${assessed.length} chars). Shorten it in settings.`)]);
   }
   if (assessed.kind === 'refuse') {
     const shown = escapedForReview(assessed.shown);
     return refusedDialog(name, [
-      `File: ${file}`,
+      field('File', file),
       ...extraLines,
-      `Value: ${shown.text}`,
-      ...(shown.escaped ? [NON_ASCII_WARNING] : []),
-      '',
-      `This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`,
+      field('Value', shown.text),
+      ...(shown.escaped ? [warning(NON_ASCII_WARNING)] : []),
+      note(`This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`),
     ]);
   }
   const shown = escapedForReview(value);
   return {
     pinnable: true,
     options: dialogOptions(`Confirm ${name}`, CONFIRM_BUTTONS, [
-      `File: ${file}`,
+      field('File', file),
       ...extraLines,
-      `Value: ${shown.text}`,
-      ...(shown.escaped ? [NON_ASCII_WARNING] : []),
-      ...(assessed.mayBeEncodedSecret ? [ENCODED_WARNING] : []),
-      `SHA-256: ${digestPrefix(value)}…`,
-      '',
-      confirmText,
+      field('Value', shown.text),
+      ...(shown.escaped ? [warning(NON_ASCII_WARNING)] : []),
+      ...(assessed.mayBeEncodedSecret ? [warning(ENCODED_WARNING)] : []),
+      field('SHA-256', `${digestPrefix(value)}…`),
+      note(confirmText),
     ]),
   };
 }
 
-function refusedDialog(name: string, lines: string[]): OwnerDialog {
+function refusedDialog(name: string, lines: ReviewLine[]): OwnerDialog {
   return { pinnable: false, options: dialogOptions(`${name} cannot be pinned`, REFUSED_BUTTONS, lines) };
 }
 
-function dialogOptions(message: string, buttons: readonly string[], lines: string[]): OwnerDialogOptions {
-  return { type: 'warning', message, detail: lines.join('\n'), buttons: [...buttons], defaultId: 0, cancelId: 0, noLink: true };
+function dialogOptions(message: string, buttons: readonly string[], lines: ReviewLine[]): OwnerDialogOptions {
+  return { message, lines, buttons: [...buttons], defaultId: 0, cancelId: 0 };
+}
+
+function field(label: string, value: string): ReviewLine {
+  return { kind: 'field', label, value };
+}
+
+function warning(text: string): ReviewLine {
+  return { kind: 'warning', text };
+}
+
+function note(text: string): ReviewLine {
+  return { kind: 'note', text };
 }
 
 interface SecretSpan {
