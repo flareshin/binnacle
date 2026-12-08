@@ -9,7 +9,7 @@ import type { AppController } from './controller.ts';
 import type { GateProvider } from './gateProvider.ts';
 import type { Logger } from './log.ts';
 import type { NoticeCenter } from './noticeCenter.ts';
-import { credentialHelperDialog, type AskOwner } from './ownerConfirm.ts';
+import { credentialHelperDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
 import { PRESS_GUARD_MS } from './ownerConfirmReview.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
@@ -413,11 +413,20 @@ async function ownerConfirmScenario(context: SmokeContext): Promise<void> {
     setTheme(theme);
     const confirmed = controller.confirmPluginDirs();
     const review = await shownReview();
-    const page = { url: review.webContents.getURL().replace(/[0-9a-f]{32}/, '<token>'), title: review.getTitle(), modal: review.isModal(), parentIsMain: review.getParentWindow() === window, bounds: review.getBounds() };
+    const page = {
+      url: review.webContents.getURL().replace(/[0-9a-f]{32}/, '<token>'),
+      title: review.getTitle(),
+      modal: review.isModal(),
+      parentIsMain: review.getParentWindow() === window,
+      ownSession: review.webContents.session !== window.webContents.session,
+      script: lastWebPreferences(review)?.javascript !== false,
+      resizable: review.isResizable(),
+      bounds: review.getBounds(),
+    };
     await act(review);
     const outcome = { ...page, confirmed: await confirmed, windowsLeft: BrowserWindow.getAllWindows().length, stillPending: pending() };
     log(`smoke.owner_confirm_${name}`, outcome);
-    if (outcome.stillPending === expectConfirmed || outcome.windowsLeft !== 1 || !page.modal || !page.parentIsMain) throw new Error(`owner-confirm ${name}: ${JSON.stringify(outcome)}`);
+    if (outcome.stillPending === expectConfirmed || outcome.windowsLeft !== 1 || !page.modal || !page.parentIsMain || !page.ownSession || page.script || page.resizable) throw new Error(`owner-confirm ${name}: ${JSON.stringify(outcome)}`);
   };
   const afterGuard = (name: string, act: (review: BrowserWindow) => Promise<void>) => async (review: BrowserWindow) => {
     await sleep(PRESS_GUARD_MS + 200);
@@ -437,25 +446,41 @@ async function ownerConfirmScenario(context: SmokeContext): Promise<void> {
   await answeredBy('not_now', 'light', false, afterGuard('not_now', (review) => clickReviewButton(review, 0)));
   await answeredBy('typed', 'light', false, afterGuard('typed', async (review) => pressKey(review, 'c')));
   await answeredBy('early_keys', 'light', false, ignoredAtOnce('early_keys', async (review) => ['Tab', 'Enter', 'Tab', 'Space'].forEach((keyCode) => pressKey(review, keyCode))));
-  await answeredBy('early_click', 'light', false, ignoredAtOnce('early_click', (review) => clickReviewButton(review, 1)));
-  await longValueStaysReadable(askOwner, shownReview, log);
+  await answeredBy('early_click', 'light', false, (review) => clickReviewButton(review, 1));
+  await answeredBy('early_hold', 'light', false, async (review) => {
+    const point = await reviewButtonCentre(review, 1);
+    await sleep(PRESS_GUARD_MS / 2);
+    review.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
+    await sleep(PRESS_GUARD_MS - 100);
+    review.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+  });
+  const longValue = `${'\u00e9'.repeat(1022)}  `;
+  await reviewStaysReadable('long', credentialHelperDialog({ file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', value: longValue }).options, 2, askOwner, shownReview, log);
+  const manyWarnings = `${'\u00e9'.repeat(900)}  ${'0123456789abcdef'.repeat(4)}`;
+  await reviewStaysReadable('long_file', credentialHelperDialog({ file: `/Users/owner/Application Support/${'\u00e9'.repeat(120)}/settings.json`, key: 'apiKeyHelper', value: manyWarnings }).options, 4, askOwner, shownReview, log);
   await answeredBy('use_this_value', 'dark', true, afterGuard('use_this_value', (review) => clickReviewButton(review, 1)));
   setTheme('system');
   log('smoke.owner-confirm_done', {});
 }
 
-async function longValueStaysReadable(askOwner: AskOwner, shownReview: () => Promise<BrowserWindow>, log: Logger): Promise<void> {
-  const answered = askOwner(credentialHelperDialog({ file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', value: `${'é'.repeat(1022)}  ` }).options);
+async function reviewStaysReadable(name: string, options: OwnerDialogOptions, warningCount: number, askOwner: AskOwner, shownReview: () => Promise<BrowserWindow>, log: Logger): Promise<void> {
+  const answered = askOwner(options);
   const review = await shownReview();
   await sleep(PRESS_GUARD_MS + 200);
-  await captureWindow(review, 'smoke-owner-confirm-long.png', log);
-  const viewportHeight = review.getContentBounds().height;
+  await captureWindow(review, `smoke-owner-confirm-${name}.png`, log);
+  const [scrolled] = await reviewBoxes(review, 'main');
+  const pageHeight = review.getContentBounds().height;
   const boxes = { warnings: await reviewBoxes(review, '.warning'), fields: await reviewBoxes(review, 'dd'), value: await reviewBoxes(review, '.value-text'), note: await reviewBoxes(review, '.note'), buttons: await reviewBoxes(review, 'button') };
-  const inView = Object.values(boxes).flat().every((box) => box.top >= 0 && box.bottom <= viewportHeight && box.bottom > box.top);
-  log('smoke.owner_confirm_long', { viewportHeight, boxes, inView });
+  const scrolledParts = [...boxes.warnings, ...boxes.fields, ...boxes.value, ...boxes.note];
+  const inView = scrolled !== undefined && scrolledParts.every((box) => box.top >= scrolled.top && box.bottom <= scrolled.bottom && box.bottom > box.top) && boxes.buttons.every((box) => box.top >= scrolled.bottom && box.bottom <= pageHeight);
+  log(`smoke.owner_confirm_${name}`, { pageHeight, scrolled, boxes, inView });
   review.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   const button = await answered;
-  if (!inView || boxes.warnings.length !== 2 || boxes.fields.length !== 3 || boxes.value.length !== 1 || boxes.buttons.length !== 2 || button !== 0) throw new Error(`owner-confirm long: part of the review is out of sight or the answer was ${button}`);
+  if (!inView || boxes.warnings.length !== warningCount || boxes.fields.length !== 3 || boxes.value.length !== 1 || boxes.buttons.length !== 2 || button !== 0) throw new Error(`owner-confirm ${name}: part of the review is out of sight or the answer was ${button}`);
+}
+
+function lastWebPreferences(window: BrowserWindow): { javascript?: boolean } | null {
+  return (window.webContents as unknown as { getLastWebPreferences: () => { javascript?: boolean } | null }).getLastWebPreferences();
 }
 
 interface ReviewBox {
@@ -483,10 +508,14 @@ async function reviewBoxes(review: BrowserWindow, selector: string): Promise<Rev
   }
 }
 
-async function clickReviewButton(review: BrowserWindow, index: number): Promise<void> {
+async function reviewButtonCentre(review: BrowserWindow, index: number): Promise<{ x: number; y: number }> {
   const box = (await reviewBoxes(review, 'button'))[index];
   if (box === undefined) throw new Error(`the confirm window has no button ${index}`);
-  const point = { x: Math.round((box.left + box.right) / 2), y: Math.round((box.top + box.bottom) / 2) };
+  return { x: Math.round((box.left + box.right) / 2), y: Math.round((box.top + box.bottom) / 2) };
+}
+
+async function clickReviewButton(review: BrowserWindow, index: number): Promise<void> {
+  const point = await reviewButtonCentre(review, index);
   review.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
   review.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
 }

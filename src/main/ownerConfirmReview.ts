@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { APP_SCHEME } from './appProtocol.ts';
 import type { Logger } from './log.ts';
 import type { OwnerDialogOptions } from './ownerConfirm.ts';
@@ -6,6 +7,9 @@ import { OWNER_CONFIRM_CSP, ownerConfirmReviewUrl, pressedButton, reviewTokenOf 
 export const PRESS_GUARD_MS = 600;
 export const REVIEW_WEB_PREFERENCES = { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false } as const;
 const SPACE_KEY = ' ';
+const TOKEN_BYTES = 16;
+const WINDOW_WIDTH = 560;
+const WINDOW_HEIGHT = 520;
 
 interface Preventable {
   preventDefault: () => void;
@@ -23,6 +27,7 @@ export interface ReviewContents {
   setWindowOpenHandler: (handler: () => { action: 'deny' }) => void;
   on(event: 'will-navigate', listener: (event: Preventable & { url: string }) => void): unknown;
   on(event: 'before-input-event', listener: (event: Preventable, input: ReviewKey) => void): unknown;
+  on(event: 'input-event', listener: (event: unknown, input: { type: string }) => void): unknown;
   on(event: 'render-process-gone', listener: () => void): unknown;
 }
 
@@ -54,6 +59,25 @@ interface ReviewRequest {
   now: () => number;
   log: Logger;
   closePage: () => void;
+}
+
+export function newReviewToken(): string {
+  return randomBytes(TOKEN_BYTES).toString('hex');
+}
+
+export function reviewWindowOptions<Parent, Owned>(title: string, parent: Parent | null, reviewSession: Owned) {
+  return {
+    ...(parent === null ? {} : { parent, modal: true }),
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
+    show: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    title,
+    webPreferences: { ...REVIEW_WEB_PREFERENCES, session: reviewSession },
+  };
 }
 
 export function reviewPages(): ReviewPages {
@@ -99,7 +123,7 @@ export function answerFromReview({ window, options, token, now, log, closePage }
       event.preventDefault();
       const pressed = pressedButton(event.url, token, options.buttons.length);
       if (pressed === null) log('owner_confirm.navigation_denied', { how: 'navigation' });
-      else if (pressed !== options.cancelId && guarded()) log('owner_confirm.early_press_ignored', {});
+      else if (pressed !== options.cancelId && guarded()) answer(options.cancelId, 'early_press');
       else answer(pressed, 'button');
     });
     contents.on('before-input-event', (event, input) => {
@@ -112,6 +136,9 @@ export function answerFromReview({ window, options, token, now, log, closePage }
       if (!guarded()) return;
       event.preventDefault();
       if (quietSince !== null) quietSince = now();
+    });
+    contents.on('input-event', (_event, input) => {
+      if (input.type === 'mouseDown' && quietSince !== null && guarded()) quietSince = now();
     });
     contents.on('render-process-gone', () => answer(options.cancelId, 'page_gone'));
     window.on('closed', () => answer(options.cancelId, 'closed'));

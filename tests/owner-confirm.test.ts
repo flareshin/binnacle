@@ -247,6 +247,8 @@ test('a space that starts, ends or repeats in a value or in one plugin directory
   assert.equal(shownValue(helper('helper  --flag ')), 'helper\\u{0020}\\u{0020}--flag\\u{0020}');
   assert.deepEqual(warnings(helper('helper  --flag ')), [spaces]);
   assert.deepEqual(warnings(helper('caf\u00e9  x')), ['Contains non-ASCII characters (shown escaped). Check the path carefully.', spaces]);
+  assert.equal(shownValue(helper('a\u007fb')), 'a\\u{007F}b');
+  assert.equal(shownValue(helper('a~b')), 'a~b');
 });
 
 test('a file path with hidden or non-ASCII characters is shown escaped, with a warning of its own', () => {
@@ -256,6 +258,12 @@ test('a file path with hidden or non-ASCII characters is shown escaped, with a w
     { kind: 'warning', text: 'The file path contains unusual characters (shown escaped).' },
     { kind: 'value', label: 'Value', value: '/Users/owner/plugins' },
   ]);
+  const fileLines = (file: string, value: string) => credentialHelperDialog({ file, key: 'apiKeyHelper', value }).options.lines.slice(0, 2);
+  const warned = (shown: string) => [{ kind: 'field', label: 'File', value: shown }, { kind: 'warning', text: 'The file path contains unusual characters (shown escaped).' }];
+  assert.deepEqual(fileLines('/Users/owner/caf\u00e9/settings.json', 'helper'), warned('/Users/owner/caf\\u{00E9}/settings.json'));
+  assert.deepEqual(fileLines('/Users/owner/my  dir/settings.json', 'helper'), warned('/Users/owner/my\\u{0020}\\u{0020}dir/settings.json'));
+  assert.deepEqual(fileLines('/Users/owner/caf\u00e9/settings.json', 'x'.repeat(1025)), warned('/Users/owner/caf\\u{00E9}/settings.json'));
+  assert.deepEqual(fileLines('/Users/owner/caf\u00e9/settings.json', 'curl -H "Authorization: Bearer abcdefghijklmnop"'), warned('/Users/owner/caf\\u{00E9}/settings.json'));
   const plain = pluginDirsDialog({ file: '/Users/owner/Application Support/settings.json', value: '/Users/owner/plugins' }).options;
   assert.deepEqual(plain.lines.slice(0, 2), [{ kind: 'field', label: 'File', value: '/Users/owner/Application Support/settings.json' }, { kind: 'value', label: 'Value', value: '/Users/owner/plugins' }]);
 });

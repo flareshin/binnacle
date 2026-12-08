@@ -5,6 +5,7 @@ import { OWNER_CONFIRM_CSP, ownerConfirmHtml, ownerConfirmReviewUrl, pressedButt
 
 const TOKEN = 'a'.repeat(32);
 const FILE = '/Users/owner/.claude/settings.json';
+const SHOWN_SPACE = '<span class="space">\u2423</span><wbr>';
 const count = (html: string, pattern: RegExp) => [...html.matchAll(pattern)].length;
 const withText = (text: string): OwnerDialogOptions => ({
   message: `Confirm ${text}`,
@@ -41,12 +42,13 @@ test('markup in any text is shown as text: it adds no element, no form, no refre
   const plain = ownerConfirmHtml(withText('plain'), TOKEN);
   for (const text of hostile) {
     const html = ownerConfirmHtml(withText(text), TOKEN);
-    for (const tag of [/<meta/g, /<form/g, /<button/g, /<input/g, /<script/g, /<img/g, /<a /g, /<[a-z]/g]) assert.equal(count(html, tag), count(plain, tag), `${tag} for ${text}`);
+    for (const tag of [/<meta/g, /<form/g, /<button/g, /<input/g, /<script/g, /<img/g, /<a /g, /<(?!span class="space">\u2423<|wbr>)[a-z]/g]) assert.equal(count(html, tag), count(plain, tag), `${tag} for ${text}`);
     const asText = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     assert.ok(html.includes(`<p class="note">${asText}</p>`), text);
     assert.ok(html.includes(`<h1>Confirm ${asText}</h1>`), text);
-    assert.ok(html.includes(`<div class="value-text">${asText}</div>`), text);
-    assert.ok(html.includes(`<dt>${asText}</dt><dd>${asText}</dd>`), text);
+    const asReviewText = asText.replaceAll(' ', SHOWN_SPACE);
+    assert.ok(html.includes(`<div class="value-text">${asReviewText}</div>`), text);
+    assert.ok(html.includes(`<dt>${asText}</dt><dd>${asReviewText}</dd>`), text);
   }
   assert.ok(ownerConfirmHtml(withText('plain'), `"><b>`).includes('value="&quot;&gt;&lt;b&gt;"'));
   assert.equal(count(plain, /<script/g), 0);
@@ -72,7 +74,22 @@ test('warnings and the short fields come before the value, so a long value canno
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.match(html, /\.value-text \{[^}]*overflow-y: auto/);
   assert.match(html, /\.value-text::-webkit-scrollbar \{ width: 10px; \}/);
-  assert.match(html, /dd, \.value-text \{[^}]*white-space: pre-wrap/);
+  assert.match(html, /\ndd \{ max-height: 58px; overflow-y: auto; \}/);
+  assert.match(html, /dd::-webkit-scrollbar,/);
+  assert.match(html, /\nmain > \* \{ flex: none; \}/);
+  assert.match(html, /\nmain > \.value \{ flex: 0 1 auto; min-height: 72px;/);
+  assert.match(html, /\nmain \{ flex: 1; min-height: 0; [^}]*overflow-y: auto;/);
+  assert.match(html, /<form method="get" action="\/answer">/);
+});
+
+test('every space in a field or the value is drawn as a mark, so none can hide at a line end or beside a colon', () => {
+  const html = ownerConfirmHtml(credentialHelperDialog({ file: '/Users/owner/Application Support/settings.json', key: 'apiKeyHelper', value: 'sh -c "echo a: b"' }).options, TOKEN);
+  assert.ok(html.includes(`<dd>/Users/owner/Application${SHOWN_SPACE}Support/settings.json</dd>`));
+  assert.ok(html.includes(`<div class="value-text">sh${SHOWN_SPACE}-c${SHOWN_SPACE}&quot;echo${SHOWN_SPACE}a:<wbr>${SHOWN_SPACE}b&quot;</div>`));
+  const shownTexts = [...html.matchAll(/<(?:dd|div class="value-text")>(.*?)<\/(?:dd|div)>/g)].map((match) => match[1]!.replaceAll(SHOWN_SPACE, ''));
+  assert.equal(shownTexts.length, 4);
+  for (const shown of shownTexts) assert.doesNotMatch(shown, /\s/);
+  assert.match(html, /<p class="note">Claude runs this command/);
 });
 
 test('a press counts only from the review page of this window: right origin, path and token, and a button that exists', () => {

@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import type { OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
 import { OWNER_CONFIRM_CSP, ownerConfirmReviewUrl } from '../src/main/ownerConfirmPage.ts';
-import { answerFromReview, PRESS_GUARD_MS, REVIEW_WEB_PREFERENCES, reviewPages, serveReviews, type ReviewKey, type ReviewWindow } from '../src/main/ownerConfirmReview.ts';
+import { answerFromReview, newReviewToken, PRESS_GUARD_MS, REVIEW_WEB_PREFERENCES, reviewPages, reviewWindowOptions, serveReviews, type ReviewKey, type ReviewWindow } from '../src/main/ownerConfirmReview.ts';
 
 const TOKEN = 'c'.repeat(32);
 const OPTIONS: OwnerDialogOptions = { message: 'Confirm it', lines: [], buttons: ['Not now', 'Use this value'], defaultId: 0, cancelId: 0 };
@@ -27,6 +27,11 @@ class FakeWindow extends EventEmitter {
     this.shown = true;
   }
   destroy(): void {
+    if (this.destroyed > 0) throw new Error('Object has been destroyed');
+    this.destroyed += 1;
+    this.emit('closed');
+  }
+  closeByOwner(): void {
     this.destroyed += 1;
     this.emit('closed');
   }
@@ -63,8 +68,9 @@ function openReview(prepare: (window: FakeWindow) => void = () => {}) {
     return prevented;
   };
   const show = () => window.emit('ready-to-show');
+  const mouse = (type: string) => window.webContents.emit('input-event', {}, { type });
   const events = (name: string) => logged.filter(([event]) => event === name).map(([, data]) => data);
-  return { window, clock, settled, navigate, key, show, events, pagesClosed: () => pagesClosed };
+  return { window, clock, settled, navigate, key, mouse, show, events, pagesClosed: () => pagesClosed };
 }
 
 test('the review window loads the page of its token and is shown only when the page is ready', async () => {
@@ -95,27 +101,38 @@ test('a press of Use this value after the guard confirms once: the page is close
 
 test('every navigation is stopped, whether it is a press, an early press or anything else', async () => {
   const review = openReview();
-  assert.equal(review.navigate(PRESS_CONFIRM), 1);
   review.show();
   assert.equal(review.navigate('https://example.com/'), 1);
   assert.equal(review.navigate(`app://owner-confirm/answer?token=${'d'.repeat(32)}&button=1`), 1);
-  assert.equal(review.navigate(PRESS_CONFIRM), 1);
   assert.equal(await review.settled(), 'open');
   assert.deepEqual(review.events('owner_confirm.navigation_denied'), [{ how: 'navigation' }, { how: 'navigation' }]);
-  assert.equal(review.events('owner_confirm.early_press_ignored').length, 2);
   assert.equal(review.window.destroyed, 0);
+  assert.equal(review.navigate(PRESS_CONFIRM), 1);
+  assert.equal(await review.settled(), 0);
+  assert.equal(review.navigate(PRESS_CONFIRM), 1);
 });
 
-test('Use this value does not count before the window is shown or inside the guard; Not now counts at once', async () => {
+test('a press of Use this value before the window is shown or inside the guard answers Not now; Not now counts at once', async () => {
+  assert.equal(PRESS_GUARD_MS, 600);
+  const unseen = openReview();
+  unseen.clock.at += PRESS_GUARD_MS * 10;
+  unseen.navigate(PRESS_CONFIRM);
+  assert.equal(await unseen.settled(), 0);
+  assert.deepEqual(unseen.events('owner_confirm.answered'), [{ how: 'early_press', button: 0 }]);
+
   const early = openReview();
-  early.navigate(PRESS_CONFIRM);
   early.show();
   early.clock.at += PRESS_GUARD_MS - 1;
   early.navigate(PRESS_CONFIRM);
-  assert.equal(await early.settled(), 'open');
-  early.clock.at += 1;
-  early.navigate(PRESS_CONFIRM);
-  assert.equal(await early.settled(), 1);
+  assert.equal(await early.settled(), 0);
+  assert.deepEqual(early.events('owner_confirm.answered'), [{ how: 'early_press', button: 0 }]);
+  assert.equal(early.window.destroyed, 1);
+
+  const patient = openReview();
+  patient.show();
+  patient.clock.at += PRESS_GUARD_MS;
+  patient.navigate(PRESS_CONFIRM);
+  assert.equal(await patient.settled(), 1);
 
   const refused = openReview();
   refused.show();
@@ -133,12 +150,68 @@ test('keys inside the guard never reach the page and start the guard again, so a
   assert.equal(review.key({ key: 'Tab' }), 1);
   review.clock.at += PRESS_GUARD_MS - 1;
   assert.equal(review.key({ key: 'Enter' }), 1);
-  review.navigate(PRESS_CONFIRM);
   assert.equal(await review.settled(), 'open');
   review.clock.at += PRESS_GUARD_MS;
   for (const key of ['Tab', 'Enter', ' ', 'ArrowRight']) assert.equal(review.key({ key }), 0, key);
   assert.equal(review.key({ key: 'Tab', type: 'keyUp' }), 0);
   assert.equal(await review.settled(), 'open');
+});
+
+test('a mouse button that goes down inside the guard starts the guard again, so a press held across its end does not confirm', async () => {
+  const held = openReview();
+  held.mouse('mouseDown');
+  held.show();
+  held.clock.at += PRESS_GUARD_MS - 200;
+  held.mouse('mouseDown');
+  held.clock.at += 400;
+  held.navigate(PRESS_CONFIRM);
+  assert.equal(await held.settled(), 0);
+  assert.deepEqual(held.events('owner_confirm.answered'), [{ how: 'early_press', button: 0 }]);
+
+  const late = openReview();
+  late.show();
+  late.clock.at += PRESS_GUARD_MS - 200;
+  late.mouse('mouseMove');
+  late.mouse('mouseUp');
+  late.clock.at += 200;
+  late.mouse('mouseDown');
+  late.navigate(PRESS_CONFIRM);
+  assert.equal(await late.settled(), 1);
+});
+
+test('a window the owner closed is not destroyed a second time', async () => {
+  const review = openReview();
+  review.show();
+  review.window.closeByOwner();
+  assert.equal(await review.settled(), 0);
+  assert.equal(review.window.destroyed, 1);
+});
+
+test('the review window is a fixed-size modal sheet that starts hidden, in the review session, with no script', () => {
+  const parent = { name: 'main window' };
+  const reviewSession = { name: 'review session' };
+  assert.deepEqual(reviewWindowOptions('Confirm it', parent, reviewSession), {
+    parent,
+    modal: true,
+    width: 560,
+    height: 520,
+    show: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    title: 'Confirm it',
+    webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false, session: reviewSession },
+  });
+  const alone = reviewWindowOptions('Confirm it', null, reviewSession);
+  assert.equal('parent' in alone, false);
+  assert.equal('modal' in alone, false);
+});
+
+test('each review gets its own 128-bit token', () => {
+  const tokens = new Set(Array.from({ length: 200 }, () => newReviewToken()));
+  assert.equal(tokens.size, 200);
+  for (const token of tokens) assert.match(token, /^[0-9a-f]{32}$/);
 });
 
 test('Escape and any typed character answer Not now at any time; a shortcut with a modifier does not', async () => {
