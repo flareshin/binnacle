@@ -22,11 +22,19 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - The command palette lists Settings.
 - An Artifacts tab in the side panel lists the selected worktree's new and changed result files (markdown, text, page source and images), newest first, and shows one in the panel: markdown drawn without HTML, text as plain text, images fitted to the panel.
 - HTML and SVG in the Artifacts tab open as a picture of the page, drawn by a hidden window with scripts off, every request refused and DNS prefetching off, with `Rendered | Source` to switch and a larger view. A file over 4 MB, or a page that takes longer than 5 s to draw, is shown as source with the reason.
+- The View menu has Show Gate (`⌥⌘1`), Show Delivery (`⌥⌘2`) and Show Artifacts (`⌥⌘3`); the command palette lists them too.
+- The confirmation window lists the characters outside printable ASCII in a path or value as code points, under it.
 
 ### Changed
 
+- Your confirmations (data directories, plugin directories, pinned credential helpers) are asked again once after this version, because their records now carry a keyed check. A release build keeps the key through the macOS Keychain, so macOS may show a Keychain prompt the first time and again after an update; `docs/HANDS-ON-TESTING.md` says when to allow it.
+- A moved submodule commit shows as one changed file, so a worktree with one cannot be removed until it is committed or reset. Changes inside a submodule's checkout still do not show.
+- Markdown is read in a worker and drawn when the result arrives; a document that takes too long, or would draw far more than it holds, is shown as plain text. Refresh tries it again.
+- The confirmation window can grow to 770 px and never taller than the screen.
+- A failed New Worktree says when git left the branch behind.
+- The type check runs on TypeScript 7.
 - An update is installed by a separate helper after binnacle has exited, not by the running app. The staged bundle is checked again at quit, a failed install is shown at the next start, and a stalled download is stopped.
-- The confirmation window can grow to 640 px so its warning lines stay in view, and a plain file extension no longer counts as mixing Hangul and Latin letters.
+- A plain file extension no longer counts as mixing Hangul and Latin letters.
 - A turn you stopped ends with "Stopped." instead of claude's diagnostic.
 - One permission card per tool call: when claude asks through both the hook and the permission callback, both wait on the same card and one answer settles both.
 - When every keel check passes, the keel sheet leaves out the install text, commands and buttons.
@@ -44,6 +52,10 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - The confirmation window warns when a value runs past its box, and when a name mixes Hangul and Latin letters.
 - The log no longer keeps what an agent ran: a tool is logged by name with the kind and length of its target, and claude's stderr by its length and a first line with credential shapes hidden.
 - A permission answer is shared only with a request for the same tool and the same input.
+- A partial clone could make the automatic status and gate checks fetch a missing object and so run the repository's own upload-pack command, with no click. git started by binnacle, and git started by keel for binnacle, now never fetches on its own; only New Worktree may, and not through a repository's upload-pack command.
+- Update downloads check every redirect before following it (https only, at most five, no loop) and send no cookies or saved logins.
+- The install helper recognises the old and the new app by inode, so a folder planted where one of them is moved to is not opened in its place.
+- A confirmation record written by another process is not taken as your confirmation.
 
 ### Fixed
 
