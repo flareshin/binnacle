@@ -1,4 +1,4 @@
-import { ownerWindowBlocks, type OwnerWindowBlock, type OwnerWindowOptions, type OwnerWindowRow } from './ownerWindowPage.ts';
+import { ownerWindowBlocks, type OwnerWindowBlock, type OwnerWindowOptions, type OwnerWindowRow, type OwnerWindowValue } from './ownerWindowPage.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
 
 export const DIGEST_PREFIX_CHARS = 12;
@@ -66,7 +66,7 @@ export function pluginDirsDialog(pending: { file: string; value: string }): Owne
 }
 
 function ownerDialog(name: string, file: string, value: string, extraRows: OwnerWindowRow[], confirmText: string): OwnerDialog {
-  const fileRows = [{ key: 'file', value: file }, ...extraRows];
+  const fileRows: OwnerWindowRow[] = [{ key: 'file', value: file, underReview: true }, ...extraRows];
   const assessed = assessValue(value);
   if (assessed.kind === 'too_long') {
     return refusedDialog(name, ownerWindowBlocks(...fileRows, `Value too long to review here (${assessed.length} chars). Shorten it in settings.`));
@@ -76,9 +76,9 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
     return refusedDialog(
       name,
       ownerWindowBlocks(
-        ...fileRows,
-        { key: 'value', value: shown.text },
         ...reviewWarnings(shown),
+        ...fileRows,
+        valueUnderReview(shown),
         `This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`,
       ),
     );
@@ -91,15 +91,19 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
       `Confirm ${name}`,
       CONFIRM_BUTTONS,
       ownerWindowBlocks(
-        ...fileRows,
-        { key: 'value', value: shown.text },
         ...reviewWarnings(shown),
         ...(assessed.mayBeEncodedSecret ? [ENCODED_WARNING] : []),
+        ...fileRows,
         { key: 'SHA-256', value: `${digestPrefix(value)}…` },
+        valueUnderReview(shown),
         confirmText,
       ),
     ),
   };
+}
+
+function valueUnderReview(shown: ReviewText): OwnerWindowValue {
+  return { kind: 'value', label: 'value', text: shown.text };
 }
 
 function refusedDialog(name: string, blocks: OwnerWindowBlock[]): OwnerDialog {

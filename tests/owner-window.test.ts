@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { askInOwnerWindow, type OwnerWindowHandle, type OwnerWindowPage } from '../src/main/ownerWindow.ts';
+import { askInOwnerWindow, PRESS_GUARD_MS, type KeyHandling, type OwnerWindowHandle, type OwnerWindowKey, type OwnerWindowPage } from '../src/main/ownerWindow.ts';
 import { ownerWindowAnswer, ownerWindowBlocks, ownerWindowHeight, ownerWindowHtml, ownerWindowText, type OwnerWindowOptions } from '../src/main/ownerWindowPage.ts';
 
 const TOKEN = '3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d';
@@ -9,7 +9,10 @@ const CONFIRM: OwnerWindowOptions = { type: 'warning', message: 'Confirm apiKeyH
 
 class FakeWindow implements OwnerWindowHandle {
   navigate: (url: string) => void = () => {};
-  keyDown: (key: string) => void = () => {};
+  key: (key: OwnerWindowKey) => KeyHandling = () => 'pass';
+  press: () => void = () => {};
+  shown: () => void = () => {};
+  focus: () => void = () => {};
   gone: (reason: string) => void = () => {};
   closes = 0;
   loads = 0;
@@ -17,8 +20,20 @@ class FakeWindow implements OwnerWindowHandle {
   onNavigate(listener: (url: string) => void) {
     this.navigate = listener;
   }
-  onKeyDown(listener: (key: string) => void) {
-    this.keyDown = listener;
+  onKeyDown(listener: (key: OwnerWindowKey) => KeyHandling) {
+    this.key = listener;
+  }
+  onPress(listener: () => void) {
+    this.press = listener;
+  }
+  onShown(listener: () => void) {
+    this.shown = listener;
+  }
+  onFocus(listener: () => void) {
+    this.focus = listener;
+  }
+  keyDown(key: string, modifiers: Partial<OwnerWindowKey> = {}): KeyHandling {
+    return this.key({ key, control: false, meta: false, alt: false, ...modifiers });
   }
   onGone(listener: (reason: string) => void) {
     this.gone = listener;
@@ -39,9 +54,10 @@ function answerUrl(page: OwnerWindowPage, answer: string): string {
   return `${action}?answer=${answer}`;
 }
 
-function ask(options: OwnerWindowOptions = CONFIRM, window = new FakeWindow()) {
+function askJustOpened(options: OwnerWindowOptions = CONFIRM, window = new FakeWindow()) {
   const pages: OwnerWindowPage[] = [];
   const logged: Array<[string, unknown]> = [];
+  const clock = { ms: 1000 };
   const answer = askInOwnerWindow(
     {
       appCss: '.btn-ui{}',
@@ -49,11 +65,20 @@ function ask(options: OwnerWindowOptions = CONFIRM, window = new FakeWindow()) {
         pages.push(page);
         return window;
       },
+      now: () => clock.ms,
       log: (event, fields) => logged.push([event, fields]),
     },
     options,
   );
-  return { window, pages, logged, answer };
+  const closedAs = () => logged.filter(([event]) => event === 'owner_window.closed').map(([, fields]) => fields);
+  return { window, pages, logged, answer, clock, closedAs };
+}
+
+function ask(options: OwnerWindowOptions = CONFIRM, window = new FakeWindow()) {
+  const asked = askJustOpened(options, window);
+  window.shown();
+  asked.clock.ms += PRESS_GUARD_MS;
+  return asked;
 }
 
 test('the page shows the message, key and value rows as the sheets draw them, prose as sheet text and one submit button per label, with the default button focused', () => {
@@ -197,12 +222,16 @@ test('every way the window can go without a button answers with the cancel butto
   }
 });
 
-test('a navigation that is not an answer, an answer URL without this window\'s token, and any key but Escape, leave the window open', async () => {
+test('a navigation that is not an answer, an answer URL without this window\'s token, and after the wait Enter, Tab, Space, a shortcut and a mouse press, leave the window open', async () => {
   const { window, pages, logged, answer } = ask();
   window.navigate('https://example.com/?answer=1');
   window.navigate(answerUrl(pages[0]!, '9'));
   window.navigate(`${ANSWER_URL}?answer=1`);
-  window.keyDown('Enter');
+  assert.equal(window.keyDown('Enter'), 'pass');
+  assert.equal(window.keyDown('Tab'), 'pass');
+  assert.equal(window.keyDown(' '), 'pass');
+  assert.equal(window.keyDown('c', { meta: true }), 'pass');
+  window.press();
   assert.equal(window.closes, 0);
   assert.deepEqual(logged, Array(3).fill(['owner_window.navigation_denied', undefined]));
   window.navigate(answerUrl(pages[0]!, '0'));
@@ -216,6 +245,7 @@ test('a window that cannot open answers with the cancel button instead of hangin
       open: () => {
         throw new Error('no display');
       },
+      now: () => 0,
       log: () => {},
     },
     { ...CONFIRM, buttons: ['Use this value', 'Not now'], cancelId: 1 },
@@ -244,4 +274,143 @@ test('a load that fails inside the call that starts it still answers with the ca
 
 test('the page builder refuses a token that could break out of the form action', () => {
   for (const token of ['', 'short', 'a"><script>alert(1)</script>0000', 'x'.repeat(65)]) assert.throws(() => ownerWindowHtml(CONFIRM, '', token), /answer token/, token);
+});
+
+const USE_THIS_VALUE = '1';
+
+test('a decision window answers the cancel button to a confirm press, a mouse press or a touch that comes before it is shown or inside 600 ms of being shown', async () => {
+  for (const early of [(window: FakeWindow, page: OwnerWindowPage) => window.navigate(answerUrl(page, USE_THIS_VALUE)), (window: FakeWindow) => window.press()]) {
+    for (const shownFor of [null, 0, PRESS_GUARD_MS - 1]) {
+      const { window, pages, answer, clock, closedAs } = askJustOpened();
+      if (shownFor !== null) {
+        window.shown();
+        clock.ms += shownFor;
+      }
+      early(window, pages[0]!);
+      assert.equal(await answer, 0, `shown for ${shownFor}`);
+      assert.deepEqual(closedAs(), [{ reason: 'early_press', answer: 0 }]);
+    }
+  }
+});
+
+test('600 ms after the window is shown a confirm press confirms, also when the mouse button went down after the wait and stayed down', async () => {
+  const { window, pages, answer, clock, closedAs } = askJustOpened();
+  window.shown();
+  clock.ms += PRESS_GUARD_MS;
+  window.press();
+  clock.ms += 5000;
+  window.navigate(answerUrl(pages[0]!, USE_THIS_VALUE));
+  assert.equal(await answer, 1);
+  assert.deepEqual(closedAs(), [{ reason: 'button', answer: 1 }]);
+});
+
+test('a press of the cancel button inside the wait is an ordinary answer', async () => {
+  const { window, pages, answer, closedAs } = askJustOpened();
+  window.shown();
+  window.navigate(answerUrl(pages[0]!, '0'));
+  assert.equal(await answer, 0);
+  assert.deepEqual(closedAs(), [{ reason: 'button', answer: 0 }]);
+});
+
+test('a key inside the wait is swallowed and starts the wait again, so Tab then Enter cannot confirm before 600 quiet ms', async () => {
+  const { window, pages, answer, clock } = askJustOpened();
+  window.shown();
+  clock.ms += PRESS_GUARD_MS - 100;
+  assert.equal(window.keyDown('Tab'), 'swallow');
+  clock.ms += PRESS_GUARD_MS - 100;
+  assert.equal(window.keyDown('Enter'), 'swallow');
+  assert.equal(window.keyDown(' '), 'swallow');
+  assert.equal(window.closes, 0);
+  clock.ms += PRESS_GUARD_MS - 1;
+  window.navigate(answerUrl(pages[0]!, USE_THIS_VALUE));
+  assert.equal(await answer, 0);
+});
+
+test('a key before the window is shown is swallowed and does not start the wait', async () => {
+  const { window, pages, answer, clock } = askJustOpened();
+  assert.equal(window.keyDown('Tab'), 'swallow');
+  clock.ms += PRESS_GUARD_MS + 100;
+  window.navigate(answerUrl(pages[0]!, USE_THIS_VALUE));
+  assert.equal(await answer, 0);
+});
+
+test('the wait starts again when the window gets focus, so a window that opened behind another app is not past its wait when the owner returns', async () => {
+  const { window, pages, answer, clock } = askJustOpened();
+  window.focus();
+  window.shown();
+  clock.ms += 60_000;
+  window.focus();
+  clock.ms += PRESS_GUARD_MS - 1;
+  window.navigate(answerUrl(pages[0]!, USE_THIS_VALUE));
+  assert.equal(await answer, 0);
+
+  const later = askJustOpened();
+  later.window.shown();
+  later.clock.ms += 60_000;
+  later.window.focus();
+  later.clock.ms += PRESS_GUARD_MS;
+  later.window.navigate(answerUrl(later.pages[0]!, USE_THIS_VALUE));
+  assert.equal(await later.answer, 1);
+});
+
+test('a typed character answers the cancel button of a decision window at any time; Space, a key with a modifier and a named key do not', async () => {
+  for (const typed of ['y', 'Y', '1', '\u00e9', '\u{1F600}']) {
+    const { window, answer, closedAs } = ask();
+    assert.equal(window.keyDown(typed), 'swallow');
+    assert.equal(await answer, 0, typed);
+    assert.deepEqual(closedAs(), [{ reason: 'typed', answer: 0 }]);
+  }
+  const { window } = ask();
+  for (const [key, modifiers] of [[' ', {}], ['y', { meta: true }], ['y', { control: true }], ['y', { alt: true }], ['Tab', {}], ['ArrowDown', {}], ['F1', {}]] as const) window.keyDown(key, modifiers);
+  assert.equal(window.closes, 0);
+});
+
+test('a window with only its cancel button has no wait: keys pass, a press or a typed character changes nothing and the button answers at once', async () => {
+  const closeOnly: OwnerWindowOptions = { ...CONFIRM, type: 'none', buttons: ['Close'] };
+  const { window, pages, answer, closedAs } = askJustOpened(closeOnly);
+  assert.equal(window.keyDown('Enter'), 'pass');
+  assert.equal(window.keyDown('y'), 'pass');
+  window.press();
+  window.shown();
+  window.press();
+  assert.equal(window.closes, 0);
+  window.navigate(answerUrl(pages[0]!, '0'));
+  assert.equal(await answer, 0);
+  assert.deepEqual(closedAs(), [{ reason: 'button', answer: 0 }]);
+});
+
+test('Escape is swallowed and answers the cancel button before the window is shown, inside the wait and after it', async () => {
+  for (const when of ['hidden', 'inside', 'after'] as const) {
+    const { window, answer, clock } = askJustOpened();
+    if (when !== 'hidden') window.shown();
+    if (when === 'after') clock.ms += PRESS_GUARD_MS;
+    assert.equal(window.keyDown('Escape'), 'swallow');
+    assert.equal(await answer, 0, when);
+  }
+});
+
+test('a review row and the value box draw every space as a mark with a break after it and leave no space character; an ordinary row keeps its spaces', () => {
+  const options: OwnerWindowOptions = {
+    ...CONFIRM,
+    blocks: ownerWindowBlocks({ key: 'file', value: '/Users/owner/My Files/settings.json', underReview: true }, { key: 'command', value: 'keel approve rv-1' }, { kind: 'value', label: 'value', text: 'echo a  b <i>' }),
+  };
+  const html = ownerWindowHtml(options, '', TOKEN);
+  const mark = '<span class="space-mark">\u2423</span><wbr>';
+  assert.ok(html.includes(`<span class="kv-v owner-window-review">/Users/owner/My${mark}Files/settings.json</span>`));
+  assert.ok(html.includes('<span class="kv-v">keel approve rv-1</span>'));
+  assert.ok(html.includes(`<div class="owner-window-value"><div class="kv-k"><span class="neutral-mark" aria-hidden="true">\u25c7</span> value</div><div class="owner-window-value-text">echo${mark}a${mark}${mark}b${mark}&lt;i&gt;</div></div>`));
+  assert.equal(ownerWindowText(options.blocks), 'file: /Users/owner/My Files/settings.json\ncommand: keel approve rv-1\nvalue: echo a  b <i>');
+});
+
+test('a long review row counts three lines and half of a fourth, which shows it is cut, and a long value box eight, so the window keeps room for what follows them', () => {
+  const sized = (...items: Parameters<typeof ownerWindowBlocks>) => ownerWindowHeight({ ...CONFIRM, blocks: ownerWindowBlocks(...items) });
+  const row = { key: 'value', value: '/bin/helper' };
+  const four = [row, row, row, row];
+  const reviewRow = (value: string) => ({ key: 'file', value, underReview: true as const });
+  const box = (text: string) => ({ kind: 'value' as const, label: 'value', text });
+  assert.equal(sized(...four, reviewRow('x'.repeat(2000))) - sized(...four, reviewRow('/a')), 2 * 16 + 8);
+  assert.equal(sized(...four, reviewRow('x'.repeat(3 * 62))) - sized(...four, reviewRow('/a')), 2 * 16);
+  assert.equal(sized(...four, box('x'.repeat(66 * 2))) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box('x'.repeat(4096))) - sized(...four, box('x')), 7 * 16);
+  assert.equal(sized(...four, box('x')) - sized(...four), 46 + 16);
 });

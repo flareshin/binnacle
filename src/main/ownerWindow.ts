@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Logger } from './log.ts';
 import { ownerWindowAnswer, ownerWindowHeight, ownerWindowHtml, OWNER_WINDOW_WIDTH, type OwnerWindowOptions } from './ownerWindowPage.ts';
 
+export const PRESS_GUARD_MS = 600;
 const CANCEL_KEY = 'Escape';
 
 export interface OwnerWindowPage {
@@ -10,9 +11,21 @@ export interface OwnerWindowPage {
   height: number;
 }
 
+export interface OwnerWindowKey {
+  key: string;
+  control: boolean;
+  meta: boolean;
+  alt: boolean;
+}
+
+export type KeyHandling = 'pass' | 'swallow';
+
 export interface OwnerWindowHandle {
   onNavigate(listener: (url: string) => void): void;
-  onKeyDown(listener: (key: string) => void): void;
+  onKeyDown(listener: (key: OwnerWindowKey) => KeyHandling): void;
+  onPress(listener: () => void): void;
+  onShown(listener: () => void): void;
+  onFocus(listener: () => void): void;
   onGone(listener: (reason: string) => void): void;
   load(): void;
   close(): void;
@@ -21,6 +34,7 @@ export interface OwnerWindowHandle {
 export interface OwnerWindowDeps {
   appCss: string;
   open(page: OwnerWindowPage): OwnerWindowHandle;
+  now(): number;
   log: Logger;
 }
 
@@ -43,15 +57,45 @@ export function askInOwnerWindow(deps: OwnerWindowDeps, options: OwnerWindowOpti
       resolve(answer);
       handle.close();
     };
+    const asksForDecision = options.buttons.some((_label, index) => index !== options.cancelId);
+    let quietSince: number | null = null;
+    const restartWait = () => {
+      if (quietSince !== null) quietSince = deps.now();
+    };
+    const insideWait = () => asksForDecision && (quietSince === null || deps.now() - quietSince < PRESS_GUARD_MS);
+
     handle.onNavigate((url) => {
       const answer = ownerWindowAnswer(url, options.buttons.length, answerToken);
       if (answer === null) deps.log('owner_window.navigation_denied');
+      else if (answer !== options.cancelId && insideWait()) settle(options.cancelId, 'early_press');
       else settle(answer, 'button');
     });
     handle.onKeyDown((key) => {
-      if (key === CANCEL_KEY) settle(options.cancelId, 'escape');
+      if (key.key === CANCEL_KEY) {
+        settle(options.cancelId, 'escape');
+        return 'swallow';
+      }
+      if (!asksForDecision) return 'pass';
+      if (isTypedCharacter(key)) {
+        settle(options.cancelId, 'typed');
+        return 'swallow';
+      }
+      if (!insideWait()) return 'pass';
+      restartWait();
+      return 'swallow';
     });
+    handle.onPress(() => {
+      if (insideWait()) settle(options.cancelId, 'early_press');
+    });
+    handle.onShown(() => {
+      quietSince = deps.now();
+    });
+    handle.onFocus(restartWait);
     handle.onGone((reason) => settle(options.cancelId, reason));
     handle.load();
   });
+}
+
+function isTypedCharacter(key: OwnerWindowKey): boolean {
+  return !key.control && !key.meta && !key.alt && key.key !== ' ' && [...key.key].length === 1;
 }

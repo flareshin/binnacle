@@ -354,7 +354,7 @@ function focusNoticeTarget(window: BrowserWindow | null, target: NoticeTarget): 
 }
 
 function askOwner(parent: BrowserWindow | null, options: OwnerWindowOptions, log: Logger): Promise<number> {
-  return askInOwnerWindow({ appCss, open: (page) => openOwnerWindow(parent, page), log }, options);
+  return askInOwnerWindow({ appCss, open: (page) => openOwnerWindow(parent, page), now: () => performance.now(), log }, options);
 }
 
 async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {

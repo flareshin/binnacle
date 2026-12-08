@@ -106,6 +106,8 @@ button:disabled {
 .chat-input,
 dialog.sheet,
 .owner-window-content,
+.owner-window-review,
+.owner-window-value-text,
 .field select::picker(select),
 .chat-scroll,
 .diff-body,
@@ -2486,6 +2488,34 @@ body.owner-window {
   white-space: pre-wrap;
   word-break: normal;
   overflow-wrap: anywhere;
+}
+
+.owner-window-review {
+  max-height: 56px;
+  overflow-y: auto;
+}
+
+.owner-window-value {
+  padding: 5px 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.owner-window-value-text {
+  max-height: 142px;
+  margin-top: 5px;
+  padding: 6px 8px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+  line-height: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.space-mark {
+  color: var(--text-muted);
 }
 
 .panel-tabs {

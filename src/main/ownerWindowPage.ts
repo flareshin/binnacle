@@ -1,9 +1,16 @@
 export interface OwnerWindowRow {
   key: string;
   value: string;
+  underReview?: true;
 }
 
-export type OwnerWindowBlock = { kind: 'rows'; rows: OwnerWindowRow[] } | { kind: 'text'; text: string };
+export interface OwnerWindowValue {
+  kind: 'value';
+  label: string;
+  text: string;
+}
+
+export type OwnerWindowBlock = { kind: 'rows'; rows: OwnerWindowRow[] } | { kind: 'text'; text: string } | OwnerWindowValue;
 
 export interface OwnerWindowOptions {
   type: 'none' | 'warning' | 'refused';
@@ -36,6 +43,14 @@ const ROW_KEY_MAX_WIDTH = CONTENT_WIDTH / 2;
 const TEXT_MARGIN = 6;
 const TEXT_LINE_HEIGHT = 19;
 const TEXT_CHARS_PER_LINE = 72;
+const REVIEW_ROW_MAX_LINES = 3;
+const CUT_LINE_HEIGHT = 8;
+const VALUE_BOX_MAX_LINES = 8;
+const VALUE_BOX_FRAME_HEIGHT = 46;
+const VALUE_BOX_CHARS_PER_LINE = 66;
+const SPACE_MARK = '<span class="space-mark">\u2423</span><wbr>';
+
+const NEUTRAL_MARK = '<span class="neutral-mark" aria-hidden="true">◇</span>';
 
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -78,11 +93,12 @@ export function ownerWindowHeight(options: OwnerWindowOptions): number {
   return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, FRAME_HEIGHT + titleHeight + contentHeight));
 }
 
-export function ownerWindowBlocks(...items: Array<OwnerWindowRow | string>): OwnerWindowBlock[] {
+export function ownerWindowBlocks(...items: Array<OwnerWindowRow | OwnerWindowValue | string>): OwnerWindowBlock[] {
   const blocks: OwnerWindowBlock[] = [];
   for (const item of items) {
     const last = blocks.at(-1);
     if (typeof item === 'string') blocks.push({ kind: 'text', text: item });
+    else if ('kind' in item) blocks.push(item);
     else if (last?.kind === 'rows') last.rows.push(item);
     else blocks.push({ kind: 'rows', rows: [item] });
   }
@@ -90,7 +106,7 @@ export function ownerWindowBlocks(...items: Array<OwnerWindowRow | string>): Own
 }
 
 export function ownerWindowText(blocks: readonly OwnerWindowBlock[]): string {
-  return blocks.flatMap((block) => (block.kind === 'rows' ? block.rows.map((row) => `${row.key}: ${row.value}`) : [block.text])).join('\n');
+  return blocks.flatMap((block) => (block.kind === 'rows' ? block.rows.map((row) => `${row.key}: ${row.value}`) : [block.kind === 'value' ? `${block.label}: ${block.text}` : block.text])).join('\n');
 }
 
 function badgeHtml(type: OwnerWindowOptions['type']): string {
@@ -100,15 +116,24 @@ function badgeHtml(type: OwnerWindowOptions['type']): string {
 
 function blockHtml(block: OwnerWindowBlock): string {
   if (block.kind === 'text') return `<p class="sheet-text">${escapeHtml(block.text)}</p>`;
+  if (block.kind === 'value') {
+    return `<div class="owner-window-value"><div class="kv-k">${NEUTRAL_MARK} ${escapeHtml(block.label)}</div><div class="owner-window-value-text">${reviewTextHtml(block.text)}</div></div>`;
+  }
   return `<div class="owner-window-rows">${block.rows.map(rowHtml).join('')}</div>`;
 }
 
 function rowHtml(row: OwnerWindowRow): string {
-  return `<div class="kv-row"><span class="kv-k"><span class="neutral-mark" aria-hidden="true">◇</span> ${escapeHtml(row.key)}</span><span class="kv-v">${escapeHtml(row.value)}</span></div>`;
+  const value = row.underReview ? `<span class="kv-v owner-window-review">${reviewTextHtml(row.value)}</span>` : `<span class="kv-v">${escapeHtml(row.value)}</span>`;
+  return `<div class="kv-row"><span class="kv-k">${NEUTRAL_MARK} ${escapeHtml(row.key)}</span>${value}</div>`;
+}
+
+function reviewTextHtml(text: string): string {
+  return escapeHtml(text).replaceAll(' ', SPACE_MARK);
 }
 
 function blockHeight(block: OwnerWindowBlock, next: OwnerWindowBlock | undefined): number {
   if (block.kind === 'rows') return block.rows.reduce((height, row) => height + rowHeight(row), 0);
+  if (block.kind === 'value') return VALUE_BOX_FRAME_HEIGHT + Math.min(VALUE_BOX_MAX_LINES, wordWrappedLines(block.text, VALUE_BOX_CHARS_PER_LINE)) * ROW_LINE_HEIGHT;
   const marginBelow = next?.kind === 'text' ? 0 : TEXT_MARGIN;
   return TEXT_MARGIN + linesAt(block.text, TEXT_CHARS_PER_LINE) * TEXT_LINE_HEIGHT + marginBelow;
 }
@@ -117,7 +142,9 @@ function rowHeight(row: OwnerWindowRow): number {
   const keyWidth = Math.min(ROW_KEY_MAX_WIDTH, (row.key.length + ROW_KEY_MARK_CHARS) * ROW_CHAR_WIDTH);
   const keyLines = linesAt(row.key, Math.floor(ROW_KEY_MAX_WIDTH / ROW_CHAR_WIDTH) - ROW_KEY_MARK_CHARS);
   const valueLines = wordWrappedLines(row.value, Math.floor((CONTENT_WIDTH - ROW_GAP - keyWidth) / ROW_CHAR_WIDTH));
-  return ROW_HEIGHT + (Math.max(keyLines, valueLines) - 1) * ROW_LINE_HEIGHT;
+  const cut = row.underReview === true && valueLines > REVIEW_ROW_MAX_LINES;
+  const shownValueLines = cut ? REVIEW_ROW_MAX_LINES : valueLines;
+  return ROW_HEIGHT + (Math.max(keyLines, shownValueLines) - 1) * ROW_LINE_HEIGHT + (cut ? CUT_LINE_HEIGHT : 0);
 }
 
 function wordWrappedLines(text: string, charsPerLine: number): number {
