@@ -49,3 +49,10 @@ test('the keel install and update scripts ship outside the asar next to the libr
     { from: 'resources/keel-setup-lib.sh', to: 'keel-setup-lib.sh' },
   ]);
 });
+
+test('the packaged app has its own icon: a whole icns file sits where the builder looks for it', () => {
+  const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { directories: { buildResources: string } };
+  const icon = readFileSync(path.join(REPO, builder.directories.buildResources, 'icon.icns'));
+  assert.equal(icon.subarray(0, 4).toString('latin1'), 'icns');
+  assert.equal(icon.readUInt32BE(4), icon.length);
+});

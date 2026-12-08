@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a2331"/>
+      <stop offset="1" stop-color="#0a0d13"/>
+    </linearGradient>
+    <linearGradient id="dial" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1119"/>
+      <stop offset="1" stop-color="#141a23"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#plate)"/>
+  <rect x="103" y="103" width="818" height="818" rx="183" fill="none" stroke="#344152" stroke-width="6"/>
+  <circle cx="512" cy="512" r="286" fill="url(#dial)" stroke="#38bdf8" stroke-width="30"/>
+  <g stroke="#a9b4c2" stroke-width="18" stroke-linecap="round">
+    <line x1="512" y1="268" x2="512" y2="316"/>
+    <line x1="512" y1="708" x2="512" y2="756"/>
+    <line x1="268" y1="512" x2="316" y2="512"/>
+    <line x1="708" y1="512" x2="756" y2="512"/>
+  </g>
+  <g transform="rotate(38 512 512)">
+    <polygon points="512,318 566,512 458,512" fill="#38bdf8"/>
+    <polygon points="512,706 566,512 458,512" fill="#e6edf3"/>
+  </g>
+  <circle cx="512" cy="512" r="26" fill="#0d1119" stroke="#e6edf3" stroke-width="10"/>
+</svg>

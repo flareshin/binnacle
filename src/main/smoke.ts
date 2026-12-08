@@ -329,6 +329,18 @@ async function toolTurnScenario(repo: string, context: SmokeContext): Promise<vo
   log('smoke.s15_panels_after_write', { drawerListsFile: await waitForPage(() => pageText(window, '.diff-drawer'), /smoke-written\.txt/), gitCountsFile: await waitForPage(() => pageText(window, '.gp-git'), /2 untracked/), drawer: await pageText(window, '.diff-drawer'), git: await pageText(window, '.gp-git') });
   await captureWindow(window, 'smoke-s15-allowed.png', log);
 
+  const writtenUnderAllowance = path.join(worktree.path, 'smoke-session.txt');
+  const openCard = '.permission-card button:not(:disabled)';
+  await typeInChat(window, 'Use the Write tool to create the file smoke-session.txt in this folder containing the single word hello.');
+  await pressKey(window, 'Enter');
+  log('smoke.s15_session_card', { shown: await waitForElement(window, openCard) });
+  await clickButtonByText(window, openCard, 'Allow for this session');
+  log('smoke.s15_session_allowed', { ended: await turnEnded(), fileExists: existsSync(writtenUnderAllowance) });
+  await typeInChat(window, 'Call the Write tool once more with exactly the same file path and content as your last call, then reply with the single word again.');
+  await pressKey(window, 'Enter');
+  await waitFor(() => chatView(sessions)?.state.phase === 'working', DRIVER_TIMEOUT_MS);
+  log('smoke.s15_session_reused', { ended: await turnEnded(), openCard: await pageText(window, openCard), tail: ((await pageText(window, '.chat-rows')) ?? '').slice(-400) });
+
   await typeInChat(window, 'Write the numbers from 1 to 400 as words, one per line, with no tools.');
   await pressKey(window, 'Enter');
   await waitFor(() => chatView(sessions)?.state.phase === 'working', DRIVER_TIMEOUT_MS);
