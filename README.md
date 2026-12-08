@@ -174,7 +174,7 @@ Other commands:
 
 ## Status
 
-Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude inside a packaged smoke build: menus, an `@file` turn, compaction, restore and resume, permission cards and Stop. A scripted hands-on pass also drove a packaged build ([docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md)). The production download was built, opened from its dmg and started; no chat was driven in it. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
+Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude inside a packaged smoke build: menus, an `@file` turn, compaction, restore and resume, permission cards and Stop. A scripted hands-on pass also drove a packaged build ([docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md)); that pass made no tool call. The production download was built, opened from its dmg and started; no chat was driven in it. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
 ## Documentation
 

@@ -18,7 +18,7 @@ export interface PaletteEntry {
   action: PaletteAction;
 }
 
-const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'focus-terminal', 'previous-worktree', 'next-worktree', 'open-keel-setup'];
+const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'focus-terminal', 'previous-worktree', 'next-worktree', 'open-preferences', 'open-keel-setup'];
 
 export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[]): PaletteEntry[] {
   const commands = PALETTE_COMMANDS.map((command): PaletteEntry => ({ id: `menu:${command}`, label: MENU_ITEMS[command].label, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));

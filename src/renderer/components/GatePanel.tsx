@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { describedTip, tip } from './Tooltip.tsx';
+import { describedTip } from './Tooltip.tsx';
 import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
 import { CHECKING_TEXT, clockTime, gateRowValue, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
@@ -96,7 +96,7 @@ function GitRows({ git }: { git: GitReading }) {
       {git.commits.length > 0 && (
         <ul className="gp-list gp-commits" aria-label="Recent commits">
           {git.commits.map((commit) => (
-            <li key={commit.hash} {...tip(commit.committedAt)}>
+            <li key={commit.hash} {...describedTip(commit.committedAt)}>
               <span className="mono">{commit.hash}</span> {commit.subject}
             </li>
           ))}

@@ -54,7 +54,7 @@ const send = (method, params = {}) => new Promise(resolve => {
 | Narrow window | `Emulation.setDeviceMetricsOverride` (1000 and 850 px cross the rail thresholds in `src/renderer/state/layout.ts`) |
 | Quit | `Browser.close` on the browser socket from `/json/version` |
 
-The owner-confirm sheet is its own page target (its URL contains `owner-confirm`); list the targets again after it opens.
+The owner window is its own page target with a `data:` URL; list the targets again after it opens. (The pass itself drove a build whose confirm sheet had a URL containing `owner-confirm`; that window was removed in the merge of 2026-12-07.)
 
 ## What this cannot test
 

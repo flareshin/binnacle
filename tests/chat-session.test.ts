@@ -417,6 +417,16 @@ test('the model list is read when claude starts, before any turn, and the runnin
   assert.equal(controls.at(-1)!.model, null);
 });
 
+test('a later init with another model updates the running model, while the prompts-off notice is shown once', async () => {
+  const { controls, query, items } = chatHarness({ models: MODELS, permissionPromptsDeniedIn: '/Users/owner/.claude/settings.json' });
+  await flush();
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-opus-x' });
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', model: 'claude-haiku-y' });
+  await flush();
+  assert.equal(controls.at(-1)!.runningModel, 'claude-haiku-y');
+  assert.equal(items.filter((item) => item.kind === 'notice' && item.text.includes('denyInsteadOfPrompting')).length, 1);
+});
+
 test('a model the list does not hold never reaches claude; a listed one is set by its value alone and noted in the chat', async () => {
   const { session, controls, query, items } = chatHarness({ models: MODELS });
   await flush();
