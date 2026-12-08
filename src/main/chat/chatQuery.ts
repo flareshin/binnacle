@@ -38,11 +38,15 @@ export function chatQueryOptions(request: ChatQueryRequest): Options {
     systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
     settingSources: [...CHAT_SETTING_SOURCES],
     permissionMode: CHAT_PERMISSION_MODE,
-    canUseTool: (tool, input, { signal, toolUseID, title }) => request.askOwner(tool, input, { signal, toolUseId: toolUseID || null, title: title ?? null }),
+    canUseTool: (tool, input, { signal, toolUseID, title }) => request.askOwner(tool, input, { signal, toolUseId: keyedToolUseId(toolUseID), title: title ?? null }),
     hooks: { PermissionRequest: [{ timeout: OWNER_ANSWER_TIMEOUT_SECONDS, onFailure: 'block', hooks: [ownerAnswerHook(request.askOwner)] }] },
     includeHookEvents: true,
     spawnClaudeCodeProcess: request.spawn,
   };
+}
+
+function keyedToolUseId(toolUseID: string | undefined): string | null {
+  return toolUseID || null;
 }
 
 function ownerAnswerHook(askOwner: AskOwner): HookCallback {
@@ -50,7 +54,7 @@ function ownerAnswerHook(askOwner: AskOwner): HookCallback {
     if (input.hook_event_name !== 'PermissionRequest') return {};
     const toolInput = input.tool_input;
     if (typeof toolInput !== 'object' || toolInput === null || Array.isArray(toolInput)) return permissionDecision({ behavior: 'deny', message: UNREADABLE_TOOL_CALL });
-    return permissionDecision(await askOwner(input.tool_name, toolInput as Record<string, unknown>, { signal, toolUseId: toolUseID || null, title: null }));
+    return permissionDecision(await askOwner(input.tool_name, toolInput as Record<string, unknown>, { signal, toolUseId: keyedToolUseId(toolUseID), title: null }));
   };
 }
 

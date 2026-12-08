@@ -312,25 +312,25 @@ async function toolTurnScenario(repo: string, context: SmokeContext): Promise<vo
   if (!(await waitForElement(window, CHAT_INPUT))) throw new Error('chat input never became ready');
   const written = path.join(worktree.path, 'smoke-written.txt');
   const cardText = () => pageText(window, '.permission-card');
+  const openCard = '.permission-card button:not(:disabled)';
   const turnEnded = () => waitFor(() => chatView(sessions)?.state.phase === 'waiting', CHAT_TURN_TIMEOUT_MS);
 
   await typeInChat(window, 'Use the Write tool to create the file smoke-written.txt in this folder containing the single word hello. If the tool is denied, say DENIED and stop; do not try another way.');
   await pressKey(window, 'Enter');
-  log('smoke.s15_permission_card', { shown: await waitForElement(window, '.permission-card button:not(:disabled)'), cards: await elementCount(window, '.permission-card'), text: await cardText(), phase: chatView(sessions)?.state.phase });
+  log('smoke.s15_permission_card', { shown: await waitForElement(window, openCard), cards: await elementCount(window, '.permission-card'), text: await cardText(), phase: chatView(sessions)?.state.phase });
   await captureWindow(window, 'smoke-s15-permission.png', log);
   await clickButtonByText(window, '.permission-card button', 'Deny');
-  log('smoke.s15_denied', { ended: await turnEnded(), fileExists: existsSync(written), cards: await elementCount(window, '.permission-card'), openCards: await elementCount(window, '.permission-card button:not(:disabled)'), rows: await pageText(window, '.chat-rows') });
+  log('smoke.s15_denied', { ended: await turnEnded(), fileExists: existsSync(written), cards: await elementCount(window, '.permission-card'), openCards: await elementCount(window, openCard), rows: await pageText(window, '.chat-rows') });
 
   await typeInChat(window, 'Now try the same Write once more.');
   await pressKey(window, 'Enter');
-  log('smoke.s15_permission_again', { shown: await waitForElement(window, '.permission-card button:not(:disabled)'), text: await cardText() });
-  await clickButtonByText(window, '.permission-card button:not(:disabled)', 'Allow once');
+  log('smoke.s15_permission_again', { shown: await waitForElement(window, openCard), text: await cardText() });
+  await clickButtonByText(window, openCard, 'Allow once');
   log('smoke.s15_allowed', { ended: await turnEnded(), fileExists: existsSync(written), rows: await pageText(window, '.chat-rows') });
   log('smoke.s15_panels_after_write', { drawerListsFile: await waitForPage(() => pageText(window, '.diff-drawer'), /smoke-written\.txt/), gitCountsFile: await waitForPage(() => pageText(window, '.gp-git'), /2 untracked/), drawer: await pageText(window, '.diff-drawer'), git: await pageText(window, '.gp-git') });
   await captureWindow(window, 'smoke-s15-allowed.png', log);
 
   const writtenUnderAllowance = path.join(worktree.path, 'smoke-session.txt');
-  const openCard = '.permission-card button:not(:disabled)';
   await typeInChat(window, 'Use the Write tool to create the file smoke-session.txt in this folder containing the single word hello.');
   await pressKey(window, 'Enter');
   log('smoke.s15_session_card', { shown: await waitForElement(window, openCard) });

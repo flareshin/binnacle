@@ -44,9 +44,14 @@ export interface ChatSessionDeps {
 
 type AnswerWaiter = (result: PermissionResult) => void;
 
+interface AskedCall {
+  toolUseId: string;
+  toolAndInput: string;
+}
+
 interface PendingCard {
   itemId: string;
-  toolUseId: string | null;
+  call: AskedCall | null;
   waiters: Set<AnswerWaiter>;
 }
 
@@ -64,7 +69,7 @@ export class ChatSession {
   readonly #items = new Map<string, ChatItem>();
   readonly #pending = new Map<string, Pending>();
   readonly #openCardByToolUse = new Map<string, string>();
-  readonly #answerByToolUse = new Map<string, PermissionResult>();
+  readonly #answeredCalls = new Map<string, { toolAndInput: string; result: PermissionResult }>();
   readonly #toolStartedAt = new Map<string, number>();
   readonly #allowedThisSession = new Set<string>();
   readonly #shownDenies = new Set<string>();
@@ -83,6 +88,7 @@ export class ChatSession {
   #authFailed = false;
   #turnAuthFailed = false;
   #stoppedByOwner = false;
+  #stopBeingDelivered = false;
   #notSignedInShown = false;
   #controls: ChatControls = { models: [], commands: [], model: null, effort: null, runningModel: null };
   #listedCommands: unknown = [];
@@ -193,15 +199,18 @@ export class ChatSession {
   }
 
   async stop(): Promise<void> {
-    if (this.#closed || !this.#turnRunning) return;
+    if (this.#closed || !this.#turnRunning || this.#stopBeingDelivered) return;
     this.#cancelPending();
     this.#stoppedByOwner = true;
+    this.#stopBeingDelivered = true;
     this.#deps.log('chat.stop', { sessionId: this.#request.sessionId });
     try {
       await this.#query.interrupt();
     } catch (error) {
       this.#stoppedByOwner = false;
       this.#deps.log('chat.interrupt_failed', { sessionId: this.#request.sessionId, message: errorText(error) });
+    } finally {
+      this.#stopBeingDelivered = false;
     }
   }
 
@@ -437,14 +446,15 @@ export class ChatSession {
 
   #askOwner(tool: string, input: Record<string, unknown>, ask: OwnerAsk): Promise<PermissionResult> {
     if (this.#closed) return Promise.resolve({ behavior: 'deny', message: CANCELLED_BY_STOP });
-    const answered = ask.toolUseId === null ? undefined : this.#answerByToolUse.get(ask.toolUseId);
+    const call = this.#callKeyedByToolUse(tool, input, ask.toolUseId);
+    const answered = call === null ? undefined : this.#answeredCalls.get(call.toolUseId);
     if (answered !== undefined) {
       this.#deps.log('chat.permission_already_answered', { sessionId: this.#request.sessionId, tool });
-      return Promise.resolve(answered);
+      return Promise.resolve(answered.result);
     }
-    const openCard = ask.toolUseId === null ? undefined : this.#pending.get(this.#openCardByToolUse.get(ask.toolUseId) ?? '');
+    const openCard = call === null ? undefined : this.#pending.get(this.#openCardByToolUse.get(call.toolUseId) ?? '');
     if (openCard !== undefined) return this.#waitOnOpenCard(openCard, ask);
-    if (tool === QUESTION_TOOL) return this.#askQuestions(input, ask);
+    if (tool === QUESTION_TOOL) return this.#askQuestions(input, call, ask.signal);
     const target = toolTarget(input);
     const sessionKey = sessionAllowKey(tool, input);
     if (sessionKey !== null && this.#allowedThisSession.has(sessionKey)) {
@@ -453,23 +463,32 @@ export class ChatSession {
     }
     const itemId = this.#newId('p');
     this.#upsert({ kind: 'permission', id: itemId, tool, target, detail: ask.title, input: permissionInputPreview(input), allowSession: sessionKey !== null, resolution: null });
-    return this.#openCard({ kind: 'permission', itemId, sessionKey, toolUseId: ask.toolUseId, waiters: new Set() }, ask.signal);
+    return this.#openCard({ kind: 'permission', itemId, sessionKey, call, waiters: new Set() }, ask.signal);
   }
 
-  #askQuestions(input: Record<string, unknown>, ask: OwnerAsk): Promise<PermissionResult> {
+  #callKeyedByToolUse(tool: string, input: Record<string, unknown>, toolUseId: string | null): AskedCall | null {
+    if (toolUseId === null) return null;
+    const toolAndInput = JSON.stringify([tool, input]);
+    const askedBefore = this.#answeredCalls.get(toolUseId)?.toolAndInput ?? this.#pending.get(this.#openCardByToolUse.get(toolUseId) ?? '')?.call?.toolAndInput;
+    return askedBefore === undefined || askedBefore === toolAndInput ? { toolUseId, toolAndInput } : null;
+  }
+
+  #askQuestions(input: Record<string, unknown>, call: AskedCall | null, signal: AbortSignal): Promise<PermissionResult> {
     const questions = questionsFrom(input);
     if (questions.length === 0 || questions.length > MAX_QUESTIONS) {
+      const denied: PermissionResult = { behavior: 'deny', message: QUESTIONS_OUT_OF_RANGE };
       this.#notice(`Question denied: Claude sent ${questions.length} readable questions; binnacle shows 1 to ${MAX_QUESTIONS}.`);
-      return Promise.resolve({ behavior: 'deny', message: QUESTIONS_OUT_OF_RANGE });
+      if (call !== null) this.#answeredCalls.set(call.toolUseId, { toolAndInput: call.toolAndInput, result: denied });
+      return Promise.resolve(denied);
     }
     const itemId = this.#newId('q');
     this.#upsert({ kind: 'question', id: itemId, questions, answer: null });
-    return this.#openCard({ kind: 'question', itemId, input, toolUseId: ask.toolUseId, waiters: new Set() }, ask.signal);
+    return this.#openCard({ kind: 'question', itemId, input, call, waiters: new Set() }, signal);
   }
 
   #openCard(pending: Pending, signal: AbortSignal): Promise<PermissionResult> {
     this.#pending.set(pending.itemId, pending);
-    if (pending.toolUseId !== null) this.#openCardByToolUse.set(pending.toolUseId, pending.itemId);
+    if (pending.call !== null) this.#openCardByToolUse.set(pending.call.toolUseId, pending.itemId);
     const answer = this.#waitForAnswer(pending, signal);
     this.#refreshState();
     return answer;
@@ -485,7 +504,8 @@ export class ChatSession {
   #waitForAnswer(pending: Pending, signal: AbortSignal): Promise<PermissionResult> {
     return new Promise((resolve) => {
       pending.waiters.add(resolve);
-      signal.addEventListener('abort', () => this.#withdraw(pending, resolve), { once: true });
+      if (signal.aborted) this.#withdraw(pending, resolve);
+      else signal.addEventListener('abort', () => this.#withdraw(pending, resolve), { once: true });
     });
   }
 
@@ -516,9 +536,9 @@ export class ChatSession {
 
   #answer(pending: Pending, result: PermissionResult): void {
     this.#pending.delete(pending.itemId);
-    if (pending.toolUseId !== null) {
-      this.#openCardByToolUse.delete(pending.toolUseId);
-      this.#answerByToolUse.set(pending.toolUseId, result);
+    if (pending.call !== null) {
+      this.#openCardByToolUse.delete(pending.call.toolUseId);
+      this.#answeredCalls.set(pending.call.toolUseId, { toolAndInput: pending.call.toolAndInput, result });
     }
     const waiters = [...pending.waiters];
     pending.waiters.clear();

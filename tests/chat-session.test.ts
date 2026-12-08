@@ -775,3 +775,68 @@ test('Stop marks only the turn it stopped: a failed interrupt, a stopped turn th
   await flush();
   assert.deepEqual(lastNoticeText(idle.items), shown);
 });
+
+test('an answer is reused only for the same tool and input: another call under an answered or open tool-use id gets its own card', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('list');
+  const listed = query.ask('Bash', { command: 'ls' }, undefined, 'toolu_same');
+  await flush();
+  session.answerPermission('p2', 'allow_once');
+  assert.deepEqual(await listed.result, { behavior: 'allow' });
+
+  const removal = query.ask('Bash', { command: 'rm -rf /tmp/x' }, undefined, 'toolu_same');
+  await flush();
+  assert.deepEqual(openPermissionCards(items).map((card) => card.id), ['p3']);
+  const write = query.ask('Write', { file_path: '/etc/x', content: '' }, 'Claude wants to write /etc/x', 'toolu_same');
+  await flush();
+  assert.deepEqual(openPermissionCards(items).map((card) => [card.id, card.kind === 'permission' && card.detail]), [['p3', null], ['p4', 'Claude wants to write /etc/x']]);
+  session.answerPermission('p3', 'deny');
+  session.answerPermission('p4', 'deny');
+  assert.deepEqual(await removal.result, { behavior: 'deny', message: DENIED_BY_OWNER });
+  assert.deepEqual(await write.result, { behavior: 'deny', message: DENIED_BY_OWNER });
+});
+
+test('a question outside the shown range asked through both paths is denied on both with one notice', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('ask');
+  const throughHook = query.askThroughHook('AskUserQuestion', { questions: [] }, 'toolu_q0');
+  const throughCallback = query.ask('AskUserQuestion', { questions: [] }, undefined, 'toolu_q0');
+  assert.deepEqual(await throughCallback.result, { behavior: 'deny', message: QUESTIONS_OUT_OF_RANGE });
+  assert.deepEqual(await throughHook.result, { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: QUESTIONS_OUT_OF_RANGE } } });
+  assert.equal(items.filter((item) => item.kind === 'notice' && item.text.startsWith('Question denied')).length, 1);
+});
+
+test('a request claude had already withdrawn when it arrived opens no card that waits, and two requests with no tool-use id get a card each', async () => {
+  const { session, query, items, states } = chatHarness();
+  session.send('write');
+  const withdrawn = new AbortController();
+  withdrawn.abort();
+  const options = chatQueryOptions(query.request);
+  const write = { file_path: '/repos/scratch/a.txt', content: 'hello' };
+  assert.deepEqual(await options.canUseTool!('Write', write, { signal: withdrawn.signal, toolUseID: 'toolu_gone', requestId: 'r' }), { behavior: 'deny', message: CANCELLED_BY_STOP, interrupt: true });
+  assert.deepEqual(openPermissionCards(items), []);
+  assert.deepEqual(states.at(-1), { phase: 'working' });
+
+  void query.ask('Write', write, undefined, '');
+  void query.askThroughHook('Write', write, undefined);
+  await flush();
+  assert.equal(openPermissionCards(items).length, 2);
+});
+
+test('a second Stop while the first is still being delivered is ignored, so a first interrupt that fails late cannot unmark a stop that worked', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('count');
+  let failFirst: (error: Error) => void = () => {};
+  query.interruptResult = new Promise((_resolve, reject) => (failFirst = reject));
+  const first = session.stop();
+  const second = session.stop();
+  await second;
+  assert.equal(query.interrupts, 1);
+  failFirst(new Error('interrupt refused'));
+  await first;
+  await session.stop();
+  assert.equal(query.interrupts, 2);
+  query.emit({ type: 'result', subtype: 'error_during_execution', errors: ['ede'] });
+  await flush();
+  assert.deepEqual(lastNoticeText(items), 'Stopped.');
+});

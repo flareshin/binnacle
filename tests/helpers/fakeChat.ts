@@ -48,6 +48,7 @@ export class FakeQuery implements ChatQuery {
   readonly modelCalls: Array<string | undefined> = [];
   readonly flagCalls: unknown[] = [];
   rejectControl: Error | null = null;
+  interruptResult: Promise<undefined> | null = null;
   #failure: Error | null = null;
   #toolUseCount = 0;
   readonly request: ChatQueryRequest;
@@ -59,7 +60,9 @@ export class FakeQuery implements ChatQuery {
   }
   interrupt(): Promise<undefined> {
     this.interrupts += 1;
-    return this.rejectControl ? Promise.reject(this.rejectControl) : Promise.resolve(undefined);
+    const result = this.interruptResult ?? Promise.resolve(undefined);
+    this.interruptResult = null;
+    return this.rejectControl ? Promise.reject(this.rejectControl) : result;
   }
   close(): void {
     this.closed += 1;
