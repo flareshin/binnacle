@@ -10,6 +10,7 @@ const ENCODED_WARNING = 'Contains a long encoded string that may be a secret.';
 const NON_ASCII_WARNING = 'Contains non-ASCII characters (shown escaped). Check the path carefully.';
 const EDGE_SPACE_WARNING = 'Starts or ends with a space (shown escaped).';
 const FILE_WARNING = 'The file path contains unusual characters (shown escaped).';
+const HANGUL_SYLLABLES = /[\uAC00-\uD7A3]|[\u1100-\u1112][\u1161-\u1175][\u11A8-\u11C2]?/g;
 const MAX_REVIEWABLE_CHARS = 1024;
 const FIRST_PRINTABLE = 0x20;
 const LAST_PRINTABLE = 0x7e;
@@ -67,7 +68,7 @@ export function pluginDirsDialog(pending: { file: string; value: string }): Owne
 }
 
 function ownerDialog(name: string, file: string, value: string, extraRows: OwnerWindowRow[], confirmText: string): OwnerDialog {
-  const shownFile = escapedForReview(file);
+  const shownFile = escapedForReview(file, HANGUL_SYLLABLES);
   const fileWarnings = shownFile.escaped || shownFile.edgeSpace ? [FILE_WARNING] : [];
   const fileRows: OwnerWindowRow[] = [{ key: 'file', value: shownFile.text, underReview: true }, ...extraRows];
   const assessed = assessValue(value);
@@ -168,7 +169,11 @@ function reviewWarnings(shown: ReviewText): string[] {
   return [...(shown.escaped ? [NON_ASCII_WARNING] : []), ...(shown.edgeSpace ? [EDGE_SPACE_WARNING] : [])];
 }
 
-function escapedForReview(text: string): ReviewText {
+function escapedForReview(text: string, shownAsItIs: RegExp | null = null): ReviewText {
+  const kept = new Set<number>();
+  for (const run of shownAsItIs ? text.matchAll(shownAsItIs) : []) {
+    for (let index = run.index; index < run.index + run[0].length; index++) kept.add(index);
+  }
   const innerStart = text.length - text.replace(/^ +/, '').length;
   const innerEnd = text.replace(/ +$/, '').length;
   let shown = '';
@@ -178,8 +183,9 @@ function escapedForReview(text: string): ReviewText {
   for (const char of text) {
     const codePoint = char.codePointAt(0)!;
     const atEdge = char === ' ' && (at < innerStart || at >= innerEnd);
+    const keptAsItIs = kept.has(at);
     at += char.length;
-    if (!atEdge && codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE && char !== '\\') {
+    if (!atEdge && ((codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE && char !== '\\') || keptAsItIs)) {
       shown += char;
       continue;
     }

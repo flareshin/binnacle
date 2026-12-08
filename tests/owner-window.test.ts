@@ -389,16 +389,16 @@ test('Escape is swallowed and answers the cancel button before the window is sho
   }
 });
 
-test('a review row and the value box draw every space as a mark with a break after it and leave no space character; an ordinary row keeps its spaces', () => {
+test('a review row and the value box show their text as it is, spaces included, with no mark drawn for a space', () => {
   const options: OwnerWindowOptions = {
     ...CONFIRM,
     blocks: ownerWindowBlocks({ key: 'file', value: '/Users/owner/My Files/settings.json', underReview: true }, { key: 'command', value: 'keel approve rv-1' }, { kind: 'value', label: 'value', text: 'echo a  b <i>' }),
   };
   const html = ownerWindowHtml(options, '', TOKEN);
-  const mark = '<span class="space-mark">\u2423</span><wbr>';
-  assert.ok(html.includes(`<span class="kv-v owner-window-review">/Users/owner/My${mark}Files/settings.json</span>`));
+  assert.ok(html.includes(`<span class="kv-v owner-window-review">/Users/owner/My Files/settings.json</span>`));
+  assert.ok(!html.includes('space-mark') && !html.includes('\u2423') && !html.includes('<wbr>'));
   assert.ok(html.includes('<span class="kv-v">keel approve rv-1</span>'));
-  assert.ok(html.includes(`<div class="owner-window-value"><div class="kv-k"><span class="neutral-mark" aria-hidden="true">\u25c7</span> value</div><div class="owner-window-value-text">echo${mark}a${mark}${mark}b${mark}&lt;i&gt;</div></div>`));
+  assert.ok(html.includes(`<div class="owner-window-value"><div class="kv-k"><span class="neutral-mark" aria-hidden="true">\u25c7</span> value</div><div class="owner-window-value-text">echo a  b &lt;i&gt;</div></div>`));
   assert.equal(ownerWindowText(options.blocks), 'file: /Users/owner/My Files/settings.json\ncommand: keel approve rv-1\nvalue: echo a  b <i>');
 });
 
@@ -415,7 +415,7 @@ test('a long review row counts three lines and half of a fourth, which shows it 
   assert.equal(sized(...four, box('x')) - sized(...four), 46 + 16);
 });
 
-test('review text is sized with every space as a drawn mark that a line can break after, so a run of spaces counts the lines it fills', () => {
+test('the height counts the lines a value wraps into: a run of spaces hangs at the end of its line, a line breaks where Chromium breaks after a hyphen or question mark, and a Hangul letter takes two cells', () => {
   const sized = (...items: Parameters<typeof ownerWindowBlocks>) => ownerWindowHeight({ ...CONFIRM, blocks: ownerWindowBlocks(...items) });
   const row = { key: 'value', value: '/bin/helper' };
   const four = [row, row, row, row];
@@ -423,8 +423,8 @@ test('review text is sized with every space as a drawn mark that a line can brea
   const reviewRow = (value: string) => ({ key: 'file', value, underReview: true as const });
   assert.equal(sized(...four, box('x'.repeat(66))), sized(...four, box('x')));
   assert.equal(sized(...four, box('x'.repeat(67))) - sized(...four, box('x')), 16);
-  assert.equal(sized(...four, box(`a${' '.repeat(66 * 3)}b`)) - sized(...four, box('x')), 3 * 16);
-  assert.equal(sized(...four, box(' '.repeat(1024))) - sized(...four, box('x')), 7 * 16);
+  assert.equal(sized(...four, box(`a${' '.repeat(66 * 3)}b`)) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box(' '.repeat(1024))), sized(...four, box('x')));
   assert.equal(sized(...four, box('ab '.repeat(22 * 4))) - sized(...four, box('x')), 3 * 16);
   assert.equal(sized(...four, box(`${'a'.repeat(40)} ${'b'.repeat(30)} ${'c'.repeat(60)}`)) - sized(...four, box('x')), 2 * 16);
   assert.equal(sized(...four, box(`aaaaa?${'b'.repeat(70)}`)) - sized(...four, box('x')), 2 * 16);
@@ -445,7 +445,11 @@ test('review text is sized with every space as a drawn mark that a line can brea
   assert.equal(sized(...four, box(`aaaa?-/${'b'.repeat(90)}`)) - sized(...four, box('x')), 2 * 16);
   const literalMark = `${'x'.repeat(30)} ${'a'.repeat(22)}\u2423${'b'.repeat(10)} ${'q'.repeat(45)}`;
   assert.equal(sized(...four, { key: 'value', value: literalMark }) - sized(...four, { key: 'value', value: '/a' }), 2 * 16);
-  assert.equal(sized(...four, reviewRow(' '.repeat(400))) - sized(...four, reviewRow('/a')), 2 * 16 + 8);
+  assert.equal(sized(...four, reviewRow(' '.repeat(400))), sized(...four, reviewRow('/a')));
+  assert.equal(sized(...four, box('\uac00'.repeat(33))), sized(...four, box('x')));
+  assert.equal(sized(...four, box('\uac00'.repeat(34))) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box(`${'a'.repeat(60)}\ud55c\uae00\ud3f4\ub354\uc774\ub984`)) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box(`/Users/\uc0ac\uc6a9\uc790/${'\ud3f4\ub354'.repeat(40)}`)) - sized(...four, box('x')), 2 * 16);
   assert.equal(sized(...four, { key: 'file', value: `a${' '.repeat(400)}b` }) - sized(...four, { key: 'file', value: 'a b' }), 16);
 });
 

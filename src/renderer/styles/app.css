@@ -2514,10 +2514,6 @@ body.owner-window {
   overflow-wrap: anywhere;
 }
 
-.space-mark {
-  color: var(--text-muted);
-}
-
 .panel-tabs {
   display: flex;
   gap: 4px;

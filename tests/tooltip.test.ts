@@ -107,11 +107,11 @@ test('the terminal scrollbar thumb is the app scroll thumb color in both themes'
   assert.equal(DARK_TERMINAL_THEME.scrollbarSliderBackground?.toLowerCase(), `${dark}80`);
 });
 
-test('a review row and the value box scroll inside their own height, the row ending in half a line so a cut path shows, and a space mark is drawn in a text colour', () => {
+test('a review row and the value box scroll inside their own height, the row ending in half a line so a cut path shows', () => {
   assert.match(rule('.owner-window-review'), /max-height: 56px;\n  overflow-y: auto;/);
   assert.match(rule('.owner-window-value-text'), /max-height: 142px;/);
   assert.match(rule('.owner-window-value-text'), /overflow-y: auto;/);
   assert.match(rule('.owner-window-value-text'), /white-space: pre-wrap;\n  overflow-wrap: anywhere;/);
-  assert.equal(rule('.space-mark'), '\n.space-mark {\n  color: var(--text-muted);');
-  assert.equal([...CSS.matchAll(/space-mark|owner-window-review|owner-window-value-text/g)].length, 5);
+  assert.equal([...CSS.matchAll(/owner-window-review|owner-window-value-text/g)].length, 4);
+  assert.ok(!CSS.includes('space-mark'));
 });

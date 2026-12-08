@@ -48,18 +48,13 @@ const CUT_LINE_HEIGHT = 8;
 const VALUE_BOX_MAX_LINES = 8;
 const VALUE_BOX_FRAME_HEIGHT = 46;
 const VALUE_BOX_CHARS_PER_LINE = 66;
-const MARK_GLYPH = '\u2423';
+const HANGUL = String.raw`ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿`;
+const HANGUL_CELLS = 2;
 const HELD_SIGN = /\?(?=[?)"'/!.,:;\]}])|-(?=[?)/!.,:;$\]}])/.source;
 const BREAKING_SIGN = /\?(?![?)"'/!.,:;\]}])|-(?![?)/!.,:;$\]}])/.source;
-const ROW_PIECES = breakPieces('');
-const REVIEW_PIECES = breakPieces(MARK_GLYPH);
-
-function breakPieces(alwaysBreaks: string): RegExp {
-  const word = `(?:[^\\s?${alwaysBreaks}-]|${HELD_SIGN})`;
-  const breaker = alwaysBreaks ? `${BREAKING_SIGN}|${alwaysBreaks}` : BREAKING_SIGN;
-  return new RegExp(`\\s+|${word}*(?:${breaker})|${word}+`, 'g');
-}
-const SPACE_MARK = `<span class="space-mark">${MARK_GLYPH}</span><wbr>`;
+const WORD_PART = `(?:[^\\s?${HANGUL}-]|${HELD_SIGN})`;
+const BREAK_PIECES = new RegExp(`\\s+|[${HANGUL}]|${WORD_PART}*(?:${BREAKING_SIGN})|${WORD_PART}+`, 'g');
+const HANGUL_LETTER = new RegExp(`[${HANGUL}]`, 'g');
 
 const NEUTRAL_MARK = '<span class="neutral-mark" aria-hidden="true">◇</span>';
 
@@ -128,23 +123,20 @@ function badgeHtml(type: OwnerWindowOptions['type']): string {
 function blockHtml(block: OwnerWindowBlock): string {
   if (block.kind === 'text') return `<p class="sheet-text">${escapeHtml(block.text)}</p>`;
   if (block.kind === 'value') {
-    return `<div class="owner-window-value"><div class="kv-k">${NEUTRAL_MARK} ${escapeHtml(block.label)}</div><div class="owner-window-value-text">${reviewTextHtml(block.text)}</div></div>`;
+    return `<div class="owner-window-value"><div class="kv-k">${NEUTRAL_MARK} ${escapeHtml(block.label)}</div><div class="owner-window-value-text">${escapeHtml(block.text)}</div></div>`;
   }
   return `<div class="owner-window-rows">${block.rows.map(rowHtml).join('')}</div>`;
 }
 
 function rowHtml(row: OwnerWindowRow): string {
-  const value = row.underReview ? `<span class="kv-v owner-window-review">${reviewTextHtml(row.value)}</span>` : `<span class="kv-v">${escapeHtml(row.value)}</span>`;
+  const value = row.underReview ? `<span class="kv-v owner-window-review">${escapeHtml(row.value)}</span>` : `<span class="kv-v">${escapeHtml(row.value)}</span>`;
   return `<div class="kv-row"><span class="kv-k">${NEUTRAL_MARK} ${escapeHtml(row.key)}</span>${value}</div>`;
 }
 
-function reviewTextHtml(text: string): string {
-  return escapeHtml(text).replaceAll(' ', SPACE_MARK);
-}
 
 function blockHeight(block: OwnerWindowBlock, next: OwnerWindowBlock | undefined): number {
   if (block.kind === 'rows') return block.rows.reduce((height, row) => height + rowHeight(row), 0);
-  if (block.kind === 'value') return VALUE_BOX_FRAME_HEIGHT + Math.min(VALUE_BOX_MAX_LINES, reviewTextLines(block.text, VALUE_BOX_CHARS_PER_LINE)) * ROW_LINE_HEIGHT;
+  if (block.kind === 'value') return VALUE_BOX_FRAME_HEIGHT + Math.min(VALUE_BOX_MAX_LINES, wordWrappedLines(block.text, VALUE_BOX_CHARS_PER_LINE)) * ROW_LINE_HEIGHT;
   const marginBelow = next?.kind === 'text' ? 0 : TEXT_MARGIN;
   return TEXT_MARGIN + linesAt(block.text, TEXT_CHARS_PER_LINE) * TEXT_LINE_HEIGHT + marginBelow;
 }
@@ -153,36 +145,33 @@ function rowHeight(row: OwnerWindowRow): number {
   const keyWidth = Math.min(ROW_KEY_MAX_WIDTH, (row.key.length + ROW_KEY_MARK_CHARS) * ROW_CHAR_WIDTH);
   const keyLines = linesAt(row.key, Math.floor(ROW_KEY_MAX_WIDTH / ROW_CHAR_WIDTH) - ROW_KEY_MARK_CHARS);
   const valueChars = Math.floor((CONTENT_WIDTH - ROW_GAP - keyWidth) / ROW_CHAR_WIDTH);
-  const valueLines = row.underReview ? reviewTextLines(row.value, valueChars) : wordWrappedLines(row.value, valueChars);
+  const valueLines = wordWrappedLines(row.value, valueChars);
   const cut = row.underReview === true && valueLines > REVIEW_ROW_MAX_LINES;
   const shownValueLines = cut ? REVIEW_ROW_MAX_LINES : valueLines;
   return ROW_HEIGHT + (Math.max(keyLines, shownValueLines) - 1) * ROW_LINE_HEIGHT + (cut ? CUT_LINE_HEIGHT : 0);
 }
 
-function reviewTextLines(text: string, charsPerLine: number): number {
-  return wrappedLines(text.replaceAll(' ', MARK_GLYPH), charsPerLine, REVIEW_PIECES);
-}
-
 function wordWrappedLines(text: string, charsPerLine: number): number {
-  return wrappedLines(text, charsPerLine, ROW_PIECES);
-}
-
-function wrappedLines(text: string, charsPerLine: number, pieces: RegExp): number {
   let lines = 1;
   let used = 0;
-  for (const piece of text.match(pieces) ?? []) {
+  for (const piece of text.match(BREAK_PIECES) ?? []) {
+    const width = cells(piece);
     if (/^\s/.test(piece)) {
-      used += piece.length;
+      used += width;
       continue;
     }
-    if (used > 0 && used + piece.length > charsPerLine) {
+    if (used > 0 && used + width > charsPerLine) {
       lines++;
       used = 0;
     }
-    lines += Math.ceil(piece.length / charsPerLine) - 1;
-    used += piece.length % charsPerLine || charsPerLine;
+    lines += Math.ceil(width / charsPerLine) - 1;
+    used += width % charsPerLine || charsPerLine;
   }
   return lines;
+}
+
+function cells(text: string): number {
+  return text.length + (text.match(HANGUL_LETTER)?.length ?? 0) * (HANGUL_CELLS - 1);
 }
 
 function linesAt(text: string, charsPerLine: number): number {

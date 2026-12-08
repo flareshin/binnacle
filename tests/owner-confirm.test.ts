@@ -298,3 +298,24 @@ test('a file path with a tab, a line break, a lookalike letter, a direction mark
   const refused = credentialHelperDialog({ file: '/a\tb', key: 'apiKeyHelper', value: fakeAnthropicKey('api03', 'AbC_dEf', '123xyz') });
   assert.equal(textOf(refused).split('\n')[0], fileWarning);
 });
+
+test('a file path with Hangul syllables, composed or as the jamo that compose one, is shown as it is with no warning; a lone jamo that can pass for a Latin letter or a sign, a Hangul filler, another script and Hangul in the value are still escaped', () => {
+  const fileWarning = 'The file path contains unusual characters (shown escaped).';
+  const fileLine = (dialog: OwnerDialog) => textOf(dialog).split('\n').find((line) => line.startsWith('file: '));
+  const withFile = (file: string) => credentialHelperDialog({ file, key: 'apiKeyHelper', value: '/bin/helper' });
+  const composed = withFile('/Users/\uc0ac\uc6a9\uc790/\ud55c\uae00 \ud3f4\ub354/.claude/settings.json');
+  assert.equal(fileLine(composed), 'file: /Users/\uc0ac\uc6a9\uc790/\ud55c\uae00 \ud3f4\ub354/.claude/settings.json');
+  assert.ok(!textOf(composed).includes(fileWarning));
+  const decomposed = withFile('/Users/\u1109\u1161\u110b\u116d\u11bc\u110c\u1161/settings.json');
+  assert.equal(fileLine(decomposed), 'file: /Users/\u1109\u1161\u110b\u116d\u11bc\u110c\u1161/settings.json');
+  assert.equal('\u1109\u1161\u110b\u116d\u11bc\u110c\u1161'.normalize('NFC'), '\uc0ac\uc6a9\uc790');
+  assert.ok(!textOf(decomposed).includes(fileWarning));
+  for (const [hidden, escape] of [['\u3163', '\\u{3163}'], ['\u3161', '\\u{3161}'], ['\u3147', '\\u{3147}'], ['\u1175', '\\u{1175}'], ['\u110b', '\\u{110B}'], ['\u3164', '\\u{3164}'], ['\u115f', '\\u{115F}'], ['\u1160', '\\u{1160}'], ['\u3130', '\\u{3130}'], ['\u6f22', '\\u{6F22}'], ['\u0456', '\\u{0456}']] as const) {
+    const shown = withFile(`/Users/\uc0ac${hidden}/settings.json`);
+    assert.equal(fileLine(shown), `file: /Users/\uc0ac${escape}/settings.json`, escape);
+    assert.equal(textOf(shown).split('\n')[0], fileWarning, escape);
+  }
+  const inValue = credentialHelperDialog({ file: '/Users/owner/settings.json', key: 'apiKeyHelper', value: '/bin/\ud55c\uae00' });
+  assert.ok(textOf(inValue).includes('value: /bin/\\u{D55C}\\u{AE00}'));
+  assert.equal(textOf(inValue).split('\n')[0], 'Contains non-ASCII characters (shown escaped). Check the path carefully.');
+});
