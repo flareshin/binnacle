@@ -1,0 +1,77 @@
+import { lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import path from 'node:path';
+
+export const APP_BUNDLE_NAME = 'binnacle.app';
+export const STAGING_PREFIX = '.binnacle-update-';
+export const PREVIOUS_BUNDLE_NAME = '.binnacle-previous.app';
+const DITTO = '/usr/bin/ditto';
+const PLUTIL = '/usr/bin/plutil';
+const CODESIGN = '/usr/bin/codesign';
+const TRANSLOCATED = '/AppTranslocation/';
+const MOUNTED_VOLUMES = '/Volumes/';
+
+export type RunTool = (file: string, args: readonly string[]) => Promise<{ exitCode: number; stdout: string }>;
+
+export type InstallPlace = { kind: 'ok'; bundle: string; parent: string } | { kind: 'unsupported'; reason: 'not_a_bundle' | 'translocated' | 'on_a_volume' | 'not_writable' };
+
+export type BundleFailure = 'extract_failed' | 'unexpected_contents' | 'not_a_real_bundle' | 'other_app' | 'other_version' | 'signature_broken';
+
+export type StagedBundle = { kind: 'staged'; bundle: string; stagingDir: string } | { kind: 'failed'; reason: BundleFailure };
+
+export interface ExpectedBundle {
+  bundleId: string;
+  version: string;
+}
+
+export function installPlace(executable: string, canWrite: (target: string) => boolean): InstallPlace {
+  const bundle = path.dirname(path.dirname(path.dirname(executable)));
+  if (path.basename(bundle) !== APP_BUNDLE_NAME || path.basename(path.dirname(executable)) !== 'MacOS') return { kind: 'unsupported', reason: 'not_a_bundle' };
+  if (bundle.includes(TRANSLOCATED)) return { kind: 'unsupported', reason: 'translocated' };
+  if (bundle.startsWith(MOUNTED_VOLUMES)) return { kind: 'unsupported', reason: 'on_a_volume' };
+  const parent = path.dirname(bundle);
+  if (!canWrite(parent) || !canWrite(bundle)) return { kind: 'unsupported', reason: 'not_writable' };
+  return { kind: 'ok', bundle, parent };
+}
+
+export async function stageBundle(zipFile: string, stagingDir: string, expected: ExpectedBundle, run: RunTool): Promise<StagedBundle> {
+  const staged = await checkedBundle(zipFile, stagingDir, expected, run);
+  if (staged.kind === 'failed') await rm(stagingDir, { recursive: true, force: true });
+  return staged;
+}
+
+export async function swapBundles(installed: string, staged: string): Promise<void> {
+  const previous = path.join(path.dirname(installed), PREVIOUS_BUNDLE_NAME);
+  await rm(previous, { recursive: true, force: true });
+  await rename(installed, previous);
+  try {
+    await rename(staged, installed);
+  } catch (error) {
+    await rename(previous, installed);
+    throw error;
+  }
+}
+
+export async function removeUpdateLeftovers(parent: string): Promise<string[]> {
+  const leftovers = (await readdir(parent)).filter((name) => name === PREVIOUS_BUNDLE_NAME || name.startsWith(STAGING_PREFIX));
+  for (const name of leftovers) await rm(path.join(parent, name), { recursive: true, force: true });
+  return leftovers;
+}
+
+async function checkedBundle(zipFile: string, stagingDir: string, expected: ExpectedBundle, run: RunTool): Promise<StagedBundle> {
+  await mkdir(stagingDir, { mode: 0o700 });
+  if ((await run(DITTO, ['-x', '-k', zipFile, stagingDir])).exitCode !== 0) return { kind: 'failed', reason: 'extract_failed' };
+  const entries = await readdir(stagingDir);
+  if (entries.length !== 1 || entries[0] !== APP_BUNDLE_NAME) return { kind: 'failed', reason: 'unexpected_contents' };
+  const bundle = path.join(stagingDir, APP_BUNDLE_NAME);
+  if (!(await lstat(bundle)).isDirectory()) return { kind: 'failed', reason: 'not_a_real_bundle' };
+  const plist = path.join(bundle, 'Contents', 'Info.plist');
+  if ((await plistValue(run, plist, 'CFBundleIdentifier')) !== expected.bundleId) return { kind: 'failed', reason: 'other_app' };
+  if ((await plistValue(run, plist, 'CFBundleShortVersionString')) !== expected.version) return { kind: 'failed', reason: 'other_version' };
+  if ((await run(CODESIGN, ['--verify', '--deep', '--strict', bundle])).exitCode !== 0) return { kind: 'failed', reason: 'signature_broken' };
+  return { kind: 'staged', bundle, stagingDir };
+}
+
+async function plistValue(run: RunTool, plist: string, key: string): Promise<string | null> {
+  const read = await run(PLUTIL, ['-extract', key, 'raw', '-o', '-', plist]);
+  return read.exitCode === 0 ? read.stdout.trim() : null;
+}

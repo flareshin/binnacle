@@ -1,0 +1,132 @@
+import { mkdir, rm } from 'node:fs/promises';
+import path from 'node:path';
+import type { UpdateState } from '../../shared/update.ts';
+import type { Logger } from '../log.ts';
+import { stageBundle, swapBundles, STAGING_PREFIX, type InstallPlace, type RunTool } from './bundle.ts';
+import { downloadVerified, fetchSmall, type DownloadResult, type FetchUrl } from './download.ts';
+import { judgeManifest, MAX_MANIFEST_BYTES, type RunningApp, type UpdateManifest } from './manifest.ts';
+
+export const MANIFEST_NAME = 'update.json';
+export const SIGNATURE_NAME = 'update.json.sig';
+const MAX_SIGNATURE_BYTES = 1024;
+const HTTP_NOT_FOUND = '404';
+const PROGRESS_STEP_BYTES = 2 * 1024 * 1024;
+
+export interface UpdaterDeps {
+  releaseKeys: readonly string[];
+  feedBase: string;
+  running: RunningApp;
+  place: InstallPlace | { kind: 'unsupported'; reason: 'development_build' };
+  downloadDir: string;
+  fetchUrl: FetchUrl;
+  run: RunTool;
+  now: () => number;
+  newId: () => string;
+  onChange: (state: UpdateState) => void;
+  log: Logger;
+}
+
+export type SwapOutcome = 'swapped' | 'nothing_to_install' | 'failed';
+
+export class Updater {
+  readonly #deps: UpdaterDeps;
+  #state: UpdateState;
+  #staged: string | null = null;
+  #installOnQuit = false;
+
+  constructor(deps: UpdaterDeps) {
+    this.#deps = deps;
+    this.#state = initialState(deps);
+  }
+
+  state(): UpdateState {
+    return this.#state;
+  }
+
+  async check(): Promise<void> {
+    const { place } = this.#deps;
+    const busy = this.#state.phase === 'checking' || this.#state.phase === 'downloading' || this.#state.phase === 'ready';
+    if (this.#state.phase === 'off' || busy || place.kind !== 'ok') return;
+    this.#set({ phase: 'checking' });
+    try {
+      await this.#checkAndStage(place.parent);
+    } catch (error) {
+      this.#fail('check', error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  requestInstallOnQuit(): boolean {
+    if (this.#state.phase !== 'ready') return false;
+    this.#installOnQuit = true;
+    return true;
+  }
+
+  async swapIfRequested(): Promise<SwapOutcome> {
+    const { place, log } = this.#deps;
+    if (!this.#installOnQuit || this.#staged === null || place.kind !== 'ok') return 'nothing_to_install';
+    try {
+      await swapBundles(place.bundle, this.#staged);
+    } catch (error) {
+      log('update.swap_failed', { message: error instanceof Error ? error.message : String(error) });
+      this.#installOnQuit = false;
+      return 'failed';
+    }
+    log('update.swapped', { bundle: place.bundle });
+    return 'swapped';
+  }
+
+  async #checkAndStage(parent: string): Promise<void> {
+    const { feedBase, fetchUrl, releaseKeys, running, now } = this.#deps;
+    const manifestBytes = await fetchSmall(fetchUrl, `${feedBase}/latest/download/${MANIFEST_NAME}`, MAX_MANIFEST_BYTES);
+    if ('kind' in manifestBytes) return this.#feedUnreachable(manifestBytes);
+    const signature = await fetchSmall(fetchUrl, `${feedBase}/latest/download/${SIGNATURE_NAME}`, MAX_SIGNATURE_BYTES);
+    if ('kind' in signature) return this.#feedUnreachable(signature);
+    const verdict = judgeManifest(manifestBytes, Buffer.from(signature).toString('utf8'), releaseKeys, running);
+    if (verdict.kind === 'refused') return this.#fail('verify', verdict.reason);
+    if (verdict.kind === 'current') return this.#set({ phase: 'idle', checkedAt: now(), foundNothing: false });
+    await this.#downloadAndStage(verdict.manifest, parent);
+  }
+
+  async #downloadAndStage(manifest: UpdateManifest, parent: string): Promise<void> {
+    const { feedBase, fetchUrl, run, running, downloadDir, newId, log } = this.#deps;
+    await rm(downloadDir, { recursive: true, force: true });
+    await mkdir(downloadDir, { recursive: true, mode: 0o700 });
+    const zipFile = path.join(downloadDir, manifest.zipName);
+    let reported = 0;
+    this.#set({ phase: 'downloading', version: manifest.version, receivedBytes: 0, totalBytes: manifest.zipSize });
+    const saved = await downloadVerified(fetchUrl, `${feedBase}/download/v${manifest.version}/${manifest.zipName}`, zipFile, { size: manifest.zipSize, sha512: manifest.zipSha512 }, (receivedBytes) => {
+      if (receivedBytes - reported < PROGRESS_STEP_BYTES && receivedBytes !== manifest.zipSize) return;
+      reported = receivedBytes;
+      this.#set({ phase: 'downloading', version: manifest.version, receivedBytes, totalBytes: manifest.zipSize });
+    });
+    if (saved.kind === 'failed') return this.#fail('download', `${saved.reason}: ${saved.detail}`);
+    const staged = await stageBundle(zipFile, path.join(parent, `${STAGING_PREFIX}${newId()}`), { bundleId: running.bundleId, version: manifest.version }, run);
+    await rm(downloadDir, { recursive: true, force: true });
+    if (staged.kind === 'failed') return this.#fail('verify', staged.reason);
+    this.#staged = staged.bundle;
+    log('update.ready', { version: manifest.version });
+    this.#set({ phase: 'ready', version: manifest.version, notes: manifest.notes });
+  }
+
+  #feedUnreachable(result: DownloadResult): void {
+    if (result.kind !== 'failed') return;
+    if (result.reason === 'http_status' && result.detail === HTTP_NOT_FOUND) return this.#set({ phase: 'idle', checkedAt: this.#deps.now(), foundNothing: true });
+    this.#fail('check', `${result.reason}: ${result.detail}`);
+  }
+
+  #fail(step: 'check' | 'download' | 'verify', reason: string): void {
+    this.#deps.log('update.failed', { step, reason });
+    this.#set({ phase: 'failed', step, reason });
+  }
+
+  #set(state: UpdateState): void {
+    this.#state = state;
+    this.#deps.onChange(state);
+  }
+}
+
+function initialState(deps: UpdaterDeps): UpdateState {
+  if (deps.place.kind === 'unsupported') return { phase: 'off', reason: deps.place.reason };
+  if (deps.releaseKeys.length === 0) return { phase: 'off', reason: 'no_release_key' };
+  return { phase: 'idle', checkedAt: null, foundNothing: false };
+}
