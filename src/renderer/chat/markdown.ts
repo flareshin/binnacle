@@ -1,7 +1,7 @@
 import { Lexer, Tokenizer, type Token, type Tokens } from 'marked';
-import { MAX_MARKDOWN_CHARS, type MdNode } from './markdownNodes.ts';
+import { acceptedTree, MAX_MARKDOWN_CHARS, type MarkdownParse, type MdNode } from './markdownNodes.ts';
 
-export { BLOCK_TAGS, INLINE_TAGS, MAX_MARKDOWN_CHARS, type MdNode, type MdTag } from './markdownNodes.ts';
+export { BLOCK_TAGS, INLINE_TAGS, MAX_MARKDOWN_CHARS, type MarkdownParse, type MdNode, type MdTag } from './markdownNodes.ts';
 export const MAX_INLINE_DELIMITERS = 48;
 const MIN_HEADING = 3;
 const MAX_HEADING = 5;
@@ -24,23 +24,32 @@ export type Clock = () => number;
 
 class MarkdownBudgetSpent extends Error {}
 
+const REFUSED: MarkdownParse = { kind: 'refused' };
+
 export function markdownTree(source: string, clock: Clock = () => performance.now()): MdNode[] | null {
-  if (source.length > MAX_MARKDOWN_CHARS) return null;
+  const parse = parseMarkdown(source, clock);
+  return parse.kind === 'drawn' ? parse.tree : null;
+}
+
+export function parseMarkdown(source: string, clock: Clock = () => performance.now()): MarkdownParse {
+  if (source.length > MAX_MARKDOWN_CHARS) return REFUSED;
   const text = source.replace(LINE_BREAKS, '\n');
-  if (UNBROKEN_RUN.test(text)) return null;
+  if (UNBROKEN_RUN.test(text)) return REFUSED;
   const lines = text.split('\n');
-  if (markdownNestsTooDeep(text) || tableIsTooLarge(lines)) return null;
+  if (markdownNestsTooDeep(text) || tableIsTooLarge(lines)) return REFUSED;
   try {
     const lexer = new Lexer({ gfm: true, breaks: false, tokenizer: tokenizerWithDeadline(clock) });
     const tokens = lexer.blockTokens(text, lexer.tokens);
-    if (lexer.inlineQueue.some((run) => delimiterRuns(run.src) > MAX_INLINE_DELIMITERS)) return null;
+    if (lexer.inlineQueue.some((run) => delimiterRuns(run.src) > MAX_INLINE_DELIMITERS)) return REFUSED;
     for (const run of lexer.inlineQueue) {
       lexer.state.inRawBlock = false;
       lexer.inlineTokens(run.src, run.tokens);
     }
-    return blocks(tokens);
+    const accepted = acceptedTree(blocks(tokens), source.length);
+    return accepted === null ? REFUSED : { kind: 'drawn', tree: accepted.tree };
   } catch (error) {
-    if (error instanceof RangeError || error instanceof MarkdownBudgetSpent) return null;
+    if (error instanceof MarkdownBudgetSpent) return { kind: 'out_of_time' };
+    if (error instanceof RangeError) return REFUSED;
     throw error;
   }
 }

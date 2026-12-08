@@ -4,6 +4,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import react from '@vitejs/plugin-react';
 import { app, BrowserWindow, nativeTheme, type Rectangle } from 'electron';
 import { createServer } from 'vite';
+import { renderedKindOf, type ArtifactPainter } from '../../src/main/artifactRender.ts';
+import { electronArtifactPainter } from '../../src/main/artifactRenderElectron.ts';
+import type { ArtifactPicture } from '../../src/shared/artifacts.ts';
+import { renderedFixtures, SHOWCASE_PANEL_WIDTH, SHOWCASE_PICTURES_GLOBAL, SHOWCASE_WIDE_WIDTH, showcasePictureKey } from './artifactFixtures.ts';
 import type { MenuCommand } from '../../src/shared/menu.ts';
 import { SHOWCASE_MENU_EVENT } from './showcaseApi.ts';
 
@@ -19,6 +23,10 @@ const DELIVERY_TAB = '#panel-tab-delivery';
 const REPORT_ROW = artifactRow('docs/login-rate-limit-report.md');
 const IMAGE_ROW = artifactRow('docs/login-flow.png');
 const PAGE_SOURCE_ROW = artifactRow('docs/preview.html');
+const RENDERED_REPORT_ROW = artifactRow('out/test-report.html');
+const RENDERED_SVG_ROW = artifactRow('docs/rate-limit-flow.svg');
+const SOURCE_TOGGLE = '.artifact-view-toggle .view-toggle-btn:last-child';
+const LARGER_VIEW = '.artifact-view-row .link-btn';
 const ONE_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 type Theme = (typeof THEMES)[number];
@@ -58,6 +66,10 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'artifacts-markdown', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, REPORT_ROW] },
   { name: 'artifacts-image', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, IMAGE_ROW] },
   { name: 'artifacts-page-source', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, PAGE_SOURCE_ROW] },
+  { name: 'artifacts-rendered-html', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, RENDERED_REPORT_ROW] },
+  { name: 'artifacts-rendered-html-source', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, RENDERED_REPORT_ROW, SOURCE_TOGGLE] },
+  { name: 'artifacts-rendered-svg', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, RENDERED_SVG_ROW] },
+  { name: 'artifacts-rendered-larger', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, RENDERED_REPORT_ROW, LARGER_VIEW] },
   { name: 'compact-850', scene: 'workspace', width: 850, height: 760 },
   { name: 'data-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:not(.auth-chip)'] },
   { name: 'memory-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:last-of-type'] },
@@ -109,9 +121,11 @@ async function captureAll(): Promise<void> {
     const origin = server.resolvedUrls?.local[0];
     if (origin === undefined) throw new Error('the showcase server reported no local URL');
     mkdirSync(options.out, { recursive: true });
+    const painter = electronArtifactPainter({ deviceScale: () => SCALE_FACTOR, log: () => undefined });
     for (const theme of THEMES) {
       nativeTheme.themeSource = theme;
-      for (const shot of options.shots) await capture(origin, shot, theme);
+      const pictures = await renderFixturePictures(painter);
+      for (const shot of options.shots) await capture(origin, shot, theme, pictures);
     }
   } catch (error) {
     console.error(error);
@@ -122,10 +136,23 @@ async function captureAll(): Promise<void> {
   }
 }
 
-async function capture(origin: string, shot: Shot, theme: Theme): Promise<void> {
+async function renderFixturePictures(painter: ArtifactPainter): Promise<Record<string, ArtifactPicture>> {
+  const pictures: Record<string, ArtifactPicture> = {};
+  for (const fixture of renderedFixtures()) {
+    const kind = renderedKindOf(fixture.name);
+    if (kind === null) continue;
+    for (const width of [SHOWCASE_PANEL_WIDTH, SHOWCASE_WIDE_WIDTH]) {
+      pictures[showcasePictureKey(fixture.id, width)] = await painter.paint(async () => ({ kind: 'source', bytes: Buffer.from(fixture.source) }), kind, width);
+    }
+  }
+  return pictures;
+}
+
+async function capture(origin: string, shot: Shot, theme: Theme, pictures: Record<string, ArtifactPicture>): Promise<void> {
   const window = new BrowserWindow({ width: shot.width, height: shot.height, useContentSize: true, show: false, enableLargerThanScreen: true });
   try {
     await window.loadURL(`${origin}?scene=${shot.scene}`);
+    await window.webContents.executeJavaScript(`window[${JSON.stringify(SHOWCASE_PICTURES_GLOBAL)}] = ${JSON.stringify(pictures)}; true`);
     await sleep(SETTLE_MS);
     for (const selector of shot.clicks ?? []) {
       await click(window, selector);

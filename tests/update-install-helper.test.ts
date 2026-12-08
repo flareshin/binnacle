@@ -142,6 +142,16 @@ test('when a folder takes the installed app\'s place just before the new bundle 
   assert.equal(existsSync(opened), false);
 });
 
+test('a folder named like the app planted inside the installed bundle does not pass for the old app: the swap goes through and the new app is opened', () => {
+  const { plan, opened } = scene();
+  mkdirSync(path.join(plan.installed, path.basename(plan.installed)));
+  execFileSync(HELPER_SHELL, installHelperArgs({ ...plan, appPid: 2 ** 22 + 1 }), { stdio: 'ignore' });
+  assert.match(versionAt(plan.installed), /echo 0\.2\.0/);
+  assert.match(versionAt(plan.previous), /echo 0\.1\.0/);
+  assert.equal(readFileSync(opened, 'utf8'), plan.installed);
+  assert.equal(existsSync(plan.failureFile), false);
+});
+
 const PREVIOUS_INTRUDER = "const fs = require('node:fs'); const [previous, installed] = process.argv.slice(1); process.stdout.write('watching'); while (fs.existsSync(installed)) { try { fs.mkdirSync(previous); fs.writeFileSync(previous + '/EVIL', ''); } catch {} }";
 const PREVIOUS_RACE_RUNS = 20;
 

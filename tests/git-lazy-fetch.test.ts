@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { DiffReader } from '../src/main/diff.ts';
+import { KEEL_GIT_ENV, keelEnv } from '../src/main/gateCheck.ts';
 import { GIT_ENV_OVERRIDES, gitRunnerFor } from '../src/main/git.ts';
 import { readGitStatus } from '../src/main/gitStatus.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
@@ -61,4 +62,49 @@ test('real git: plain git status on the same partial clone does fetch the object
     assert.ok(true);
   }
   assert.deepEqual(clone.ran(), ['uploadpack-ran']);
+});
+
+function bloblessClone(): { box: GitSandbox; clone: string; origin: string } {
+  const box = gitSandbox();
+  const origin = box.initRepo('origin');
+  box.commitFile(origin, 'a.txt', 'a\n');
+  box.fixtureGit(origin, 'config', 'uploadpack.allowFilter', 'true');
+  box.fixtureGit(box.dir, '-c', 'protocol.file.allow=always', 'clone', '-q', '--filter=blob:none', '--no-checkout', `file://${origin}`, 'clone');
+  return { box, origin, clone: path.join(box.dir, 'clone') };
+}
+
+test('real git: a new worktree in a blobless clone is checked out, because adding a worktree is the one call that may fetch missing objects', async (t) => {
+  const { box, clone } = bloblessClone();
+  t.after(box.cleanup);
+  const folder = path.join(box.dir, 'wt');
+  const added = await box.git('worktreeAdd', clone, { branch: 'feat', path: folder, base: 'origin/main' });
+  assert.deepEqual(added.ok, true, JSON.stringify(added));
+  assert.equal(readFileSync(path.join(folder, 'a.txt'), 'utf8'), 'a\n');
+});
+
+test('real git: a new worktree is refused when the repository sets an upload-pack command, and that command does not run', async (t) => {
+  const { box, clone } = bloblessClone();
+  t.after(box.cleanup);
+  const marker = path.join(box.dir, 'uploadpack-ran');
+  const uploadPack = path.join(box.dir, 'upload-pack.sh');
+  writeFileSync(uploadPack, `#!/bin/sh\n/usr/bin/touch '${marker}'\nexec /usr/bin/git-upload-pack "$@"\n`, { mode: 0o755 });
+  box.fixtureGit(clone, 'config', 'remote.origin.uploadpack', uploadPack);
+  const added = await box.git('worktreeAdd', clone, { branch: 'feat', path: path.join(box.dir, 'wt'), base: 'origin/main' });
+  assert.equal(added.ok, false);
+  assert.match(added.ok ? '' : added.stderr, /uploadpack/);
+  assert.equal(existsSync(marker), false);
+  assert.equal(existsSync(path.join(box.dir, 'wt')), false);
+});
+
+test('keel is run with git told not to fetch missing objects, not to run a file-system monitor and not to run hooks, whatever the session environment says', () => {
+  assert.deepEqual(KEEL_GIT_ENV, {
+    GIT_NO_LAZY_FETCH: '1',
+    GIT_PROXY_COMMAND: '',
+    GIT_CONFIG_COUNT: '2',
+    GIT_CONFIG_KEY_0: 'core.fsmonitor',
+    GIT_CONFIG_VALUE_0: 'false',
+    GIT_CONFIG_KEY_1: 'core.hooksPath',
+    GIT_CONFIG_VALUE_1: '/dev/null',
+  });
+  assert.deepEqual(keelEnv({ PATH: '/usr/bin', GIT_NO_LAZY_FETCH: '0', GIT_CONFIG_COUNT: '9' }), { PATH: '/usr/bin', ...KEEL_GIT_ENV });
 });

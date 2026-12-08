@@ -4,7 +4,8 @@ import test from 'node:test';
 import { Lexer, Tokenizer } from 'marked';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MARKDOWN_BUDGET_MS, MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, STEPS_MARKED_COMPARES_BY_IDENTITY, markdownTree, tokenizerWithDeadline, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { MARKDOWN_BUDGET_MS, MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, STEPS_MARKED_COMPARES_BY_IDENTITY, markdownTree, parseMarkdown, tokenizerWithDeadline, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { acceptedTree, MAX_TREE_TEXT_CHARS, treeTextLimit } from '../src/renderer/chat/markdownNodes.ts';
 import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
 import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -289,4 +290,38 @@ test('a stack overflow inside marked falls back to plain text, and any other err
     throw new TypeError('broken token');
   });
   assert.throws(() => markdownTree('plain words'), TypeError);
+});
+
+function drawnText(nodes: readonly MdNode[]): number {
+  return nodes.reduce((sum, node) => sum + ('text' in node ? node.text.length : 0) + ('children' in node ? drawnText(node.children) : 0), 0);
+}
+
+test('the drawn text may be at most twice the source plus 16 KiB, 208 KiB at most: a tree past it is refused on either side of the worker', () => {
+  assert.equal(treeTextLimit(0), 16 * KIB);
+  assert.equal(treeTextLimit(10 * KIB), 36 * KIB);
+  assert.equal(treeTextLimit(MAX_MARKDOWN_CHARS), 208 * KIB);
+  assert.equal(MAX_TREE_TEXT_CHARS, 208 * KIB);
+  const text = (chars: number): MdNode[] => [{ tag: 'p', children: [{ tag: 'text', text: 'x'.repeat(chars) }] }];
+  assert.notEqual(acceptedTree(text(treeTextLimit(100)), 100), null);
+  assert.equal(acceptedTree(text(treeTextLimit(100) + 1), 100), null);
+  const spread: MdNode[] = Array.from({ length: 300 }, () => ({ tag: 'pre', text: 'y'.repeat(100) }));
+  assert.equal(acceptedTree(spread, 100), null);
+  assert.deepEqual(acceptedTree(spread, 10 * KIB), { tree: spread, nodes: 300, textChars: 30_000 });
+});
+
+test('one long link reference used by thousands of links (244 M characters of drawn text from 96 KiB) is refused, without building that text', () => {
+  const amplified = (`[r]: <http://e.x/${'a b '.repeat(7500)}>\n\n` + '[a][r]\n\n'.repeat(20000)).slice(0, MAX_MARKDOWN_CHARS);
+  const { value, ms } = timed(() => parseMarkdown(amplified, NO_DEADLINE));
+  assert.deepEqual(value, { kind: 'refused' });
+  assert.ok(ms < FALLBACK_MS, `took ${ms} ms`);
+});
+
+test('ordinary documents with many links and reference links still draw: 400 links, 20 definitions used 20 times each', () => {
+  const links = Array.from({ length: 400 }, (_, index) => `- see [link ${index}](https://example.com/some/long/path/${index}) and [ref][r${index % 20}]`).join('\n');
+  const definitions = Array.from({ length: 20 }, (_, index) => `[r${index}]: https://example.org/a/reference/that/is/quite/long/${index}`).join('\n');
+  const source = `${links}\n\n${definitions}\n`;
+  const tree = markdownTree(source, NO_DEADLINE);
+  assert.ok(tree !== null);
+  assert.ok(drawnText(tree) > source.length, 'the links repeat their URLs');
+  assert.ok(drawnText(tree) <= treeTextLimit(source.length));
 });

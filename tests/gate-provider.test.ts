@@ -6,7 +6,7 @@ import test from 'node:test';
 import { gateBadge, type GateView } from '../src/shared/gate.ts';
 import { approvalDialogText } from '../src/main/approvalDialog.ts';
 import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
-import { execKeel, type KeelRunner } from '../src/main/gateCheck.ts';
+import { execKeel, KEEL_GIT_ENV, type KeelRunner } from '../src/main/gateCheck.ts';
 import { GateProvider, type GateProviderDeps } from '../src/main/gateProvider.ts';
 import { keelLogsDir, readLogTail } from '../src/main/keelLogs.ts';
 import { ALLOWED_ENV_NAMES, buildSpawnEnv } from '../src/main/spawnEnv.ts';
@@ -163,15 +163,16 @@ test('an invalid chain id is dropped and logged, from check and from show', asyn
   assert.deepEqual(fromShow.logged.find((line) => line.event === 'gate.chain_ids_dropped')?.fields.ids, [shortId]);
 });
 
-test('keel runs with only the allowlisted environment', async (t) => {
+test('keel runs with only the allowlisted environment and the git settings binnacle adds for it', async (t) => {
   const { keel, provider } = harness(t);
   keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) });
   process.env.NODE_OPTIONS_PROBE = 'leak';
   t.after(() => delete process.env.NODE_OPTIONS_PROBE);
   await provider.refreshAll('test');
   const addedByNodeUnderCoverage = process.env.NODE_V8_COVERAGE === undefined ? [] : ['NODE_V8_COVERAGE'];
-  const allowed = new Set<string>([...ALLOWED_ENV_NAMES, 'PWD', 'SHLVL', '_', ...addedByNodeUnderCoverage]);
+  const allowed = new Set<string>([...ALLOWED_ENV_NAMES, ...Object.keys(KEEL_GIT_ENV), 'PWD', 'SHLVL', '_', ...addedByNodeUnderCoverage]);
   assert.deepEqual(keel.envNames().filter((name) => !allowed.has(name)), []);
+  for (const name of Object.keys(KEEL_GIT_ENV)) assert.ok(keel.envNames().includes(name), name);
 });
 
 test('denies come from the fires log, only for this worktree sessions, newest first; score is unverified data', async (t) => {

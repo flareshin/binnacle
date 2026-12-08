@@ -54,6 +54,7 @@ const NETWORK_CONFIG = ['-c', 'credential.helper='] as const;
 
 export const GIT_COMMAND_CONFIG = {
   fetchAll: NETWORK_CONFIG,
+  worktreeAdd: NETWORK_CONFIG,
   originHeadCommit: NETWORK_CONFIG,
   diffNumstat: ['--no-optional-locks'],
   diffFile: ['--no-optional-locks', '--literal-pathspecs'],
@@ -156,7 +157,9 @@ export type GitResult = { ok: true; stdout: string } | { ok: false; code: number
 export type GitRunner = (name: GitCommandName, cwd: string, params?: GitParams) => Promise<GitResult>;
 
 const REPO_CONFIG_READERS: ReadonlySet<GitCommandName> = new Set(['changedFiles', 'branchStatus', 'diffNumstat', 'diffFile', 'fetchAll', 'originHeadCommit', 'worktreeRemove']);
-const UPLOAD_PACK_USERS: ReadonlySet<GitCommandName> = new Set(['fetchAll', 'originHeadCommit']);
+const LAZY_FETCHERS: ReadonlySet<GitCommandName> = new Set(['worktreeAdd']);
+const UPLOAD_PACK_USERS: ReadonlySet<GitCommandName> = new Set(['fetchAll', 'originHeadCommit', ...LAZY_FETCHERS]);
+const LAZY_FETCH_ALLOWED = { GIT_NO_LAZY_FETCH: '0' } as const;
 const TRUSTED_CONFIG_SCOPES: ReadonlySet<string> = new Set(['system', 'global']);
 const FILTER_COMMAND_KEY = /^filter\.(.*)\.(?:clean|smudge|process)$/s;
 const UPLOAD_PACK_KEY = /^remote\..*\.uploadpack$/s;
@@ -210,7 +213,7 @@ async function readRepoOverrides(name: GitCommandName, cwd: string, env: SpawnEn
     return { ok: false, failure: refusal(error) };
   }
   if (keys.uploadPackSet && UPLOAD_PACK_USERS.has(name)) return { ok: false, failure: refusal(new Error(UPLOAD_PACK_SET)) };
-  return { ok: true, args: filterDriverOverrides(keys.filterDrivers) };
+  return { ok: true, args: REPO_CONFIG_READERS.has(name) ? filterDriverOverrides(keys.filterDrivers) : [] };
 }
 
 function refusal(error: unknown): GitResult {
@@ -224,14 +227,15 @@ export async function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, p
   } catch (error) {
     return refusal(error);
   }
-  const overrides: RepoOverrides = REPO_CONFIG_READERS.has(name) ? await readRepoOverrides(name, configListingFolder(name, cwd, params), env) : { ok: true, args: [] };
+  const listsRepoConfig = REPO_CONFIG_READERS.has(name) || LAZY_FETCHERS.has(name);
+  const overrides: RepoOverrides = listsRepoConfig ? await readRepoOverrides(name, configListingFolder(name, cwd, params), env) : { ok: true, args: [] };
   if (!overrides.ok) return overrides.failure;
-  return execGit(hardenedGitArgv(argv, overrides.args), cwd, env);
+  return execGit(hardenedGitArgv(argv, overrides.args), cwd, env, LAZY_FETCHERS.has(name) ? LAZY_FETCH_ALLOWED : {});
 }
 
-function execGit(argv: readonly string[], cwd: string, env: SpawnEnv): Promise<GitResult> {
+function execGit(argv: readonly string[], cwd: string, env: SpawnEnv, allowed: Partial<typeof GIT_ENV_OVERRIDES> | typeof LAZY_FETCH_ALLOWED = {}): Promise<GitResult> {
   return new Promise((resolve) => {
-    execFile(GIT_BINARY, argv, { cwd, env: { ...env, ...GIT_ENV_OVERRIDES }, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(GIT_BINARY, argv, { cwd, env: { ...env, ...GIT_ENV_OVERRIDES, ...allowed }, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) resolve({ ok: false, code: error.code ?? null, stderr: String(stderr), stdoutSoFar: String(stdout) });
       else resolve({ ok: true, stdout: String(stdout) });
     });

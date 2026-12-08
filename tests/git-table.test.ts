@@ -88,6 +88,7 @@ test('fetch runs with no credential helper, and a file diff reads its path liter
   assert.deepEqual(GIT_COMMAND_CONFIG, {
     fetchAll: ['-c', 'credential.helper='],
     originHeadCommit: ['-c', 'credential.helper='],
+    worktreeAdd: ['-c', 'credential.helper='],
     diffNumstat: ['--no-optional-locks'], diffFile: ['--no-optional-locks', '--literal-pathspecs'],
     changedFiles: ['--no-optional-locks'],
     branchStatus: ['--no-optional-locks'],
@@ -112,7 +113,7 @@ test('a diff or log entry must turn off external diff and textconv, a diff or st
 
 test('placeholders are filled only after the end of options', () => {
   assert.deepEqual(gitArgv('worktreeAdd', PARAMS), [
-    '-c', 'core.fsmonitor=false', 'worktree', 'add', '-b', 'feat/login', '--', '/repos/web-app-feat-login', 'origin/main',
+    '-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'worktree', 'add', '-b', 'feat/login', '--', '/repos/web-app-feat-login', 'origin/main',
   ]);
   assert.deepEqual(gitArgv('worktreeRemove', PARAMS), ['-c', 'core.fsmonitor=false', 'worktree', 'remove', '--', '/repos/web-app-feat-login']);
   assert.deepEqual(gitArgv('branchExists', PARAMS).slice(2), ['rev-parse', '--verify', '--quiet', 'refs/heads/feat/login']);

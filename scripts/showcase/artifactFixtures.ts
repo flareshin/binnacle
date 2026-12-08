@@ -1,4 +1,4 @@
-import { artifactTypeOf, type ArtifactContent, type ArtifactList, type ArtifactMeta } from '../../src/shared/artifacts.ts';
+import { artifactTypeOf, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactPicture } from '../../src/shared/artifacts.ts';
 import { WORKTREE } from './fixtures.ts';
 import { base64Of, encodePng, RgbCanvas, type Rgb } from './png.ts';
 
@@ -99,7 +99,73 @@ const PREVIEW_HTML = `<!DOCTYPE html>
 </html>
 `;
 
+const REPORT_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Login rate limit: test run</title>
+<style>
+  :root { color-scheme: light dark; --ink: #1d2330; --muted: #5b6472; --rule: #d9dde3; --card: #f5f6f8; --rose: #c2415a; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e6e8ec; --muted: #9aa3b1; --rule: #343a46; --card: #20242c; --rose: #e2788c; } body { background: #16191f; } }
+  body { margin: 0; padding: 20px 18px; font: 14px/1.55 -apple-system, system-ui, sans-serif; color: var(--ink); }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  .meta { color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat { flex: 1 1 90px; padding: 8px 10px; border-radius: 8px; background: var(--card); }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rule); }
+  td:last-child, th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .note { border-left: 3px solid var(--rose); padding: 4px 10px; color: var(--muted); }
+</style>
+<script>document.title = 'scripts are off in the rendered view';</script>
+</head>
+<body>
+<h1>Login rate limit: test run</h1>
+<div class="meta">feat-login · tests/auth · 2026-12-07 10:39</div>
+<div class="stats">
+  <div class="stat"><b>38</b><span>tests</span></div>
+  <div class="stat"><b>0</b><span>failed</span></div>
+  <div class="stat"><b>88.9%</b><span>line coverage</span></div>
+</div>
+<h2>Files</h2>
+<table>
+  <tr><th>file</th><th>tests</th><th>ms</th></tr>
+  <tr><td>login.test.ts</td><td>14</td><td>611</td></tr>
+  <tr><td>rateLimit.test.ts</td><td>12</td><td>958</td></tr>
+  <tr><td>session.test.ts</td><td>12</td><td>571</td></tr>
+</table>
+<h2>Coverage</h2>
+<table>
+  <tr><th>file</th><th>lines</th></tr>
+  <tr><td>src/auth/login.ts</td><td>92.1</td></tr>
+  <tr><td>src/auth/rateLimit.ts</td><td>97.6</td></tr>
+  <tr><td>src/auth/session.ts</td><td>84.2</td></tr>
+  <tr><td>src/auth/middleware.ts</td><td>78.8</td></tr>
+</table>
+<h2>Open question</h2>
+<p class="note">An unknown email skips the limiter. Decide before merge whether probing for accounts should count against a shared bucket.</p>
+<img src="https://example.com/tracking.png" alt="">
+</body>
+</html>
+`;
+
+const FLOW_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
+  <rect x="8" y="36" width="64" height="40" rx="6" fill="#e8eef9" stroke="#3b6fd4"/>
+  <text x="40" y="60" font-family="sans-serif" font-size="11" text-anchor="middle">login</text>
+  <rect x="168" y="36" width="64" height="40" rx="6" fill="#fbe9ec" stroke="#c2415a"/>
+  <text x="200" y="60" font-family="sans-serif" font-size="11" text-anchor="middle">429</text>
+  <path d="M72 56 H168" stroke="#5b6472" stroke-width="2" marker-end="url(#arrow)"/>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#5b6472"/></marker></defs>
+  <text x="120" y="48" font-family="sans-serif" font-size="10" text-anchor="middle" fill="#5b6472">6th try</text>
+  <script>alert(1)</script>
+</svg>
+`;
+
 const LOGIN_FLOW_PNG = loginFlowPng();
+const NO_PICTURE: ArtifactPicture = { kind: 'refused', reason: 'The showcase has no picture of this file.' };
 
 interface ArtifactFixture {
   id: string;
@@ -110,12 +176,33 @@ interface ArtifactFixture {
 
 const FIXTURES: ArtifactFixture[] = [
   { id: 'f3a9c1e07b52d6f48e1a0c935', name: 'docs/login-rate-limit-report.md', modifiedAt: new Date(2026, 11, 7, 10, 41), body: { kind: 'text', text: REPORT_MD } },
+  { id: 'f8a1c6d03e57b9f24d6a1b835', name: 'out/test-report.html', modifiedAt: new Date(2026, 11, 7, 10, 40), body: { kind: 'text', text: REPORT_HTML } },
   { id: 'f71d04b8e2c95a3f60d7e2145', name: 'docs/login-flow.png', modifiedAt: new Date(2026, 11, 7, 10, 38), body: { kind: 'png', bytes: LOGIN_FLOW_PNG } },
   { id: 'f0c6e2a94d18b7f35c2e9a615', name: 'out/test-summary.json', modifiedAt: new Date(2026, 11, 7, 10, 36), body: { kind: 'text', text: TEST_SUMMARY_JSON } },
   { id: 'f5b8d3f16a07e4c29b1d8e705', name: 'out/coverage.csv', modifiedAt: new Date(2026, 11, 7, 10, 36), body: { kind: 'text', text: COVERAGE_CSV } },
+  { id: 'f4c9e1b76a28d0f53b7c4e925', name: 'docs/rate-limit-flow.svg', modifiedAt: new Date(2026, 11, 7, 10, 30), body: { kind: 'text', text: FLOW_SVG } },
   { id: 'f9e4a7c20d63b1f58a4c7d025', name: 'notes/review-notes.txt', modifiedAt: new Date(2026, 11, 7, 10, 22), body: { kind: 'text', text: REVIEW_NOTES_TXT } },
   { id: 'f2d7b5e98c41a0f63e8b5c195', name: 'docs/preview.html', modifiedAt: new Date(2026, 11, 7, 9, 51), body: { kind: 'text', text: PREVIEW_HTML } },
 ];
+
+export const SHOWCASE_PICTURES_GLOBAL = 'showcasePictures';
+
+export function renderedFixtures(): Array<{ id: string; name: string; source: string }> {
+  return FIXTURES.flatMap((fixture) => (fixture.body.kind === 'text' && typeOf(fixture.name) === 'source' ? [{ id: fixture.id, name: fixture.name, source: fixture.body.text }] : []));
+}
+
+export const SHOWCASE_PANEL_WIDTH = 257;
+export const SHOWCASE_WIDE_WIDTH = 1200;
+
+export function showcasePictureKey(artifactId: string, width: number): string {
+  return `${artifactId}@${width > SHOWCASE_PANEL_WIDTH * 2 ? SHOWCASE_WIDE_WIDTH : SHOWCASE_PANEL_WIDTH}`;
+}
+
+export function artifactPicture(worktreeId: string, artifactId: string, width: number): ArtifactPicture {
+  if (worktreeId !== ARTIFACT_WORKTREE || !FIXTURES.some((fixture) => fixture.id === artifactId)) return { kind: 'refused', reason: NOT_LISTED_REASON };
+  const pictures = (globalThis as Record<string, unknown>)[SHOWCASE_PICTURES_GLOBAL] as Record<string, ArtifactPicture> | undefined;
+  return pictures?.[showcasePictureKey(artifactId, width)] ?? NO_PICTURE;
+}
 
 export function artifactList(worktreeId: string): ArtifactList {
   if (worktreeId !== ARTIFACT_WORKTREE) return { kind: 'read', items: [], more: false };

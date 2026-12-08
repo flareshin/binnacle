@@ -1,4 +1,4 @@
-import type { ArtifactType } from '../../shared/artifacts.ts';
+import type { ArtifactMeta, ArtifactPicture, ArtifactType } from '../../shared/artifacts.ts';
 import { clockTime } from './gateText.ts';
 
 export const ARTIFACTS_POLL_MS = 15_000;
@@ -8,12 +8,67 @@ export const CUT_TEXT = 'Showing the first 1 MB; the rest of the file is not sho
 export const NO_LONGER_LISTED = 'This file is no longer among the new or changed files of this worktree.';
 export const READING_TEXT = 'reading…';
 export const PLAIN_MARKDOWN_TEXT = 'Shown as plain text: this markdown is past a limit binnacle sets for drawing it.';
+export const RENDERED_NOTE = 'Scripts and network are off, so a page that needs them can look bare. To select, search or hear the text with VoiceOver, use Source.';
+export const PICTURE_CUT_TEXT = 'The picture stops at the size binnacle draws; Source has the whole file.';
+export const RENDERING_TEXT = 'drawing…';
+export const LARGER_VIEW_LABEL = 'Larger view';
+export const MAX_CACHED_PICTURES = 6;
+
+export type ArtifactView = 'rendered' | 'source';
+export type RenderedState = { status: 'drawing' } | { status: 'shown'; picture: ArtifactPicture };
+
+const CONTENT_BORDER_PX = 2;
+const LARGER_VIEW_SHARE = 0.9;
+const LARGER_VIEW_CHROME_PX = 26;
 
 const TYPE_WORDS: Record<ArtifactType, string> = { markdown: 'markdown', text: 'text', source: 'source', image: 'image' };
 const BYTES_PER_KB = 1024;
 const BYTES_PER_MB = BYTES_PER_KB * 1024;
 const NAME_TAIL_CHARS = 12;
 const WHOLE_BASENAME_CHARS = 24;
+
+export function notRenderedText(picture: Exclude<ArtifactPicture, { kind: 'picture' }>, withSource: boolean): string {
+  const reason = `Not rendered: ${picture.kind === 'refused' ? picture.reason : picture.error}`;
+  return withSource ? `${reason} Showing the source.` : reason;
+}
+
+export function isRendered(item: ArtifactMeta | null): item is ArtifactMeta {
+  return item?.type === 'source';
+}
+
+export function panelPictureWidth(detailWidth: number): number {
+  return Math.max(0, Math.floor(detailWidth) - CONTENT_BORDER_PX);
+}
+
+export function largerPictureWidth(windowWidth: number): number {
+  return Math.max(0, Math.floor(windowWidth * LARGER_VIEW_SHARE) - LARGER_VIEW_CHROME_PX);
+}
+
+export function pictureKey(item: ArtifactMeta, width: number, dark: boolean): string {
+  return [item.id, item.modifiedAt, width, dark ? 'dark' : 'light'].join('|');
+}
+
+export class PictureCache {
+  readonly #pictures = new Map<string, ArtifactPicture>();
+
+  get(key: string): ArtifactPicture | undefined {
+    const picture = this.#pictures.get(key);
+    if (picture === undefined) return undefined;
+    this.#pictures.delete(key);
+    this.#pictures.set(key, picture);
+    return picture;
+  }
+
+  keep(key: string, picture: ArtifactPicture): void {
+    if (picture.kind !== 'picture') return;
+    this.#pictures.delete(key);
+    this.#pictures.set(key, picture);
+    for (const oldest of this.#pictures.keys()) {
+      if (this.#pictures.size <= MAX_CACHED_PICTURES) break;
+      this.#pictures.delete(oldest);
+    }
+  }
+}
 
 export function moreArtifactsText(shown: number): string {
   return `Showing ${shown} of the changed files, newest first; the rest are not listed.`;

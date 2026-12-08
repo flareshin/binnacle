@@ -4,6 +4,20 @@ import type { GateKind } from '../shared/ipc.ts';
 import { keelCheckArgs } from './keelArgs.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
+export const KEEL_GIT_ENV = {
+  GIT_NO_LAZY_FETCH: '1',
+  GIT_PROXY_COMMAND: '',
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'core.fsmonitor',
+  GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'core.hooksPath',
+  GIT_CONFIG_VALUE_1: '/dev/null',
+} as const;
+
+export function keelEnv(env: SpawnEnv): Record<string, string> {
+  return { ...env, ...KEEL_GIT_ENV };
+}
+
 export const KEEL_TIMEOUT_MS = 30_000;
 const KEEL_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const EXIT_READY = 0;
@@ -87,7 +101,7 @@ function firstLine(text: string): string {
 
 export const execKeel: KeelRunner = (keelPath, args, env, signal) =>
   new Promise((resolve) => {
-    execFile(keelPath, [...args], { env: { ...env }, timeout: KEEL_TIMEOUT_MS, maxBuffer: KEEL_MAX_OUTPUT_BYTES, signal }, (error, stdout, stderr) => {
+    execFile(keelPath, [...args], { env: keelEnv(env), timeout: KEEL_TIMEOUT_MS, maxBuffer: KEEL_MAX_OUTPUT_BYTES, signal }, (error, stdout, stderr) => {
       const out = String(stdout);
       const err = String(stderr);
       if (!error) return resolve({ exitCode: 0, stdout: out, stderr: err });

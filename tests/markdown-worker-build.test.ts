@@ -35,9 +35,11 @@ test('the production build puts the markdown worker in its own file under the wo
   assert.doesNotMatch(entry, /new Worker\([^)]*(blob:|data:)/);
 });
 
-test('a worker script is served with its own policy that allows no fetch, no nested worker and no script from elsewhere; other files keep only their type', () => {
-  const worker = resolveAppAsset(ROOT, 'app://binnacle/assets/workers/markdown.worker-abc.js')!;
-  assert.deepEqual(appAssetHeaders(ROOT, worker), { 'content-type': 'text/javascript; charset=utf-8', 'content-security-policy': WORKER_SCRIPT_CSP });
+test('a worker script is served with its own policy that allows no fetch, no nested worker and no script from elsewhere, whatever the case of its folder on a case-insensitive disk; other files keep only their type', () => {
+  for (const url of ['app://binnacle/assets/workers/markdown.worker-abc.js', 'app://binnacle/assets/Workers/m.js', 'app://binnacle/Assets/WORKERS/m.js', 'app://binnacle/assets/workers/M.JS']) {
+    const worker = resolveAppAsset(ROOT, url)!;
+    assert.deepEqual(appAssetHeaders(ROOT, worker), { 'content-type': 'text/javascript; charset=utf-8', 'content-security-policy': WORKER_SCRIPT_CSP }, url);
+  }
   assert.equal(WORKER_SCRIPT_CSP, "default-src 'none'; script-src 'self'; connect-src 'none'; worker-src 'none'");
   for (const url of ['app://binnacle/assets/index-abc.js', 'app://binnacle/index.html', 'app://binnacle/assets/workers/nested/x.js']) {
     const asset = resolveAppAsset(ROOT, url)!;

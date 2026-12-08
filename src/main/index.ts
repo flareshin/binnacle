@@ -17,6 +17,7 @@ import { resetZoomOnFirstLoad, zoomMainWindow } from './windowZoom.ts';
 import { refusedSwitch } from './startupSwitches.ts';
 import { finderTarget, MAIN_LOG_NAME } from './finderPlaces.ts';
 import { ArtifactReader } from './artifacts.ts';
+import { electronArtifactPainter } from './artifactRenderElectron.ts';
 import { DiffReader } from './diff.ts';
 import { oneReadAtATime, readWorktreeFiles } from './worktreeFiles.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
@@ -346,7 +347,10 @@ async function startServices(
     log,
   });
   const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
-  const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId));
+  const painter = electronArtifactPainter({ deviceScale: () => displayScaleOf(currentWindow()), log });
+  currentWindow()?.on('closed', () => painter.stop());
+  app.on('before-quit', () => painter.stop());
+  const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId), undefined, { painter });
   const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
   return { runtime, controller, sessions, gate, diff, worktreeFiles, artifacts, titles, smokeOutput, updates, flushState: () => appState.flush() };
 }
@@ -427,6 +431,11 @@ function electronNotice(text: string): NativeNotice {
     onClose: (listener) => notification.on('close', () => listener()),
     show: () => notification.show(),
   };
+}
+
+function displayScaleOf(window: BrowserWindow | null): number {
+  const display = window === null ? screen.getPrimaryDisplay() : screen.getDisplayMatching(window.getBounds());
+  return display.scaleFactor;
 }
 
 function focusNoticeTarget(window: BrowserWindow | null, target: NoticeTarget): void {

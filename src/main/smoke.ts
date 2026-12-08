@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, BrowserWindow, Menu, type MenuItem } from 'electron';
+import { app, BrowserWindow, Menu, nativeImage, type MenuItem } from 'electron';
 import { isNewConversationCommand, type ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
@@ -16,11 +17,12 @@ import type { Logger } from './log.ts';
 import type { NoticeCenter } from './noticeCenter.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
+import { CANARY_BOX, CANARY_PIXEL, hostileArtifactHtml, hostileArtifactSvg, plainArtifactHtml, RENDERED_SMOKE_FILES } from './smokeArtifactFixtures.ts';
 import { claudeTextAfterAnsweredQuestion, planPermissionAnswer, SCRATCH_ROOTS, scratchGitRepoRefusal, scratchRepoRefusal } from './smokeScratch.ts';
 import type { UpdateControls } from './update/updateControls.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 's15-questions', 'first-run', 'artifacts-markdown', 'update'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 's15-questions', 'first-run', 'artifacts-markdown', 'artifacts-rendered', 'update'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -103,6 +105,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's15-questions') await questionCardScenario(request.repo, context);
     else if (request.step === 'first-run') await firstRunScenario(request.repo, context);
     else if (request.step === 'artifacts-markdown') await artifactsMarkdownScenario(request.repo, context);
+    else if (request.step === 'artifacts-rendered') await artifactsRenderedScenario(request.repo, context);
     else if (request.step === 'update') await updateScenario(context);
     else await persistedScenario(context);
   } catch (error) {
@@ -706,6 +709,156 @@ async function artifactsMarkdownScenario(repo: string, context: SmokeContext): P
   const missed = Object.entries(required).flatMap(([what, held]) => (held ? [] : [what]));
   if (missed.length > 0) throw new Error(`artifacts-markdown not seen: ${missed.join('; ')}`);
   log('smoke.artifacts-markdown_done', { required });
+}
+
+const RENDERED_OUTCOME = `(() => { const detail = document.querySelector('.artifact-detail'); if (detail?.querySelector('.artifact-picture')) return 'picture'; return [...(detail?.querySelectorAll('.gp-detail') ?? [])].some((note) => note.innerText.startsWith('Not rendered')) ? 'refused' : ''; })()`;
+const READ_RENDERED_SHOWN = `(() => { const detail = document.querySelector('.artifact-detail'); const picture = detail.querySelector('.artifact-picture'); return { picture: picture ? { naturalWidth: picture.naturalWidth, naturalHeight: picture.naturalHeight, cssWidth: picture.width, cssHeight: picture.height, alt: picture.alt, src: picture.src } : null, pressed: [...detail.querySelectorAll('.view-toggle-btn')].map((button) => button.innerText + '=' + button.getAttribute('aria-pressed')), notes: [...detail.querySelectorAll('.gp-detail')].map((note) => note.innerText), sourceShown: Boolean(detail.querySelector('.artifact-pre')) }; })()`;
+
+interface RenderedShown {
+  picture: { naturalWidth: number; naturalHeight: number; cssWidth: number; cssHeight: number; alt: string; src: string } | null;
+  pressed: string[];
+  notes: string[];
+  sourceShown: boolean;
+}
+
+async function artifactsRenderedScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, log, window } = context;
+  const refusal = __BINNACLE_SMOKE_BUILD__ ? await scratchGitRepoRefusal(repo, SCRATCH_ROOTS, gitRunnerFor({ PATH: '/usr/bin:/bin', HOME: os.homedir(), LANG: 'C' })) : scratchRepoRefusal(repo, SCRATCH_ROOTS);
+  if (refusal !== null) throw new Error(`artifacts-rendered refused: ${refusal}`);
+  const canary = await startCanary();
+  const logFrom = logSize();
+  writeFileSync(path.join(repo, RENDERED_SMOKE_FILES.normal), plainArtifactHtml());
+  writeFileSync(path.join(repo, RENDERED_SMOKE_FILES.hostile), hostileArtifactHtml(canary.origin));
+  writeFileSync(path.join(repo, RENDERED_SMOKE_FILES.svg), hostileArtifactSvg(canary.origin));
+  confirmPendingPluginDirs(context);
+  controller.dismissKeelSetup();
+  window.show();
+  window.focus();
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  const pageUrl = window.webContents.getURL();
+  const createdWindows: string[] = [];
+  let liveRenders = 0;
+  const noteCreated = (_event: unknown, created: BrowserWindow) => {
+    createdWindows.push(created.webContents.getType());
+    liveRenders += 1;
+    created.once('closed', () => {
+      liveRenders -= 1;
+    });
+  };
+  app.on('browser-window-created', noteCreated);
+  const focusChanges: Array<{ change: string; rendersStarted: number; renderWindowsOpen: number }> = [];
+  const noteBlur = () => focusChanges.push({ change: 'window blur', rendersStarted: createdWindows.length, renderWindowsOpen: liveRenders });
+  const noteResign = () => focusChanges.push({ change: 'app resigned active', rendersStarted: createdWindows.length, renderWindowsOpen: liveRenders });
+  window.on('blur', noteBlur);
+  app.on('did-resign-active', noteResign);
+  const before = { windows: BrowserWindow.getAllWindows().length, focused: window.isFocused(), focusedId: BrowserWindow.getFocusedWindow()?.id ?? null };
+  await pageEval(window, WATCH_CSP_VIOLATIONS);
+  await menuItem('Show Artifacts').click();
+  log('smoke.artifacts_rendered_list', { listed: await waitForElement(window, '.artifact-row'), rows: await pageText(window, '.artifact-list'), before });
+
+  let larger: LargerShown | null = null;
+  const shown: Record<string, RenderedShown & { toggled: { source: RenderedShown; rendered: RenderedShown } | null; canaryPixel: string | null }> = {};
+  for (const name of Object.values(RENDERED_SMOKE_FILES)) {
+    await clickArtifactRow(window, name);
+    const settled = await waitForPage(async () => String(await pageEval(window, RENDERED_OUTCOME)), /^(picture|refused)$/);
+    const first = (await pageEval(window, READ_RENDERED_SHOWN)) as RenderedShown;
+    let toggled = null;
+    if (first.picture !== null) {
+      await clickButtonByText(window, '.view-toggle-btn', 'Source');
+      const source = (await pageEval(window, READ_RENDERED_SHOWN)) as RenderedShown;
+      await clickButtonByText(window, '.view-toggle-btn', 'Rendered');
+      const rendered = (await pageEval(window, READ_RENDERED_SHOWN)) as RenderedShown;
+      toggled = { source, rendered };
+    }
+    shown[name] = { ...first, toggled, canaryPixel: first.picture === null ? null : canaryPixelOf(first.picture.src, first.picture.cssWidth) };
+    if (name === RENDERED_SMOKE_FILES.normal && first.picture !== null) larger = await largerView(window);
+    log('smoke.artifacts_rendered_shown', { name, settled, ...first, picture: first.picture && { ...first.picture, src: `${first.picture.src.slice(0, 40)}… (${first.picture.src.length} chars)` }, toggled: toggled && { source: { sourceShown: toggled.source.sourceShown, picture: toggled.source.picture !== null, pressed: toggled.source.pressed }, rendered: { sourceShown: toggled.rendered.sourceShown, picture: toggled.rendered.picture !== null, pressed: toggled.rendered.pressed } }, canaryPixel: shown[name].canaryPixel });
+    await clickButtonByText(window, '.artifact-back', 'Back');
+    await waitForElement(window, '.artifact-row');
+  }
+  await sleep(SETTLE_MS);
+  app.removeListener('browser-window-created', noteCreated);
+  window.removeListener('blur', noteBlur);
+  app.removeListener('did-resign-active', noteResign);
+  canary.close();
+  const after = { windows: BrowserWindow.getAllWindows().length, focused: window.isFocused(), focusedId: BrowserWindow.getFocusedWindow()?.id ?? null, pageUrl: window.webContents.getURL() };
+  const violations = await pageEval(window, 'window.__smokeCspViolations ?? null');
+  const added = readFileSync(mainLogFile()).subarray(logFrom).toString('utf8').split('\n');
+  const renders = added.filter((line) => line.includes('artifact_render.done'));
+  const deniedNavigation = added.filter((line) => /artifact_render\.(navigation_denied|open_denied|download_cancelled)|window\.(open_denied|navigation_denied)/.test(line));
+  log('smoke.artifacts_rendered_larger', { larger });
+  log('smoke.artifacts_rendered_egress', { canaryRequests: canary.requests, canaryConnections: canary.connections(), createdWindows, after, focusChanges, violations, renders: renders.length, deniedNavigation });
+
+  const pictures = Object.values(shown);
+  const required = {
+    'each file shown as a picture by default': pictures.every((facts) => facts.picture !== null && facts.picture.naturalWidth > 0 && facts.pressed[0] === 'Rendered=true'),
+    'the toggle switches to the source and back to the same picture': pictures.every((facts) => facts.toggled !== null && facts.toggled.source.sourceShown && facts.toggled.source.picture === null && facts.toggled.rendered.picture?.src === facts.picture?.src),
+    'the larger view opened a wider picture and Escape closed only the dialog': larger !== null && larger.width > (shown[RENDERED_SMOKE_FILES.normal]?.picture?.cssWidth ?? Infinity) && !larger.openAfterEscape && larger.detailAfterEscape,
+    'toggling drew nothing again: one render per file and one for the larger view': renders.length === pictures.length + 1,
+    'scripts did not change the canary in any picture': pictures.every((facts) => facts.canaryPixel === CANARY_PIXEL),
+    'no request and no connection reached the canary': canary.requests.length === 0 && canary.connections() === 0,
+    'one hidden window per render, all gone afterwards, no other window opened': createdWindows.length === pictures.length + 1 && createdWindows.every((type) => type === 'offscreen') && after.windows === before.windows,
+    'the app window kept its page': after.pageUrl === pageUrl,
+    'no focus change while a render window was open': focusChanges.every((change) => change.renderWindowsOpen === 0),
+    'no CSP violation in the app page': Array.isArray(violations) && violations.length === 0,
+  };
+  const missed = Object.entries(required).flatMap(([what, held]) => (held ? [] : [what]));
+  if (missed.length > 0) throw new Error(`artifacts-rendered not seen: ${missed.join('; ')}`);
+  log('smoke.artifacts-rendered_done', { required });
+}
+
+interface LargerShown {
+  width: number;
+  naturalWidth: number;
+  openAfterEscape: boolean;
+  detailAfterEscape: boolean;
+}
+
+async function largerView(window: BrowserWindow): Promise<LargerShown | null> {
+  await clickButtonByText(window, '.artifact-view-row .link-btn', 'Larger view');
+  if (!(await waitForElement(window, 'dialog.artifact-larger[open] .artifact-picture'))) return null;
+  const picture = (await pageEval(window, `(() => { const picture = document.querySelector('dialog.artifact-larger .artifact-picture'); return { width: picture.width, naturalWidth: picture.naturalWidth }; })()`)) as { width: number; naturalWidth: number };
+  await pressKey(window, 'Escape');
+  const openAfterEscape = (await pageEval(window, `Boolean(document.querySelector('dialog.artifact-larger[open]'))`)) === true;
+  const detailAfterEscape = (await pageEval(window, `Boolean(document.querySelector('.artifact-detail .artifact-picture'))`)) === true;
+  return { ...picture, openAfterEscape, detailAfterEscape };
+}
+
+async function clickArtifactRow(window: BrowserWindow, name: string): Promise<void> {
+  const script = `(() => { const target = [...document.querySelectorAll('.artifact-row')].find((row) => row.getAttribute('data-tip')?.startsWith(${JSON.stringify(`${name}\n`)})); target?.click(); return Boolean(target); })()`;
+  if ((await pageEval(window, script)) !== true) throw new Error(`no artifact row for ${name}`);
+  await sleep(500);
+}
+
+function canaryPixelOf(dataUrl: string, cssWidth: number): string | null {
+  const image = nativeImage.createFromDataURL(dataUrl);
+  const size = image.getSize();
+  if (size.width === 0 || cssWidth === 0) return null;
+  const scale = size.width / cssWidth;
+  const x = Math.round((CANARY_BOX.x + CANARY_BOX.size / 2) * scale);
+  const y = Math.round((CANARY_BOX.y + CANARY_BOX.size / 2) * scale);
+  const bitmap = image.toBitmap();
+  const at = (y * size.width + x) * 4;
+  return `#${[bitmap[at + 2], bitmap[at + 1], bitmap[at]].map((channel) => (channel ?? 0).toString(16).padStart(2, '0')).join('')}`;
+}
+
+async function startCanary(): Promise<{ origin: string; requests: string[]; connections: () => number; close: () => void }> {
+  const requests: string[] = [];
+  let connections = 0;
+  const server = createServer((request, response) => {
+    requests.push(request.url ?? '');
+    response.end('x');
+  });
+  server.on('connection', () => {
+    connections += 1;
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('the canary has no port');
+  return { origin: `http://127.0.0.1:${address.port}`, requests, connections: () => connections, close: () => server.close() };
 }
 
 interface ArtifactMarkdownShown {

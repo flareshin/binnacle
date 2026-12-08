@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { markdownTree } from '../src/renderer/chat/markdown.ts';
-import { acceptedTree, MAX_MARKDOWN_CHARS, MAX_TREE_DEPTH, MAX_TREE_NODES } from '../src/renderer/chat/markdownNodes.ts';
+import { acceptedTree, MAX_MARKDOWN_CHARS, MAX_TREE_DEPTH, MAX_TREE_NODES, treeTextLimit } from '../src/renderer/chat/markdownNodes.ts';
 import {
+  BYTES_PER_CHAR,
+  BYTES_PER_TREE_NODE,
+  PARSE_ATTEMPTS,
   PARSE_WATCHDOG_MS,
   QUEUED_CHAR_LIMIT,
   QUEUED_JOB_LIMIT,
+  REMEMBERED_RESULT_BYTES,
   REMEMBERED_RESULTS,
   REMEMBERED_STOPPED_SOURCES,
   WAIT_BEFORE_AGING_MS,
@@ -73,11 +77,11 @@ test('an answer that names another request, or comes from a worker already repla
   service.watch(OTHER, 'chat', () => {});
   assert.equal(workers.length, 2);
   latest().ready();
-  stopped.events.message({ kind: 'parsed', id: stoppedRequest.id, tree: [{ tag: 'p', children: [{ tag: 'text', text: 'late' }] }] });
-  stopped.events.message({ kind: 'parsed', id: latest().unanswered()!.id, tree: [{ tag: 'p', children: [{ tag: 'text', text: 'wrong worker' }] }] });
-  latest().events.message({ kind: 'parsed', id: latest().unanswered()!.id + 100, tree: [{ tag: 'hr' }] });
+  stopped.events.message({ kind: 'parsed', id: stoppedRequest.id, parse: { kind: 'drawn', tree: [{ tag: 'p', children: [{ tag: 'text', text: 'late' }] }] } });
+  stopped.events.message({ kind: 'parsed', id: latest().unanswered()!.id, parse: { kind: 'drawn', tree: [{ tag: 'p', children: [{ tag: 'text', text: 'wrong worker' }] }] } });
+  latest().events.message({ kind: 'parsed', id: latest().unanswered()!.id + 100, parse: { kind: 'drawn', tree: [{ tag: 'hr' }] } });
   assert.deepEqual(service.drawing(OTHER), PENDING);
-  assert.deepEqual(service.drawing(ORDINARY), PLAIN);
+  assert.deepEqual(service.drawing(ORDINARY), PENDING);
   latest().answer();
   assert.deepEqual(service.drawing(OTHER), drawn(OTHER));
 });
@@ -102,7 +106,7 @@ test('a parse already running when its card unmounts finishes, and its result is
   assert.deepEqual(service.drawing(ORDINARY), drawn(ORDINARY));
 });
 
-test(`a worker that does not answer within ${PARSE_WATCHDOG_MS} ms is terminated, its job is plain text, a fresh worker takes the next job, and the stopped text is not parsed again in this window`, () => {
+test(`a worker that does not answer within ${PARSE_WATCHDOG_MS} ms is terminated and a fresh worker takes the next job; the stopped text is tried once more, and after a second stop it is plain and not parsed again in this window`, () => {
   const { service, workers, timers, reports, latest } = markdownHarness();
   const hung = counter();
   service.watch(ORDINARY, 'chat', hung.notify);
@@ -113,18 +117,23 @@ test(`a worker that does not answer within ${PARSE_WATCHDOG_MS} ms is terminated
   timers.advance(1);
   timers.advance(0);
   assert.equal(workers[0]!.terminated, true);
-  assert.deepEqual(service.drawing(ORDINARY), PLAIN);
-  assert.equal(hung.calls, 1);
-  assert.deepEqual(reports.at(-1), { event: 'markdown.parse_stopped', detail: { chars: ORDINARY.length, afterMs: PARSE_WATCHDOG_MS } });
+  assert.deepEqual(service.drawing(ORDINARY), PENDING, 'one stop is not remembered: the next worker may be warm');
+  assert.deepEqual(reports.at(-1), { event: 'markdown.parse_stopped', detail: { chars: ORDINARY.length, afterMs: PARSE_WATCHDOG_MS, attempt: 1 } });
   assert.equal(workers.length, 2);
   latest().ready();
   assert.deepEqual(latest().posted.map((request) => request.source), [OTHER]);
   latest().answer();
   assert.deepEqual(service.drawing(OTHER), drawn(OTHER));
+  assert.deepEqual(latest().posted.map((request) => request.source), [OTHER, ORDINARY]);
+  timers.advance(STOP_AFTER_MS);
+  timers.advance(0);
+  assert.equal(workers[1]!.terminated, true);
+  assert.deepEqual(service.drawing(ORDINARY), PLAIN);
+  assert.equal(hung.calls, 1);
+  assert.deepEqual(reports.at(-1), { event: 'markdown.not_drawn', detail: { chars: ORDINARY.length, end: 'watchdog', attempts: 2 } });
   const remount = counter();
   service.watch(ORDINARY, 'artifact', remount.notify);
   assert.deepEqual(service.drawing(ORDINARY), PLAIN);
-  assert.equal(latest().posted.length, 1);
   assert.equal(workers.length, 2);
 });
 
@@ -234,17 +243,21 @@ test('a result or a stopped text that a mounted card still shows is never forgot
   service.watch(ORDINARY, 'artifact', () => {});
   latest().ready();
   latest().answer();
-  service.watch('stopped text', 'chat', () => {});
-  timers.advance(STOP_AFTER_MS);
-  timers.advance(0);
-  const passBy = (source: string, outcome: 'answered' | 'stopped') => {
-    const stopWatching = service.watch(source, 'chat', () => {});
-    if (latest().unanswered()?.source !== source) latest().ready();
-    if (outcome === 'answered') latest().answer();
-    else {
+  const stopTwice = () => {
+    for (let attempt = 1; attempt <= PARSE_ATTEMPTS; attempt++) {
+      if (latest().unanswered() === undefined) latest().ready();
       timers.advance(STOP_AFTER_MS);
       timers.advance(0);
     }
+  };
+  service.watch('stopped text', 'chat', () => {});
+  stopTwice();
+  const passBy = (source: string, outcome: 'answered' | 'stopped') => {
+    const stopWatching = service.watch(source, 'chat', () => {});
+    if (outcome === 'answered') {
+      if (latest().unanswered()?.source !== source) latest().ready();
+      latest().answer();
+    } else stopTwice();
     stopWatching();
   };
   const answered = Array.from({ length: REMEMBERED_RESULTS + 10 }, (_, index) => `answered ${index}`);
@@ -374,22 +387,103 @@ test('a tree the worker sends back is drawn only if it has the drawn shape and s
     ['children not a list', [{ tag: 'p', children: 'x' }]],
     ['too many nodes', Array.from({ length: MAX_TREE_NODES + 1 }, () => ({ tag: 'hr' }))],
     ['too deep', Array.from({ length: MAX_TREE_DEPTH }).reduce<unknown>((inner) => [{ tag: 'blockquote', children: inner }], [{ tag: 'hr' }])],
+    ['too much text', [{ tag: 'p', children: [{ tag: 'text', text: 'x'.repeat(treeTextLimit('too much text'.length) + 1) }] }]],
   ];
   const answerFor = new Map(answers);
   for (const [source] of answers) service.watch(source, 'chat', () => {});
+  service.watch('unknown outcome', 'chat', () => {});
   latest().ready();
   for (let request = latest().unanswered(); request !== undefined; request = latest().unanswered()) {
-    latest().answer(answerFor.get(request.source));
+    if (request.source === 'unknown outcome') latest().answer({ kind: 'drawn later' });
+    else latest().answerTree(answerFor.get(request.source));
     assert.deepEqual(service.drawing(request.source), PLAIN, request.source);
   }
-  assert.equal(reports.filter((report) => report.event === 'markdown.tree_refused').length, answers.length);
+  assert.equal(reports.filter((report) => report.event === 'markdown.tree_refused').length, answers.length + 1);
 });
 
 test('the measured largest trees under the guard (64,000 nodes, a 31-deep outline) are inside the bounds', () => {
   const paragraphs = markdownTree('a\n\n'.repeat(32000), NO_DEADLINE);
-  assert.notEqual(acceptedTree(paragraphs), null);
+  assert.notEqual(acceptedTree(paragraphs, 96000), null);
   const outline = `${Array.from({ length: 32 }, (_, depth) => `${'  '.repeat(depth)}- x`).join('\n')}\n`;
   const deep = markdownTree(`${outline}\n${'> '.repeat(32)}*__~~x~~__*`, NO_DEADLINE);
   assert.notEqual(deep, null);
-  assert.notEqual(acceptedTree(deep), null);
+  assert.notEqual(acceptedTree(deep, outline.length), null);
+});
+
+test('a parse that ran out of time is sent once more, drawn if the second parse finishes, and remembered as plain only after the second runs out too', () => {
+  const { service, reports, latest } = markdownHarness();
+  service.watch(ORDINARY, 'chat', () => {});
+  latest().ready();
+  latest().answer({ kind: 'out_of_time' });
+  assert.deepEqual(service.drawing(ORDINARY), PENDING);
+  assert.deepEqual(latest().posted.map((request) => request.source), [ORDINARY, ORDINARY]);
+  latest().answer();
+  assert.deepEqual(service.drawing(ORDINARY), drawn(ORDINARY));
+  service.watch(OTHER, 'chat', () => {});
+  latest().answer({ kind: 'out_of_time' });
+  latest().answer({ kind: 'out_of_time' });
+  assert.deepEqual(service.drawing(OTHER), PLAIN);
+  assert.deepEqual(reports.at(-1), { event: 'markdown.not_drawn', detail: { chars: OTHER.length, end: 'out_of_time', attempts: PARSE_ATTEMPTS } });
+  service.watch(OTHER, 'chat', () => {});
+  assert.equal(latest().unanswered(), undefined);
+});
+
+test('a refused shape is remembered at once, without a second parse', () => {
+  const { service, latest } = markdownHarness();
+  service.watch('_a'.repeat(60), 'chat', () => {});
+  latest().ready();
+  latest().answer();
+  assert.deepEqual(service.drawing('_a'.repeat(60)), PLAIN);
+  assert.equal(latest().posted.length, 1);
+});
+
+test('a stopped parse nobody shows any more is forgotten rather than remembered as plain', () => {
+  const { service, timers, latest } = markdownHarness();
+  const stopWatching = service.watch(ORDINARY, 'chat', () => {});
+  latest().ready();
+  stopWatching();
+  timers.advance(STOP_AFTER_MS);
+  timers.advance(0);
+  assert.deepEqual(service.drawing(ORDINARY), PENDING);
+});
+
+test('asking again for a text shown as plain (Refresh of an open artifact) parses it afresh; a drawn text is left as it is', () => {
+  const { service, latest } = markdownHarness();
+  const notified = counter();
+  service.watch(ORDINARY, 'artifact', notified.notify);
+  latest().ready();
+  latest().answer({ kind: 'out_of_time' });
+  latest().answer({ kind: 'out_of_time' });
+  assert.deepEqual(service.drawing(ORDINARY), PLAIN);
+  service.retryNotDrawn(ORDINARY, 'artifact');
+  assert.deepEqual(service.drawing(ORDINARY), PENDING);
+  assert.equal(notified.calls, 2);
+  assert.equal(latest().unanswered()?.source, ORDINARY);
+  latest().answer();
+  assert.deepEqual(service.drawing(ORDINARY), drawn(ORDINARY));
+  service.retryNotDrawn(ORDINARY, 'artifact');
+  assert.equal(latest().unanswered(), undefined);
+  assert.deepEqual(service.drawing(ORDINARY), drawn(ORDINARY));
+});
+
+test(`remembered results are weighed by their tree, not their text, and kept under ${REMEMBERED_RESULT_BYTES / 1024 / 1024} MiB unless a mounted card shows them`, () => {
+  const { service, latest } = markdownHarness();
+  const nodes = 60_000;
+  const big = (index: number) => `big ${index}`;
+  const weight = BYTES_PER_CHAR * big(10).length + BYTES_PER_TREE_NODE * nodes;
+  const fitting = Math.floor(REMEMBERED_RESULT_BYTES / weight);
+  const shown = big(0);
+  service.watch(shown, 'chat', () => {});
+  latest().ready();
+  latest().answerTree(Array.from({ length: nodes }, () => ({ tag: 'hr' })));
+  const sources = Array.from({ length: fitting * 2 }, (_, index) => big(index + 1));
+  for (const source of sources) {
+    const stopWatching = service.watch(source, 'chat', () => {});
+    latest().answerTree(Array.from({ length: nodes }, () => ({ tag: 'hr' })));
+    stopWatching();
+  }
+  const remembered = sources.filter((source) => service.drawing(source).status === 'drawn');
+  assert.equal(remembered.length, fitting - 1);
+  assert.deepEqual(remembered, sources.slice(-(fitting - 1)));
+  assert.equal(service.drawing(shown).status, 'drawn');
 });

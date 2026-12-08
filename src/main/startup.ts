@@ -48,7 +48,7 @@ export interface StartedApp {
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
   diff: Pick<DiffReader, 'summary' | 'file'>;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
-  artifacts: Pick<ArtifactReader, 'list' | 'read'>;
+  artifacts: Pick<ArtifactReader, 'list' | 'read' | 'render'>;
   titles: Pick<WorktreeTitleReader, 'read'>;
   updates: Pick<UpdateControls, 'view' | 'check' | 'install' | 'dismissInstallFailure'>;
 }
@@ -134,6 +134,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     worktreeFiles: async (worktreeId) => (await ready()).worktreeFiles(worktreeId),
     artifactsList: async (worktreeId) => (await ready()).artifacts.list(worktreeId),
     artifactsRead: async (worktreeId, artifactId) => (await ready()).artifacts.read(worktreeId, artifactId),
+    artifactsRender: async (worktreeId, artifactId, width) => (await ready()).artifacts.render(worktreeId, artifactId, width),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
     chatItems: (sessionId) => started?.sessions.chatItems(sessionId) ?? [],
     chatDelivery: (sessionId) => started?.sessions.chat(sessionId)?.delivery() ?? EMPTY_DELIVERY,

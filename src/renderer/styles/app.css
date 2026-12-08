@@ -123,6 +123,7 @@ dialog.sheet,
 .tool-pre,
 .permission-input,
 .full-output-text,
+.artifact-larger-body,
 .palette-list,
 .setup-screen {
   scrollbar-width: thin;
@@ -2764,6 +2765,55 @@ body.owner-window {
   margin-top: 14px;
 }
 
+.artifact-view-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.artifact-view-toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.artifact-view-row ~ .artifact-content {
+  margin-top: 0;
+}
+
+.artifact-picture-frame {
+  background: var(--bg-app);
+}
+
+.artifact-picture {
+  display: block;
+  max-width: none;
+}
+
+.artifact-picture-wait {
+  padding: 8px 10px;
+}
+
+.artifact-larger-name {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.artifact-larger-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+}
+
+.artifact-larger-note {
+  padding: 0 12px 8px;
+}
+
 .artifact-image-frame {
   display: flex;
   align-items: flex-start;
@@ -2785,7 +2835,8 @@ body.owner-window {
   padding-bottom: 10px;
 }
 
-.panel-tab {
+.panel-tab,
+.view-toggle-btn {
   padding: 3px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -2793,12 +2844,14 @@ body.owner-window {
   color: var(--text-secondary);
 }
 
-.panel-tab:hover {
+.panel-tab:hover,
+.view-toggle-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.panel-tab.active {
+.panel-tab.active,
+.view-toggle-btn.active {
   background: var(--bg-selected);
   border-color: var(--border-strong);
   color: var(--text-primary);

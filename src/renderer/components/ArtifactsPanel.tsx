@@ -18,7 +18,9 @@ import {
   UNVERIFIED_FILE_TEXT,
   type RequestTicket,
 } from '../state/artifactsView.ts';
+import { useArtifactRendering, type ArtifactRenderingView } from '../state/artifactRendering.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
+import { LargerPictureDialog, RenderedArtifact } from './ArtifactPicture.tsx';
 import { tip } from './Tooltip.tsx';
 
 interface ArtifactsPanelProps {
@@ -38,37 +40,43 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
   const requests = useRef(new LatestRequest());
   const selectedWorktree = useRef(worktreeId);
   const openNameRef = useRef(openName);
+  const rendering = useArtifactRendering(api.artifactsRender);
   useLayoutEffect(() => {
     selectedWorktree.current = worktreeId;
     openNameRef.current = openName;
   }, [worktreeId, openName]);
 
   const readListed = useCallback(
-    async (listed: ArtifactList, name: string, ticket: RequestTicket) => {
+    async (listed: ArtifactList, name: string, ticket: RequestTicket, redraw: boolean) => {
       if (listed.kind === 'failed') {
         setContent(null);
+        rendering.clear();
         return;
       }
       const item = listed.items.find((candidate) => candidate.name === name);
       if (item === undefined) {
         setContent({ kind: 'refused', reason: NO_LONGER_LISTED });
+        rendering.clear();
         return;
       }
       setContent(null);
       const read = await api.artifactsRead(ticket.worktreeId, item.id);
-      if (requests.current.accepts(ticket, selectedWorktree.current)) setContent(read);
+      const stillWanted = () => requests.current.accepts(ticket, selectedWorktree.current);
+      if (!stillWanted()) return;
+      setContent(read);
+      if (read.kind === 'text') await rendering.show({ worktreeId: ticket.worktreeId, item }, stillWanted, redraw);
     },
-    [api],
+    [api, rendering.clear, rendering.show],
   );
 
   const refresh = useCallback(
-    async (reopen: string | null) => {
+    async (reopen: string | null, redraw = false) => {
       if (worktreeId === null) return;
       const ticket = requests.current.start(worktreeId);
       const listed = await api.artifactsList(worktreeId);
       if (!requests.current.accepts(ticket, selectedWorktree.current)) return;
       setList(listed);
-      if (reopen !== null) await readListed(listed, reopen, ticket);
+      if (reopen !== null) await readListed(listed, reopen, ticket, redraw);
     },
     [api, worktreeId, readListed],
   );
@@ -89,7 +97,8 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
     if (worktreeId === null || list === null) return;
     onOpenName(name);
     setFocusBack(true);
-    void readListed(list, name, requests.current.start(worktreeId));
+    rendering.clear();
+    void readListed(list, name, requests.current.start(worktreeId), false);
   };
 
   const back = () => {
@@ -97,6 +106,7 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
     onOpenName(null);
     setList(null);
     setContent(null);
+    rendering.clear();
     void refresh(null);
   };
 
@@ -112,10 +122,11 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
       focusBack={focusBack}
       onOpen={open}
       onBack={back}
-      onRefresh={() => void refresh(openName)}
+      onRefresh={() => void refresh(openName, true)}
       onFocused={() => setFocusName(null)}
       onBackFocused={() => setFocusBack(false)}
       onClose={onClose}
+      rendering={rendering}
     />
   );
 }
@@ -135,6 +146,7 @@ interface ArtifactsViewProps {
   onFocused: () => void;
   onBackFocused: () => void;
   onClose?: () => void;
+  rendering?: ArtifactRenderingView;
 }
 
 export function ArtifactsView(props: ArtifactsViewProps) {
@@ -165,6 +177,7 @@ export function ArtifactsView(props: ArtifactsViewProps) {
           onBack={props.onBack}
           onRefresh={props.onRefresh}
           onBackFocused={props.onBackFocused}
+          rendering={props.rendering ?? null}
         />
       )}
     </>
@@ -283,9 +296,10 @@ interface ArtifactDetailProps {
   onBack: () => void;
   onRefresh: () => void;
   onBackFocused: () => void;
+  rendering: ArtifactRenderingView | null;
 }
 
-function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack, onRefresh, onBackFocused }: ArtifactDetailProps) {
+function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack, onRefresh, onBackFocused, rendering }: ArtifactDetailProps) {
   const backButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!focusBack) return;
@@ -299,7 +313,7 @@ function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack
     onBack();
   };
   return (
-    <div className="artifact-detail" onKeyDown={goBackOnEscape}>
+    <div className="artifact-detail" ref={rendering?.detailRef} onKeyDown={goBackOnEscape}>
       <div className="artifact-toolbar">
         <button type="button" className="link-btn artifact-back" ref={backButton} onClick={onBack}>
           Back
@@ -311,7 +325,8 @@ function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack
       <div className="artifact-detail-name">{name}</div>
       <div className="gp-unverified">{UNVERIFIED_FILE_TEXT}</div>
       {item !== null && <div className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</div>}
-      {listError === null ? <ArtifactBody name={name} content={content} /> : <ListFailure error={listError} />}
+      {listError === null ? <ArtifactBody name={name} content={content} rendering={rendering} /> : <ListFailure error={listError} />}
+      {rendering?.larger && <LargerPictureDialog name={name} rendered={rendering.larger} onClose={rendering.onCloseLarger} />}
     </div>
   );
 }
@@ -324,7 +339,7 @@ function ListFailure({ error }: { error: string }) {
   );
 }
 
-function ArtifactBody({ name, content }: { name: string; content: ArtifactContent | null }) {
+function ArtifactBody({ name, content, rendering }: { name: string; content: ArtifactContent | null; rendering: ArtifactRenderingView | null }) {
   if (content === null) return <div className="placeholder-note">{READING_TEXT}</div>;
   if (content.kind === 'refused' || content.kind === 'failed') {
     return (
@@ -340,20 +355,23 @@ function ArtifactBody({ name, content }: { name: string; content: ArtifactConten
       </div>
     );
   }
-  return <ArtifactText name={name} format={content.format} text={content.text} cut={content.cut} />;
+  if (content.format === 'source' && rendering?.rendered) {
+    return <RenderedArtifact name={name} text={content.text} cut={content.cut} rendered={rendering.rendered} view={rendering.view} onView={rendering.onView} onLarger={rendering.onLarger} />;
+  }
+  return <ArtifactText name={name} format={content.format} text={content.text} cut={content.cut} read={content} />;
 }
 
-function ArtifactText({ name, format, text, cut }: { name: string; format: ArtifactTextFormat; text: string; cut: boolean }) {
+function ArtifactText({ name, format, text, cut, read }: { name: string; format: ArtifactTextFormat; text: string; cut: boolean; read: ArtifactContent }) {
   return (
     <>
-      {format === 'markdown' ? <ArtifactMarkdown name={name} text={text} /> : <ArtifactPlainText name={name} text={text} />}
+      {format === 'markdown' ? <ArtifactMarkdown name={name} text={text} read={read} /> : <ArtifactPlainText name={name} text={text} />}
       {cut && <div className="gp-detail">{CUT_TEXT}</div>}
     </>
   );
 }
 
-function ArtifactMarkdown({ name, text }: { name: string; text: string }) {
-  const drawing = useMarkdownDrawing(text, 'artifact');
+function ArtifactMarkdown({ name, text, read }: { name: string; text: string; read: ArtifactContent }) {
+  const drawing = useMarkdownDrawing(text, 'artifact', read);
   if (drawing.status === 'drawn') {
     return (
       <div className="artifact-content artifact-md" {...contentRegion(name)}>

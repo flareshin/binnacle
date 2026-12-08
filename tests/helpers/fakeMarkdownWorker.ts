@@ -1,4 +1,4 @@
-import { markdownTree } from '../../src/renderer/chat/markdown.ts';
+import { parseMarkdown } from '../../src/renderer/chat/markdown.ts';
 import { MarkdownService, type MarkdownPlace, type MarkdownRequest, type WorkerEvents, type WorkerFailure, type WorkerHandle } from '../../src/renderer/chat/markdownService.ts';
 
 const NO_DEADLINE = () => 0;
@@ -29,9 +29,13 @@ export class FakeMarkdownWorker implements WorkerHandle {
     return this.posted[this.answered];
   }
 
-  answer(tree: unknown = markdownTree(this.unanswered()!.source, NO_DEADLINE)): void {
+  answer(parse: unknown = parseMarkdown(this.unanswered()!.source, NO_DEADLINE)): void {
     const request = this.posted[this.answered++]!;
-    this.events.message({ kind: 'parsed', id: request.id, tree });
+    this.events.message({ kind: 'parsed', id: request.id, parse });
+  }
+
+  answerTree(tree: unknown): void {
+    this.answer({ kind: 'drawn', tree });
   }
 
   fail(reason: WorkerFailure): void {

@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open, realpath, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
-import { MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_IMAGE_PIXELS, MAX_ARTIFACT_TEXT_BYTES, type ArtifactContent, type ArtifactTextFormat, type ArtifactType } from '../shared/artifacts.ts';
+import { MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_IMAGE_PIXELS, MAX_ARTIFACT_TEXT_BYTES, MAX_RENDERED_SOURCE_BYTES, type ArtifactContent, type ArtifactTextFormat, type ArtifactType } from '../shared/artifacts.ts';
 
 const OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const NUL_BYTE = 0x00;
@@ -25,6 +25,7 @@ export const ARTIFACT_REFUSALS = {
   imageTooLarge: 'The image is larger than 5 MB; binnacle shows images up to 5 MB.',
   imageSizeUnknown: 'The image size could not be read from its header, so binnacle does not show it.',
   asarPath: 'binnacle does not read a path with a folder whose name ends in .asar.',
+  renderTooLarge: 'The file is larger than 4 MB; binnacle renders HTML and SVG files up to 4 MB.',
 } as const;
 
 interface ImageSize {
@@ -46,7 +47,20 @@ const WEBP: ImageKind = { mime: 'image/webp', label: 'WebP', matches: (head) => 
 
 const IMAGE_KINDS: Readonly<Record<string, ImageKind>> = { '.png': PNG, '.jpg': JPEG, '.jpeg': JPEG, '.gif': GIF, '.webp': WEBP };
 
-export async function readArtifactFile(worktreeRoot: string, name: string, type: ArtifactType): Promise<ArtifactContent> {
+export type ReadRefusal = { kind: 'refused'; reason: string } | { kind: 'failed'; error: string };
+export type RenderSource = { kind: 'source'; bytes: Buffer };
+
+export function readArtifactFile(worktreeRoot: string, name: string, type: ArtifactType): Promise<ArtifactContent> {
+  return withCheckedFile(worktreeRoot, name, (handle, size) =>
+    type === 'image' ? imageContent(handle, size, path.extname(name).toLowerCase()) : textContent(handle, size, type),
+  );
+}
+
+export function readRenderSource(worktreeRoot: string, name: string): Promise<RenderSource | ReadRefusal> {
+  return withCheckedFile(worktreeRoot, name, renderSourceContent);
+}
+
+async function withCheckedFile<T>(worktreeRoot: string, name: string, read: (handle: FileHandle, size: number) => Promise<T>): Promise<T | ReadRefusal> {
   if (hasDotOrEmptyPart(name)) return refused(ARTIFACT_REFUSALS.outside);
   const parts = name.split('/');
   if (parts.slice(0, -1).some((part) => ASAR_FOLDER.test(part))) return refused(ARTIFACT_REFUSALS.asarPath);
@@ -76,7 +90,7 @@ export async function readArtifactFile(worktreeRoot: string, name: string, type:
     if (atPath.dev !== opened.dev || atPath.ino !== opened.ino) return refused(ARTIFACT_REFUSALS.changed);
     if (atPath.nlink !== 1) return refused(ARTIFACT_REFUSALS.hardLinked);
     if (!isInside(root, await realpath(file))) return refused(ARTIFACT_REFUSALS.outside);
-    return type === 'image' ? await imageContent(handle, opened.size, path.extname(name).toLowerCase()) : await textContent(handle, opened.size, type);
+    return await read(handle, opened.size);
   } catch (error) {
     return openFailure(error);
   } finally {
@@ -88,7 +102,7 @@ export function hasDotOrEmptyPart(name: string): boolean {
   return name.split('/').some((part) => part === '' || part === '.' || part === '..');
 }
 
-async function walkWithoutLinks(root: string, parts: readonly string[]): Promise<ArtifactContent | null> {
+async function walkWithoutLinks(root: string, parts: readonly string[]): Promise<ReadRefusal | null> {
   let current = root;
   for (const [index, part] of parts.entries()) {
     current = path.join(current, part);
@@ -111,6 +125,14 @@ async function textContent(handle: FileHandle, size: number, format: ArtifactTex
   const cut = size > MAX_ARTIFACT_TEXT_BYTES || (bytes.length === MAX_ARTIFACT_TEXT_BYTES && (await handle.stat()).size > MAX_ARTIFACT_TEXT_BYTES);
   const shown = cut ? bytes.subarray(0, wholeCharactersEnd(bytes)) : bytes;
   return { kind: 'text', format, text: new TextDecoder('utf-8').decode(shown), cut };
+}
+
+async function renderSourceContent(handle: FileHandle, size: number): Promise<RenderSource | ReadRefusal> {
+  if (size > MAX_RENDERED_SOURCE_BYTES) return refused(ARTIFACT_REFUSALS.renderTooLarge);
+  const bytes = await readAtMost(handle, MAX_RENDERED_SOURCE_BYTES + 1);
+  if (bytes.length > MAX_RENDERED_SOURCE_BYTES) return refused(ARTIFACT_REFUSALS.renderTooLarge);
+  if (bytes.includes(NUL_BYTE)) return refused(ARTIFACT_REFUSALS.binary);
+  return { kind: 'source', bytes };
 }
 
 async function imageContent(handle: FileHandle, size: number, extension: string): Promise<ArtifactContent> {
@@ -212,11 +234,11 @@ function isInside(root: string, real: string): boolean {
   return real.startsWith(`${root}${path.sep}`);
 }
 
-function refused(reason: string): ArtifactContent {
+function refused(reason: string): ReadRefusal {
   return { kind: 'refused', reason };
 }
 
-function openFailure(error: unknown): ArtifactContent {
+function openFailure(error: unknown): ReadRefusal {
   const code = errorCode(error);
   if (code === 'ELOOP') return refused(ARTIFACT_REFUSALS.symlink);
   if (code === 'ENOENT') return refused(ARTIFACT_REFUSALS.gone);

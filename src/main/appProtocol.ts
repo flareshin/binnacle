@@ -40,7 +40,7 @@ export function resolveAppAsset(rendererRoot: string, requestUrl: string): AppAs
 }
 
 export function appAssetHeaders(rendererRoot: string, asset: AppAsset): Record<string, string> {
-  const directory = path.dirname(path.relative(rendererRoot, asset.file)).split(path.sep).join('/');
+  const directory = path.dirname(path.relative(rendererRoot, asset.file)).split(path.sep).join('/').toLowerCase();
   if (directory !== WORKER_SCRIPT_DIRECTORY) return { 'content-type': asset.contentType };
   return { 'content-type': asset.contentType, 'content-security-policy': WORKER_SCRIPT_CSP };
 }
