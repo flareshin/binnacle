@@ -438,6 +438,13 @@ test('review text is sized with every space as a drawn mark that a line can brea
   assert.equal(sized(...four, box(`${'a'.repeat(50)}-.${'b'.repeat(70)}`)) - sized(...four, box('x')), 16);
   assert.equal(sized(...four, box(`${'a'.repeat(50)}?"${'b'.repeat(70)}`)) - sized(...four, box('x')), 16);
   assert.equal(sized(...four, box(`${'a'.repeat(50)}-;${'b'.repeat(70)}`)) - sized(...four, box('x')), 16);
+  for (const held of ['?;', '?}', '?]', '-$', '-}', '-]']) {
+    assert.equal(sized(...four, box(`${'a'.repeat(50)}${held}${'b'.repeat(70)}`)) - sized(...four, box('x')), 16, held);
+  }
+  assert.equal(sized(...four, box(`aaaa--!${'b'.repeat(90)}`)) - sized(...four, box('x')), 2 * 16);
+  assert.equal(sized(...four, box(`aaaa?-/${'b'.repeat(90)}`)) - sized(...four, box('x')), 2 * 16);
+  const literalMark = `${'x'.repeat(30)} ${'a'.repeat(22)}\u2423${'b'.repeat(10)} ${'q'.repeat(45)}`;
+  assert.equal(sized(...four, { key: 'value', value: literalMark }) - sized(...four, { key: 'value', value: '/a' }), 2 * 16);
   assert.equal(sized(...four, reviewRow(' '.repeat(400))) - sized(...four, reviewRow('/a')), 2 * 16 + 8);
   assert.equal(sized(...four, { key: 'file', value: `a${' '.repeat(400)}b` }) - sized(...four, { key: 'file', value: 'a b' }), 16);
 });

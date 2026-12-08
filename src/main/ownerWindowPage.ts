@@ -49,9 +49,16 @@ const VALUE_BOX_MAX_LINES = 8;
 const VALUE_BOX_FRAME_HEIGHT = 46;
 const VALUE_BOX_CHARS_PER_LINE = 66;
 const MARK_GLYPH = '\u2423';
-const HELD_SIGN = /\?(?=[?\-)"'/!.,:;])|-(?=[?\-)/!.,:;])/.source;
-const BREAKING_SIGN = /\?(?![?\-)"'/!.,:;])|-(?![?\-)/!.,:;])|␣/.source;
-const BREAK_PIECES = new RegExp(`\\s+|(?:[^\\s?␣-]|${HELD_SIGN})*(?:${BREAKING_SIGN})|(?:[^\\s?␣-]|${HELD_SIGN})+`, 'g');
+const HELD_SIGN = /\?(?=[?)"'/!.,:;\]}])|-(?=[?)/!.,:;$\]}])/.source;
+const BREAKING_SIGN = /\?(?![?)"'/!.,:;\]}])|-(?![?)/!.,:;$\]}])/.source;
+const ROW_PIECES = breakPieces('');
+const REVIEW_PIECES = breakPieces(MARK_GLYPH);
+
+function breakPieces(alwaysBreaks: string): RegExp {
+  const word = `(?:[^\\s?${alwaysBreaks}-]|${HELD_SIGN})`;
+  const breaker = alwaysBreaks ? `${BREAKING_SIGN}|${alwaysBreaks}` : BREAKING_SIGN;
+  return new RegExp(`\\s+|${word}*(?:${breaker})|${word}+`, 'g');
+}
 const SPACE_MARK = `<span class="space-mark">${MARK_GLYPH}</span><wbr>`;
 
 const NEUTRAL_MARK = '<span class="neutral-mark" aria-hidden="true">◇</span>';
@@ -153,13 +160,17 @@ function rowHeight(row: OwnerWindowRow): number {
 }
 
 function reviewTextLines(text: string, charsPerLine: number): number {
-  return wordWrappedLines(text.replaceAll(' ', MARK_GLYPH), charsPerLine);
+  return wrappedLines(text.replaceAll(' ', MARK_GLYPH), charsPerLine, REVIEW_PIECES);
 }
 
 function wordWrappedLines(text: string, charsPerLine: number): number {
+  return wrappedLines(text, charsPerLine, ROW_PIECES);
+}
+
+function wrappedLines(text: string, charsPerLine: number, pieces: RegExp): number {
   let lines = 1;
   let used = 0;
-  for (const piece of text.match(BREAK_PIECES) ?? []) {
+  for (const piece of text.match(pieces) ?? []) {
     if (/^\s/.test(piece)) {
       used += piece.length;
       continue;
