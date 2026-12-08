@@ -15,7 +15,7 @@ import {
 } from '../shared/keelSetup.ts';
 import { binaryCandidates } from './binaries.ts';
 import type { GatedRegistry } from './gatedRegistry.ts';
-import { claudeUserConfigDir } from './settingsEnv.ts';
+import { claudeUserConfigDir, isPlainObject } from './settingsEnv.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const KEEL_CHECKOUT = 'git/keel';
@@ -26,6 +26,9 @@ export const INSTALL_SCRIPT_NAME = 'keel-install.command';
 export const UPDATE_SCRIPT_NAME = 'keel-update.command';
 const SETUP_COMMAND_TIMEOUT_MS = 30_000;
 const SETUP_COMMAND_MAX_OUTPUT_BYTES = 1024 * 1024;
+const LINK_REPORT_MAX_LINES = 6;
+const LINK_REPORT_MAX_LINE_CHARS = 300;
+const LINK_REPORT_UNSHOWN_CHARS = /[\p{C}\p{Zl}\p{Zp}]/gu;
 
 export const KEEL_SETUP_COMMANDS = {
   linkCheck: ['<home>/git/keel/bin/link', '--check'],
@@ -107,7 +110,7 @@ export async function detectKeel(deps: KeelProbeDeps): Promise<KeelDetection> {
     { id: 'checkout', label: 'keel checkout at ~/git/keel', ok: checkoutFound, detail: checkoutFound ? checkout : `not found at ${checkout}` },
     { id: 'cli', label: 'keel CLI', ok: cliPath !== null, detail: cliPath ?? `not found in ${binaryCandidates(deps.home).keel.join(', ')}` },
     { id: 'plugin', label: 'plugin keel@keel enabled', ok: pluginOn, detail: pluginOn ? `enabled in ${settingsFile}` : `not enabled in ${settingsFile}` },
-    { id: 'link', label: 'bin/link --check', ok: link.ok, detail: link.detail },
+    { id: 'link', label: 'bin/link --check', ok: link.ok, detail: link.detail, ...(link.reported ? { reported: link.reported } : {}) },
     { id: 'node', label: `node ${MIN_NODE_MAJOR} or newer`, ok: node.ok, detail: node.detail },
     { id: 'jq', label: 'jq', ok: jqPath !== null, detail: jqPath ?? `not found in ${JQ_CANDIDATES.join(', ')}` },
   ];
@@ -125,13 +128,43 @@ async function firstExecutable(candidates: readonly string[], isExecutable: (fil
   return null;
 }
 
-async function linkCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: string; exitCode: number | null }> {
+async function linkCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: string; exitCode: number | null; reported?: string[] }> {
   const [file, ...args] = linkCheckArgv(deps.home) as [string, ...string[]];
   if (!(await deps.isExecutable(file))) return { ok: false, detail: `not run: ${file} not found`, exitCode: null };
   const run = await deps.run(file, args, deps.env);
   if (run.exitCode === null) return { ok: false, detail: `did not finish: ${run.failure ?? 'unknown failure'}`, exitCode: null };
   const meaning = LINK_CHECK_EXIT_MEANINGS[run.exitCode] ?? 'unexpected';
-  return { ok: run.exitCode === 0, detail: `exit ${run.exitCode} (${meaning})`, exitCode: run.exitCode };
+  const reported = run.exitCode === LINK_DRIFT_EXIT ? { reported: linkReportedLines(run.stdout) } : {};
+  return { ok: run.exitCode === 0, detail: `exit ${run.exitCode} (${meaning})`, exitCode: run.exitCode, ...reported };
+}
+
+function linkReportedLines(stdout: string): string[] {
+  const report = jsonObject(stdout);
+  const lines = [
+    ...objectsIn(report?.['problems']).flatMap((problem) => reportedLine('', [problem['kind'], problem['path'], problem['detail']])),
+    ...objectsIn(report?.['actions']).flatMap((action) => reportedLine('pending ', [action['op'], action['path']])),
+  ];
+  if (lines.length <= LINK_REPORT_MAX_LINES) return lines;
+  return [...lines.slice(0, LINK_REPORT_MAX_LINES), `and ${lines.length - LINK_REPORT_MAX_LINES} more`];
+}
+
+function reportedLine(prefix: string, parts: unknown[]): string[] {
+  if (!parts.every((part) => typeof part === 'string')) return [];
+  const chars = [...(prefix + parts.join(': ')).replace(LINK_REPORT_UNSHOWN_CHARS, ' ')];
+  return [chars.length > LINK_REPORT_MAX_LINE_CHARS ? `${chars.slice(0, LINK_REPORT_MAX_LINE_CHARS - 1).join('')}…` : chars.join('')];
+}
+
+function jsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isPlainObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function objectsIn(value: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(value) ? value.filter(isPlainObject) : [];
 }
 
 async function nodeCheck(deps: KeelProbeDeps): Promise<{ ok: boolean; detail: string }> {
