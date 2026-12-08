@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import type { ArtifactPicture } from '../../shared/artifacts.ts';
-import { CUT_TEXT, LARGER_VIEW_LABEL, notRenderedText, PICTURE_CUT_TEXT, RENDERED_NOTE, RENDERING_TEXT, type ArtifactView, type RenderedState } from '../state/artifactsView.ts';
+import { CUT_TEXT, LARGER_VIEW_LABEL, UNVERIFIED_FILE_TEXT, notRenderedText, PICTURE_CUT_TEXT, RENDERED_NOTE, RENDERING_TEXT, type ArtifactView, type RenderedState } from '../state/artifactsView.ts';
 
 const VIEWS: ReadonlyArray<[ArtifactView, string]> = [
   ['rendered', 'Rendered'],
@@ -81,7 +81,11 @@ export function LargerPictureDialog({ name, rendered, onClose }: LargerPictureDi
   return (
     <dialog ref={dialog} className="full-output artifact-larger" aria-label={`Rendered ${name}`} onClose={onClose} onKeyDown={keepEscapeInDialog}>
       <header className="full-output-header">
-        <span className="artifact-larger-name">{name}</span>
+        <div className="artifact-larger-title">
+          <span className="artifact-larger-name">{name}</span>
+          <span className="gp-unverified">{UNVERIFIED_FILE_TEXT}</span>
+          <span className="gp-detail">{RENDERED_NOTE}</span>
+        </div>
         <form method="dialog">
           <button type="submit" className="btn-ui">
             Close

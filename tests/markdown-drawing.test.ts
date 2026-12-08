@@ -30,7 +30,7 @@ function within(service: MarkdownService, element: ReactNode): string {
 }
 
 function artifact(service: MarkdownService, text: string): string {
-  const content = { kind: 'text', format: 'markdown', text, cut: false };
+  const content = { kind: 'text', format: 'markdown', text, cut: false, stamp: 'stamp-1' };
   const props = { worktreeId: 'w1', worktreeName: 'main', list: null, openName: NAME, content, now: new Date(), focusName: null, focusBack: false, onOpen() {}, onBack() {}, onRefresh() {}, onFocused() {}, onBackFocused() {} };
   return within(service, createElement(ArtifactsView, props));
 }

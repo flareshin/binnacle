@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { isAppFrame } from '../src/main/appFrame.ts';
 import {
@@ -13,6 +14,7 @@ import {
   RENDER_REFUSALS,
   RENDER_WATCHDOG_MS,
   RENDERED_DOCUMENT_CSP,
+  RENDER_SETUP,
   renderedDocument,
   VIEWPORT_HEIGHTS,
   renderedDocumentHeaders,
@@ -35,12 +37,13 @@ test('the rendered document carries a policy that allows inline styles and data 
   assert.deepEqual(renderedDocumentHeaders(), { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': RENDERED_DOCUMENT_CSP, 'x-dns-prefetch-control': 'off', 'cache-control': 'no-store' });
 });
 
-test('HTML is served as its own bytes, unchanged; SVG only ever as a base64 image inside a fixed wrapper', () => {
-  const html = Buffer.from('<!doctype html><script>alert(1)</script><p>x</p>\u0000');
-  assert.equal(renderedDocument('html', html), html);
-  const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><text>"quoted" ' </img> ]]> <script>x</script></text></svg>`);
-  const wrapped = renderedDocument('svg', svg).toString('utf8');
-  const match = /^<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body\{margin:0\}img\{display:block\}<\/style><\/head><body><img alt="" src="data:image\/svg\+xml;base64,([A-Za-z0-9+/=]*)"><\/body><\/html>$/.exec(wrapped);
+test('HTML is served as the text the Source view shows, encoded as UTF-8 and otherwise unchanged; SVG only ever as a base64 image inside a fixed wrapper', () => {
+  const html = '<!doctype html><script>alert(1)</script><p>승인 \ufffd</p>';
+  assert.deepEqual(renderedDocument('html', html), Buffer.from(html, 'utf8'));
+  const svgText = `<svg xmlns="http://www.w3.org/2000/svg"><text>"quoted" ' </img> ]]> <script>x</script></text></svg>`;
+  const svg = Buffer.from(svgText, 'utf8');
+  const wrapped = renderedDocument('svg', svgText).toString('utf8');
+  const match = /^<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body\{margin:0\}img\{display:block\}<\/style><\/head><body><img alt="" src="data:image\/svg\+xml;charset=utf-8;base64,([A-Za-z0-9+/=]*)"><\/body><\/html>$/.exec(wrapped);
   assert.ok(match, wrapped);
   assert.deepEqual(Buffer.from(match[1]!, 'base64'), svg);
   assert.equal(svgWrapperHtml(svg), wrapped);
@@ -173,7 +176,8 @@ function fakePainter(options: { size?: ContentSize; png?: Buffer; load?: Step<vo
   return { painter: new ArtifactPainter(deps), surfaces, timers, events, documents, cleared: () => cleared };
 }
 
-const source = (text = '<p>report</p>') => async () => ({ kind: 'source' as const, bytes: Buffer.from(text) });
+const STAMP = '42:13:1765190000000:1765190000000';
+const source = (text = '<p>report</p>') => async () => ({ kind: 'source' as const, text, stamp: STAMP });
 
 function never<T>(): Promise<T> {
   return new Promise(() => undefined);
@@ -186,7 +190,7 @@ async function settled(): Promise<void> {
 test('a render loads the one-time document at the asked width, captures the page at the display scale and returns the PNG as a data URL with its CSS size', async () => {
   const fake = fakePainter({ size: { width: 320, height: 1200 } });
   const picture = await fake.painter.paint(source(), 'html', 320);
-  assert.deepEqual(picture, { kind: 'picture', dataUrl: `data:image/png;base64,${PNG_BYTES.toString('base64')}`, width: 320, height: 1200, cut: false });
+  assert.deepEqual(picture, { kind: 'picture', dataUrl: `data:image/png;base64,${PNG_BYTES.toString('base64')}`, width: 320, height: 1200, cut: false, stamp: STAMP });
   const [surface] = fake.surfaces;
   assert.ok(surface);
   assert.equal(surface.width, 320);
@@ -297,4 +301,56 @@ test('stop ends the running render, refuses the waiting one and destroys the win
   assert.deepEqual(await waiting, stopped);
   assert.equal(fake.surfaces[0]?.destroyed, true);
   assert.equal(fake.surfaces.length, 1);
+});
+
+test('the hidden window is built from one pinned set of options: scripts, devtools, node and webviews off, sandboxed, isolated, DNS prefetching off, every request filtered, the policy header sent', () => {
+  assert.deepEqual(RENDER_SETUP, {
+    partition: 'binnacle-artifact-render',
+    preferences: {
+      javascript: false,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      webviewTag: false,
+      devTools: false,
+      spellcheck: false,
+      offscreen: true,
+      backgroundThrottling: false,
+      navigateOnDragDrop: false,
+      disableDialogs: true,
+      autoplayPolicy: 'document-user-activation-required',
+      additionalArguments: ['--blink-settings=dnsPrefetchingEnabled=false'],
+    },
+    headers: renderedDocumentHeaders(),
+    filterRequests: true,
+  });
+  assert.doesNotMatch(RENDER_SETUP.partition, /^persist:/);
+});
+
+test('the Electron adapter takes its window options, headers and filter from the pinned setup only', () => {
+  const adapter = readFileSync(new URL('../src/main/artifactRenderElectron.ts', import.meta.url), 'utf8');
+  assert.match(adapter, /return artifactPainterWith\(RENDER_SETUP, options\);/);
+  assert.match(adapter, /webPreferences: \{ \.\.\.setup\.preferences, additionalArguments: \[\.\.\.setup\.preferences\.additionalArguments\], session: isolated \},/);
+  assert.match(adapter, /new Response\(new Uint8Array\(body\), \{ headers: \{ \.\.\.setup\.headers \} \}\)/);
+  assert.match(adapter, /const allowed = documents\.allowsRequest\(details\.url\) \|\| !setup\.filterRequests;/);
+  assert.doesNotMatch(adapter, /javascript:|sandbox:|content-security-policy/);
+});
+
+test('stop while the file is still being read ends that render without opening a window', async () => {
+  let finishRead: () => void = () => undefined;
+  const fake = fakePainter();
+  const render = fake.painter.paint(() => new Promise((resolve) => (finishRead = () => resolve({ kind: 'source', text: '<p>x</p>', stamp: STAMP }))), 'html', 300);
+  await settled();
+  fake.painter.stop();
+  finishRead();
+  assert.deepEqual(await render, { kind: 'refused', reason: RENDER_REFUSALS.stopped });
+  assert.equal(fake.surfaces.length, 0);
+});
+
+test('the render measurements were taken on Electron 45.6.1; a different Electron must be measured again before this test changes', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { devDependencies: Record<string, string> };
+  const installed = JSON.parse(readFileSync(new URL('../node_modules/electron/package.json', import.meta.url), 'utf8')) as { version: string };
+  assert.equal(manifest.devDependencies.electron, '45.6.1');
+  assert.equal(installed.version, '45.6.1');
 });

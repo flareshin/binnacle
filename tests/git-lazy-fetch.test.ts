@@ -7,6 +7,7 @@ import { DiffReader } from '../src/main/diff.ts';
 import { KEEL_GIT_ENV, keelEnv } from '../src/main/gateCheck.ts';
 import { GIT_ENV_OVERRIDES, gitRunnerFor } from '../src/main/git.ts';
 import { readGitStatus } from '../src/main/gitStatus.ts';
+import { createWorktree, leftBranchNote } from '../src/main/worktreeOps.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 
 interface PartialClone {
@@ -107,4 +108,16 @@ test('keel is run with git told not to fetch missing objects, not to run a file-
     GIT_CONFIG_VALUE_1: '/dev/null',
   });
   assert.deepEqual(keelEnv({ PATH: '/usr/bin', GIT_NO_LAZY_FETCH: '0', GIT_CONFIG_COUNT: '9' }), { PATH: '/usr/bin', ...KEEL_GIT_ENV });
+});
+
+test('real git: when a blobless clone cannot reach its remote, the failed worktree add says that git left the branch behind and how to remove it', async (t) => {
+  const { box, clone } = bloblessClone();
+  t.after(box.cleanup);
+  box.fixtureGit(clone, 'config', 'remote.origin.url', `file://${path.join(box.dir, 'gone')}`);
+  const created = await createWorktree(box.git, existsSync, { root: clone, base: 'origin/main', branch: 'feat' });
+  assert.equal(created.ok, false);
+  assert.ok(!created.ok && created.error.endsWith(leftBranchNote('feat')), created.ok ? '' : created.error);
+  assert.equal((await box.git('branchExists', clone, { branch: 'feat' })).ok, true);
+  const again = await createWorktree(box.git, existsSync, { root: clone, base: 'origin/main', branch: 'feat' });
+  assert.deepEqual(again, { ok: false, error: 'Branch exists' });
 });

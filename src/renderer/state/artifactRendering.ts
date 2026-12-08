@@ -1,13 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ArtifactMeta, ArtifactPicture } from '../../shared/artifacts.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
-import { isRendered, largerPictureWidth, panelPictureWidth, PictureCache, pictureKey, type ArtifactView, type RenderedState } from './artifactsView.ts';
+import { CHANGED_BETWEEN_READS, isRendered, largerPictureWidth, panelPictureWidth, PictureCache, pictureKey, type ArtifactView, type RenderedState } from './artifactsView.ts';
 
 const DARK_SCHEME = '(prefers-color-scheme: dark)';
 
 export interface RenderedFile {
   worktreeId: string;
   item: ArtifactMeta;
+  stamp: string;
 }
 
 export interface ArtifactRenderingView {
@@ -91,15 +92,20 @@ export class PictureDrawer {
   async draw(file: RenderedFile, width: number, redraw: boolean, stillWanted: () => boolean, apply: (state: RenderedState) => void): Promise<void> {
     const key = pictureKey(file.item, width, this.#prefersDark());
     const kept = redraw ? undefined : this.#pictures.get(key);
-    if (kept !== undefined) {
+    if (kept?.kind === 'picture' && kept.stamp === file.stamp) {
       apply({ status: 'shown', picture: kept });
       return;
     }
     apply({ status: 'drawing' });
     const picture: ArtifactPicture = await this.#render(file.worktreeId, file.item.id, width);
     this.#pictures.keep(key, picture);
-    if (stillWanted()) apply({ status: 'shown', picture });
+    if (stillWanted()) apply({ status: 'shown', picture: sameVersion(picture, file.stamp) });
   }
+}
+
+function sameVersion(picture: ArtifactPicture, sourceStamp: string): ArtifactPicture {
+  if (picture.kind !== 'picture' || picture.stamp === sourceStamp) return picture;
+  return { kind: 'refused', reason: CHANGED_BETWEEN_READS };
 }
 
 function prefersDark(): boolean {

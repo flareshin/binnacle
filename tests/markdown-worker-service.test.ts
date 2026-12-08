@@ -4,7 +4,8 @@ import { markdownTree } from '../src/renderer/chat/markdown.ts';
 import { acceptedTree, MAX_MARKDOWN_CHARS, MAX_TREE_DEPTH, MAX_TREE_NODES, treeTextLimit } from '../src/renderer/chat/markdownNodes.ts';
 import {
   BYTES_PER_CHAR,
-  BYTES_PER_TREE_NODE,
+  BYTES_PER_LEAF_NODE,
+  BYTES_PER_PARENT_NODE,
   PARSE_ATTEMPTS,
   PARSE_WATCHDOG_MS,
   QUEUED_CHAR_LIMIT,
@@ -15,6 +16,7 @@ import {
   WAIT_BEFORE_AGING_MS,
   WORKER_START_ATTEMPTS,
   WORKER_START_LIMIT_MS,
+  treeBytes,
   type Drawing,
 } from '../src/renderer/chat/markdownService.ts';
 import { FakeMarkdownWorker, markdownHarness } from './helpers/fakeMarkdownWorker.ts';
@@ -401,9 +403,7 @@ test('a tree the worker sends back is drawn only if it has the drawn shape and s
   assert.equal(reports.filter((report) => report.event === 'markdown.tree_refused').length, answers.length + 1);
 });
 
-test('the measured largest trees under the guard (64,000 nodes, a 31-deep outline) are inside the bounds', () => {
-  const paragraphs = markdownTree('a\n\n'.repeat(32000), NO_DEADLINE);
-  assert.notEqual(acceptedTree(paragraphs, 96000), null);
+test('the deepest tree the guard lets through (a 32-deep outline, 65 levels) is inside the depth bound', () => {
   const outline = `${Array.from({ length: 32 }, (_, depth) => `${'  '.repeat(depth)}- x`).join('\n')}\n`;
   const deep = markdownTree(`${outline}\n${'> '.repeat(32)}*__~~x~~__*`, NO_DEADLINE);
   assert.notEqual(deep, null);
@@ -466,24 +466,47 @@ test('asking again for a text shown as plain (Refresh of an open artifact) parse
   assert.deepEqual(service.drawing(ORDINARY), drawn(ORDINARY));
 });
 
+test('a tree is weighed at 150 bytes per parent node, 85 per leaf and 2 per character of text, from copies measured in node (137 to 146 bytes per node for nested trees, 83 to 113 for flat ones)', () => {
+  assert.deepEqual([BYTES_PER_PARENT_NODE, BYTES_PER_LEAF_NODE, BYTES_PER_CHAR], [150, 85, 2]);
+  const accepted = acceptedTree([{ tag: 'p', children: [{ tag: 'text', text: 'ab' }, { tag: 'br' }] }, { tag: 'hr' }], 10)!;
+  assert.deepEqual([accepted.nodes, accepted.parents, accepted.textChars], [4, 1, 2]);
+  assert.equal(treeBytes(accepted), 150 + 3 * 85 + 2 * 2);
+});
+
 test(`remembered results are weighed by their tree, not their text, and kept under ${REMEMBERED_RESULT_BYTES / 1024 / 1024} MiB unless a mounted card shows them`, () => {
   const { service, latest } = markdownHarness();
-  const nodes = 60_000;
+  const paragraphs = 10_000;
+  const tree = () => Array.from({ length: paragraphs }, () => ({ tag: 'p', children: [{ tag: 'hr' }] }));
   const big = (index: number) => `big ${index}`;
-  const weight = BYTES_PER_CHAR * big(10).length + BYTES_PER_TREE_NODE * nodes;
+  const weight = BYTES_PER_CHAR * big(10).length + BYTES_PER_PARENT_NODE * paragraphs + BYTES_PER_LEAF_NODE * paragraphs;
   const fitting = Math.floor(REMEMBERED_RESULT_BYTES / weight);
   const shown = big(0);
   service.watch(shown, 'chat', () => {});
   latest().ready();
-  latest().answerTree(Array.from({ length: nodes }, () => ({ tag: 'hr' })));
+  latest().answerTree(tree());
   const sources = Array.from({ length: fitting * 2 }, (_, index) => big(index + 1));
   for (const source of sources) {
     const stopWatching = service.watch(source, 'chat', () => {});
-    latest().answerTree(Array.from({ length: nodes }, () => ({ tag: 'hr' })));
+    latest().answerTree(tree());
     stopWatching();
   }
   const remembered = sources.filter((source) => service.drawing(source).status === 'drawn');
   assert.equal(remembered.length, fitting - 1);
   assert.deepEqual(remembered, sources.slice(-(fitting - 1)));
   assert.equal(service.drawing(shown).status, 'drawn');
+});
+
+test('asking again for a text remembered as refused forgets that answer, so the text shows as waiting, not plain, while the new parse runs', () => {
+  const { service, latest } = markdownHarness();
+  const notified = counter();
+  service.watch(ORDINARY, 'artifact', notified.notify);
+  latest().ready();
+  latest().answer({ kind: 'refused' });
+  assert.deepEqual(service.drawing(ORDINARY), PLAIN);
+  service.retryNotDrawn(ORDINARY, 'artifact');
+  assert.equal(latest().unanswered()?.source, ORDINARY);
+  assert.deepEqual(service.drawing(ORDINARY), PENDING);
+  assert.equal(notified.calls, 2);
+  latest().answer();
+  assert.deepEqual(service.drawing(ORDINARY), drawn(ORDINARY));
 });

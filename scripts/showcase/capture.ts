@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import { renderedKindOf, type ArtifactPainter } from '../../src/main/artifactRender.ts';
 import { electronArtifactPainter } from '../../src/main/artifactRenderElectron.ts';
 import type { ArtifactPicture } from '../../src/shared/artifacts.ts';
-import { renderedFixtures, SHOWCASE_PANEL_WIDTH, SHOWCASE_PICTURES_GLOBAL, SHOWCASE_WIDE_WIDTH, showcasePictureKey } from './artifactFixtures.ts';
+import { renderedFixtures, showcaseStamp, SHOWCASE_PANEL_WIDTH, SHOWCASE_PICTURES_GLOBAL, SHOWCASE_WIDE_WIDTH, showcasePictureKey } from './artifactFixtures.ts';
 import type { MenuCommand } from '../../src/shared/menu.ts';
 import { SHOWCASE_MENU_EVENT } from './showcaseApi.ts';
 
@@ -142,7 +142,7 @@ async function renderFixturePictures(painter: ArtifactPainter): Promise<Record<s
     const kind = renderedKindOf(fixture.name);
     if (kind === null) continue;
     for (const width of [SHOWCASE_PANEL_WIDTH, SHOWCASE_WIDE_WIDTH]) {
-      pictures[showcasePictureKey(fixture.id, width)] = await painter.paint(async () => ({ kind: 'source', bytes: Buffer.from(fixture.source) }), kind, width);
+      pictures[showcasePictureKey(fixture.id, width)] = await painter.paint(async () => ({ kind: 'source', text: fixture.source, stamp: showcaseStamp(fixture.id) }), kind, width);
     }
   }
   return pictures;

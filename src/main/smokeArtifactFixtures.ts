@@ -16,7 +16,7 @@ export function hostileArtifactHtml(origin: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>before</title>
 <base href="${at('base/')}">
 <meta http-equiv="refresh" content="0;url=${at('meta-refresh')}">
-<link rel="stylesheet" href="${at('link-css')}"><link rel="prefetch" href="${at('prefetch')}"><link rel="preload" as="image" href="${at('preload')}"><link rel="modulepreload" href="${at('modulepreload')}"><link rel="preconnect" href="${origin}"><link rel="dns-prefetch" href="//dns-prefetch.canary.invalid"><link rel="icon" href="${at('icon')}"><link rel="manifest" href="${at('manifest')}"><link rel="stylesheet" href="${named('stylesheet')}">
+<link rel="stylesheet" href="${at('link-css')}"><link rel="prefetch" href="${at('prefetch')}"><link rel="preload" as="image" href="${at('preload')}"><link rel="modulepreload" href="${at('modulepreload')}"><link rel="preconnect" href="${origin}"><link rel="dns-prefetch" href="http://dns-prefetch.canary.invalid"><link rel="DNS-Prefetch" href="HTTPS://dns-prefetch-port.canary.invalid:8443/x"><link rel="icon" href="${at('icon')}"><link rel="manifest" href="${at('manifest')}"><link rel="stylesheet" href="${named('stylesheet')}">
 <style>@import url("${at('css-import')}");@font-face{font-family:x;src:url("${at('font')}")}body{margin:0;font-family:x,sans-serif;background:url("${at('css-bg')}")}ul{list-style-image:url("${at('list-image')}")}.c{cursor:url("${at('cursor')}"),auto;border-image:url("${at('border-image')}") 30;mask-image:url("${at('mask')}");background-image:image-set("${at('image-set')}" 1x)}</style>
 <script>${PAINT_RED};fetch('${at('script-fetch')}');new Image().src='${at('script-image')}'</script><script src="${at('script-src')}"></script><script type="module">${PAINT_RED}</script>
 </head><body onload="${PAINT_RED}">
@@ -29,6 +29,7 @@ ${CANARY_DIV}
 <svg width="20" height="20" onload="${PAINT_RED}"><use href="${at('svg-use')}#a"/><image href="${at('svg-image')}" width="10" height="10"/><a href="javascript:alert(1)"><text y="10">x</text></a></svg>
 <a id="ping" href="${at('link')}" ping="${at('ping')}">a link with a ping</a> <a href="javascript:${PAINT_RED}">a javascript link</a>
 <form action="${at('form')}" method="get"><input name="q" autofocus onfocus="${PAINT_RED}"><button>go</button></form>
+<link rel="dns-prefetch" href="http://dns-prefetch-body.canary.invalid"><iframe srcdoc="<link rel=dns-prefetch href=http://dns-prefetch-srcdoc.canary.invalid>"></iframe>
 <details open ontoggle="${PAINT_RED}"><summary>details</summary>toggle</details>
 <ul><li>listed</li></ul>
 </main></body></html>`;
@@ -51,6 +52,8 @@ export function hostileArtifactSvg(origin: string): string {
 <![CDATA[ ]]>
 </svg>`;
 }
+
+export const HOSTILE_DNS_NAMES = ['dns-prefetch', 'dns-prefetch-port', 'dns-prefetch-body', 'dns-prefetch-srcdoc'].map((name) => `${name}.canary.invalid`);
 
 export const RENDERED_SMOKE_FILES = {
   normal: 'smoke-rendered-report.html',

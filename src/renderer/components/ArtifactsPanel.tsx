@@ -64,7 +64,7 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
       const stillWanted = () => requests.current.accepts(ticket, selectedWorktree.current);
       if (!stillWanted()) return;
       setContent(read);
-      if (read.kind === 'text') await rendering.show({ worktreeId: ticket.worktreeId, item }, stillWanted, redraw);
+      if (read.kind === 'text') await rendering.show({ worktreeId: ticket.worktreeId, item, stamp: read.stamp }, stillWanted, redraw);
     },
     [api, rendering.clear, rendering.show],
   );

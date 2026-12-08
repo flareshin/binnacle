@@ -37,6 +37,10 @@ export interface CreateWorktreeRequest {
   branch: string;
 }
 
+export function leftBranchNote(branch: string): string {
+  return `. git made the branch ${branch} before it failed and binnacle does not delete branches: remove it in a terminal with "git branch -D ${branch}", or use another name`;
+}
+
 export async function createWorktree(git: GitRunner, exists: PathExists, request: CreateWorktreeRequest): Promise<CreatedWorktree> {
   const { root, base, branch } = request;
   if (!isBranchName(branch)) return { ok: false, error: 'Invalid branch name' };
@@ -51,7 +55,10 @@ export async function createWorktree(git: GitRunner, exists: PathExists, request
 
   const baseRef = fullBaseRef(listed.source, base);
   const added = await git('worktreeAdd', root, { branch, path: folder, base: baseRef });
-  if (!added.ok) return { ok: false, error: `git worktree add failed: ${gitFailureLine(added)}` };
+  if (!added.ok) {
+    const branchLeft = (await git('branchExists', root, { branch })).ok;
+    return { ok: false, error: `git worktree add failed: ${gitFailureLine(added)}${branchLeft ? leftBranchNote(branch) : ''}` };
+  }
   return { ok: true, path: folder, baseRef };
 }
 

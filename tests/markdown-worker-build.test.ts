@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -33,6 +33,13 @@ test('the production build puts the markdown worker in its own file under the wo
   assert.ok(csp.split(';').map((directive) => directive.trim()).includes("worker-src 'self'"), csp);
   assert.doesNotMatch(csp, /blob:|unsafe-eval|unsafe-inline/);
   assert.doesNotMatch(entry, /new Worker\([^)]*(blob:|data:)/);
+  const built = readdirSync(renderer, { recursive: true, encoding: 'utf8' }).filter((file) => statSync(path.join(renderer, file)).isFile());
+  assert.ok(built.length >= 4, built.join(', '));
+  for (const file of built) {
+    const relative = file.split(path.sep).join('/');
+    assert.match(relative, /^[A-Za-z0-9._\-/]+$/);
+    assert.equal(resolveAppAsset(renderer, `app://binnacle/${relative}`)?.file, path.join(renderer, file), relative);
+  }
 });
 
 test('a worker script is served with its own policy that allows no fetch, no nested worker and no script from elsewhere, whatever the case of its folder on a case-insensitive disk; other files keep only their type', () => {
@@ -45,4 +52,11 @@ test('a worker script is served with its own policy that allows no fetch, no nes
     const asset = resolveAppAsset(ROOT, url)!;
     assert.deepEqual(appAssetHeaders(ROOT, asset), { 'content-type': asset.contentType }, url);
   }
+});
+
+test('a path outside plain ASCII letters, digits, dot, dash, underscore and slash is refused, so a case folding on the disk cannot reach a worker under another spelling', () => {
+  for (const url of ['app://binnacle/a%C5%BF%C5%BFets/workers/w.js', 'app://binnacle/assets/wor%E2%84%AAers/w.js', 'app://binnacle/assets/%C3%A9.js', 'app://binnacle/assets/a b.js', 'app://binnacle/assets/a%2Bb.js', 'app://binnacle/assets/a~b.js']) {
+    assert.equal(resolveAppAsset(ROOT, url), null, url);
+  }
+  assert.notEqual(resolveAppAsset(ROOT, 'app://binnacle/assets/index-C_qV2V7w.js'), null);
 });

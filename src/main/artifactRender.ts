@@ -31,6 +31,7 @@ export const MAX_PICTURE_DEVICE_PIXELS = 32 * 1024 * 1024;
 export const MAX_PICTURE_PNG_BYTES = 16 * 1024 * 1024;
 export const MIN_DEVICE_SCALE = 1;
 export const MAX_DEVICE_SCALE = 2;
+export const DNS_PREFETCH_OFF = '--blink-settings=dnsPrefetchingEnabled=false';
 
 export const RENDER_REFUSALS = {
   notRendered: 'Only HTML and SVG files are rendered.',
@@ -42,6 +43,30 @@ export const RENDER_REFUSALS = {
 } as const;
 
 export type RenderedKind = 'html' | 'svg';
+
+export interface RenderWindowPreferences {
+  javascript: boolean;
+  sandbox: boolean;
+  contextIsolation: boolean;
+  nodeIntegration: boolean;
+  webSecurity: boolean;
+  webviewTag: boolean;
+  devTools: boolean;
+  spellcheck: boolean;
+  offscreen: boolean;
+  backgroundThrottling: boolean;
+  navigateOnDragDrop: boolean;
+  disableDialogs: boolean;
+  autoplayPolicy: 'document-user-activation-required';
+  additionalArguments: string[];
+}
+
+export interface RenderSetup {
+  partition: string;
+  preferences: RenderWindowPreferences;
+  headers: Readonly<Record<string, string>>;
+  filterRequests: boolean;
+}
 export type RenderRead = () => Promise<RenderSource | ReadRefusal>;
 
 export interface ContentSize {
@@ -81,17 +106,40 @@ export function renderedKindOf(name: string): RenderedKind | null {
   return KINDS_BY_EXTENSION[path.extname(name).toLowerCase()] ?? null;
 }
 
-export function renderedDocument(kind: RenderedKind, source: Buffer): Buffer {
-  return kind === 'html' ? source : Buffer.from(svgWrapperHtml(source), 'utf8');
+export function renderedDocument(kind: RenderedKind, sourceText: string): Buffer {
+  const utf8 = Buffer.from(sourceText, 'utf8');
+  return kind === 'html' ? utf8 : Buffer.from(svgWrapperHtml(utf8), 'utf8');
 }
 
 export function svgWrapperHtml(svg: Buffer): string {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0}img{display:block}</style></head><body><img alt="" src="data:image/svg+xml;base64,${svg.toString('base64')}"></body></html>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0}img{display:block}</style></head><body><img alt="" src="data:image/svg+xml;charset=utf-8;base64,${svg.toString('base64')}"></body></html>`;
 }
 
 export function renderedDocumentHeaders(): Record<string, string> {
   return { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': RENDERED_DOCUMENT_CSP, 'x-dns-prefetch-control': 'off', 'cache-control': 'no-store' };
 }
+
+export const RENDER_SETUP: RenderSetup = {
+  partition: RENDER_PARTITION,
+  preferences: {
+    javascript: false,
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    webSecurity: true,
+    webviewTag: false,
+    devTools: false,
+    spellcheck: false,
+    offscreen: true,
+    backgroundThrottling: false,
+    navigateOnDragDrop: false,
+    disableDialogs: true,
+    autoplayPolicy: 'document-user-activation-required',
+    additionalArguments: [DNS_PREFETCH_OFF],
+  },
+  headers: renderedDocumentHeaders(),
+  filterRequests: true,
+};
 
 export function deviceScaleFor(displayScale: number): number {
   if (!Number.isFinite(displayScale)) return MIN_DEVICE_SCALE;
@@ -152,12 +200,14 @@ interface QueuedPaint {
   kind: RenderedKind;
   layoutWidth: number;
   settle: (picture: ArtifactPicture) => void;
+  stopped: boolean;
 }
 
 export class ArtifactPainter {
   readonly #deps: PainterDeps;
   #waiting: QueuedPaint | null = null;
   #running: Promise<void> | null = null;
+  #current: QueuedPaint | null = null;
   #stopRunning: ((picture: ArtifactPicture) => void) | null = null;
 
   constructor(deps: PainterDeps) {
@@ -167,7 +217,7 @@ export class ArtifactPainter {
   paint(read: RenderRead, kind: RenderedKind, layoutWidth: number): Promise<ArtifactPicture> {
     return new Promise((settle) => {
       this.#waiting?.settle({ kind: 'refused', reason: RENDER_REFUSALS.replaced });
-      this.#waiting = { read, kind, layoutWidth, settle };
+      this.#waiting = { read, kind, layoutWidth, settle, stopped: false };
       this.#runNext();
     });
   }
@@ -175,6 +225,7 @@ export class ArtifactPainter {
   stop(): void {
     this.#waiting?.settle({ kind: 'refused', reason: RENDER_REFUSALS.stopped });
     this.#waiting = null;
+    if (this.#current !== null) this.#current.stopped = true;
     this.#stopRunning?.({ kind: 'refused', reason: RENDER_REFUSALS.stopped });
   }
 
@@ -182,7 +233,9 @@ export class ArtifactPainter {
     if (this.#running !== null || this.#waiting === null) return;
     const next = this.#waiting;
     this.#waiting = null;
+    this.#current = next;
     this.#running = this.#paintOne(next).finally(() => {
+      this.#current = null;
       this.#running = null;
       this.#runNext();
     });
@@ -190,14 +243,18 @@ export class ArtifactPainter {
 
   async #paintOne(job: QueuedPaint): Promise<void> {
     const source = await job.read().catch((error: unknown): ReadRefusal => ({ kind: 'failed', error: messageOf(error) }));
+    if (job.stopped) {
+      job.settle({ kind: 'refused', reason: RENDER_REFUSALS.stopped });
+      return;
+    }
     if (source.kind !== 'source') {
       job.settle(source);
       return;
     }
-    job.settle(await this.#drawWithWatchdog(renderedDocument(job.kind, source.bytes), job.layoutWidth, VIEWPORT_HEIGHTS[job.kind]));
+    job.settle(await this.#drawWithWatchdog(renderedDocument(job.kind, source.text), source.stamp, job.layoutWidth, VIEWPORT_HEIGHTS[job.kind]));
   }
 
-  async #drawWithWatchdog(document: Buffer, layoutWidth: number, viewportHeight: number): Promise<ArtifactPicture> {
+  async #drawWithWatchdog(document: Buffer, stamp: string, layoutWidth: number, viewportHeight: number): Promise<ArtifactPicture> {
     const { documents, log } = this.#deps;
     const startedAt = this.#deps.now();
     const url = documents.add(document);
@@ -211,7 +268,7 @@ export class ArtifactPainter {
       surface = this.#deps.openSurface(layoutWidth, viewportHeight);
       const opened = surface;
       const gone = new Promise<ArtifactPicture>((end) => opened.onGone((reason) => end({ kind: 'failed', error: `The page's process ended (${reason}).` })));
-      const drawn = this.#draw(opened, url);
+      const drawn = this.#draw(opened, url, stamp);
       drawn.catch(() => undefined);
       const picture = await Promise.race([drawn, gone, ended]);
       log('artifact_render.done', { outcome: picture.kind, ms: Math.round(this.#deps.now() - startedAt), layoutWidth, ...(picture.kind === 'picture' ? { width: picture.width, height: picture.height, cut: picture.cut } : picture.kind === 'refused' ? { reason: picture.reason } : { error: picture.error }) });
@@ -228,14 +285,14 @@ export class ArtifactPainter {
     }
   }
 
-  async #draw(surface: RenderSurface, url: string): Promise<ArtifactPicture> {
+  async #draw(surface: RenderSurface, url: string, stamp: string): Promise<ArtifactPicture> {
     await surface.load(url);
     const scale = deviceScaleFor(this.#deps.deviceScale());
     const clip = pictureClip(await surface.contentSize(), scale);
     if (clip === null) return { kind: 'refused', reason: RENDER_REFUSALS.empty };
     const png = await surface.capture(clip.clip, scale);
     if (png.length > MAX_PICTURE_PNG_BYTES) return { kind: 'refused', reason: RENDER_REFUSALS.pictureTooLarge };
-    return { kind: 'picture', dataUrl: `data:image/png;base64,${png.toString('base64')}`, width: clip.clip.width, height: clip.clip.height, cut: clip.cut };
+    return { kind: 'picture', dataUrl: `data:image/png;base64,${png.toString('base64')}`, width: clip.clip.width, height: clip.clip.height, cut: clip.cut, stamp };
   }
 }
 

@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, BrowserWindow, Menu, nativeImage, type MenuItem } from 'electron';
+import { app, BrowserWindow, Menu, nativeImage, session, type MenuItem } from 'electron';
 import { isNewConversationCommand, type ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
@@ -17,7 +17,9 @@ import type { Logger } from './log.ts';
 import type { NoticeCenter } from './noticeCenter.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
-import { CANARY_BOX, CANARY_PIXEL, hostileArtifactHtml, hostileArtifactSvg, plainArtifactHtml, RENDERED_SMOKE_FILES } from './smokeArtifactFixtures.ts';
+import { RENDER_SETUP } from './artifactRender.ts';
+import { artifactPainterWith } from './artifactRenderElectron.ts';
+import { CANARY_BOX, CANARY_PIXEL, HOSTILE_DNS_NAMES, hostileArtifactHtml, hostileArtifactSvg, plainArtifactHtml, RENDERED_SMOKE_FILES } from './smokeArtifactFixtures.ts';
 import { claudeTextAfterAnsweredQuestion, planPermissionAnswer, SCRATCH_ROOTS, scratchGitRepoRefusal, scratchRepoRefusal } from './smokeScratch.ts';
 import type { UpdateControls } from './update/updateControls.ts';
 
@@ -726,6 +728,7 @@ async function artifactsRenderedScenario(repo: string, context: SmokeContext): P
   const refusal = __BINNACLE_SMOKE_BUILD__ ? await scratchGitRepoRefusal(repo, SCRATCH_ROOTS, gitRunnerFor({ PATH: '/usr/bin:/bin', HOME: os.homedir(), LANG: 'C' })) : scratchRepoRefusal(repo, SCRATCH_ROOTS);
   if (refusal !== null) throw new Error(`artifacts-rendered refused: ${refusal}`);
   const canary = await startCanary();
+  const dnsLog = await canaryNameLog(RENDER_SETUP.partition, 'shipped');
   const logFrom = logSize();
   writeFileSync(path.join(repo, RENDERED_SMOKE_FILES.normal), plainArtifactHtml());
   writeFileSync(path.join(repo, RENDERED_SMOKE_FILES.hostile), hostileArtifactHtml(canary.origin));
@@ -789,6 +792,9 @@ async function artifactsRenderedScenario(repo: string, context: SmokeContext): P
   const added = readFileSync(mainLogFile()).subarray(logFrom).toString('utf8').split('\n');
   const renders = added.filter((line) => line.includes('artifact_render.done'));
   const deniedNavigation = added.filter((line) => /artifact_render\.(navigation_denied|open_denied|download_cancelled)|window\.(open_denied|navigation_denied)/.test(line));
+  const lookedUp = await dnsLog.stop();
+  const control = await dnsControl(canary.origin, log);
+  log('smoke.artifacts_rendered_dns', { fixtureNames: HOSTILE_DNS_NAMES, lookedUpByTheApp: lookedUp, lookedUpWithPrefetchingOn: control });
   log('smoke.artifacts_rendered_larger', { larger });
   log('smoke.artifacts_rendered_egress', { canaryRequests: canary.requests, canaryConnections: canary.connections(), createdWindows, after, focusChanges, violations, renders: renders.length, deniedNavigation });
 
@@ -800,6 +806,7 @@ async function artifactsRenderedScenario(repo: string, context: SmokeContext): P
     'toggling drew nothing again: one render per file and one for the larger view': renders.length === pictures.length + 1,
     'scripts did not change the canary in any picture': pictures.every((facts) => facts.canaryPixel === CANARY_PIXEL),
     'no request and no connection reached the canary': canary.requests.length === 0 && canary.connections() === 0,
+    "no name in the files reached Chromium's resolver, while the same file with DNS prefetching on did": lookedUp.length === 0 && control.length > 0,
     'one hidden window per render, all gone afterwards, no other window opened': createdWindows.length === pictures.length + 1 && createdWindows.every((type) => type === 'offscreen') && after.windows === before.windows,
     'the app window kept its page': after.pageUrl === pageUrl,
     'no focus change while a render window was open': focusChanges.every((change) => change.renderWindowsOpen === 0),
@@ -825,6 +832,30 @@ async function largerView(window: BrowserWindow): Promise<LargerShown | null> {
   const openAfterEscape = (await pageEval(window, `Boolean(document.querySelector('dialog.artifact-larger[open]'))`)) === true;
   const detailAfterEscape = (await pageEval(window, `Boolean(document.querySelector('.artifact-detail .artifact-picture'))`)) === true;
   return { ...picture, openAfterEscape, detailAfterEscape };
+}
+
+const DNS_CONTROL_PARTITION = 'binnacle-smoke-dns-control';
+
+async function dnsControl(origin: string, log: Logger): Promise<string[]> {
+  const prefetching = { ...RENDER_SETUP, partition: DNS_CONTROL_PARTITION, preferences: { ...RENDER_SETUP.preferences, additionalArguments: [] } };
+  const controlLog = await canaryNameLog(DNS_CONTROL_PARTITION, 'control');
+  await artifactPainterWith(prefetching, { deviceScale: () => 1, log }).paint(async () => ({ kind: 'source', text: hostileArtifactHtml(origin), stamp: 'smoke-control' }), 'html', 480);
+  await sleep(SETTLE_MS);
+  return controlLog.stop();
+}
+
+async function canaryNameLog(partition: string, label: string): Promise<{ stop: () => Promise<string[]> }> {
+  const file = path.join(app.getPath('temp'), `binnacle-smoke-netlog-${process.pid}-${label}.json`);
+  const watched = session.fromPartition(partition, { cache: false });
+  await watched.netLog.startLogging(file, { captureMode: 'everything' });
+  return {
+    stop: async () => {
+      await watched.netLog.stopLogging();
+      const text = readFileSync(file, 'utf8');
+      rmSync(file, { force: true });
+      return [...new Set(HOSTILE_DNS_NAMES.filter((name) => text.includes(name)))];
+    },
+  };
 }
 
 async function clickArtifactRow(window: BrowserWindow, name: string): Promise<void> {

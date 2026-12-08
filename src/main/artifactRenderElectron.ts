@@ -1,5 +1,5 @@
 import { BrowserWindow, session as electronSession, type Session } from 'electron';
-import { ArtifactPainter, OneTimeDocuments, RENDER_PARTITION, RENDER_SCHEME, renderedDocumentHeaders, type CaptureClip, type ContentSize, type RenderSurface } from './artifactRender.ts';
+import { ArtifactPainter, OneTimeDocuments, RENDER_SCHEME, RENDER_SETUP, type CaptureClip, type ContentSize, type RenderSetup, type RenderSurface } from './artifactRender.ts';
 import type { Logger } from './log.ts';
 import { denyEveryPermission } from './permissions.ts';
 
@@ -19,16 +19,20 @@ export interface ElectronPainterOptions {
   log: Logger;
 }
 
-export function electronArtifactPainter({ deviceScale, log }: ElectronPainterOptions): ArtifactPainter {
+export function electronArtifactPainter(options: ElectronPainterOptions): ArtifactPainter {
+  return artifactPainterWith(RENDER_SETUP, options);
+}
+
+export function artifactPainterWith(setup: RenderSetup, { deviceScale, log }: ElectronPainterOptions): ArtifactPainter {
   const documents = new OneTimeDocuments();
   let renderSession: Session | null = null;
   const sessionForRender = (): Session => {
-    renderSession ??= isolatedRenderSession(documents, log);
+    renderSession ??= isolatedRenderSession(setup, documents, log);
     return renderSession;
   };
   return new ArtifactPainter({
     documents,
-    openSurface: (layoutWidth, viewportHeight) => openRenderSurface(sessionForRender(), layoutWidth, viewportHeight, log),
+    openSurface: (layoutWidth, viewportHeight) => openRenderSurface(sessionForRender(), setup, layoutWidth, viewportHeight, log),
     deviceScale,
     clearSession: async () => {
       if (renderSession === null) return;
@@ -42,18 +46,18 @@ export function electronArtifactPainter({ deviceScale, log }: ElectronPainterOpt
   });
 }
 
-function isolatedRenderSession(documents: OneTimeDocuments, log: Logger): Session {
-  const isolated = electronSession.fromPartition(RENDER_PARTITION, { cache: false });
+function isolatedRenderSession(setup: RenderSetup, documents: OneTimeDocuments, log: Logger): Session {
+  const isolated = electronSession.fromPartition(setup.partition, { cache: false });
   denyEveryPermission(isolated, log);
   isolated.setSpellCheckerEnabled(false);
   isolated.webRequest.onBeforeRequest((details, answer) => {
-    const allowed = documents.allowsRequest(details.url);
+    const allowed = documents.allowsRequest(details.url) || !setup.filterRequests;
     if (!allowed) log('artifact_render.request_cancelled', { resourceType: details.resourceType });
     answer({ cancel: !allowed });
   });
   isolated.protocol.handle(RENDER_SCHEME, (request) => {
     const body = documents.take(request.url);
-    return body === null ? new Response(null, { status: NOT_FOUND }) : new Response(new Uint8Array(body), { headers: renderedDocumentHeaders() });
+    return body === null ? new Response(null, { status: NOT_FOUND }) : new Response(new Uint8Array(body), { headers: { ...setup.headers } });
   });
   isolated.on('will-download', (event, item) => {
     event.preventDefault();
@@ -63,7 +67,7 @@ function isolatedRenderSession(documents: OneTimeDocuments, log: Logger): Sessio
   return isolated;
 }
 
-function openRenderSurface(isolated: Session, layoutWidth: number, viewportHeight: number, log: Logger): RenderSurface {
+function openRenderSurface(isolated: Session, setup: RenderSetup, layoutWidth: number, viewportHeight: number, log: Logger): RenderSurface {
   const window = new BrowserWindow({
     show: false,
     focusable: false,
@@ -71,22 +75,7 @@ function openRenderSurface(isolated: Session, layoutWidth: number, viewportHeigh
     width: layoutWidth,
     height: viewportHeight,
     useContentSize: true,
-    webPreferences: {
-      session: isolated,
-      javascript: false,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      webviewTag: false,
-      devTools: false,
-      spellcheck: false,
-      offscreen: true,
-      backgroundThrottling: false,
-      navigateOnDragDrop: false,
-      disableDialogs: true,
-      autoplayPolicy: 'document-user-activation-required',
-    },
+    webPreferences: { ...setup.preferences, additionalArguments: [...setup.preferences.additionalArguments], session: isolated },
   });
   const contents = window.webContents;
   contents.setAudioMuted(true);

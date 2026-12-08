@@ -13,9 +13,9 @@ const { ArtifactsView } = await importTsx<{ ArtifactsView: Component }>('src/ren
 const { LargerPictureDialog } = await importTsx<{ LargerPictureDialog: Component }>('src/renderer/components/ArtifactPicture.tsx');
 
 const PAGE: ArtifactMeta = { id: `f${'4'.repeat(24)}`, name: 'out/report.html', type: 'source', bytes: 2048, modifiedAt: new Date(2026, 11, 8, 10, 0).toISOString() };
-const SOURCE: ArtifactContent = { kind: 'text', format: 'source', text: '<h1 onclick="x()">Report</h1><script>alert(1)</script>', cut: false };
-const PICTURE: ArtifactPicture = { kind: 'picture', dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 257, height: 1200, cut: false };
-const NOTE = 'Scripts and network are off, so a page that needs them can look bare. To select, search or hear the text with VoiceOver, use Source.';
+const SOURCE: ArtifactContent = { kind: 'text', format: 'source', text: '<h1 onclick="x()">Report</h1><script>alert(1)</script>', cut: false, stamp: 'stamp-1' };
+const PICTURE: ArtifactPicture = { kind: 'picture', dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 257, height: 1200, cut: false, stamp: 'stamp-1' };
+const NOTE = 'Drawn with scripts off and every request refused, so a page that needs them can look bare. To select, search or hear the text with VoiceOver, use Source.';
 
 function rendering(rendered: RenderedState | null, view: 'rendered' | 'source' = 'rendered'): ArtifactRenderingView {
   return { rendered, larger: null, view, onView: () => {}, onLarger: () => {}, onCloseLarger: () => {}, detailRef: () => {} };
@@ -67,7 +67,7 @@ test('while the picture is drawn the box holds a quiet placeholder, and a pictur
   assert.match(drawing, /<div class="artifact-content artifact-picture-frame"[^>]*><div class="placeholder-note artifact-picture-wait">drawing…<\/div><\/div>/);
   assert.doesNotMatch(drawing, /<img |Larger view/);
   const cut = detail(SOURCE, rendering({ status: 'shown', picture: { ...PICTURE, cut: true } }));
-  assert.match(cut, /The picture stops at the size binnacle draws; Source has the whole file\./);
+  assert.match(cut, /The picture stops at the size binnacle draws, so the end of the page is not in it; Source shows the text, up to its first 1 MB\./);
 });
 
 test('a refused or failed render shows the source and one line with the reason, keeping Rendered pressed', () => {
@@ -85,7 +85,7 @@ test('markdown, text and a panel without the rendered view keep the plain source
   assert.match(noRendering, /<pre class="artifact-content artifact-pre"/);
   assert.doesNotMatch(noRendering, /artifact-view-toggle/);
   const data: ArtifactMeta = { ...PAGE, name: 'data.json', type: 'text' };
-  const text = detail({ kind: 'text', format: 'text', text: '{}', cut: false }, rendering(null), data);
+  const text = detail({ kind: 'text', format: 'text', text: '{}', cut: false, stamp: 'stamp-1' }, rendering(null), data);
   assert.doesNotMatch(text, /artifact-view-toggle|<img /);
 });
 
@@ -93,6 +93,7 @@ test('the larger view is a modal dialog with a Close form and the same plain pic
   const html = renderToStaticMarkup(createElement(LargerPictureDialog, { name: PAGE.name, rendered: { status: 'shown', picture: { ...PICTURE, width: 1100 } }, onClose: () => {} }));
   assert.match(html, /^<dialog class="full-output artifact-larger" aria-label="Rendered out\/report\.html">/);
   assert.match(html, /<form method="dialog"><button type="submit" class="btn-ui">Close<\/button><\/form>/);
+  assert.match(html, /<span class="artifact-larger-name">out\/report\.html<\/span><span class="gp-unverified">Unverified file from the worktree<\/span><span class="gp-detail">Drawn with scripts off and every request refused/);
   const source = readFileSync(new URL('../src/renderer/components/ArtifactPicture.tsx', import.meta.url), 'utf8');
   assert.match(source, /function keepEscapeInDialog\(event: KeyboardEvent<HTMLDialogElement>\): void \{\n  if \(event\.key === 'Escape'\) event\.stopPropagation\(\);/);
   assert.match(html, /<img class="artifact-picture" src="data:image\/png;base64,iVBORw0KGgo=" width="1100" height="1200"/);
@@ -123,13 +124,13 @@ test('a picture is drawn once per file, change time, width and theme; showing it
   let dark = false;
   const drawer = new PictureDrawer(render, () => dark);
   const states: RenderedState[] = [];
-  const file = { worktreeId: 'w1', item: PAGE };
+  const file = { worktreeId: 'w1', item: PAGE, stamp: 'stamp-1' };
   await drawer.draw(file, 257, false, () => true, (state) => states.push(state));
   await drawer.draw(file, 257, false, () => true, (state) => states.push(state));
   assert.equal(calls.length, 1);
   assert.deepEqual(states, [{ status: 'drawing' }, { status: 'shown', picture: PICTURE }, { status: 'shown', picture: PICTURE }]);
   await drawer.draw(file, 300, false, () => true, () => {});
-  await drawer.draw({ worktreeId: 'w1', item: { ...PAGE, modifiedAt: new Date(2026, 11, 8, 11, 0).toISOString() } }, 257, false, () => true, () => {});
+  await drawer.draw({ worktreeId: 'w1', item: { ...PAGE, modifiedAt: new Date(2026, 11, 8, 11, 0).toISOString() }, stamp: 'stamp-1' }, 257, false, () => true, () => {});
   dark = true;
   await drawer.draw(file, 257, false, () => true, () => {});
   assert.equal(calls.length, 4);
@@ -143,11 +144,25 @@ test('a refusal is not kept, and an answer for a file no longer shown is dropped
   const { render, calls } = fakeRender([refused]);
   const drawer = new PictureDrawer(render, () => false);
   const states: RenderedState[] = [];
-  const file = { worktreeId: 'w1', item: PAGE };
+  const file = { worktreeId: 'w1', item: PAGE, stamp: 'stamp-1' };
   await drawer.draw(file, 257, false, () => true, (state) => states.push(state));
   await drawer.draw(file, 257, false, () => false, (state) => states.push(state));
   assert.equal(calls.length, 2);
   assert.deepEqual(states, [{ status: 'drawing' }, { status: 'shown', picture: refused }, { status: 'drawing' }]);
+});
+
+test('a picture of another version of the file than the Source read is never shown beside it: a kept one is drawn again, a new one says the file changed', async () => {
+  const newer: ArtifactPicture = { ...PICTURE, stamp: 'stamp-2' };
+  const { render, calls } = fakeRender([PICTURE, newer]);
+  const drawer = new PictureDrawer(render, () => false);
+  const states: RenderedState[] = [];
+  await drawer.draw({ worktreeId: 'w1', item: PAGE, stamp: 'stamp-1' }, 257, false, () => true, () => {});
+  await drawer.draw({ worktreeId: 'w1', item: PAGE, stamp: 'stamp-3' }, 257, false, () => true, (state) => states.push(state));
+  assert.equal(calls.length, 2);
+  assert.deepEqual(states, [{ status: 'drawing' }, { status: 'shown', picture: { kind: 'refused', reason: 'The file changed between reading its source and drawing it; Refresh shows both from one version.' } }]);
+  const html = detail(SOURCE, rendering(states[1]!));
+  assert.match(html, /Not rendered: The file changed between reading its source and drawing it; Refresh shows both from one version\. Showing the source\./);
+  assert.match(html, /<pre class="artifact-content artifact-pre"/);
 });
 
 test('the picture cache keeps the six most recently used pictures', () => {
@@ -166,7 +181,7 @@ test('the panel renders on open and on Refresh only: the list poll reads no file
   assert.match(panel, /const timer = setInterval\(\(\) => void refresh\(null\), ARTIFACTS_POLL_MS\);/);
   assert.match(panel, /onRefresh=\{\(\) => void refresh\(openName, true\)\}/);
   assert.match(panel, /void readListed\(list, name, requests\.current\.start\(worktreeId\), false\);/);
-  assert.match(panel, /if \(read\.kind === 'text'\) await rendering\.show\(\{ worktreeId: ticket\.worktreeId, item \}, stillWanted, redraw\);/);
+  assert.match(panel, /if \(read\.kind === 'text'\) await rendering\.show\(\{ worktreeId: ticket\.worktreeId, item, stamp: read\.stamp \}, stillWanted, redraw\);/);
 });
 
 test('the page CSP is unchanged: the picture is a data URL image, which img-src already allows', () => {

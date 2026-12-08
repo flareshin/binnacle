@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { transformWithOxc } from 'vite';
@@ -26,6 +26,8 @@ async function buildTsx(file: string): Promise<string> {
   });
   mkdirSync(BUILD_DIR, { recursive: true });
   const built = path.join(BUILD_DIR, `${path.basename(file, '.tsx')}-${createHash('sha256').update(linked).digest('hex').slice(0, 12)}.mjs`);
-  writeFileSync(built, linked);
+  const unfinished = `${built}.${process.pid}-${randomUUID()}.tmp`;
+  writeFileSync(unfinished, linked);
+  renameSync(unfinished, built);
   return built;
 }

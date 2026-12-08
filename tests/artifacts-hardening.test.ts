@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import fs, { linkSync, mkdirSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, linkSync, mkdirSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
-import { ARTIFACT_REFUSALS, readArtifactFile } from '../src/main/artifactFile.ts';
+import { ARTIFACT_REFUSALS, readArtifactFile, readRenderSource } from '../src/main/artifactFile.ts';
 import { ArtifactReader, changedPaths } from '../src/main/artifacts.ts';
 import type { GitRunner } from '../src/main/git.ts';
 import { MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_IMAGE_PIXELS, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactType } from '../src/shared/artifacts.ts';
@@ -150,6 +150,23 @@ test('a hard link made between the open and the last check is refused, not read'
   assert.equal(calls, 3);
 });
 
+test('a file rewritten after its descriptor was checked and before its bytes were read is refused, for the Source read and the render read alike, so neither can carry the stamp of other bytes', async (t) => {
+  const { repo } = sandbox(t);
+  const file = put(repo, 'page.html', '<p>first version</p>');
+  for (const read of [() => readArtifactFile(repo, 'page.html', 'source'), () => readRenderSource(repo, 'page.html')]) {
+    let rewritten = false;
+    hookFsPromises(t, 'realpath', (real) => async (target) => {
+      if (target.endsWith('page.html') && !rewritten) {
+        rewritten = true;
+        appendFileSync(file, '<p>more</p>');
+      }
+      return real(target);
+    });
+    assert.deepEqual(await read(), { kind: 'refused', reason: ARTIFACT_REFUSALS.changed });
+    assert.equal(rewritten, true);
+  }
+});
+
 test('an image whose bytes grow past 5 MiB after it was opened is refused by the read cap on its own', async (t) => {
   const { repo } = sandbox(t);
   const file = put(repo, 'shot.png', IMAGES.png!(10, 10));
@@ -230,7 +247,7 @@ test('reads run one at a time across a worktree, and the same file asked for twi
     mostActive = Math.max(mostActive, active);
     await new Promise((resolve) => setTimeout(resolve, 5));
     active--;
-    return { kind: 'text', format: 'markdown', text: name, cut: false };
+    return { kind: 'text', format: 'markdown', text: name, cut: false, stamp: 'stamp-1' };
   });
   const list = await reader.list('w1');
   const ids = new Map((list.kind === 'read' ? list.items : ([] as ArtifactMeta[])).map((item) => [item.name, item.id]));

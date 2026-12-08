@@ -43,13 +43,13 @@ export interface ArtifactMeta {
 export type ArtifactList = { kind: 'read'; items: ArtifactMeta[]; more: boolean } | { kind: 'failed'; error: string };
 
 export type ArtifactContent =
-  | { kind: 'text'; format: ArtifactTextFormat; text: string; cut: boolean }
+  | { kind: 'text'; format: ArtifactTextFormat; text: string; cut: boolean; stamp: string }
   | { kind: 'image'; mime: string; dataUrl: string }
   | { kind: 'refused'; reason: string }
   | { kind: 'failed'; error: string };
 
 export type ArtifactPicture =
-  | { kind: 'picture'; dataUrl: string; width: number; height: number; cut: boolean }
+  | { kind: 'picture'; dataUrl: string; width: number; height: number; cut: boolean; stamp: string }
   | { kind: 'refused'; reason: string }
   | { kind: 'failed'; error: string };
 

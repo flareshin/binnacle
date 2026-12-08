@@ -6,6 +6,8 @@ export const APP_INDEX_URL = `${APP_SCHEME}://${APP_HOST}/index.html`;
 export const WORKER_SCRIPT_DIRECTORY = 'assets/workers';
 export const WORKER_SCRIPT_CSP = "default-src 'none'; script-src 'self'; connect-src 'none'; worker-src 'none'";
 
+const ASSET_PATH = /^[A-Za-z0-9._\-/]+$/;
+
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -31,7 +33,7 @@ export function resolveAppAsset(rendererRoot: string, requestUrl: string): AppAs
   } catch {
     return null;
   }
-  if (relative.includes('\0') || relative.includes('\\')) return null;
+  if (!ASSET_PATH.test(relative)) return null;
   const file = path.resolve(rendererRoot, `.${path.posix.normalize(relative)}`);
   const inside = path.relative(rendererRoot, file);
   if (inside === '' || inside.startsWith('..') || path.isAbsolute(inside)) return null;

@@ -187,6 +187,10 @@ const FIXTURES: ArtifactFixture[] = [
 
 export const SHOWCASE_PICTURES_GLOBAL = 'showcasePictures';
 
+export function showcaseStamp(artifactId: string): string {
+  return `showcase:${artifactId}`;
+}
+
 export function renderedFixtures(): Array<{ id: string; name: string; source: string }> {
   return FIXTURES.flatMap((fixture) => (fixture.body.kind === 'text' && typeOf(fixture.name) === 'source' ? [{ id: fixture.id, name: fixture.name, source: fixture.body.text }] : []));
 }
@@ -215,7 +219,7 @@ export function artifactContent(worktreeId: string, artifactId: string): Artifac
   if (fixture.body.kind === 'png') return { kind: 'image', mime: 'image/png', dataUrl: `data:image/png;base64,${base64Of(fixture.body.bytes)}` };
   const type = typeOf(fixture.name);
   if (type === 'image') throw new Error(`${fixture.name} is an image name with a text body`);
-  return { kind: 'text', format: type, text: fixture.body.text, cut: false };
+  return { kind: 'text', format: type, text: fixture.body.text, cut: false, stamp: showcaseStamp(fixture.id) };
 }
 
 function metaOf(fixture: ArtifactFixture): ArtifactMeta {

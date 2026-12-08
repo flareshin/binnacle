@@ -1,4 +1,4 @@
-import { constants } from 'node:fs';
+import { constants, type Stats } from 'node:fs';
 import { lstat, open, realpath, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_IMAGE_PIXELS, MAX_ARTIFACT_TEXT_BYTES, MAX_RENDERED_SOURCE_BYTES, type ArtifactContent, type ArtifactTextFormat, type ArtifactType } from '../shared/artifacts.ts';
@@ -48,11 +48,11 @@ const WEBP: ImageKind = { mime: 'image/webp', label: 'WebP', matches: (head) => 
 const IMAGE_KINDS: Readonly<Record<string, ImageKind>> = { '.png': PNG, '.jpg': JPEG, '.jpeg': JPEG, '.gif': GIF, '.webp': WEBP };
 
 export type ReadRefusal = { kind: 'refused'; reason: string } | { kind: 'failed'; error: string };
-export type RenderSource = { kind: 'source'; bytes: Buffer };
+export type RenderSource = { kind: 'source'; text: string; stamp: string };
 
 export function readArtifactFile(worktreeRoot: string, name: string, type: ArtifactType): Promise<ArtifactContent> {
-  return withCheckedFile(worktreeRoot, name, (handle, size) =>
-    type === 'image' ? imageContent(handle, size, path.extname(name).toLowerCase()) : textContent(handle, size, type),
+  return withCheckedFile(worktreeRoot, name, (handle, opened) =>
+    type === 'image' ? imageContent(handle, opened.size, path.extname(name).toLowerCase()) : textContent(handle, opened, type),
   );
 }
 
@@ -60,7 +60,7 @@ export function readRenderSource(worktreeRoot: string, name: string): Promise<Re
   return withCheckedFile(worktreeRoot, name, renderSourceContent);
 }
 
-async function withCheckedFile<T>(worktreeRoot: string, name: string, read: (handle: FileHandle, size: number) => Promise<T>): Promise<T | ReadRefusal> {
+async function withCheckedFile<T>(worktreeRoot: string, name: string, read: (handle: FileHandle, opened: Stats) => Promise<T>): Promise<T | ReadRefusal> {
   if (hasDotOrEmptyPart(name)) return refused(ARTIFACT_REFUSALS.outside);
   const parts = name.split('/');
   if (parts.slice(0, -1).some((part) => ASAR_FOLDER.test(part))) return refused(ARTIFACT_REFUSALS.asarPath);
@@ -90,7 +90,7 @@ async function withCheckedFile<T>(worktreeRoot: string, name: string, read: (han
     if (atPath.dev !== opened.dev || atPath.ino !== opened.ino) return refused(ARTIFACT_REFUSALS.changed);
     if (atPath.nlink !== 1) return refused(ARTIFACT_REFUSALS.hardLinked);
     if (!isInside(root, await realpath(file))) return refused(ARTIFACT_REFUSALS.outside);
-    return await read(handle, opened.size);
+    return await read(handle, opened);
   } catch (error) {
     return openFailure(error);
   } finally {
@@ -119,20 +119,34 @@ async function walkWithoutLinks(root: string, parts: readonly string[]): Promise
   return null;
 }
 
-async function textContent(handle: FileHandle, size: number, format: ArtifactTextFormat): Promise<ArtifactContent> {
+async function textContent(handle: FileHandle, opened: Stats, format: ArtifactTextFormat): Promise<ArtifactContent> {
   const bytes = await readAtMost(handle, MAX_ARTIFACT_TEXT_BYTES);
   if (bytes.includes(NUL_BYTE)) return refused(ARTIFACT_REFUSALS.binary);
-  const cut = size > MAX_ARTIFACT_TEXT_BYTES || (bytes.length === MAX_ARTIFACT_TEXT_BYTES && (await handle.stat()).size > MAX_ARTIFACT_TEXT_BYTES);
+  const cut = opened.size > MAX_ARTIFACT_TEXT_BYTES || (bytes.length === MAX_ARTIFACT_TEXT_BYTES && (await handle.stat()).size > MAX_ARTIFACT_TEXT_BYTES);
   const shown = cut ? bytes.subarray(0, wholeCharactersEnd(bytes)) : bytes;
-  return { kind: 'text', format, text: new TextDecoder('utf-8').decode(shown), cut };
+  if (await changedWhileRead(handle, opened)) return refused(ARTIFACT_REFUSALS.changed);
+  return { kind: 'text', format, text: decodeArtifactText(shown), cut, stamp: fileStamp(opened) };
 }
 
-async function renderSourceContent(handle: FileHandle, size: number): Promise<RenderSource | ReadRefusal> {
-  if (size > MAX_RENDERED_SOURCE_BYTES) return refused(ARTIFACT_REFUSALS.renderTooLarge);
+async function renderSourceContent(handle: FileHandle, opened: Stats): Promise<RenderSource | ReadRefusal> {
+  if (opened.size > MAX_RENDERED_SOURCE_BYTES) return refused(ARTIFACT_REFUSALS.renderTooLarge);
   const bytes = await readAtMost(handle, MAX_RENDERED_SOURCE_BYTES + 1);
   if (bytes.length > MAX_RENDERED_SOURCE_BYTES) return refused(ARTIFACT_REFUSALS.renderTooLarge);
   if (bytes.includes(NUL_BYTE)) return refused(ARTIFACT_REFUSALS.binary);
-  return { kind: 'source', bytes };
+  if (await changedWhileRead(handle, opened)) return refused(ARTIFACT_REFUSALS.changed);
+  return { kind: 'source', text: decodeArtifactText(bytes), stamp: fileStamp(opened) };
+}
+
+async function changedWhileRead(handle: FileHandle, opened: Stats): Promise<boolean> {
+  return fileStamp(await handle.stat()) !== fileStamp(opened);
+}
+
+export function decodeArtifactText(bytes: Uint8Array): string {
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+export function fileStamp(opened: Pick<Stats, 'ino' | 'size' | 'mtimeMs' | 'ctimeMs'>): string {
+  return [opened.ino, opened.size, opened.mtimeMs, opened.ctimeMs].join(':');
 }
 
 async function imageContent(handle: FileHandle, size: number, extension: string): Promise<ArtifactContent> {

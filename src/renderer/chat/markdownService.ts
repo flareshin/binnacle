@@ -1,4 +1,4 @@
-import { acceptedTree, MAX_MARKDOWN_CHARS, type MarkdownParse, type MdNode } from './markdownNodes.ts';
+import { acceptedTree, MAX_MARKDOWN_CHARS, type AcceptedTree, type MarkdownParse, type MdNode } from './markdownNodes.ts';
 
 export const PARSE_WATCHDOG_MS = 400;
 export const PARSE_ATTEMPTS = 2;
@@ -10,7 +10,8 @@ export const WAIT_BEFORE_AGING_MS = 2000;
 export const REMEMBERED_RESULTS = 256;
 export const REMEMBERED_RESULT_BYTES = 64 * 1024 * 1024;
 export const REMEMBERED_STOPPED_SOURCES = 256;
-export const BYTES_PER_TREE_NODE = 100;
+export const BYTES_PER_PARENT_NODE = 150;
+export const BYTES_PER_LEAF_NODE = 85;
 export const BYTES_PER_CHAR = 2;
 
 export interface MarkdownRequest {
@@ -223,7 +224,7 @@ export class MarkdownService {
     const remembered: Remembered =
       accepted === null
         ? { drawing: PLAIN, bytes: sourceBytes }
-        : { drawing: { status: 'drawn', tree: accepted.tree }, bytes: sourceBytes + BYTES_PER_TREE_NODE * accepted.nodes + BYTES_PER_CHAR * accepted.textChars };
+        : { drawing: { status: 'drawn', tree: accepted.tree }, bytes: sourceBytes + treeBytes(accepted) };
     this.jobs.delete(job.source);
     this.rememberResult(job.source, remembered);
     this.notify(job.source);
@@ -345,6 +346,10 @@ export class MarkdownService {
       if (!this.watchers.has(candidate)) this.stoppedSources.delete(candidate);
     }
   }
+}
+
+export function treeBytes(tree: AcceptedTree): number {
+  return BYTES_PER_PARENT_NODE * tree.parents + BYTES_PER_LEAF_NODE * (tree.nodes - tree.parents) + BYTES_PER_CHAR * tree.textChars;
 }
 
 function isReadyReply(data: unknown): boolean {

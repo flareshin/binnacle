@@ -21,7 +21,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - The Delivery tab's plan can fill: chats now offer claude's task list tools.
 - The command palette lists Settings.
 - An Artifacts tab in the side panel lists the selected worktree's new and changed result files (markdown, text, page source and images), newest first, and shows one in the panel: markdown drawn without HTML, text as plain text, images fitted to the panel.
-- HTML and SVG in the Artifacts tab open as a picture of the page, drawn by a hidden window with scripts and network off, with `Rendered | Source` to switch and a larger view. A file over 4 MB, or a page that takes longer than 5 s to draw, is shown as source with the reason.
+- HTML and SVG in the Artifacts tab open as a picture of the page, drawn by a hidden window with scripts off, every request refused and DNS prefetching off, with `Rendered | Source` to switch and a larger view. A file over 4 MB, or a page that takes longer than 5 s to draw, is shown as source with the reason.
 
 ### Changed
 
