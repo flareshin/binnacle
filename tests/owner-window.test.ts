@@ -414,3 +414,22 @@ test('a long review row counts three lines and half of a fourth, which shows it 
   assert.equal(sized(...four, box('x'.repeat(4096))) - sized(...four, box('x')), 7 * 16);
   assert.equal(sized(...four, box('x')) - sized(...four), 46 + 16);
 });
+
+test('review text is sized with every space as a drawn mark that a line can break after, so a run of spaces counts the lines it fills', () => {
+  const sized = (...items: Parameters<typeof ownerWindowBlocks>) => ownerWindowHeight({ ...CONFIRM, blocks: ownerWindowBlocks(...items) });
+  const row = { key: 'value', value: '/bin/helper' };
+  const four = [row, row, row, row];
+  const box = (text: string) => ({ kind: 'value' as const, label: 'value', text });
+  const reviewRow = (value: string) => ({ key: 'file', value, underReview: true as const });
+  assert.equal(sized(...four, box('x'.repeat(66))), sized(...four, box('x')));
+  assert.equal(sized(...four, box('x'.repeat(67))) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box(`a${' '.repeat(66 * 3)}b`)) - sized(...four, box('x')), 3 * 16);
+  assert.equal(sized(...four, box(' '.repeat(1024))) - sized(...four, box('x')), 7 * 16);
+  assert.equal(sized(...four, box('ab '.repeat(22 * 4))) - sized(...four, box('x')), 3 * 16);
+  assert.equal(sized(...four, reviewRow(' '.repeat(400))) - sized(...four, reviewRow('/a')), 2 * 16 + 8);
+  assert.equal(sized(...four, { key: 'file', value: `a${' '.repeat(400)}b` }) - sized(...four, { key: 'file', value: 'a b' }), 16);
+});
+
+test('the wait is 600 ms', () => {
+  assert.equal(PRESS_GUARD_MS, 600);
+});

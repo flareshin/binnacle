@@ -9,6 +9,7 @@ const TOKEN_CHARS = '[A-Za-z0-9._~+/=-]';
 const ENCODED_WARNING = 'Contains a long encoded string that may be a secret.';
 const NON_ASCII_WARNING = 'Contains non-ASCII characters (shown escaped). Check the path carefully.';
 const EDGE_SPACE_WARNING = 'Starts or ends with a space (shown escaped).';
+const FILE_WARNING = 'The file path contains unusual characters (shown escaped).';
 const MAX_REVIEWABLE_CHARS = 1024;
 const FIRST_PRINTABLE = 0x20;
 const LAST_PRINTABLE = 0x7e;
@@ -66,16 +67,19 @@ export function pluginDirsDialog(pending: { file: string; value: string }): Owne
 }
 
 function ownerDialog(name: string, file: string, value: string, extraRows: OwnerWindowRow[], confirmText: string): OwnerDialog {
-  const fileRows: OwnerWindowRow[] = [{ key: 'file', value: file, underReview: true }, ...extraRows];
+  const shownFile = escapedForReview(file);
+  const fileWarnings = shownFile.escaped || shownFile.edgeSpace ? [FILE_WARNING] : [];
+  const fileRows: OwnerWindowRow[] = [{ key: 'file', value: shownFile.text, underReview: true }, ...extraRows];
   const assessed = assessValue(value);
   if (assessed.kind === 'too_long') {
-    return refusedDialog(name, ownerWindowBlocks(...fileRows, `Value too long to review here (${assessed.length} chars). Shorten it in settings.`));
+    return refusedDialog(name, ownerWindowBlocks(...fileWarnings, ...fileRows, `Value too long to review here (${assessed.length} chars). Shorten it in settings.`));
   }
   if (assessed.kind === 'refuse') {
     const shown = escapedForReview(assessed.shown);
     return refusedDialog(
       name,
       ownerWindowBlocks(
+        ...fileWarnings,
         ...reviewWarnings(shown),
         ...fileRows,
         valueUnderReview(shown),
@@ -91,6 +95,7 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
       `Confirm ${name}`,
       CONFIRM_BUTTONS,
       ownerWindowBlocks(
+        ...fileWarnings,
         ...reviewWarnings(shown),
         ...(assessed.mayBeEncodedSecret ? [ENCODED_WARNING] : []),
         ...fileRows,

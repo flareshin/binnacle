@@ -273,3 +273,23 @@ test('the file path is a review row, so its spaces are drawn as marks and a long
     assert.deepEqual(rowsOf(dialog).filter((row) => row.underReview).map((row) => row.key), ['file']);
   }
 });
+
+test('a file path with a tab, a line break, a lookalike letter, a direction mark or a backslash is shown escaped with its own warning first; a plain path with spaces has no warning', () => {
+  const fileWarning = 'The file path contains unusual characters (shown escaped).';
+  const withFile = (file: string) => credentialHelperDialog({ file, key: 'apiKeyHelper', value: '/bin/helper' });
+  const fileLine = (dialog: OwnerDialog) => textOf(dialog).split('\n').find((line) => line.startsWith('file: '));
+  const faked = withFile('/Users/owner/proj\nkey: apiKeyHelper/a\tb/.claude/sett\u0456ngs\u202e.json');
+  assert.equal(fileLine(faked), 'file: /Users/owner/proj\\u{000A}key: apiKeyHelper/a\\u{0009}b/.claude/sett\\u{0456}ngs\\u{202E}.json');
+  assert.equal(textOf(faked).split('\n')[0], fileWarning);
+  assert.equal(textOf(faked).split('\n').filter((line) => line.startsWith('key: ')).length, 1);
+  assert.equal(fileLine(withFile('C:\\Users\\owner')), 'file: C:\\u{005C}Users\\u{005C}owner');
+  assert.equal(fileLine(withFile(' /Users/owner/settings.json')), 'file: \\u{0020}/Users/owner/settings.json');
+  assert.equal(textOf(withFile(' /Users/owner/settings.json')).split('\n')[0], fileWarning);
+  const plain = withFile('/Users/owner/Application Support/settings.json');
+  assert.equal(fileLine(plain), 'file: /Users/owner/Application Support/settings.json');
+  assert.ok(!textOf(plain).includes(fileWarning));
+  const tooLong = credentialHelperDialog({ file: '/a\tb', key: 'apiKeyHelper', value: 'x'.repeat(2000) });
+  assert.deepEqual(textOf(tooLong).split('\n').slice(0, 2), [fileWarning, 'file: /a\\u{0009}b']);
+  const refused = credentialHelperDialog({ file: '/a\tb', key: 'apiKeyHelper', value: fakeAnthropicKey('api03', 'AbC_dEf', '123xyz') });
+  assert.equal(textOf(refused).split('\n')[0], fileWarning);
+});

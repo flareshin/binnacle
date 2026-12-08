@@ -48,6 +48,7 @@ const CUT_LINE_HEIGHT = 8;
 const VALUE_BOX_MAX_LINES = 8;
 const VALUE_BOX_FRAME_HEIGHT = 46;
 const VALUE_BOX_CHARS_PER_LINE = 66;
+const BREAKING_GLYPH = '-';
 const SPACE_MARK = '<span class="space-mark">\u2423</span><wbr>';
 
 const NEUTRAL_MARK = '<span class="neutral-mark" aria-hidden="true">◇</span>';
@@ -133,7 +134,7 @@ function reviewTextHtml(text: string): string {
 
 function blockHeight(block: OwnerWindowBlock, next: OwnerWindowBlock | undefined): number {
   if (block.kind === 'rows') return block.rows.reduce((height, row) => height + rowHeight(row), 0);
-  if (block.kind === 'value') return VALUE_BOX_FRAME_HEIGHT + Math.min(VALUE_BOX_MAX_LINES, wordWrappedLines(block.text, VALUE_BOX_CHARS_PER_LINE)) * ROW_LINE_HEIGHT;
+  if (block.kind === 'value') return VALUE_BOX_FRAME_HEIGHT + Math.min(VALUE_BOX_MAX_LINES, reviewTextLines(block.text, VALUE_BOX_CHARS_PER_LINE)) * ROW_LINE_HEIGHT;
   const marginBelow = next?.kind === 'text' ? 0 : TEXT_MARGIN;
   return TEXT_MARGIN + linesAt(block.text, TEXT_CHARS_PER_LINE) * TEXT_LINE_HEIGHT + marginBelow;
 }
@@ -141,10 +142,15 @@ function blockHeight(block: OwnerWindowBlock, next: OwnerWindowBlock | undefined
 function rowHeight(row: OwnerWindowRow): number {
   const keyWidth = Math.min(ROW_KEY_MAX_WIDTH, (row.key.length + ROW_KEY_MARK_CHARS) * ROW_CHAR_WIDTH);
   const keyLines = linesAt(row.key, Math.floor(ROW_KEY_MAX_WIDTH / ROW_CHAR_WIDTH) - ROW_KEY_MARK_CHARS);
-  const valueLines = wordWrappedLines(row.value, Math.floor((CONTENT_WIDTH - ROW_GAP - keyWidth) / ROW_CHAR_WIDTH));
+  const valueChars = Math.floor((CONTENT_WIDTH - ROW_GAP - keyWidth) / ROW_CHAR_WIDTH);
+  const valueLines = row.underReview ? reviewTextLines(row.value, valueChars) : wordWrappedLines(row.value, valueChars);
   const cut = row.underReview === true && valueLines > REVIEW_ROW_MAX_LINES;
   const shownValueLines = cut ? REVIEW_ROW_MAX_LINES : valueLines;
   return ROW_HEIGHT + (Math.max(keyLines, shownValueLines) - 1) * ROW_LINE_HEIGHT + (cut ? CUT_LINE_HEIGHT : 0);
+}
+
+function reviewTextLines(text: string, charsPerLine: number): number {
+  return wordWrappedLines(text.replaceAll(' ', BREAKING_GLYPH), charsPerLine);
 }
 
 function wordWrappedLines(text: string, charsPerLine: number): number {
