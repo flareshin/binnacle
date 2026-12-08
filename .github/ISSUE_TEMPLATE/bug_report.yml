@@ -1,0 +1,100 @@
+name: Bug report
+description: Something in binnacle does not work as described.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. A security vulnerability does not belong here: see https://github.com/flareshin/binnacle/security/policy
+
+        Please search existing issues first.
+  - type: input
+    id: app-version
+    attributes:
+      label: binnacle version
+      description: Settings (⌘,) shows it under Updates. For a build from source, give the commit.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: Apple menu, About This Mac. Include the build number if you can.
+    validations:
+      required: true
+  - type: input
+    id: mac-model
+    attributes:
+      label: Mac model and chip
+      description: Apple menu, About This Mac. binnacle runs on Apple silicon only.
+    validations:
+      required: true
+  - type: dropdown
+    id: install-kind
+    attributes:
+      label: How you run binnacle
+      options:
+        - Downloaded release (dmg or zip)
+        - Packaged from source (npm run package or npm run dist)
+        - Development build (npm run dev)
+    validations:
+      required: true
+  - type: dropdown
+    id: keel
+    attributes:
+      label: keel
+      description: The keel chip in the title bar or app menu, keel Setup and Updates…, shows the state.
+      options:
+        - Installed
+        - Not installed
+        - Link drift or another keel warning
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: session-kind
+    attributes:
+      label: Where it happened
+      multiple: true
+      options:
+        - Agent terminal
+        - Chat
+        - Gate panel or Delivery tab
+        - Approval queue or owner window
+        - Diff drawer
+        - Worktrees and projects
+        - Settings or updates
+        - Install, first launch or keel setup
+        - Somewhere else
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. Quote any message binnacle showed, word for word.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest steps that show the problem, starting from launch.
+      placeholder: |
+        1. Open a project that ...
+        2. Start a chat and ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: |
+        Help → Show Logs in Finder opens main.log. Paste only the lines around the problem.
+        Read them before you paste: remove secrets, tokens, paths, project or branch names and anything else you would not publish. binnacle does not log tool targets or raw stderr, but file paths and names can appear.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Crop out anything private.

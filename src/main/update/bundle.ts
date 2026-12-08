@@ -1,5 +1,7 @@
-import { lstat, mkdir, readdir, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { lstat, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
 export const APP_BUNDLE_NAME = 'binnacle.app';
 export const STAGING_PREFIX = '.binnacle-update-';
@@ -7,6 +9,8 @@ export const PREVIOUS_BUNDLE_NAME = '.binnacle-previous.app';
 const DITTO = '/usr/bin/ditto';
 const PLUTIL = '/usr/bin/plutil';
 const CODESIGN = '/usr/bin/codesign';
+const RM = '/bin/rm';
+const runFile = promisify(execFile);
 const TRANSLOCATED = '/AppTranslocation/';
 const MOUNTED_VOLUMES = '/Volumes/';
 
@@ -35,14 +39,18 @@ export function installPlace(executable: string, canWrite: (target: string) => b
 
 export async function stageBundle(zipFile: string, stagingDir: string, expected: ExpectedBundle, run: RunTool): Promise<StagedBundle> {
   const staged = await checkedBundle(zipFile, stagingDir, expected, run);
-  if (staged.kind === 'failed') await rm(stagingDir, { recursive: true, force: true });
+  if (staged.kind === 'failed') await removeTree(stagingDir);
   return staged;
 }
 
 export async function removeUpdateLeftovers(parent: string): Promise<string[]> {
   const leftovers = (await readdir(parent)).filter((name) => name === PREVIOUS_BUNDLE_NAME || name.startsWith(STAGING_PREFIX));
-  for (const name of leftovers) await rm(path.join(parent, name), { recursive: true, force: true });
+  for (const name of leftovers) await removeTree(path.join(parent, name));
   return leftovers;
+}
+
+async function removeTree(target: string): Promise<void> {
+  await runFile(RM, ['-rf', '--', target], { env: {} });
 }
 
 async function checkedBundle(zipFile: string, stagingDir: string, expected: ExpectedBundle, run: RunTool): Promise<StagedBundle> {

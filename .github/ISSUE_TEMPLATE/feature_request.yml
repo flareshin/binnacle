@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest a change or a new capability.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you write, read the limits and non-goals: https://github.com/flareshin/binnacle#limits-and-non-goals
+
+        Some things are left out by design and will not be added: a shell inside the app, a permanent "Always allow", and any approve, push or merge action.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How binnacle could help. Describe the behaviour, not only the button.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+      description: Workarounds or other tools you use for this.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Agent terminal
+        - Chat
+        - Gate panel or Delivery tab
+        - Approval queue or owner window
+        - Diff drawer
+        - Worktrees and projects
+        - Keyboard and command palette
+        - Settings or updates
+        - keel setup
+        - Somewhere else
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the existing issues.
+          required: true
+        - label: This does not ask binnacle to approve, push or merge, or to run a shell inside the app.
+          required: true

@@ -90,3 +90,15 @@ test('the leftovers of an install, the previous bundle and the staging folders, 
   assert.deepEqual(readdirSync(applications).sort(), ['Other.app', 'binnacle.app']);
   assert.match(readFileSync(path.join(applications, 'binnacle.app', 'Contents', 'MacOS', 'binnacle'), 'utf8'), /echo 0\.2\.0/);
 });
+
+test('leftovers that hold an app.asar archive are removed whole, by a tool outside Electron\'s archive-aware file calls', async () => {
+  const applications = scratch();
+  const previous = makeBundle(applications, '0.1.0', { name: '.binnacle-previous.app' });
+  mkdirSync(path.join(previous, 'Contents', 'Resources'), { recursive: true });
+  writeFileSync(path.join(previous, 'Contents', 'Resources', 'app.asar'), 'archive');
+  assert.deepEqual(await removeUpdateLeftovers(applications), ['.binnacle-previous.app']);
+  assert.deepEqual(readdirSync(applications), []);
+  const source = readFileSync(path.join(import.meta.dirname, '..', 'src', 'main', 'update', 'bundle.ts'), 'utf8');
+  assert.match(source, /runFile\(RM, \['-rf', '--', target\]/);
+  assert.doesNotMatch(source, /\brm\b[^;]*from 'node:fs/);
+});
