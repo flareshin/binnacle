@@ -38,8 +38,8 @@ export type KeelSetupView =
       updateScriptAvailable: boolean;
     };
 
-export function keelSheetOpensUnasked(view: Extract<KeelSetupView, { state: 'read' }>): boolean {
-  if (view.dismissed) return false;
+export function keelSheetOpensUnasked(view: KeelSetupView | null): boolean {
+  if (view?.state !== 'read' || view.dismissed) return false;
   return view.missing || (view.firstRun && view.checks.some((check) => !check.ok));
 }
 

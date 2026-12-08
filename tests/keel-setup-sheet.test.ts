@@ -202,6 +202,8 @@ test('the sheet opens unasked while keel is missing, and on a first run only whe
   assert.equal(keelSheetOpensUnasked(readView({ missing: false, status: 'installed', firstRun: true })), true);
   assert.equal(keelSheetOpensUnasked(readView({ missing: false, status: 'installed', firstRun: false })), false);
   assert.equal(keelSheetOpensUnasked(readView({ dismissed: true })), false);
+  assert.equal(keelSheetOpensUnasked({ state: 'checking' }), false);
+  assert.equal(keelSheetOpensUnasked(null), false);
 });
 
 test('the sheet starts on Install only when keel is missing and Install can run; otherwise it starts on the button that closes it', () => {

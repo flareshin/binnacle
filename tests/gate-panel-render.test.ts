@@ -73,3 +73,9 @@ test('only a NEEDS_FIXES review is drawn in the warning tone, and the chain row 
   assert.deepEqual(reviewRow(noChain), ['gp-value', 'none']);
   assert.doesNotMatch(noChain, /<span class="gp-label">chain</);
 });
+
+test('the signed group and the chain row carry their glossary meaning', () => {
+  const html = render(gatedView(false));
+  assert.match(html, /aria-label="Signed by the owner" data-tip="Your approval of a passed review chain, signed in Terminal\.app and confirmed with Touch ID"/);
+  assert.match(html, /data-tip="The id of the review chain: one code review and its follow-up re-reviews"[^>]*><span class="gp-label">chain</);
+});

@@ -24,3 +24,10 @@ test('the rule shown to the user names the length limit, the part rule and the e
   assert.match(BRANCH_NAME_RULE, /No part between slashes may be empty or start with "\." or "-"/);
   assert.match(BRANCH_NAME_RULE, /cannot end with "\." or "\.lock", contain "\.\." or start with "refs\/"/);
 });
+
+test('every character the rule names is taken inside a name, and a character it does not name is refused', () => {
+  const named = [...BRANCH_NAME_RULE.split(', with no spaces')[0]!.matchAll(/"(.)"/g)].map((match) => match[1]!);
+  assert.deepEqual(named, ['.', '_', '-', '/']);
+  for (const character of named) assert.equal(isBranchName(`a${character}b`), true, character);
+  for (const character of ['+', ' ', '~', '^', ':', '?', '*', '[', '\\', '@']) assert.equal(isBranchName(`a${character}b`), false, character);
+});

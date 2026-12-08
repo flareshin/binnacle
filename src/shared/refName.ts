@@ -1,7 +1,7 @@
 const REF_CHARACTERS = /^[A-Za-z0-9._\/-]+$/;
 const MAX_REF_LENGTH = 200;
 
-export const BRANCH_NAME_RULE = 'Use letters, digits, ".", "_", "-" and "/", with no spaces, 200 characters at most. No part between slashes may be empty or start with "." or "-". The name cannot end with "." or ".lock", contain ".." or start with "refs/".';
+export const BRANCH_NAME_RULE = `Use letters, digits, ".", "_", "-" and "/", with no spaces, ${MAX_REF_LENGTH} characters at most. No part between slashes may be empty or start with "." or "-". The name cannot end with "." or ".lock", contain ".." or start with "refs/".`;
 
 export function isBranchName(value: string): boolean {
   return isRefName(value) && !value.startsWith('refs/');

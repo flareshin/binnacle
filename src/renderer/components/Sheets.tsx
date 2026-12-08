@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 import { BRANCH_NAME_RULE, isBranchName } from '../../shared/refName.ts';
-import { worktreeFolder } from '../../shared/worktreeFolder.ts';
+import { worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { KEEL_DEFAULT } from '../state/dataDirs.ts';
 import { closeTabText, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { initialFocus, Sheet } from './Sheet.tsx';
@@ -203,7 +203,7 @@ export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktre
           <BranchNameField value={branch} onChange={editBranch} />
           <div className="field">
             <span>Folder</span>
-            <code className="folder-preview">{nameIsValid ? worktreeFolder(project.root, branchName) : '—'}</code>
+            <code className="folder-preview">{worktreeFolderPreview(project.root, branchName)}</code>
           </div>
           {error && (
             <p className="inline-error" role="alert">

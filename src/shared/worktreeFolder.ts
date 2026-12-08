@@ -1,3 +1,11 @@
+import { isBranchName } from './refName.ts';
+
+const NO_FOLDER_YET = '—';
+
+export function worktreeFolderPreview(projectRoot: string, branch: string): string {
+  return isBranchName(branch) ? worktreeFolder(projectRoot, branch) : NO_FOLDER_YET;
+}
+
 export function worktreeFolder(projectRoot: string, branch: string): string {
   const separator = projectRoot.lastIndexOf('/');
   const parent = separator <= 0 ? '/' : projectRoot.slice(0, separator);

@@ -386,7 +386,7 @@ export function App({ api }: { api: BinnacleApi }) {
     snapshot?.firstLaunch.dataDirsConfirmed && !pluginDirsSheetOpen && pendingCredentialHelper && credentialHelperDismissed !== pendingCredentialHelperId,
   );
   const keelSetup = snapshot?.keelSetup ?? null;
-  const keelSheetOpenedUnasked = keelSetup?.state === 'read' && keelSheetOpensUnasked(keelSetup);
+  const keelSheetOpenedUnasked = keelSheetOpensUnasked(keelSetup);
   useEffect(() => {
     if (keelSheetOpenedUnasked) setKeelSheetRequested(true);
   }, [keelSheetOpenedUnasked]);

@@ -221,3 +221,20 @@ test('the new worktree sheet shows only the fetching line until the base branche
   assert.match(html, /Fetching branches…/);
   assert.doesNotMatch(html, /<form|<button/);
 });
+
+test('the folder preview is the folder the worktree will get, and a dash until the branch name is one git takes', async () => {
+  const { worktreeFolderPreview } = await import('../src/shared/worktreeFolder.ts');
+  assert.equal(worktreeFolderPreview('/Users/o/git/web-app', 'feat/login'), '/Users/o/git/web-app-feat-login');
+  for (const name of ['', 'Fix Login Bug!', 'refs/heads/x']) assert.equal(worktreeFolderPreview('/repo', name), '—', name);
+});
+
+test('the new worktree sheet hands the trimmed branch name to onCreated on success, clears a stale error while typing and previews the folder from the trimmed name', async () => {
+  const sheets = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(sheets, /const branchName = branch\.trim\(\);/);
+  assert.match(sheets, /const editBranch = \(value: string\) => \{\n    setBranch\(value\);\n    setError\(null\);\n  \};/);
+  assert.match(sheets, /const result = await api\.createWorktree\(project\.id, base, branchName\);\n    setBusy\(false\);\n    if \(result\.ok\) onCreated\(branchName\);\n    else setError\(result\.error\);/);
+  assert.match(sheets, /<BranchNameField value=\{branch\} onChange=\{editBranch\} \/>/);
+  assert.match(sheets, /<code className="folder-preview">\{worktreeFolderPreview\(project\.root, branchName\)\}<\/code>/);
+  assert.match(app, /const keelSheetOpenedUnasked = keelSheetOpensUnasked\(keelSetup\);/);
+});
