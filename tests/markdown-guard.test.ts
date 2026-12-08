@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { Lexer } from 'marked';
 import { createElement, type FunctionComponent } from 'react';
@@ -176,6 +177,40 @@ test('a processing-instruction start counts as a delimiter, so a paragraph of th
     assert.ok(ms < FALLBACK_MS, `${source.slice(0, 12)} took ${ms} ms`);
   }
   assert.notEqual(markdownTree(`a ${'<? '.repeat(MAX_INLINE_DELIMITERS)}`), null);
+});
+
+test('a quote whose lines change their lead more than 256 times is not drawn, since marked lexes the rest of the quote again at each change; ordinary quotes are', () => {
+  const filled = (head: string, unit: string) => head + unit.repeat(Math.floor((MAX_MARKDOWN_CHARS - head.length) / unit.length));
+  const hostile = [
+    filled('', '> > a\nb\n>\n'),
+    filled('', '> > > > a\nb\n>\n'),
+    filled('', '>-\n\t-\n'),
+    filled('- x\n', '  > > a\n  b\n  >\n'),
+    filled('', '> > > a\n> b\n> >\n'),
+    filled('', '> > a\n    > > b\n>\n'),
+    filled('', '> - a\nb\n'),
+    filled('', '> - a\n    > > b\n'),
+    filled('', '> - a\n    -\n'),
+  ];
+  for (const source of hostile) {
+    const { value, ms } = timed(() => markdownTree(source));
+    assert.equal(value, null, JSON.stringify(source.slice(0, 24)));
+    assert.ok(ms < FALLBACK_MS, `${JSON.stringify(source.slice(0, 24))} took ${ms} ms`);
+  }
+  const outline = `${Array.from({ length: 100 }, (_, index) => `> ${'  '.repeat(index % 4)}- item ${index}`).join('\n')}\n`;
+  const ordinary = ['> quoted\nreply\n\n'.repeat(100), outline, `> ${'A quoted paragraph of plain words.\n> '.repeat(500)}end`, '> > a\nb\n>\n'.repeat(128) + ordinaryReport(64 * KIB)];
+  for (const source of ordinary) {
+    const { value, ms } = timed(() => markdownTree(source));
+    assert.notEqual(value, null, JSON.stringify(source.slice(0, 24)));
+    assert.ok(ms < GENEROUS_MS, `${JSON.stringify(source.slice(0, 24))} took ${ms} ms`);
+  }
+});
+
+test('the measurements behind the guard were taken on marked 18.4.0; a different version has to be measured again before this number changes', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as Record<'dependencies' | 'devDependencies', Record<string, string> | undefined>;
+  assert.equal(manifest.dependencies?.marked ?? manifest.devDependencies?.marked, '18.4.0');
+  const installed = JSON.parse(await readFile(new URL('../node_modules/marked/package.json', import.meta.url), 'utf8')) as { version: string };
+  assert.equal(installed.version, '18.4.0');
 });
 
 test('a chat message the guard refuses is shown as plain text, not drawn', () => {

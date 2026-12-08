@@ -25,13 +25,16 @@ const BLOCK_LEAD = /^(?:[ \t]|>|[*+-](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))*/;
 const BLOCK_MARKER = />|[*+-]|\d{1,9}[.)]/g;
 const DELIMITER_RUN = /[*_~`]+|[[!]|<\?/g;
 const BLANK_LINE = /^ *$/;
+const MAX_QUOTE_RESUMES = 256;
+const QUOTE_ONLY_LINE = /^[ \t>]*$/;
 const LINE_BREAKS = /\r\n?/g;
 
 export function markdownTree(source: string): MdNode[] | null {
   if (source.length > MAX_MARKDOWN_CHARS) return null;
   const text = source.replace(LINE_BREAKS, '\n');
   if (UNBROKEN_RUN.test(text)) return null;
-  if (markdownNestsTooDeep(text) || tableIsTooLarge(text.split('\n'))) return null;
+  const lines = text.split('\n');
+  if (markdownNestsTooDeep(text) || tableIsTooLarge(lines) || quoteResumesTooOften(lines)) return null;
   try {
     const lexer = new Lexer({ gfm: true, breaks: false });
     const tokens = lexer.blockTokens(text, lexer.tokens);
@@ -71,6 +74,17 @@ function tableIsTooLarge(lines: readonly string[]): boolean {
     linesUntilBlank = BLANK_LINE.test(line) ? 0 : linesUntilBlank + 1;
     rowsBelow = linesUntilBlank;
     belowIsDelimiterRow = line.includes('-') && TABLE_DELIMITER_ROW.test(line);
+  }
+  return false;
+}
+
+function quoteResumesTooOften(lines: readonly string[]): boolean {
+  let resumes = 0;
+  let previousLead = '';
+  for (const line of lines) {
+    const lead = (BLOCK_LEAD.exec(line)?.[0] ?? '').replace(/\d+/g, '1').trimEnd();
+    if (previousLead.includes('>') && lead !== previousLead && !QUOTE_ONLY_LINE.test(line) && ++resumes > MAX_QUOTE_RESUMES) return true;
+    previousLead = lead;
   }
   return false;
 }
