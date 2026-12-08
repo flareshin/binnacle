@@ -57,7 +57,23 @@ keel is optional. Without it every repository runs with the badge `ungated (keel
 - The `claude` CLI, signed in.
 - Optional: [keel](https://github.com/flareshin/keel) for gates, review chains and approvals.
 
-## Getting started
+## Install from a download
+
+binnacle is a direct download. It is ad-hoc signed and not notarized (there is no Apple Developer account behind it), so macOS asks before the first launch.
+
+1. Open `binnacle-<version>-arm64.dmg` and drag binnacle to Applications.
+2. Open binnacle once. macOS says it cannot check the app; close that message.
+3. Open System Settings, Privacy & Security, scroll to the message about binnacle and choose Open Anyway. This is needed once.
+
+In place of steps 2 and 3 you can clear the download mark yourself:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/binnacle.app
+```
+
+There is no auto-update: install a newer download over the old one. Your projects and settings live in `~/Library/Application Support/binnacle` and are kept.
+
+## Build from source
 
 ```bash
 npm install
@@ -73,6 +89,7 @@ Other commands:
 |---|---|
 | `npm run build` | Builds main, preload and renderer into `dist/` |
 | `npm run package` | Builds and packages an ad-hoc signed arm64 `.app` directory |
+| `npm run dist` | Builds the download: an ad-hoc signed arm64 `.dmg` and `.zip` in `out/dist/` |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | `node --test` over `tests/` |
 | `npx electron scripts/showcase/capture.ts --out docs/images` | Re-renders the screenshots on this page from sample data |
@@ -85,7 +102,7 @@ Other commands:
 
 ## Status
 
-Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude from a script (a new chat and a resumed one) but not yet inside a packaged build. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
+Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude inside a packaged smoke build: menus, an `@file` turn, compaction, restore and resume, permission cards and Stop. The production download was built, opened from its dmg and started; no chat was driven in it. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
 ## Documentation
 

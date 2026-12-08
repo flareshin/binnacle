@@ -56,3 +56,9 @@ test('the packaged app has its own icon: a whole icns file sits where the builde
   assert.equal(icon.subarray(0, 4).toString('latin1'), 'icns');
   assert.equal(icon.readUInt32BE(4), icon.length);
 });
+
+test('the download is made from the production build, as a dmg and a zip for arm64', () => {
+  const manifest = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+  assert.equal(manifest.scripts.dist, 'npm run build && electron-builder --mac dmg zip --arm64 -c.directories.output=out/dist');
+  assert.equal(manifest.scripts.build, 'BINNACLE_SMOKE_BUILD=0 electron-vite build');
+});
