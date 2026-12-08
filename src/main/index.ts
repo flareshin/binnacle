@@ -4,7 +4,7 @@ import { access, constants, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, protocol, screen, session as electronSession, shell } from 'electron';
-import { APP_INDEX_URL, APP_SCHEME, resolveAppAsset } from './appProtocol.ts';
+import { APP_INDEX_URL, APP_SCHEME, appAssetHeaders, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
@@ -551,7 +551,7 @@ function serveRenderer(log: Logger): void {
       return new Response(null, { status: 404 });
     }
     try {
-      return new Response(await readFile(asset.file), { headers: { 'content-type': asset.contentType } });
+      return new Response(await readFile(asset.file), { headers: appAssetHeaders(RENDERER_ROOT, asset) });
     } catch (error) {
       log('protocol.read_failed', { url: request.url, message: error instanceof Error ? error.message : String(error) });
       return new Response(null, { status: 404 });

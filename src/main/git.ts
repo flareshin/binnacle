@@ -18,13 +18,14 @@ export const GIT_HARDENING_CONFIG = [
   '-c', 'core.alternateRefsCommand=',
 ] as const;
 
-export const GIT_ENV_OVERRIDES = { GIT_PROXY_COMMAND: '' } as const;
+export const GIT_ENV_OVERRIDES = { GIT_PROXY_COMMAND: '', GIT_NO_LAZY_FETCH: '1' } as const;
 
 const REPO_COMMAND_KEYS = '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.uploadpack)$';
 
 export const GIT_COMMAND_TABLE = {
   worktreeList: ['worktree', 'list', '--porcelain'],
   showToplevel: ['rev-parse', '--show-toplevel'],
+  commonGitDir: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
   fetchAll: ['fetch', '--all', '--quiet', '--no-recurse-submodules'],
   remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
   localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
@@ -54,7 +55,8 @@ const NETWORK_CONFIG = ['-c', 'credential.helper='] as const;
 export const GIT_COMMAND_CONFIG = {
   fetchAll: NETWORK_CONFIG,
   originHeadCommit: NETWORK_CONFIG,
-  diffFile: ['--literal-pathspecs'],
+  diffNumstat: ['--no-optional-locks'],
+  diffFile: ['--no-optional-locks', '--literal-pathspecs'],
   changedFiles: ['--no-optional-locks'],
   branchStatus: ['--no-optional-locks'],
   trackedFiles: ['--no-optional-locks'],

@@ -149,6 +149,52 @@ test('a record an agent writes next to a changed settings value is refused, whet
   assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'refused', credentialHelpers: { none: 0, confirmed: 1, unsigned: 0, refused: 0 } });
 });
 
+test('a data-directory record whose value changed, or that gained a name, is refused under its old MAC', async (t) => {
+  for (const [change, values] of [
+    ['changed value', { KEEL_DATA_DIR: '/tmp/agent-keel' }],
+    ['added name', { KEEL_DATA_DIR: '/Users/owner/keel', CLAUDE_CONFIG_DIR: '/tmp/agent-claude' }],
+    ['dropped name', {}],
+  ] as const) {
+    const dir = tempDir(t);
+    const mac = machine();
+    await confirmedEverything(dir, mac);
+    rewriteState(dir, (stored) => ({ ...stored, confirmedDataDirs: values }));
+    const next = new AppStateStore(dir);
+    next.load();
+    assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'confirmed', credentialHelpers: { none: 0, confirmed: 1, unsigned: 0, refused: 0 } }, change);
+    assert.equal(next.dataDirsConfirmedFor(values), false, change);
+    assert.equal(next.state().confirmedDataDirs, null, change);
+  }
+});
+
+test('a MAC that differs from the right one only in its last hex digit is refused, for every kind of record', async (t) => {
+  const lastDigitChanged = (mac: string) => `${mac.slice(0, -1)}${mac.endsWith('0') ? '1' : '0'}`;
+  const dir = tempDir(t);
+  const mac = machine();
+  await confirmedEverything(dir, mac);
+  rewriteState(dir, (stored) => ({
+    ...stored,
+    confirmedDataDirsMac: lastDigitChanged(stored.confirmedDataDirsMac),
+    confirmedPluginDirsMac: lastDigitChanged(stored.confirmedPluginDirsMac),
+    confirmedCredentialHelpers: stored.confirmedCredentialHelpers.map((helper: { mac: string }) => ({ ...helper, mac: lastDigitChanged(helper.mac) })),
+  }));
+  const next = new AppStateStore(dir);
+  next.load();
+  assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'refused', credentialHelpers: { none: 0, confirmed: 0, unsigned: 0, refused: 1 } });
+  assert.equal(next.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/Users/owner/keel' }), false);
+  assert.equal(next.state().confirmedPluginDirs, null);
+  assert.deepEqual(next.state().confirmedCredentialHelpers, []);
+
+  const key = await mac.open();
+  const record = { value: '/Users/owner/plugins' };
+  const signed = key.sign('plugin_dirs', record)!;
+  for (let at = 0; at < signed.length; at += 9) {
+    const flipped = `${signed.slice(0, at)}${signed[at] === '0' ? '1' : '0'}${signed.slice(at + 1)}`;
+    assert.equal(key.verifies('plugin_dirs', record, flipped), false, `digit ${at}`);
+  }
+  assert.equal(key.verifies('plugin_dirs', record, lastDigitChanged(signed)), false);
+});
+
 test('a valid record moved to another key, file or kind is refused', async (t) => {
   const dir = tempDir(t);
   const mac = machine();

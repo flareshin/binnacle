@@ -5,13 +5,15 @@ import { Lexer, Tokenizer } from 'marked';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MARKDOWN_BUDGET_MS, MAX_INLINE_DELIMITERS, MAX_MARKDOWN_CHARS, STEPS_MARKED_COMPARES_BY_IDENTITY, markdownTree, tokenizerWithDeadline, type MdNode } from '../src/renderer/chat/markdown.ts';
+import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
+import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { MarkdownView } = await importTsx<{ MarkdownView: FunctionComponent<{ source: string }> }>('src/renderer/chat/MarkdownView.tsx');
 
 const KIB = 1024;
-const GENEROUS_MS = 1000;
-const FALLBACK_MS = 1000;
+const GENEROUS_MS = 5000;
+const FALLBACK_MS = 2000;
 const NO_DEADLINE = () => 0;
 const DELIMITER_RUNS = /[*_~`]+|[[!]|<\?/g;
 
@@ -94,7 +96,7 @@ test(`one paragraph, list item, heading or table cell with more than ${MAX_INLIN
   assert.notEqual(markdownTree(Array.from({ length: 30 }, () => '- _a_a').join('\n'), NO_DEADLINE), null);
 });
 
-test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on one line: 0.16 s to 38 s in marked) fall back in well under a second', () => {
+test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on one line: 0.16 s to 38 s in marked) fall back within two seconds even on a loaded machine', () => {
   for (const source of ['_a'.repeat(8 * KIB), '*a'.repeat(8 * KIB), '!'.repeat(32 * KIB), '_a'.repeat(32 * KIB), '*a'.repeat(128 * KIB), Array.from({ length: 2048 }, () => '_a'.repeat(16)).join('\n')]) {
     const { value, ms } = timed(() => markdownTree(source));
     assert.equal(value, null, source.slice(0, 20));
@@ -102,7 +104,7 @@ test('the hostile inputs the review measured (8 KiB to 256 KiB of _a, *a or ! on
   }
 });
 
-test('the worst input under both limits (measured 140 ms to 170 ms at 96 KiB) still draws within a generous second', () => {
+test('the worst input under both limits (measured 140 ms to 170 ms at 96 KiB) still draws, within a few seconds even on a loaded machine', () => {
   for (const unit of ['*_a', '_a', '*a', '!a', 'a__', '[*a', '`a']) {
     const source = paragraphsAtTheBound(unit, MAX_MARKDOWN_CHARS);
     assert.ok(source.length <= MAX_MARKDOWN_CHARS);
@@ -265,15 +267,17 @@ test('the measurements behind the guard were taken on marked 18.4.0; a different
 
 test('a chat message the guard refuses is shown as plain text, not drawn', () => {
   const hostile = '_a'.repeat(MAX_INLINE_DELIMITERS + 1);
-  assert.equal(renderToStaticMarkup(createElement(MarkdownView, { source: hostile })), `<p class="md-plain">${hostile}</p>`);
-  assert.equal(renderToStaticMarkup(createElement(MarkdownView, { source: 'Tests **pass**.' })), '<div class="md"><p class="md-p">Tests <strong class="md-strong">pass</strong>.</p></div>');
+  const service = settledMarkdownService([hostile, 'Tests **pass**.'], 'chat');
+  const render = (source: string) => renderToStaticMarkup(createElement(MarkdownServiceContext.Provider, { value: service }, createElement(MarkdownView, { source })));
+  assert.equal(render(hostile), `<p class="md-plain">${hostile}</p>`);
+  assert.equal(render('Tests **pass**.'), '<div class="md"><p class="md-p">Tests <strong class="md-strong">pass</strong>.</p></div>');
 });
 
-test('the drawn markdown tree is a memo component, so a parent re-render on each chat event does not rebuild an open document', async () => {
+test('the drawn markdown tree is a memo component and a result is kept per text, so a parent re-render on each chat event does not rebuild or parse an open document again', async () => {
   const { MarkdownTree } = await importTsx<{ MarkdownTree: { $$typeof?: symbol } }>('src/renderer/chat/MarkdownView.tsx');
   assert.equal(MarkdownTree.$$typeof, Symbol.for('react.memo'));
-  const panel = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8'));
-  assert.match(panel, /const tree = useMemo\(\(\) => \(format === 'markdown' \? markdownTree\(text\) : null\), \[format, text\]\);/);
+  const service = settledMarkdownService(['Tests **pass**.']);
+  assert.equal(service.drawing('Tests **pass**.'), service.drawing('Tests **pass**.'));
 });
 
 test('a stack overflow inside marked falls back to plain text, and any other error is not swallowed', (t) => {

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { fakeAnthropicKey, fakeJwt, fakeKey, urlWithPassword } from './helpers/fakeSecrets.ts';
 import { credentialHelperDigest } from '../src/main/settingsEnv.ts';
 import { assessValue, CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type OwnerDialog } from '../src/main/ownerConfirm.ts';
-import { ownerWindowHeight, ownerWindowText } from '../src/main/ownerWindowPage.ts';
+import { OWNER_WINDOW_MAX_HEIGHT, ownerWindowHeight, ownerWindowText } from '../src/main/ownerWindowPage.ts';
 
 const FILE = '/Users/owner/.claude/settings.json';
 const helperDialog = (value: string) => credentialHelperDialog({ file: FILE, key: 'apiKeyHelper', value });
@@ -473,19 +473,33 @@ test('a refused value lists the code points of what it shows, so a hidden creden
   assert.deepEqual(codePointLines(tooLong).map((line) => line.text), [`${CODE_POINTS} 한 U+D55C`]);
 });
 
-test('the window height counts each code point line; with every warning, a long Korean path and value the window reaches its 640 px maximum and the content scrolls', () => {
+test('the window height counts each code point line; in the worst case, every warning line and both code point lists in full, the estimate stays under the maximum, so nothing the owner must read starts below the window', () => {
   const korean = '/Users/\uc0ac\uc6a9\uc790/\ud504\ub85c\uc81d\ud2b8/\ud55c\uae00 \ud3f4\ub354/\ubcf4\uace0\uc11c \ubaa8\uc74c/.claude/settings.json';
   const withLine = credentialHelperDialog({ file: korean, key: 'apiKeyHelper', value: '/bin/helper' });
   const withoutLines = (dialog: OwnerDialog) => ({ ...dialog.options, blocks: dialog.options.blocks.filter((block) => block.kind !== 'codePoints') });
   assert.equal(codePointLines(withLine).length, 1);
   assert.equal(ownerWindowHeight(withLine.options) - ownerWindowHeight(withoutLines(withLine)), 3 * 16);
-  const syllables = Array.from({ length: 40 }, (_unused, index) => String.fromCodePoint(0xb000 + index)).join('');
-  const worstFile = `/Users/\u3163\t/.\ub514aude/${'\uac00\uac01\uac02\uac03\uac04\uac05\uac06\uac07\uac08\uac09'.repeat(4)}/${'x'.repeat(120)}/settings.json`;
-  const worstValue = ` /b\u00efn/\ub514aude QUJDREVG/0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk= ${syllables} ${'y'.repeat(2000)}`.slice(0, 1024);
-  const worst = credentialHelperDialog({ file: worstFile, key: 'apiKeyHelper', value: worstValue });
-  assert.equal(worst.pinnable, true);
-  assert.equal(worst.options.blocks.filter((block) => block.kind === 'text').length, 7);
-  assert.equal(codePointLines(worst).length, 2);
-  assert.equal(ownerWindowHeight(withoutLines(worst)), 633);
-  assert.equal(ownerWindowHeight(worst.options), 640);
+
+  const syllables = (count: number, from: number) => Array.from({ length: count }, (_unused, index) => String.fromCodePoint(from + index)).join('');
+  const worstFile = `/Users/\u3163\t/.\ub514aude/${syllables(17, 0xac00)}/${'x'.repeat(300)}/settings.json`;
+  const worstValue = ` /b\u00efn/\ub514aude QUJDREVG/0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk= ${syllables(17, 0xb000)} ${'y'.repeat(2000)}`.slice(0, 1024);
+  const warnings = [
+    'The file path contains unusual characters (shown escaped).',
+    'A name mixes Hangul and Latin letters. Read it letter by letter.',
+    'The value is longer than the box shows. Scroll the value to read all of it before you confirm.',
+    'Contains non-ASCII characters (shown escaped). Check the path carefully.',
+    'Starts or ends with a space (shown escaped).',
+    'Contains a long encoded string that may be a secret.',
+  ];
+  for (const [dialog, height] of [
+    [credentialHelperDialog({ file: worstFile, key: 'apiKeyHelper', value: worstValue }), 761],
+    [pluginDirsDialog({ file: worstFile, value: worstValue }), 734],
+  ] as const) {
+    assert.equal(dialog.pinnable, true);
+    assert.deepEqual(textOf(dialog).split('\n').slice(0, warnings.length), warnings);
+    assert.deepEqual(codePointLines(dialog).map((line) => line.text.match(/, and (\d+) more$/)?.[1]), ['4', '3']);
+    assert.equal(ownerWindowHeight(withoutLines(dialog)), height - 2 * 4 * 16);
+    assert.equal(ownerWindowHeight(dialog.options), height);
+    assert.ok(height < OWNER_WINDOW_MAX_HEIGHT, `${height} px is under the ${OWNER_WINDOW_MAX_HEIGHT} px maximum, so the window is not cut and every block is within its height`);
+  }
 });

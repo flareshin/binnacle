@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ArtifactContent, ArtifactList, ArtifactMeta, ArtifactTextFormat } from '../../shared/artifacts.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
-import { markdownTree } from '../chat/markdown.ts';
+import { useMarkdownDrawing } from '../chat/markdownDrawing.ts';
 import { MarkdownTree } from '../chat/MarkdownView.tsx';
 import {
   ARTIFACTS_POLL_MS,
@@ -325,7 +325,6 @@ function ListFailure({ error }: { error: string }) {
 }
 
 function ArtifactBody({ name, content }: { name: string; content: ArtifactContent | null }) {
-  const region = { role: 'region', 'aria-label': `Content of ${name}`, tabIndex: 0 } as const;
   if (content === null) return <div className="placeholder-note">{READING_TEXT}</div>;
   if (content.kind === 'refused' || content.kind === 'failed') {
     return (
@@ -336,7 +335,7 @@ function ArtifactBody({ name, content }: { name: string; content: ArtifactConten
   }
   if (content.kind === 'image') {
     return (
-      <div className="artifact-content artifact-image-frame" {...region}>
+      <div className="artifact-content artifact-image-frame" {...contentRegion(name)}>
         <img className="artifact-image" src={content.dataUrl} alt={name} />
       </div>
     );
@@ -345,21 +344,39 @@ function ArtifactBody({ name, content }: { name: string; content: ArtifactConten
 }
 
 function ArtifactText({ name, format, text, cut }: { name: string; format: ArtifactTextFormat; text: string; cut: boolean }) {
-  const tree = useMemo(() => (format === 'markdown' ? markdownTree(text) : null), [format, text]);
-  const region = { role: 'region', 'aria-label': `Content of ${name}`, tabIndex: 0 } as const;
   return (
     <>
-      {tree !== null ? (
-        <div className="artifact-content artifact-md" {...region}>
-          <MarkdownTree tree={tree} />
-        </div>
-      ) : (
-        <pre className="artifact-content artifact-pre" {...region}>
-          {text}
-        </pre>
-      )}
-      {format === 'markdown' && tree === null && <div className="gp-detail">{PLAIN_MARKDOWN_TEXT}</div>}
+      {format === 'markdown' ? <ArtifactMarkdown name={name} text={text} /> : <ArtifactPlainText name={name} text={text} />}
       {cut && <div className="gp-detail">{CUT_TEXT}</div>}
     </>
   );
+}
+
+function ArtifactMarkdown({ name, text }: { name: string; text: string }) {
+  const drawing = useMarkdownDrawing(text, 'artifact');
+  if (drawing.status === 'drawn') {
+    return (
+      <div className="artifact-content artifact-md" {...contentRegion(name)}>
+        <MarkdownTree tree={drawing.tree} />
+      </div>
+    );
+  }
+  return (
+    <>
+      <ArtifactPlainText name={name} text={text} />
+      {drawing.status === 'plain' && <div className="gp-detail">{PLAIN_MARKDOWN_TEXT}</div>}
+    </>
+  );
+}
+
+function ArtifactPlainText({ name, text }: { name: string; text: string }) {
+  return (
+    <pre className="artifact-content artifact-pre" {...contentRegion(name)}>
+      {text}
+    </pre>
+  );
+}
+
+function contentRegion(name: string) {
+  return { role: 'region', 'aria-label': `Content of ${name}`, tabIndex: 0 } as const;
 }

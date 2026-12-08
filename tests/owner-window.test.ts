@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { codePointsOf } from '../src/main/ownerConfirm.ts';
-import { askInOwnerWindow, PRESS_GUARD_MS, type KeyHandling, type OwnerWindowHandle, type OwnerWindowKey, type OwnerWindowPage } from '../src/main/ownerWindow.ts';
+import { askInOwnerWindow, fittedToScreen, PRESS_GUARD_MS, type KeyHandling, type OwnerWindowHandle, type OwnerWindowKey, type OwnerWindowPage } from '../src/main/ownerWindow.ts';
 import { ownerWindowAnswer, ownerWindowBlocks, ownerWindowHeight, ownerWindowHtml, ownerWindowText, valueBoxHidesLines, type OwnerWindowOptions } from '../src/main/ownerWindowPage.ts';
 
 const TOKEN = '3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d';
@@ -174,7 +174,7 @@ test('consecutive rows share one group and prose between them starts a new one',
   assert.deepEqual(ownerWindowBlocks(), []);
 });
 
-test('the window height grows by 27 px a row, 16 px a row line wrapped between words or inside a long one, 19 px a prose line and 22 px a wrapped title line, between 180 and 640 px', () => {
+test('the window height grows by 27 px a row, 16 px a row line wrapped between words or inside a long one, 19 px a prose line and 22 px a wrapped title line, between 180 and 770 px', () => {
   const sized = (items: Parameters<typeof ownerWindowBlocks>, message = CONFIRM.message) => ownerWindowHeight({ ...CONFIRM, message, blocks: ownerWindowBlocks(...items) });
   const row = { key: 'value', value: '/bin/helper' };
   const four = [row, row, row, row];
@@ -188,7 +188,7 @@ test('the window height grows by 27 px a row, 16 px a row line wrapped between w
   assert.equal(sized(four, 'x'.repeat(57)) - sized(four), 22);
   assert.ok(sized([...four, { key: 'a-much-longer-key-than-value', value: 'x'.repeat(200) }]) > sized([...four, { key: 'k', value: 'x'.repeat(200) }]));
   assert.ok(sized([...four, { key: 'k'.repeat(120), value: 'v' }]) > sized([...four, row]));
-  assert.equal(sized(Array(40).fill(row)), 640);
+  assert.equal(sized(Array(40).fill(row)), 770);
 });
 
 test('pressing a button answers with its index and closes the window once', async () => {
@@ -553,4 +553,13 @@ test('the window height counts a code point line in 16 px lines wrapped as a row
   assert.equal(linesFor(latin1(7)), 2);
   assert.equal(linesFor(latin1(16)), 3);
   assert.equal(linesFor(latin1(17)), 3);
+});
+
+test('the window is never taller than the room the screen has below the top of the app window, and never shorter than its 180 px minimum', () => {
+  const page: OwnerWindowPage = { html: '', width: 520, height: 761 };
+  assert.deepEqual(fittedToScreen(page, 1000), page);
+  assert.deepEqual(fittedToScreen(page, 761), page);
+  assert.deepEqual(fittedToScreen(page, 600.7), { ...page, height: 600 });
+  assert.deepEqual(fittedToScreen(page, 90), { ...page, height: 180 });
+  assert.deepEqual(fittedToScreen({ ...page, height: 200 }, 600), { ...page, height: 200 });
 });

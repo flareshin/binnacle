@@ -5,7 +5,9 @@ import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArtifactContent, ArtifactList, ArtifactMeta } from '../src/shared/artifacts.ts';
 import { markdownNestsTooDeep } from '../src/renderer/chat/markdown.ts';
+import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
 import { LatestRequest, modifiedText, nameParts, sizeText } from '../src/renderer/state/artifactsView.ts';
+import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 type Component = FunctionComponent<Record<string, unknown>>;
@@ -41,7 +43,9 @@ function render(props: Record<string, unknown> = {}): string {
 }
 
 function detail(content: ArtifactContent | null, name = REPORT.name): string {
-  return render({ openName: name, content });
+  const markdown = content?.kind === 'text' && content.format === 'markdown' ? [content.text] : [];
+  const view = createElement(ArtifactsView, { ...BASE, openName: name, content });
+  return renderToStaticMarkup(createElement(MarkdownServiceContext.Provider, { value: settledMarkdownService(markdown) }, view));
 }
 
 const LIVE_MARKUP = /<(script|img|iframe|a|svg|style|object|embed|link|meta|form|input|button class="allow)[\s>/]/i;

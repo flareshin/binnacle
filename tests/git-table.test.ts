@@ -19,6 +19,7 @@ test('the command table is pinned', () => {
   assert.deepEqual(GIT_COMMAND_TABLE, {
     worktreeList: ['worktree', 'list', '--porcelain'],
     showToplevel: ['rev-parse', '--show-toplevel'],
+    commonGitDir: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
     fetchAll: ['fetch', '--all', '--quiet', '--no-recurse-submodules'],
     remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
     localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
@@ -87,7 +88,7 @@ test('fetch runs with no credential helper, and a file diff reads its path liter
   assert.deepEqual(GIT_COMMAND_CONFIG, {
     fetchAll: ['-c', 'credential.helper='],
     originHeadCommit: ['-c', 'credential.helper='],
-    diffFile: ['--literal-pathspecs'],
+    diffNumstat: ['--no-optional-locks'], diffFile: ['--no-optional-locks', '--literal-pathspecs'],
     changedFiles: ['--no-optional-locks'],
     branchStatus: ['--no-optional-locks'],
     trackedFiles: ['--no-optional-locks'],
@@ -149,7 +150,7 @@ test('no table entry carries a forcing, hook-skipping or command-running argumen
 
 test('a file diff puts the file after the end of options and its pathspec magic is off', () => {
   assert.deepEqual(gitArgv('diffFile', { base: 'main', file: ':(glob)**' }), [
-    '-c', 'core.fsmonitor=false', '--literal-pathspecs',
+    '-c', 'core.fsmonitor=false', '--no-optional-locks', '--literal-pathspecs',
     'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--merge-base', 'main', '--', ':(glob)**',
   ]);
 });

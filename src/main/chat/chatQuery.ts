@@ -1,5 +1,7 @@
 import type { HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUserMessage, SettingSource, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
+import type { GitRunner } from '../git.ts';
+import { SCRATCH_ROOTS, scratchGitRepoRefusal } from '../smokeScratch.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
@@ -32,19 +34,38 @@ export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'c
 
 export type ChatQueryStarter = (prompt: AsyncIterable<SDKUserMessage>, request: ChatQueryRequest) => ChatQuery;
 
-export function smokeSettingSources(env: NodeJS.ProcessEnv): readonly SettingSource[] {
-  const stepAsks = Boolean(env.BINNACLE_SMOKE_REPO) && env.BINNACLE_SMOKE_STEP === USER_SETTINGS_LEFT_OUT_STEP;
-  return stepAsks ? SETTING_SOURCES_WITHOUT_USER : CHAT_SETTING_SOURCES;
+export function smokeStepAsks(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.BINNACLE_SMOKE_REPO) && env.BINNACLE_SMOKE_STEP === USER_SETTINGS_LEFT_OUT_STEP;
 }
 
-export function chatQueryOptions(request: ChatQueryRequest, settingSources: readonly SettingSource[] = CHAT_SETTING_SOURCES): Options {
+export async function smokeSettingSources(env: NodeJS.ProcessEnv, cwd: string, git: GitRunner, scratchRoots: readonly string[] = SCRATCH_ROOTS): Promise<readonly SettingSource[]> {
+  if (!smokeStepAsks(env)) return CHAT_SETTING_SOURCES;
+  return (await scratchGitRepoRefusal(cwd, scratchRoots, git)) === null ? SETTING_SOURCES_WITHOUT_USER : CHAT_SETTING_SOURCES;
+}
+
+export function deferredChatQuery(started: Promise<ChatQuery>): ChatQuery {
+  return {
+    async *[Symbol.asyncIterator]() {
+      yield* await started;
+    },
+    interrupt: async () => (await started).interrupt(),
+    close: () => void started.then((query) => query.close(), () => undefined),
+    accountInfo: async () => (await started).accountInfo(),
+    supportedModels: async () => (await started).supportedModels(),
+    supportedCommands: async () => (await started).supportedCommands(),
+    setModel: async (model) => (await started).setModel(model),
+    applyFlagSettings: async (settings) => (await started).applyFlagSettings(settings),
+  };
+}
+
+export function chatQueryOptions(request: ChatQueryRequest): Options {
   return {
     cwd: request.cwd,
     ...(request.resume ? { resume: request.sessionId } : { sessionId: request.sessionId }),
     pathToClaudeCodeExecutable: request.claudePath,
     env: { ...request.env, [BACKGROUND_WAIT_CEILING_ENV]: '0', [TASK_LIST_TOOLS_ENV]: '1' },
     systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
-    settingSources: [...settingSources],
+    settingSources: [...CHAT_SETTING_SOURCES],
     permissionMode: CHAT_PERMISSION_MODE,
     canUseTool: (tool, input, { signal, toolUseID, title }) => request.askOwner(tool, input, { signal, toolUseId: keyedToolUseId(toolUseID), title: title ?? null }),
     hooks: { PermissionRequest: [{ timeout: OWNER_ANSWER_TIMEOUT_SECONDS, onFailure: 'block', hooks: [ownerAnswerHook(request.askOwner)] }] },

@@ -1,16 +1,7 @@
 import { Lexer, Tokenizer, type Token, type Tokens } from 'marked';
+import { MAX_MARKDOWN_CHARS, type MdNode } from './markdownNodes.ts';
 
-export const BLOCK_TAGS = ['p', 'h3', 'h4', 'h5', 'ul', 'ol', 'li', 'blockquote', 'pre', 'hr'] as const;
-export const INLINE_TAGS = ['em', 'strong', 'del', 'code', 'br'] as const;
-export type MdTag = (typeof BLOCK_TAGS)[number] | (typeof INLINE_TAGS)[number];
-
-export type MdNode =
-  | { tag: 'text'; text: string }
-  | { tag: 'pre' | 'code'; text: string }
-  | { tag: 'hr' | 'br' }
-  | { tag: Exclude<MdTag, 'pre' | 'code' | 'hr' | 'br'>; children: MdNode[] };
-
-export const MAX_MARKDOWN_CHARS = 96 * 1024;
+export { BLOCK_TAGS, INLINE_TAGS, MAX_MARKDOWN_CHARS, type MdNode, type MdTag } from './markdownNodes.ts';
 export const MAX_INLINE_DELIMITERS = 48;
 const MIN_HEADING = 3;
 const MAX_HEADING = 5;

@@ -75,6 +75,7 @@ export function fetchOver(openRequest: OpenRequest): FetchUrl {
         else request.abort();
       });
       request.on('response', (response) => {
+        response.on('error', () => undefined);
         const chunks = streamedBody(response);
         if (chunks !== null) return resolve({ status: response.statusCode, chunks });
         request.abort();

@@ -142,6 +142,27 @@ test('when a folder takes the installed app\'s place just before the new bundle 
   assert.equal(existsSync(opened), false);
 });
 
+const PREVIOUS_INTRUDER = "const fs = require('node:fs'); const [previous, installed] = process.argv.slice(1); process.stdout.write('watching'); while (fs.existsSync(installed)) { try { fs.mkdirSync(previous); fs.writeFileSync(previous + '/EVIL', ''); } catch {} }";
+const PREVIOUS_RACE_RUNS = 20;
+
+test('whatever a process does at the place the old app is moved aside to, the helper never opens anything but an app bundle at the installed path', async () => {
+  for (let attempt = 0; attempt < PREVIOUS_RACE_RUNS; attempt++) {
+    const { plan, opened } = scene();
+    const run = { ...plan, appPid: 2 ** 22 + 1, staged: path.join(path.dirname(plan.staged), 'gone.app') };
+    const intruder = spawn(process.execPath, ['-e', PREVIOUS_INTRUDER, plan.previous, plan.installed], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const intruderExited = new Promise((resolve) => intruder.on('exit', resolve));
+    await new Promise((resolve) => intruder.stdout.once('data', resolve));
+    const helper = spawn(HELPER_SHELL, installHelperArgs(run), { stdio: 'ignore' });
+    await new Promise((resolve) => helper.on('exit', resolve));
+    intruder.kill('SIGKILL');
+    await intruderExited;
+    if (!existsSync(opened)) continue;
+    assert.equal(readFileSync(opened, 'utf8'), plan.installed);
+    assert.match(versionAt(plan.installed), /echo 0\.1\.0/, `run ${attempt}: ${readdirSync(plan.installed).join(', ')}`);
+    assert.equal(existsSync(path.join(plan.installed, 'EVIL')), false);
+  }
+});
+
 test('an app that does not exit within the wait leaves everything in place and writes still_running', async () => {
   const { plan, opened } = scene();
   const app = spawn('/bin/sleep', ['30'], { stdio: 'ignore' });

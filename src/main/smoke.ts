@@ -7,19 +7,20 @@ import { isNewConversationCommand, type ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import { isAwaitingOwner } from '../shared/ownerAttention.ts';
-import { RUN_SETTING_SOURCES } from './chat/sdkQuery.ts';
+import { chatSettingSources } from './chat/sdkQuery.ts';
 import type { AppController } from './controller.ts';
 import { MAIN_LOG_NAME } from './finderPlaces.ts';
 import type { GateProvider } from './gateProvider.ts';
+import { gitRunnerFor } from './git.ts';
 import type { Logger } from './log.ts';
 import type { NoticeCenter } from './noticeCenter.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
-import { scratchRepoRefusal } from './smokeScratch.ts';
+import { claudeTextAfterAnsweredQuestion, planPermissionAnswer, SCRATCH_ROOTS, scratchGitRepoRefusal, scratchRepoRefusal } from './smokeScratch.ts';
 import type { UpdateControls } from './update/updateControls.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 's15-questions', 'first-run', 'update'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 's15-questions', 'first-run', 'artifacts-markdown', 'update'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -39,9 +40,22 @@ const CHAT_ROWS = `${SHOWN_CHAT} .chat-rows`;
 const OPEN_QUESTION = `${SHOWN_CHAT} .question-card`;
 const OPEN_PERMISSION = `${SHOWN_CHAT} .permission-card button:not(:disabled)`;
 const QUESTIONS_STEP = 's15-questions';
-const SCRATCH_ROOTS = [os.tmpdir(), '/private/tmp'];
 const BOTH_PATHS_EVENTS = ['chat.permission_same_card', 'chat.permission_already_answered'];
 const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
+const SMOKE_NORMAL_MARKDOWN = 'smoke-notes.md';
+const SMOKE_MARKDOWN_CHARS = 96 * 1024;
+const LAZY_QUOTE = '> > a\nb\n>\n';
+const SMOKE_MARKDOWN_FILES: Record<string, string> = {
+  [SMOKE_NORMAL_MARKDOWN]: '# Smoke notes\n\nSome *em* and **strong** text with `code`.\n\n- first item\n- second item\n\n1. one\n2. two\n',
+  'smoke-hostile-nesting.md': `${'- '.repeat(5000)}x`,
+  'smoke-hostile-quote.md': LAZY_QUOTE.repeat(Math.ceil(SMOKE_MARKDOWN_CHARS / LAZY_QUOTE.length)).slice(0, SMOKE_MARKDOWN_CHARS),
+};
+const HEARTBEAT_LIMIT_MS = 200;
+const ARTIFACT_SETTLED = '.artifact-detail .artifact-md, .artifact-detail .gp-detail';
+const PAGE_VISIBILITY = `({ visibilityState: document.visibilityState, hasFocus: document.hasFocus() })`;
+const WATCH_CSP_VIOLATIONS =`(() => { window.__smokeCspViolations = []; document.addEventListener('securitypolicyviolation', (event) => window.__smokeCspViolations.push({ directive: event.violatedDirective, blocked: event.blockedURI, source: event.sourceFile })); return true; })()`;
+const START_HEARTBEAT = `(() => { clearInterval(window.__smokeBeatTimer); const beat = { last: performance.now(), maxGapMs: 0 }; window.__smokeBeat = beat; window.__smokeBeatTimer = setInterval(() => { const now = performance.now(); beat.maxGapMs = Math.max(beat.maxGapMs, now - beat.last); beat.last = now; }, 16); return true; })()`;
+const READ_ARTIFACT_SHOWN = `(() => { clearInterval(window.__smokeBeatTimer); const detail = document.querySelector('.artifact-detail'); return { maxGapMs: Math.round(window.__smokeBeat.maxGapMs), headings: detail.querySelectorAll('.artifact-md .md-h3').length, lists: detail.querySelectorAll('.artifact-md .md-ul, .artifact-md .md-ol').length, plainNote: [...detail.querySelectorAll('.gp-detail')].some((note) => note.innerText.startsWith('Shown as plain text')), plainChars: detail.querySelector('.artifact-pre')?.innerText.length ?? 0 }; })()`;
 
 export type SmokeOutput = Map<string, string>;
 
@@ -76,7 +90,7 @@ export function smokeRequest(env: NodeJS.ProcessEnv): SmokeRequest | null {
 export async function runSmoke(request: SmokeRequest, context: SmokeContext): Promise<void> {
   const { log, window } = context;
   await rendererReady(window);
-  log('smoke.begin', { step: request.step, repo: request.repo, userData: app.getPath('userData'), settingSources: RUN_SETTING_SOURCES });
+  log('smoke.begin', { step: request.step, repo: request.repo, userData: app.getPath('userData') });
   try {
     if (request.step === 's2') await worktreeAndSettingsScenario(request.repo, context);
     else if (request.step === 'orphan') await orphanScenario(request.repo, context);
@@ -88,6 +102,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's15-tools') await toolTurnScenario(request.repo, context);
     else if (request.step === 's15-questions') await questionCardScenario(request.repo, context);
     else if (request.step === 'first-run') await firstRunScenario(request.repo, context);
+    else if (request.step === 'artifacts-markdown') await artifactsMarkdownScenario(request.repo, context);
     else if (request.step === 'update') await updateScenario(context);
     else await persistedScenario(context);
   } catch (error) {
@@ -394,8 +409,8 @@ async function questionCardScenario(repo: string, context: SmokeContext): Promis
 }
 
 function userSettingsStillLoaded(): string | null {
-  if (!RUN_SETTING_SOURCES.includes('user')) return null;
-  return `chat sessions still load user settings (settingSources ${RUN_SETTING_SOURCES.join(', ')}); only a smoke build started with BINNACLE_SMOKE_STEP=${QUESTIONS_STEP} leaves them out`;
+  if (__BINNACLE_SMOKE_BUILD__) return null;
+  return `this is not a smoke build, so chat sessions still load user settings; only a smoke build started with BINNACLE_SMOKE_STEP=${QUESTIONS_STEP} leaves them out`;
 }
 
 async function openChat(context: SmokeContext): Promise<string> {
@@ -405,7 +420,9 @@ async function openChat(context: SmokeContext): Promise<string> {
   if (!(await waitForElement(window, CHAT_INPUT))) throw new Error('chat input never became ready');
   const chat = chatView(sessions);
   if (!chat) throw new Error('no chat session listed');
-  log(`smoke.${QUESTIONS_STEP}_chat`, { packaged: app.isPackaged, sessionId: chat.id, label: chat.label, settingSources: RUN_SETTING_SOURCES });
+  const sources = await chatSettingSources(chat.id);
+  log(`smoke.${QUESTIONS_STEP}_chat`, { packaged: app.isPackaged, sessionId: chat.id, label: chat.label, sources });
+  if (sources.includes('user')) throw new Error(`${QUESTIONS_STEP} refused: chat ${chat.id} still loads user settings (sources ${sources.join(', ')}); the repo or its git directory is not under a scratch folder`);
   return chat.id;
 }
 
@@ -422,7 +439,8 @@ async function answeredQuestion(sessionId: string, context: SmokeContext): Promi
   await captureWindow(window, 'smoke-s15-questions-card.png', log);
   const picked = chips.at(-1) ?? null;
   if (picked !== null) await clickButtonByText(window, `${OPEN_QUESTION} .answer-chip`, `"${picked}"`);
-  const replied = picked !== null && (await waitForChatText(window, new RegExp(`\\b${escapeRegExp(picked.toUpperCase())}\\b`)));
+  const pickedInReply = new RegExp(`\\b${escapeRegExp((picked ?? '').toUpperCase())}\\b`);
+  const replied = picked !== null && (await waitFor(() => pickedInReply.test(claudeTextAfterAnsweredQuestion(sessions.chatItems(sessionId))), CHAT_TURN_TIMEOUT_MS));
   await waitFor(() => turnOver(sessions, sessionId), CHAT_TURN_TIMEOUT_MS);
   await sleep(SETTLE_MS);
   const items = sessions.chatItems(sessionId);
@@ -533,21 +551,22 @@ async function planModeRoundTrip(sessionId: string, context: SmokeContext): Prom
 }
 
 async function planTurn(sessionId: string, prompt: string, tool: string, context: SmokeContext) {
-  const { sessions, window } = context;
+  const { sessions, log, window } = context;
   const itemsBefore = sessions.chatItems(sessionId).length;
   await typeInChat(window, prompt);
   await pressKey(window, 'Enter');
   await waitFor(() => sessionView(sessions, sessionId)?.state.phase === 'working', DRIVER_TIMEOUT_MS);
   const notWorking = () => sessionView(sessions, sessionId)?.state.phase !== 'working';
   await waitFor(notWorking, CHAT_TURN_TIMEOUT_MS);
-  const card = await pageText(window, `${SHOWN_CHAT} .permission-card`);
+  const permission = planPermissionAnswer(sessions.chatItems(sessionId), tool);
   const question = await pageText(window, OPEN_QUESTION);
-  if (card !== null) await clickButtonByText(window, OPEN_PERMISSION, 'Allow once');
+  if (permission !== null) await clickButtonByText(window, OPEN_PERMISSION, permission.choice);
+  if (permission?.choice === 'Deny') log(`smoke.${QUESTIONS_STEP}_plan_denied`, { asked: tool, denied: permission.tool, target: permission.target });
   await waitFor(notWorking, CHAT_TURN_TIMEOUT_MS);
   await sleep(1000);
   const added = sessions.chatItems(sessionId).slice(itemsBefore);
   const called = added.some((item) => (item.kind === 'permission' || item.kind === 'tool_call') && item.tool === tool);
-  return { tool, called, card, question, phase: sessionView(sessions, sessionId)?.state ?? null, notices: noticeTexts(added), tail: await chatTail(window) };
+  return { tool, called, permission, question, phase: sessionView(sessions, sessionId)?.state ?? null, notices: noticeTexts(added), tail: await chatTail(window) };
 }
 
 function logAndRequire(log: Logger, name: string, facts: Record<string, unknown>, required: Record<string, boolean>): void {
@@ -644,6 +663,69 @@ async function firstRunScenario(repo: string, context: SmokeContext): Promise<vo
   log('smoke.first_run_chat', { answered, refusal: await pageText(window, '.refusal-panel'), sheet: await pageText(window, openSheet), app: await pageText(window, '.app-window') });
   await captureWindow(window, 'smoke-first-run-chat.png', log);
   log('smoke.first-run_done', {});
+}
+
+async function artifactsMarkdownScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, log, window } = context;
+  const refusal = __BINNACLE_SMOKE_BUILD__ ? await scratchGitRepoRefusal(repo, SCRATCH_ROOTS, gitRunnerFor({ PATH: '/usr/bin:/bin', HOME: os.homedir(), LANG: 'C' })) : scratchRepoRefusal(repo, SCRATCH_ROOTS);
+  if (refusal !== null) throw new Error(`artifacts-markdown refused: ${refusal}`);
+  const logFrom = logSize();
+  for (const [name, text] of Object.entries(SMOKE_MARKDOWN_FILES)) writeFileSync(path.join(repo, name), text);
+  confirmPendingPluginDirs(context);
+  controller.dismissKeelSetup();
+  window.show();
+  window.focus();
+  window.webContents.setBackgroundThrottling(false);
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  log('smoke.artifacts_markdown_window', { visible: window.isVisible(), focused: window.isFocused(), page: await pageEval(window, PAGE_VISIBILITY) });
+  await pageEval(window, WATCH_CSP_VIOLATIONS);
+  await menuItem('Show Artifacts').click();
+  log('smoke.artifacts_markdown_list', { listed: await waitForElement(window, '.artifact-row'), rows: await pageText(window, '.artifact-list') });
+
+  const shown: Record<string, ArtifactMarkdownShown> = {};
+  for (const name of Object.keys(SMOKE_MARKDOWN_FILES)) {
+    shown[name] = await openArtifactMarkdown(window, name);
+    log('smoke.artifacts_markdown_shown', { name, ...shown[name] });
+  }
+  const violations = await pageEval(window, 'window.__smokeCspViolations ?? null');
+  const consoleLines = readFileSync(mainLogFile()).subarray(logFrom).toString('utf8').split('\n').filter((line) => line.includes('renderer.console'));
+  log('smoke.artifacts_markdown_console', { violations, consoleLines });
+
+  const normal = shown[SMOKE_NORMAL_MARKDOWN]!;
+  const hostile = Object.entries(shown).filter(([name]) => name !== SMOKE_NORMAL_MARKDOWN);
+  const required = {
+    'normal file drawn with a heading and a list': normal.headings > 0 && normal.lists > 0 && !normal.plainNote,
+    'hostile files shown as plain text with the note': hostile.every(([, facts]) => facts.plainNote && facts.headings === 0),
+    [`heartbeat gaps under ${HEARTBEAT_LIMIT_MS} ms while each file opened`]: Object.values(shown).every((facts) => facts.maxGapMs < HEARTBEAT_LIMIT_MS),
+    'no CSP violation': Array.isArray(violations) && violations.length === 0,
+    'no worker failure logged': !consoleLines.some((line) => /markdown\.worker_|Content Security Policy/.test(line)),
+  };
+  const missed = Object.entries(required).flatMap(([what, held]) => (held ? [] : [what]));
+  if (missed.length > 0) throw new Error(`artifacts-markdown not seen: ${missed.join('; ')}`);
+  log('smoke.artifacts-markdown_done', { required });
+}
+
+interface ArtifactMarkdownShown {
+  settled: boolean;
+  maxGapMs: number;
+  headings: number;
+  lists: number;
+  plainNote: boolean;
+  plainChars: number;
+}
+
+async function openArtifactMarkdown(window: BrowserWindow, name: string): Promise<ArtifactMarkdownShown> {
+  await pageEval(window, START_HEARTBEAT);
+  await clickButtonByText(window, '.artifact-row', name);
+  const settled = await waitForElement(window, ARTIFACT_SETTLED);
+  await sleep(SETTLE_MS);
+  const facts = (await pageEval(window, READ_ARTIFACT_SHOWN)) as Omit<ArtifactMarkdownShown, 'settled'>;
+  await clickButtonByText(window, '.artifact-back', 'Back');
+  await waitForElement(window, '.artifact-row');
+  return { settled, ...facts };
 }
 
 async function restoredChatScenario(context: SmokeContext): Promise<void> {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Logger } from './log.ts';
-import { ownerWindowAnswer, ownerWindowHeight, ownerWindowHtml, OWNER_WINDOW_WIDTH, type OwnerWindowOptions } from './ownerWindowPage.ts';
+import { ownerWindowAnswer, ownerWindowHeight, ownerWindowHtml, OWNER_WINDOW_MIN_HEIGHT, OWNER_WINDOW_WIDTH, type OwnerWindowOptions } from './ownerWindowPage.ts';
 
 export const PRESS_GUARD_MS = 600;
 const CANCEL_KEY = 'Escape';
@@ -39,6 +39,10 @@ export interface OwnerWindowDeps {
   open(page: OwnerWindowPage): OwnerWindowHandle;
   now(): number;
   log: Logger;
+}
+
+export function fittedToScreen(page: OwnerWindowPage, roomOnScreen: number): OwnerWindowPage {
+  return { ...page, height: Math.min(page.height, Math.max(OWNER_WINDOW_MIN_HEIGHT, Math.floor(roomOnScreen))) };
 }
 
 export function askInOwnerWindow(deps: OwnerWindowDeps, options: OwnerWindowOptions): Promise<number> {

@@ -33,8 +33,8 @@ const ANSWER_FIELD = 'answer';
 const BADGE_TEXT: Record<OwnerWindowOptions['type'], string | null> = { none: null, warning: 'needs your decision', refused: 'action needed' };
 const TOKEN_PATTERN = /^[A-Za-z0-9-]{16,64}$/;
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action app:";
-const MIN_HEIGHT = 180;
-const MAX_HEIGHT = 640;
+export const OWNER_WINDOW_MIN_HEIGHT = 180;
+export const OWNER_WINDOW_MAX_HEIGHT = 770;
 const FRAME_HEIGHT = 113;
 const CONTENT_WIDTH = 476;
 const TITLE_LINE_HEIGHT = 22;
@@ -105,7 +105,7 @@ export function ownerWindowAnswer(url: string, buttonCount: number, answerToken:
 export function ownerWindowHeight(options: OwnerWindowOptions): number {
   const titleHeight = (linesAt(options.message, TITLE_CHARS_PER_LINE) - 1) * TITLE_LINE_HEIGHT;
   const contentHeight = options.blocks.reduce((height, block, index) => height + blockHeight(block, options.blocks[index + 1]), 0);
-  return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, FRAME_HEIGHT + titleHeight + contentHeight));
+  return Math.min(OWNER_WINDOW_MAX_HEIGHT, Math.max(OWNER_WINDOW_MIN_HEIGHT, FRAME_HEIGHT + titleHeight + contentHeight));
 }
 
 export function ownerWindowBlocks(...items: Array<OwnerWindowRow | OwnerWindowValue | OwnerWindowCodePoints | string>): OwnerWindowBlock[] {

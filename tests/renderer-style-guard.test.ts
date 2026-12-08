@@ -125,6 +125,8 @@ test('every modal backdrop, sheets, the command palette and the full output view
   assert.ok(contrast(tokens.get('bg-app')!.light, dimmed('light')) >= 3, 'the light window dims to a third of its brightness or less');
   assert.ok(contrast(tokens.get('bg-panel')!.light, dimmed('light')) >= 3, 'a light sheet stands 3:1 clear of the dimmed window');
   assert.ok(contrast(tokens.get('bg-panel')!.dark, dimmed('dark')) > contrast(tokens.get('bg-panel')!.dark, tokens.get('bg-app')!.dark), 'a dark sheet stands further from the dimmed window than from the plain one');
+  assert.ok(themed.dark.alpha >= 0.5, 'the dark scrim covers at least half');
+  assert.ok(contrast(dimmed('dark'), '#000000') < contrast(tokens.get('bg-app')!.dark, '#000000'), 'the dark scrim darkens the window, it does not brighten it');
 });
 
 test('no selector list is declared twice, so no later block silently overrides an earlier one', () => {

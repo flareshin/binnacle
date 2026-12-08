@@ -46,7 +46,7 @@ function tempDir(): string {
   return realpathSync(mkdtempSync(path.join(os.tmpdir(), 'binnacle-update-wiring-')));
 }
 
-type Route = { redirectTo: string } | { status: number; chunks?: Uint8Array[]; notStreamed?: boolean };
+type Route = { redirectTo: string } | { status: number; chunks?: Uint8Array[]; notStreamed?: boolean; breaksBeforeRead?: Error };
 
 function fakeNet(route: (url: string) => Route) {
   const opened: UpdateRequestOptions[] = [];
@@ -79,6 +79,7 @@ function fakeNet(route: (url: string) => Route) {
       if (next.notStreamed) return void request.emit('response', Object.assign(new EventEmitter(), { statusCode: next.status }));
       body = Object.assign(Readable.from(next.chunks ?? []), { statusCode: next.status });
       request.emit('response', body);
+      if (next.breaksBeforeRead) body.destroy(next.breaksBeforeRead);
     };
     return Object.assign(request, {
       followRedirect: () => {
@@ -204,6 +205,20 @@ test('a request the adapter stops, by a refused hop or by the abort signal, reje
   already.abort();
   await assert.rejects(fetchOver(late.open)('https://downloads.example/x', already.signal, FOLLOW_ALL), new Error(REQUEST_ABORTED));
   assert.deepEqual([late.served, late.aborted], [[], ['https://downloads.example/x']]);
+});
+
+test('a connection that breaks after the response arrived and before the body is read fails the download as a network failure, not as an error nobody caught', async (t) => {
+  const uncaught: unknown[] = [];
+  const note = (error: unknown) => uncaught.push(error);
+  process.on('uncaughtException', note);
+  t.after(() => process.off('uncaughtException', note));
+  const net = fakeNet(() => ({ status: 200, chunks: [Buffer.from('half')], breaksBeforeRead: new Error('net::ERR_CONTENT_LENGTH_MISMATCH') }));
+  const opened = await fetchOver(net.open)('https://downloads.example/binnacle.zip', new AbortController().signal, FOLLOW_ALL);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await assert.rejects(async () => {
+    for await (const chunk of opened.chunks) assert.ok(chunk);
+  });
+  assert.deepEqual(uncaught, []);
 });
 
 test('a response whose body cannot be iterated is refused as a network failure and its request is aborted', async () => {
