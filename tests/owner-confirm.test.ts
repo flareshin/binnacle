@@ -287,6 +287,9 @@ test('a file path with a tab, a line break, a lookalike letter, a direction mark
   assert.equal(textOf(withFile(' /Users/owner/settings.json')).split('\n')[0], fileWarning);
   const both = credentialHelperDialog({ file: '/a\tb', key: 'apiKeyHelper', value: ' /b\u00efn/helper' });
   assert.deepEqual(textOf(both).split('\n').slice(0, 3), [fileWarning, 'Contains non-ASCII characters (shown escaped). Check the path carefully.', 'Starts or ends with a space (shown escaped).']);
+  const refusedBoth = credentialHelperDialog({ file: '/a\tb', key: 'apiKeyHelper', value: ` ${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz')}` });
+  assert.equal(refusedBoth.pinnable, false);
+  assert.deepEqual(textOf(refusedBoth).split('\n').slice(0, 2), [fileWarning, 'Starts or ends with a space (shown escaped).']);
   const plain = withFile('/Users/owner/Application Support/settings.json');
   assert.equal(fileLine(plain), 'file: /Users/owner/Application Support/settings.json');
   assert.ok(!textOf(plain).includes(fileWarning));

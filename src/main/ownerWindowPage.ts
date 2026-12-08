@@ -49,6 +49,7 @@ const VALUE_BOX_MAX_LINES = 8;
 const VALUE_BOX_FRAME_HEIGHT = 46;
 const VALUE_BOX_CHARS_PER_LINE = 66;
 const BREAKING_GLYPH = '-';
+const BREAK_PIECES = /\s+|(?:[^\s?-]|[-?]+(?=[)"'/!.,:]))*[-?]+(?![-?)"'/!.,:])|(?:[^\s?-]|[-?]+(?=[)"'/!.,:]))+/g;
 const SPACE_MARK = '<span class="space-mark">\u2423</span><wbr>';
 
 const NEUTRAL_MARK = '<span class="neutral-mark" aria-hidden="true">◇</span>';
@@ -156,7 +157,7 @@ function reviewTextLines(text: string, charsPerLine: number): number {
 function wordWrappedLines(text: string, charsPerLine: number): number {
   let lines = 1;
   let used = 0;
-  for (const piece of text.match(/\s+|[^\s?-]*[-?]+|[^\s?-]+/g) ?? []) {
+  for (const piece of text.match(BREAK_PIECES) ?? []) {
     if (/^\s/.test(piece)) {
       used += piece.length;
       continue;

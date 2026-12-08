@@ -428,7 +428,10 @@ test('review text is sized with every space as a drawn mark that a line can brea
   assert.equal(sized(...four, box('ab '.repeat(22 * 4))) - sized(...four, box('x')), 3 * 16);
   assert.equal(sized(...four, box(`${'a'.repeat(40)} ${'b'.repeat(30)} ${'c'.repeat(60)}`)) - sized(...four, box('x')), 2 * 16);
   assert.equal(sized(...four, box(`aaaaa?${'b'.repeat(70)}`)) - sized(...four, box('x')), 2 * 16);
-  assert.equal(sized(...four, { key: 'value', value: `/aaaa?${'b'.repeat(60)}` }) - sized(...four, { key: 'value', value: '/a' }), 16);
+  assert.equal(sized(...four, { key: 'value', value: `/aaaa?${'b'.repeat(63)}` }) - sized(...four, { key: 'value', value: '/a' }), 2 * 16);
+  assert.equal(sized(...four, box(`${'a'.repeat(50)} bbbbb?.${'c'.repeat(50)} ${'d'.repeat(13)}`)) - sized(...four, box('x')), 2 * 16);
+  assert.equal(sized(...four, box(`${'a'.repeat(50)} bbbbb?x${'c'.repeat(50)} ${'d'.repeat(13)}`)) - sized(...four, box('x')), 16);
+  assert.equal(sized(...four, box(`aaaaa-?/${'b'.repeat(70)}`)) - sized(...four, box('x')), 16);
   assert.equal(sized(...four, reviewRow(' '.repeat(400))) - sized(...four, reviewRow('/a')), 2 * 16 + 8);
   assert.equal(sized(...four, { key: 'file', value: `a${' '.repeat(400)}b` }) - sized(...four, { key: 'file', value: 'a b' }), 16);
 });
