@@ -43,3 +43,9 @@ test('a theme change repaints the window in the new background, and a closed win
   assert.deepEqual(window.painted, ['#0d1119', '#ffffff']);
   assert.equal(theme.listenerCount('updated'), 0);
 });
+
+test('the main window is made in the background of the theme in force and keeps following it', () => {
+  const main = readFileSync(path.join(import.meta.dirname, '../src/main/index.ts'), 'utf8');
+  assert.ok(main.includes("    titleBarStyle: 'hiddenInset',\n    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),\n"));
+  assert.ok(main.includes('  });\n  keepWindowBackgroundInTheme(window, nativeTheme);\n  const contents = window.webContents;'));
+});
