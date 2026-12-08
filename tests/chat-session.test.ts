@@ -874,3 +874,110 @@ test('a turn stays marked as stopped when one interrupt was accepted and a later
   await flush();
   assert.deepEqual(lastNoticeText(items), 'Stopped.');
 });
+
+const FAILED_TURN = { type: 'result', subtype: 'error_during_execution', errors: ['overloaded'] };
+const FAILED_TURN_SHOWN = 'Turn ended: error_during_execution (overloaded)';
+
+function heldInterrupt() {
+  let accept: () => void = () => {};
+  let refuse: (error: Error) => void = () => {};
+  const result = new Promise<undefined>((resolve, reject) => {
+    accept = () => resolve(undefined);
+    refuse = reject;
+  });
+  return { result, accept, refuse };
+}
+
+test('an interrupt accepted only after its turn had ended does not mark the next turn as stopped', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('count');
+  const late = heldInterrupt();
+  query.interruptResult = late.result;
+  const stopping = session.stop();
+  query.emit({ type: 'result', subtype: 'success' });
+  await flush();
+  session.send('again');
+  late.accept();
+  await stopping;
+  query.emit(FAILED_TURN);
+  await flush();
+  assert.deepEqual(lastNoticeText(items), FAILED_TURN_SHOWN);
+});
+
+test('a turn that fails while its Stop is still being delivered shows as stopped, and that Stop being refused afterwards leaves the next error readable', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('count');
+  const slow = heldInterrupt();
+  query.interruptResult = slow.result;
+  const stopping = session.stop();
+  query.emit(FAILED_TURN);
+  await flush();
+  assert.deepEqual(lastNoticeText(items), 'Stopped.');
+  slow.refuse(new Error('interrupt refused'));
+  await stopping;
+  session.send('again');
+  query.emit(FAILED_TURN);
+  await flush();
+  assert.deepEqual(lastNoticeText(items), FAILED_TURN_SHOWN);
+});
+
+test('a refusal that lands after its turn ended does not cancel out the Stop still being delivered in the next turn', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('count');
+  const first = heldInterrupt();
+  query.interruptResult = first.result;
+  const stoppingFirst = session.stop();
+  query.emit({ type: 'result', subtype: 'success' });
+  await flush();
+  first.refuse(new Error('interrupt refused'));
+  await stoppingFirst;
+  session.send('again');
+  query.interruptResult = heldInterrupt().result;
+  void session.stop();
+  query.emit(FAILED_TURN);
+  await flush();
+  assert.deepEqual(lastNoticeText(items), 'Stopped.');
+});
+
+test('a Stop that never settles in one turn leaves a real error in the next turn readable', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('count');
+  query.interruptResult = heldInterrupt().result;
+  void session.stop();
+  query.emit({ type: 'result', subtype: 'success' });
+  await flush();
+  session.send('again');
+  query.emit(FAILED_TURN);
+  await flush();
+  assert.deepEqual(lastNoticeText(items), FAILED_TURN_SHOWN);
+});
+
+test('a request already withdrawn on arrival stores nothing under its tool-use id and does not join the card open for that id', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('list');
+  const withdrawn = new AbortController();
+  withdrawn.abort();
+  const options = chatQueryOptions(query.request);
+  const list = { command: 'ls' };
+  await options.canUseTool!('Bash', list, { signal: withdrawn.signal, toolUseID: 'toolu_late', requestId: 'r' });
+  const live = query.ask('Bash', list, undefined, 'toolu_late');
+  await flush();
+  const cards = openPermissionCards(items).map((card) => card.id);
+  assert.equal(cards.length, 1);
+
+  await options.canUseTool!('Bash', list, { signal: withdrawn.signal, toolUseID: 'toolu_late', requestId: 'r2' });
+  assert.deepEqual(openPermissionCards(items).map((card) => card.id), cards);
+  session.answerPermission(cards[0]!, 'allow_once');
+  assert.deepEqual(await live.result, { behavior: 'allow' });
+});
+
+test('two tools whose names differ only by an unpaired surrogate are different calls under one tool-use id', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('list');
+  const list = { command: 'ls' };
+  void query.ask('Bash\uD800', list, undefined, 'toolu_same');
+  await flush();
+  void query.ask('Bash�', list, undefined, 'toolu_same');
+  await flush();
+  assert.equal(openPermissionCards(items).length, 2);
+});

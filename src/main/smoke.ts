@@ -383,8 +383,8 @@ async function firstRunScenario(repo: string, context: SmokeContext): Promise<vo
   await captureWindow(window, 'smoke-first-run-project.png', log);
   await clickByLabelPrefix(window, 'New session');
   await clickByLabelPrefix(window, 'New Chat');
-  const inputReady = await waitForElement(window, `${CHAT_INPUT}, .inline-error`);
-  log('smoke.first_run_chat', { inputReady, inlineError: await pageText(window, '.inline-error'), sheet: await pageText(window, openSheet), app: await pageText(window, '.app-window') });
+  const answered = await waitForElement(window, `${CHAT_INPUT}, .refusal-panel`);
+  log('smoke.first_run_chat', { answered, refusal: await pageText(window, '.refusal-panel'), sheet: await pageText(window, openSheet), app: await pageText(window, '.app-window') });
   await captureWindow(window, 'smoke-first-run-chat.png', log);
   log('smoke.first-run_done', {});
 }

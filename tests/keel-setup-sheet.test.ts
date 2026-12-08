@@ -150,3 +150,12 @@ test('the copy feedback and the keel chip use neutral and amber styles, never gr
   assert.match(css, /\.keel-check\[data-state='missing'\][^{]*\{[^}]*var\(--amber/);
   assert.match(css, /\.keel-check\[data-state='pass'\][^{]*\{[^}]*var\(--text-secondary/);
 });
+
+test('keel that runs with one listed check failing does not read as all passed and keeps the install commands and buttons', () => {
+  const withoutJq = INSTALLED.checks.map((check) => (check.id === 'jq' ? { ...check, ok: false, detail: 'not found' } : check));
+  const html = renderSheet(readView({ ...INSTALLED, checks: withoutJq }));
+  assert.doesNotMatch(html, /Every check below passed/);
+  assert.match(html, /keel runs, but a check below did not pass\./);
+  assert.match(html, /class="keel-commands"[^>]*>git clone/);
+  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text), ['Install keel', 'Copy commands', 'Check again', 'Close']);
+});

@@ -13,6 +13,7 @@ import { InputQueue } from './inputQueue.ts';
 
 export { QUESTION_TOOL };
 export const DENIED_BY_OWNER = 'The owner denied this in binnacle.';
+const CALL_KEY_ENCODING = 'utf16le';
 export const CANCELLED_BY_STOP = 'The owner stopped the turn in binnacle.';
 export const OTHER_CONVERSATION_STARTED = 'Chat closed: claude started a new conversation inside this tab. binnacle matches keel denies and Resume to the conversation the tab began with, so it stopped here. Open a new chat.';
 export const QUESTIONS_OUT_OF_RANGE = `binnacle shows 1 to ${MAX_QUESTIONS} questions per card; this question request was denied.`;
@@ -473,7 +474,7 @@ export class ChatSession {
 
   #callKeyedByToolUse(tool: string, input: Record<string, unknown>, toolUseId: string | null): AskedCall | null {
     if (toolUseId === null) return null;
-    const toolAndInput = createHash('sha256').update(identicalCallKey(tool, input)).digest('hex');
+    const toolAndInput = createHash('sha256').update(identicalCallKey(tool, input), CALL_KEY_ENCODING).digest('hex');
     const askedBefore = this.#answeredCalls.get(toolUseId)?.toolAndInput ?? this.#pending.get(this.#openCardByToolUse.get(toolUseId) ?? '')?.call?.toolAndInput;
     return askedBefore === undefined || askedBefore === toolAndInput ? { toolUseId, toolAndInput } : null;
   }

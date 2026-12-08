@@ -27,3 +27,11 @@ test('the plugin directories to confirm are listed one per line, each whole, in 
     ['/Users/owner/.claude/mods/one', '/Users/owner/.claude/mods/two words', '/Users/owner/.claude/mods/three'],
   );
 });
+
+test('an empty or blank entry in the plugin directories is shown as such, not as an empty line', () => {
+  const html = renderToStaticMarkup(createElement(PluginDirsSheet, { file: '/Users/owner/.claude/settings.json', value: '/a/one::/a/two: :', onReview: () => {}, onClose: () => {} }));
+  assert.deepEqual(
+    [...html.matchAll(/<li class="kv-line">([^<]*)<\/li>/g)].map((match) => match[1]),
+    ['/a/one', '(blank entry)', '/a/two', '(blank entry)', '(blank entry)'],
+  );
+});

@@ -26,6 +26,7 @@ interface KeelSetupSheetProps {
 
 export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain, onDismiss }: KeelSetupSheetProps) {
   const [status, announce] = useStatusMessage();
+  const everyCheckPassed = view.checks.every((check) => check.ok);
   const updateText = keelUpdateText(view.update, view.updateScriptAvailable);
 
   const update = async () => {
@@ -46,7 +47,7 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
   return (
     <Sheet title={SHEET_TITLES[view.status]} onDismiss={onDismiss} dismissible>
       <p className="sheet-text">
-        keel is optional but expected. {view.missing ? missingText(view.status, view.registry) : 'Every check below passed.'}
+        keel is optional but expected. {view.missing ? missingText(view.status, view.registry) : everyCheckPassed ? 'Every check below passed.' : 'keel runs, but a check below did not pass.'}
       </p>
       <ul className="keel-checks" aria-label="keel checks">
         {view.checks.map((check) => (
@@ -60,7 +61,7 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
           </li>
         ))}
       </ul>
-      {view.missing && (
+      {!everyCheckPassed && (
         <>
           <p className="sheet-text">
             {view.installAvailable
@@ -85,9 +86,9 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
             Update keel
           </button>
         )}
-        {view.missing && (
+        {!everyCheckPassed && (
           <>
-            <button type="button" className="btn-ui primary" autoFocus={view.installAvailable} disabled={!view.installAvailable} onClick={() => void install()}>
+            <button type="button" className="btn-ui primary" autoFocus={view.missing && view.installAvailable} disabled={!view.installAvailable} onClick={() => void install()}>
               Install keel
             </button>
             <button type="button" className="btn-ui" onClick={() => void copy()}>

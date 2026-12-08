@@ -48,6 +48,7 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
 }
 
 const PLUGIN_DIRS_SEPARATOR = ':';
+const BLANK_PLUGIN_DIR = '(blank entry)';
 
 export function PluginDirsSheet({ file, value, onReview, onClose }: { file: string; value: string; onReview: () => void; onClose: () => void }) {
   return (
@@ -68,7 +69,7 @@ export function PluginDirsSheet({ file, value, onReview, onClose }: { file: stri
         <ul className="kv-v kv-lines">
           {value.split(PLUGIN_DIRS_SEPARATOR).map((dir, index) => (
             <li className="kv-line" key={index}>
-              {dir}
+              {dir.trim() === '' ? BLANK_PLUGIN_DIR : dir}
             </li>
           ))}
         </ul>
