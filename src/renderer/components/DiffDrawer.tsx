@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { diffHeaderText, diffLimitText, emptyDiffText, numstatChanged, patchLineKinds, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
+import { diffHeaderText, diffLimitText, emptyDiffText, numstatChanged, withoutFileHeader, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, DRAWER_MIN_PX } from '../state/layout.ts';
 
@@ -14,6 +14,14 @@ interface DiffDrawerProps {
   onToggle: () => void;
 }
 
+function listsFiles(summary: DiffSummary): boolean {
+  return summary.kind === 'read' && summary.files.length > 0;
+}
+
+export function drawerTakesHeight(summary: DiffSummary | null, listedFilesBefore: boolean): boolean {
+  return summary === null ? listedFilesBefore : listsFiles(summary);
+}
+
 interface ExpandedFile {
   path: string;
   full: boolean;
@@ -24,6 +32,7 @@ export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: D
   const [summary, setSummary] = useState<DiffSummary | null>(null);
   const [expanded, setExpanded] = useState<ExpandedFile | null>(null);
   const [height, setHeight] = useState(DRAWER_MIN_PX);
+  const [listedFilesBefore, setListedFilesBefore] = useState(false);
   const latestRequest = useRef(0);
   const expandedRef = useRef<ExpandedFile | null>(null);
   const summaryRef = useRef<DiffSummary | null>(null);
@@ -49,6 +58,7 @@ export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: D
     if (latestRequest.current !== request) return;
     const previous = summaryRef.current;
     setSummary(read);
+    setListedFilesBefore(listsFiles(read));
     const current = expandedRef.current;
     if (current === null) return;
     const listed = read.kind === 'read' ? read.files.find((file) => file.path === current.path) : undefined;
@@ -114,9 +124,12 @@ export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: D
     event.preventDefault();
   };
 
+  const bodyShown = open && worktreeId !== null;
+  const sized = bodyShown && drawerTakesHeight(summary, listedFilesBefore);
+
   return (
-    <section ref={drawerRef} className={`diff-drawer ${open ? 'open' : 'collapsed'}`} aria-label="Diff" style={open ? { height } : undefined}>
-      {open && (
+    <section ref={drawerRef} className={`diff-drawer ${bodyShown ? 'open' : 'collapsed'}`} aria-label="Diff" style={sized ? { height } : undefined}>
+      {sized && (
         <div
           className="diff-resize"
           role="separator"
@@ -130,11 +143,11 @@ export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: D
           onKeyDown={resizeByKey}
         />
       )}
-      <button type="button" className="diff-header" aria-expanded={open} onClick={onToggle}>
+      <button type="button" className="diff-header" aria-expanded={bodyShown} disabled={worktreeId === null} onClick={onToggle}>
         <span>{worktreeId === null ? 'DIFF' : summary === null ? `DIFF · ${READING_TEXT}` : diffHeaderText(summary)}</span>
-        <span aria-hidden="true">{open ? '▾' : '▴'}</span>
+        <span aria-hidden="true">{bodyShown ? '▾' : '▴'}</span>
       </button>
-      {open && <DiffBody worktreeId={worktreeId} summary={summary} expanded={expanded} onToggleFile={toggleFile} onShowFull={showFull} />}
+      {bodyShown && <DiffBody worktreeId={worktreeId} summary={summary} expanded={expanded} onToggleFile={toggleFile} onShowFull={showFull} />}
     </section>
   );
 }
@@ -148,7 +161,7 @@ interface DiffBodyProps {
 }
 
 function DiffBody({ worktreeId, summary, expanded, onToggleFile, onShowFull }: DiffBodyProps) {
-  if (worktreeId === null) return <div className="diff-body placeholder-note">Select a worktree</div>;
+  if (worktreeId === null) return null;
   if (summary === null) return <div className="diff-body placeholder-note">{READING_TEXT}</div>;
   if (summary.kind === 'failed') {
     return (
@@ -189,17 +202,17 @@ function FileLines({ expanded, onShowFull }: { expanded: ExpandedFile; onShowFul
   if (diff.kind === 'binary') return <div className="diff-note">binary file changed</div>;
   if (diff.kind === 'untracked') return <div className="diff-note">untracked file: git diff does not list it until it is added</div>;
   if (diff.kind === 'failed') return <div className="diff-note diff-failed">{diff.error}</div>;
-  const kinds = patchLineKinds(diff.lines);
+  const patch = withoutFileHeader(diff.lines);
   return (
     <div className="diff-lines" role="region" aria-label={`Diff of ${diff.path}`} tabIndex={0}>
-      {diff.lines.map((line, index) => (
-        <div key={index} className={`diff-line line-${kinds[index]}`}>
+      {patch.lines.map((line, index) => (
+        <div key={index} className={`diff-line line-${patch.kinds[index]}`}>
           {line}
         </div>
       ))}
       {diff.limit !== null && (
         <div className="diff-truncated">
-          <span>{diffLimitText(diff)}</span>
+          <span>{diffLimitText({ ...diff, lines: patch.lines, totalLines: diff.totalLines - patch.hidden })}</span>
           {diff.limit === 'preview' && (
             <>
               {' '}

@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { DiffReader, integrationBase, parseNumstatZ, untrackedPaths } from '../src/main/diff.ts';
-import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, diffHeaderText, diffLimitText, emptyDiffText, numstatChanged, patchLineKinds } from '../src/shared/diff.ts';
+import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, diffHeaderText, diffLimitText, emptyDiffText, numstatChanged, patchLineKinds, withoutFileHeader } from '../src/shared/diff.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 
 function readerFor(box: GitSandbox, worktreePath: string, projectRoot = worktreePath, mainBranch: string | null = 'main') {
@@ -29,7 +29,7 @@ test('a repo without a remote diffs against its local main, listing tracked chan
     added: 1,
     deleted: 0,
   });
-  assert.equal(diffHeaderText(summary), 'DIFF vs main · 2 files +1 −0');
+  assert.equal(diffHeaderText(summary), 'DIFF vs main · 2 files +1 −0 · 1 untracked, lines not counted');
 
   const file = await reader.file('w1', 'README.md', false);
   assert.equal(file.kind, 'lines');
@@ -216,4 +216,28 @@ test('a refresh re-reads an open file diff only when its numstat changed', () =>
   assert.equal(numstatChanged(file, { ...file, deleted: 0 }), true);
   assert.equal(numstatChanged(file, { ...file, binary: true }), true);
   assert.equal(numstatChanged(undefined, file), true);
+});
+
+test('a file diff is shown without git\'s four file header lines, and keeps rename, mode and hunk lines that look like them', () => {
+  const lines = ['diff --git a/a.txt b/a.txt', 'index 1..2 100644', '--- a/a.txt', '+++ b/a.txt', '@@ -1,3 +1,3 @@', ' keep', '--- was a dashed line', '+++ is a plussed line', 'index of the book'];
+  const shown = withoutFileHeader(lines);
+  assert.deepEqual(shown.lines, ['@@ -1,3 +1,3 @@', ' keep', '--- was a dashed line', '+++ is a plussed line', 'index of the book']);
+  assert.deepEqual(shown.kinds, ['hunk', 'context', 'deleted', 'added', 'context']);
+  assert.equal(shown.hidden, 4);
+
+  const renamed = withoutFileHeader(['diff --git a/old.txt b/new.txt', 'similarity index 100%', 'rename from old.txt', 'rename to new.txt']);
+  assert.deepEqual(renamed.lines, ['similarity index 100%', 'rename from old.txt', 'rename to new.txt']);
+  assert.equal(renamed.hidden, 1);
+
+  const modeOnly = withoutFileHeader(['diff --git a/run.sh b/run.sh', 'old mode 100644', 'new mode 100755']);
+  assert.deepEqual(modeOnly.lines, ['old mode 100644', 'new mode 100755']);
+
+  const headerOnly = withoutFileHeader(['diff --git a/a.txt b/a.txt', 'index 1..2 100644']);
+  assert.deepEqual(headerOnly, { lines: ['diff --git a/a.txt b/a.txt', 'index 1..2 100644'], kinds: ['meta', 'meta'], hidden: 0 });
+});
+
+test('the diff header counts untracked files apart, since their lines are not in the totals', () => {
+  const file = (path: string, change: string) => ({ path, added: 0, deleted: 0, binary: false, change });
+  assert.equal(diffHeaderText({ kind: 'read', base: 'refs/remotes/origin/main', added: 2, deleted: 1, files: [file('a', 'modified'), file('b', 'untracked'), file('c', 'untracked')] } as never), 'DIFF vs origin/main · 3 files +2 −1 · 2 untracked, lines not counted');
+  assert.equal(diffHeaderText({ kind: 'read', base: 'refs/heads/main', added: 2, deleted: 1, files: [file('a', 'modified')] } as never), 'DIFF vs main · 1 file +2 −1');
 });

@@ -7,6 +7,7 @@ import {
   ARTIFACTS_POLL_MS,
   artifactMetaText,
   CUT_TEXT,
+  ARTIFACTS_LISTED_TEXT,
   EMPTY_ARTIFACTS_TEXT,
   LatestRequest,
   modifiedTip,
@@ -15,6 +16,7 @@ import {
   NO_LONGER_LISTED,
   PLAIN_MARKDOWN_TEXT,
   READING_TEXT,
+  UNVERIFIED_FILE_NOTE,
   UNVERIFIED_FILE_TEXT,
   type RequestTicket,
 } from '../state/artifactsView.ts';
@@ -222,6 +224,7 @@ function ArtifactListView({ list, now, focusName, onOpen, onRefresh, onFocused }
       {list === null && <div className="placeholder-note">{READING_TEXT}</div>}
       {list?.kind === 'failed' && <ListFailure error={list.error} />}
       {list?.kind === 'read' && items.length === 0 && <div className="placeholder-note">{EMPTY_ARTIFACTS_TEXT}</div>}
+      {items.length > 0 && <div className="placeholder-note artifact-rule">{ARTIFACTS_LISTED_TEXT}</div>}
       {items.length > 0 && (
         <ul
           className="artifact-list"
@@ -324,6 +327,7 @@ function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack
       </div>
       <div className="artifact-detail-name">{name}</div>
       <div className="gp-unverified">{UNVERIFIED_FILE_TEXT}</div>
+      <div className="artifact-meta">{UNVERIFIED_FILE_NOTE}</div>
       {item !== null && <div className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</div>}
       {listError === null ? <ArtifactBody name={name} content={content} rendering={rendering} /> : <ListFailure error={listError} />}
       {rendering?.larger && <LargerPictureDialog name={name} rendered={rendering.larger} onClose={rendering.onCloseLarger} />}

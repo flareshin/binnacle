@@ -3,6 +3,8 @@ import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
 import { ariaKeyShortcuts, NEW_SESSION_COMMANDS } from '../state/shortcuts.ts';
 import { describedTip } from './Tooltip.tsx';
 
+export const OPEN_CONFIRMATION_LABEL = 'Open the confirmation sheet';
+
 const EMPTY_STATE_KINDS: readonly SessionKind[] = ['chat', 'terminal'];
 
 export const SESSION_KIND_NOTES: Record<SessionKind, { name: string; note: string }> = {
@@ -15,15 +17,27 @@ interface SessionEmptyStateProps {
   worktreeSelected: boolean;
   canCreate: boolean;
   refusedReason: string;
+  pendingNote?: string | null;
+  onOpenConfirmation?: () => void;
   onCreate: (kind: SessionKind) => void;
   onAddProject: () => void;
 }
 
-export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, refusedReason, onCreate, onAddProject }: SessionEmptyStateProps) {
+export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, refusedReason, pendingNote = null, onOpenConfirmation, onCreate, onAddProject }: SessionEmptyStateProps) {
   if (worktreeSelected) {
     return (
       <div className="empty-state">
         <p>Open Agent Terminal or Chat</p>
+        {pendingNote !== null && (
+          <p className="pending-note" role="status">
+            <span>{pendingNote}</span>{' '}
+            {onOpenConfirmation && (
+              <button type="button" className="link-btn" onClick={onOpenConfirmation}>
+                {OPEN_CONFIRMATION_LABEL}
+              </button>
+            )}
+          </p>
+        )}
         <div className="empty-actions">
           {EMPTY_STATE_KINDS.map((kind) => {
             const item = MENU_ITEMS[NEW_SESSION_COMMANDS[kind]];

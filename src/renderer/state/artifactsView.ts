@@ -2,7 +2,9 @@ import type { ArtifactMeta, ArtifactPicture, ArtifactType } from '../../shared/a
 import { clockTime } from './gateText.ts';
 
 export const ARTIFACTS_POLL_MS = 15_000;
-export const EMPTY_ARTIFACTS_TEXT = 'No result files yet. New or changed documents and images in this worktree show here until they are committed.';
+export const ARTIFACTS_LISTED_TEXT = 'New or changed documents and images in this worktree show here until they are committed.';
+export const EMPTY_ARTIFACTS_TEXT = `No result files yet. ${ARTIFACTS_LISTED_TEXT}`;
+export const UNVERIFIED_FILE_NOTE = 'An agent may have written it. binnacle shows it and decides nothing from it.';
 export const UNVERIFIED_FILE_TEXT = 'Unverified file from the worktree';
 export const CUT_TEXT = 'Showing the first 1 MB; the rest of the file is not shown.';
 export const NO_LONGER_LISTED = 'This file is no longer among the new or changed files of this worktree.';

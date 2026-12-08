@@ -57,11 +57,13 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
 const PLUGIN_DIRS_SEPARATOR = ':';
 const BLANK_PLUGIN_DIR = '(blank entry)';
 
+export const PLUGIN_DIRS_MEANING = 'Claude Code loads each folder in this value as a plugin in every session.';
+
 export function PluginDirsSheet({ file, value, onReview, onClose }: { file: string; value: string; onReview: () => void; onClose: () => void }) {
   return (
     <Sheet title="Confirm CLAUDE_CODE_PLUGIN_DIRS" onDismiss={onClose} dismissible>
       <p className="sheet-text">
-        Sessions stay refused until you confirm this value in the confirmation window. An agent can edit settings files, so check it is yours.
+        {PLUGIN_DIRS_MEANING} Sessions stay refused until you confirm this value in the confirmation window. An agent can edit settings files, so check it is yours.
       </p>
       <div className="kv-row">
         <span className="kv-k">

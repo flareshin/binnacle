@@ -47,9 +47,6 @@ export function Sidebar(props: SidebarProps) {
         {projects.length === 0 ? (
           <div className="empty-state">
             <span>No projects</span>
-            <button type="button" className="btn-ui" onClick={onAddProject}>
-              + Add project
-            </button>
           </div>
         ) : (
           projects.map((project) => (

@@ -38,6 +38,15 @@ export function patchLineKinds(lines: readonly string[]): PatchLineKind[] {
   });
 }
 
+const FILE_HEADER_PREFIXES = ['diff --git ', 'index ', '--- ', '+++ '] as const;
+
+export function withoutFileHeader(lines: readonly string[]): { lines: string[]; kinds: PatchLineKind[]; hidden: number } {
+  const kinds = patchLineKinds(lines);
+  const kept = lines.map((line, index) => ({ line, kind: kinds[index]! })).filter(({ line, kind }) => kind !== 'meta' || !FILE_HEADER_PREFIXES.some((prefix) => line.startsWith(prefix)));
+  const shown = kept.length === 0 ? lines.map((line, index) => ({ line, kind: kinds[index]! })) : kept;
+  return { lines: shown.map(({ line }) => line), kinds: shown.map(({ kind }) => kind), hidden: lines.length - shown.length };
+}
+
 const BASE_REF_PREFIXES = ['refs/heads/', 'refs/remotes/'] as const;
 
 export function baseLabel(baseRef: string): string {
@@ -48,7 +57,9 @@ export function baseLabel(baseRef: string): string {
 export function diffHeaderText(summary: DiffSummary): string {
   if (summary.kind === 'failed') return summary.base === null ? 'DIFF' : `DIFF vs ${baseLabel(summary.base)}`;
   const count = summary.files.length;
-  return `DIFF vs ${baseLabel(summary.base)} · ${count} ${count === 1 ? 'file' : 'files'} +${summary.added} −${summary.deleted}`;
+  const untracked = summary.files.filter((file) => file.change === 'untracked').length;
+  const counted = `DIFF vs ${baseLabel(summary.base)} · ${count} ${count === 1 ? 'file' : 'files'} +${summary.added} −${summary.deleted}`;
+  return untracked === 0 ? counted : `${counted} · ${untracked} untracked, lines not counted`;
 }
 
 export function diffLimitText(diff: Extract<FileDiff, { kind: 'lines' }>): string {

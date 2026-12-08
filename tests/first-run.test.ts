@@ -43,7 +43,7 @@ test('the empty-state buttons call the same create handler as the New session me
   assert.match(source, /<SessionTabBar\n(?:\s+[^\n]*\n)*?\s+refusedReason=\{gate\.allowed \? null : gate\.reason\}\n(?:\s+[^\n]*\n)*?\s+onCreate=\{create\}\n/);
   const tabBar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
   assert.match(tabBar, /<NewSessionMenu allowed=\{refusedReason === null\} refusedReason=\{refusedReason \?\? ''\} onCreate=\{onCreate\}/);
-  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{gate\.allowed\} refusedReason=\{refusedReason\} onCreate=\{\(kind\) => create\(kind, FOCUS_CREATED\)\}/);
+  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{gate\.allowed\} refusedReason=\{refusedReason\} pendingNote=\{pendingConfirmationNote\(props\.pendingConfirmations\)\} onOpenConfirmation=\{props\.onOpenConfirmation\} onCreate=\{\(kind\) => create\(kind, FOCUS_CREATED\)\}/);
 });
 
 test('the plugin directories to confirm are listed one per line, each whole, in the saved order', () => {
@@ -114,6 +114,9 @@ test('the refusal panel draws the confirmation button only when it is given a wa
   assert.deepEqual(buttons({ onOpenConfirmation: () => {} }), ['Open the confirmation sheet']);
   assert.deepEqual(buttons({}), []);
   assert.deepEqual(buttons({ onStartAgain: () => {} }), ['Start again']);
+  assert.deepEqual(buttons({ onOpenConfirmation: () => {}, onCloseTab: () => {} }), ['Open the confirmation sheet', 'Close this tab']);
+  assert.deepEqual(buttons({ onCloseTab: () => {} }), ['Close this tab']);
+  assert.deepEqual(buttons({ onStartAgain: () => {}, onCloseTab: () => {} }), ['Start again']);
   const startAgain = renderToStaticMarkup(createElement(RefusalPanel, { refusal, visible: true, onStartAgain: () => {} }));
   assert.ok(startAgain.includes('<p>That value no longer waits for your confirmation. Nothing restarts by itself: Start again closes this tab and opens a new session in its place.</p>'));
   assert.ok(!startAgain.includes('No Retry'));
@@ -390,4 +393,49 @@ test('the palette opens the new worktree sheet for the named project', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /else if \(action\.kind === 'new-worktree'\) openNewWorktreeSheet\(action\.projectId\);/);
   assert.match(app, /const project = projects\.find\(\(candidate\) => candidate\.id === projectId\);\n\s+if \(project\) setSheet\(\{ kind: 'newWorktree', project \}\);/);
+});
+
+test('the empty session area says beforehand that a waiting confirmation refuses a new session, with the way to the sheet', async () => {
+  const { pendingConfirmationNote } = await import('../src/renderer/state/viewModel.ts');
+  const pluginDirs = { file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins' };
+  const credentialHelper = { file: '/Users/o/.claude/settings.json', key: 'apiKeyHelper' };
+  assert.equal(pendingConfirmationNote({ pluginDirs: null, credentialHelper: null }), null);
+  assert.equal(pendingConfirmationNote({ pluginDirs, credentialHelper: null }), 'A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.');
+  assert.equal(pendingConfirmationNote({ pluginDirs: null, credentialHelper }), 'A new session is refused until you confirm apiKeyHelper.');
+  assert.equal(pendingConfirmationNote({ pluginDirs, credentialHelper }), 'A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.');
+
+  const render = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(SessionEmptyState, { hasProjects: true, worktreeSelected: true, canCreate: true, refusedReason: '', onCreate: () => {}, onAddProject: () => {}, ...props }));
+  const waiting = render({ pendingNote: 'A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.', onOpenConfirmation: () => {} });
+  assert.match(waiting, /<p class="pending-note" role="status"><span>A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS\.<\/span> <button type="button" class="link-btn">Open the confirmation sheet<\/button><\/p>/);
+  assert.doesNotMatch(render({ pendingNote: null, onOpenConfirmation: () => {} }), /pending-note/);
+  assert.doesNotMatch(render({}), /pending-note/);
+
+  const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(area, /onCloseTab=\{\(\) => props\.onCloseSession\(session\.id\)\}/);
+});
+
+test('the plugin directories sheet says what the value does before it asks', () => {
+  const html = renderToStaticMarkup(createElement(PluginDirsSheet, { file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins', onReview: () => {}, onClose: () => {} }));
+  assert.match(html, /<p class="sheet-text">Claude Code loads each folder in this value as a plugin in every session\. Sessions stay refused until you confirm this value/);
+});
+
+test('the diff drawer draws no body and no size without a worktree, and takes its height only when files are listed', () => {
+  const source = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const bodyShown = open && worktreeId !== null;\n\s+const sized = bodyShown && drawerTakesHeight\(summary, listedFilesBefore\);/);
+  assert.match(source, /setSummary\(read\);\n\s+setListedFilesBefore\(listsFiles\(read\)\);/);
+  assert.match(source, /className=\{`diff-drawer \$\{bodyShown \? 'open' : 'collapsed'\}`\} aria-label="Diff" style=\{sized \? \{ height \} : undefined\}>\n\s+\{sized && \(/);
+  assert.match(source, /aria-expanded=\{bodyShown\} disabled=\{worktreeId === null\}/);
+  assert.match(source, /\{bodyShown && <DiffBody /);
+  assert.match(source, /const patch = withoutFileHeader\(diff\.lines\);/);
+  assert.match(source, /diffLimitText\(\{ \.\.\.diff, lines: patch\.lines, totalLines: diff\.totalLines - patch\.hidden \}\)/);
+});
+
+test('the diff drawer takes its height while files are listed, and keeps what it had while the next summary is read', async () => {
+  const { drawerTakesHeight } = await importTsx<{ drawerTakesHeight: (summary: unknown, listedFilesBefore: boolean) => boolean }>('src/renderer/components/DiffDrawer.tsx');
+  const file = { path: 'a', added: 1, deleted: 0, binary: false, change: 'modified' };
+  assert.equal(drawerTakesHeight({ kind: 'read', base: 'refs/heads/main', added: 1, deleted: 0, files: [file] }, false), true);
+  assert.equal(drawerTakesHeight({ kind: 'read', base: 'refs/heads/main', added: 0, deleted: 0, files: [] }, true), false);
+  assert.equal(drawerTakesHeight({ kind: 'failed', base: null, error: 'x' }, true), false);
+  assert.equal(drawerTakesHeight(null, true), true);
+  assert.equal(drawerTakesHeight(null, false), false);
 });

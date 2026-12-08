@@ -159,6 +159,11 @@ export interface PendingConfirmations {
   credentialHelper: { file: string; key: string } | null;
 }
 
+export function pendingConfirmationNote(pending: PendingConfirmations): string | null {
+  const waiting = pending.pluginDirs !== null ? 'CLAUDE_CODE_PLUGIN_DIRS' : (pending.credentialHelper?.key ?? null);
+  return waiting === null ? null : `A new session is refused until you confirm ${waiting}.`;
+}
+
 export function refusalAwaitsConfirmation(refusal: StartRefusal, pending: PendingConfirmations): boolean {
   if (refusal.kind !== 'settings') return false;
   const finding = refusal.finding;

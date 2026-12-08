@@ -61,7 +61,7 @@ test('the side panel has three tabs, Artifacts last, with one tab stop on the sh
 test('the list shows one row per file: the name split for a middle cut, its type, size and modified time, and the full path in the tip', () => {
   const html = render();
   assert.match(html, /ARTIFACTS · feat-login/);
-  assert.match(html, /<ul class="artifact-list" aria-label="Result files">/);
+  assert.match(html, /<div class="placeholder-note artifact-rule">New or changed documents and images in this worktree show here until they are committed\.<\/div><ul class="artifact-list" aria-label="Result files">/);
   assert.equal((html.match(/class="artifact-row"/g) ?? []).length, 3);
   assert.match(html, /data-tip="out\/reports\/2026-12-08-weekly-summary-of-findings\.md\nmodified 2026-12-08 10:42"/);
   assert.match(html, /<span class="artifact-name-head">out\/reports\/2026-12-08-weekly-summary-of<\/span><span class="artifact-name-tail">-findings\.md<\/span>/);
@@ -87,7 +87,7 @@ test('the detail view has Back, the file name, the unverified line and its own f
   const html = detail({ kind: 'text', format: 'text', text: '{"a": 1}', cut: false, stamp: 'stamp-1' }, DATA.name);
   assert.match(html, /<button type="button" class="link-btn artifact-back">Back<\/button>/);
   assert.match(html, /<div class="artifact-detail-name">data\.json<\/div>/);
-  assert.match(html, /<div class="gp-unverified">Unverified file from the worktree<\/div>/);
+  assert.match(html, /<div class="gp-unverified">Unverified file from the worktree<\/div><div class="artifact-meta">An agent may have written it\. binnacle shows it and decides nothing from it\.<\/div>/);
   assert.match(html, /<pre class="artifact-content artifact-pre" role="region" aria-label="Content of data\.json" tabindex="0">\{&quot;a&quot;: 1\}<\/pre>/);
   assert.doesNotMatch(html, /class="artifact-list"/);
 });

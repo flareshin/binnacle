@@ -149,3 +149,13 @@ test('the rail row of the project folder says so in its label', async () => {
   assert.match(html, /aria-label="main, project folder, /);
   assert.match(html, /aria-label="claude\/modest-bose-26d946, (?!project folder)/);
 });
+
+test('with no projects the sidebar says so and leaves the adding to its header button and the centre', () => {
+  const ignore = () => {};
+  const html = renderToStaticMarkup(
+    createElement(Sidebar, { projects: [], sessions: [], worktreeTitles: {}, selectedWorktreeId: null, addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
+  );
+  assert.match(html, /<div class="empty-state"><span>No projects<\/span><\/div>/);
+  assert.equal((html.match(/Add project/g) ?? []).length, 2);
+  assert.match(html, /aria-label="Add project"/);
+});

@@ -28,6 +28,11 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Changed
 
+- The empty session area says beforehand when a waiting confirmation will refuse a new session, with a link to the confirmation sheet. A refused tab has a `Close this tab` button.
+- The plugin directories sheet says what the value does: Claude Code loads each folder in it as a plugin in every session.
+- With no projects, the sidebar keeps one way to add a project instead of two.
+- The diff drawer no longer shows git's four file header lines, marks added lines with a brighter bar, says how many untracked files its line totals leave out, and stays small while there is nothing to list.
+- The Artifacts tab says what it lists above the list, and the file view says what "unverified" means there.
 - Removing a worktree with uncommitted changes names up to five of the changed files instead of only their count.
 - A failed Add project names the folder. A folder that is already a project selects that project.
 - The empty session area says what Chat and Agent Terminal each are.
