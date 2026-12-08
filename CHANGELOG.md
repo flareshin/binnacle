@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to binnacle are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+No version has been released yet. `package.json` reads 0.1.0, a pre-release version. The section below covers the most recent work; the stages before it (sessions, worktrees, the gate panel, the approval queue, the diff drawer, chat, keel setup and keel updates) are summarised in [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
+
+## [Unreleased]
+
+### Added
+
+- In-app updates. binnacle checks a signed release manifest, downloads the new version in the background, verifies it, and offers **Restart to Update** in a banner and in Settings. The app menu has **Check for Updates…**, and Settings has a switch for the automatic check. Active from the first release built with a release key.
+- Release scripts: one makes the release key outside the repository, one writes the signed `update.json` and `update.json.sig` for a built zip.
+- `npm run dist` builds the download: an ad-hoc signed arm64 dmg and zip.
+- The app has its own icon: a lowercase b with a compass needle in its bowl.
+- The window opens where you left it, and opening binnacle a second time brings the one window forward.
+- The Help menu shows the log, the data folder and the third-party notices in Finder.
+- Plugin directories and credential helpers are confirmed in a window of binnacle's own instead of a macOS alert. It ignores keys and early presses for 600 ms after it appears, and a typed character answers "Not now".
+- The confirmation window carries a `needs your decision` badge; the Close-only window for a value binnacle will not accept says `action needed`.
+- Permission cards also appear when your claude settings set `permissions.denyInsteadOfPrompting`, through a permission hook binnacle registers. A chat with that setting shows one notice naming the file.
+- The keel sheet lists what `bin/link --check` reported under a drifted link, and says Install keel never forces a write.
+- The Delivery tab's plan can fill: chats now offer claude's task list tools.
+- The command palette lists Settings.
+
+### Changed
+
+- An update is installed by a separate helper after binnacle has exited, not by the running app. The staged bundle is checked again at quit, a failed install is shown at the next start, and a stalled download is stopped.
+- The confirmation window can grow to 640 px so its warning lines stay in view, and a plain file extension no longer counts as mixing Hangul and Latin letters.
+- A turn you stopped ends with "Stopped." instead of claude's diagnostic.
+- One permission card per tool call: when claude asks through both the hook and the permission callback, both wait on the same card and one answer settles both.
+- When every keel check passes, the keel sheet leaves out the install text, commands and buttons.
+- Hangul syllables in a file path or value on the confirmation window are shown as they are, not escaped.
+- Spaces in the confirmation window are shown as spaces again, not as marks.
+- A subagent's model in the Delivery tab is read from where a live session reports it.
+- The main window is painted in the theme's background, so a resize no longer uncovers white in the dark theme.
+- With no project yet, the centre of the window explains how to add one.
+- `npm run dev` builds first, since the window loads the built renderer.
+
+### Security
+
+- binnacle's own git calls no longer run commands a repository's config names: no repository hooks, pagers, external diffs, SSH commands or upload-pack hooks, and local filter drivers are blanked or refused. A downloaded folder added as a project could otherwise run them on the first status poll.
+- A packaged app refuses to start with a remote-debugging, inspector, extension or web-security switch.
+- The confirmation window warns when a value runs past its box, and when a name mixes Hangul and Latin letters.
+- The log no longer keeps what an agent ran: a tool is logged by name with the kind and length of its target, and claude's stderr by its length and a first line with credential shapes hidden.
+- A permission answer is shared only with a request for the same tool and the same input.
+
+### Fixed
+
+- Restoring a saved chat could hang startup on certain command markup; it is now read in one pass.
+- A stopped turn stays marked as stopped when any of its interrupts was accepted.
+- A request claude withdrew before it arrived is cancelled at once and shows nothing.
+- A session started by shortcut closes the new-session menu.
+- The test runners work while `NODE_V8_COVERAGE` is set.

@@ -3,137 +3,99 @@
   binnacle
 </h1>
 
+<h3 align="center">Run Claude Code sessions in parallel, with the gate in view.</h3>
+
 <p align="center">
   <img src="https://img.shields.io/badge/license-Apache--2.0-38BDF8?style=flat" alt="License: Apache 2.0" />
   <img src="https://img.shields.io/badge/macOS-Apple%20silicon-A9B4C2?style=flat&logo=apple&logoColor=white" alt="Platform: macOS on Apple silicon" />
-  <img src="https://img.shields.io/badge/version-0.1.0%20pre--release-F59E0B?style=flat" alt="Version 0.1.0, pre-release" />
 </p>
-
-<h3 align="center">Run Claude Code sessions in parallel, with the gate in view.</h3>
 
 <p align="center">
   binnacle is a desktop agent development environment (ADE) for macOS. It runs several Claude Code sessions side by side, each in its own git worktree, and shows next to each one what <a href="https://github.com/flareshin/keel">keel</a> knows about it: whether it can ship, why not, which review chains passed and which wait for the owner's approval.
 </p>
 
-<p align="center">
-  <a href="#getting-started"><b>Getting started</b></a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#safety-and-trust-model">Safety model</a> &nbsp;·&nbsp; <a href="#documentation">Documentation</a>
-</p>
-
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-workspace-light.png">
-  <img src="docs/images/hero-workspace.png" alt="binnacle workspace: projects and worktrees on the left, a chat session with a blocked card and a permission request in the centre, the gate panel on the right, the diff drawer below">
+  <img src="docs/images/hero-workspace.png" alt="binnacle workspace: projects and worktrees with gate badges on the left, a chat session with a blocked card and a permission request in the centre, the gate panel on the right, the diff drawer below">
 </picture>
 
-<p align="center"><sub>The screenshots on this page show the real renderer filled with sample data by <code>scripts/showcase</code>. No live session is in them.</sub></p>
+<p align="center"><sub>Every screenshot on this page is the real renderer filled with sample data by <code>scripts/showcase</code>. No live session is in them.</sub></p>
+
+## Contents
+
+- [Why binnacle](#why-binnacle)
+- [Screens](#screens)
+- [Install](#install)
+- [Updating](#updating)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Security and privacy](#security-and-privacy)
+- [Limits and non-goals](#limits-and-non-goals)
+- [Build from source](#build-from-source)
+- [FAQ](#faq)
+- [License and third-party notices](#license-and-third-party-notices)
 
 ## Why binnacle
 
 Other agent workspaces show what an agent is doing. binnacle also shows what it is allowed to do next. On a ship the binnacle is the stand that holds the compass beside the helm; here it holds the readings from keel beside each session.
 
-- **The gate sits next to the work.** Risk, review verdict, tests and the reasons a branch is not ready are on screen while the session runs.
-- **Reading is all it does with the gate.** binnacle never runs `push`, `merge` or `keel approve`. The owner types those in a terminal.
-- **Passed review is not owner approval.** The two never look alike, and gate data carries no success green and no check mark.
+| | |
+|---|---|
+| **A worktree per task** | Projects hold worktrees, and worktrees hold sessions. Create a worktree from a base branch in a form; it goes in a sibling folder `<repo>-<branch>`. A worktree with uncommitted changes cannot be removed, because binnacle never forces git. |
+| **Terminal and chat, side by side** | A session is either an agent terminal (a real PTY running `claude` directly, never a shell) or a chat built on the Claude Agent SDK. Several run at once, each with its own state: working, waiting for input, ended or error. |
+| **The gate where you work** | A gate panel per worktree, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies. When a keel hook denies a tool call, the chat shows a blocked card with the guard, the rule and the command, and no buttons. |
+| **Approval an agent cannot press** | The approval queue lists passed review chains that wait for you. Picking one opens an owner window that binnacle's main process draws and the app page cannot reach; it shows the `keel approve <id>` command and the Touch ID prompt to expect, with only a Close button. You type the command yourself in Terminal.app. |
+| **Delivery and diff** | The Delivery tab shows where the worktree's work stands (Tests, Review, Approval, Push check), what needs you, its sessions, and the active chat's plan and subagents. A read-only diff drawer against the integration base sits under the session that produced it. |
 
-## Features
+Passed review is not owner approval, and the two never look alike: gate data carries no success green and no check mark. binnacle reads keel; it never runs `push`, `merge` or `keel approve`, never writes keel evidence, and its own process never edits settings or hooks.
 
-<table>
-<tr>
-<td width="42%" valign="middle">
+- **Three trust levels.** A signed owner approval is a neutral outline with a key glyph. Other keel verdicts are plain pills: rose, amber or gray where they need attention, plain text otherwise. Values that only a session or a commit reported are italic, muted and tagged `unverified`.
+- **Shape as well as colour.** Blocked cards, permission cards and question cards differ by border weight, glyph and header pattern, so they stay distinct in grayscale.
+- **Two marks per worktree.** The activity mark says a session is working or waiting for input; the gate badge says what keel knows. They never share a word, a colour or a shape.
 
-### Gate panel and approval queue
+Also in the box:
 
-A gate panel per worktree, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies.
-
-The approval queue lists passed review chains that wait for the owner. binnacle shows the chain and opens a Close-only dialog with the `keel approve` command; the owner types it in a terminal.
-
-</td>
-<td width="58%" align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/feature-gate-light.png">
-  <img src="docs/images/feature-gate.png" alt="The gate panel for one worktree: risk, review verdict, chain, tests, why the branch is not ready and the recent denies" width="300">
-</picture>
-</td>
-</tr>
-<tr>
-<td width="42%" valign="middle">
-
-### Terminal or chat, with the diff below
-
-A session is either an agent terminal (a real PTY running `claude`) or a chat built on the Claude Agent SDK.
-
-A read-only diff drawer against the integration base sits next to the session that produced it.
-
-</td>
-<td width="58%">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/feature-session-light.png">
-  <img src="docs/images/feature-session.png" alt="An agent terminal session above the diff drawer with one file expanded" width="100%">
-</picture>
-</td>
-</tr>
-<tr>
-<td width="42%" valign="middle">
-
-### Cards that say what happened
-
-When a keel hook denies a tool call, a blocked card shows the guard, the rule and the command, and has no buttons.
-
-A permission request offers Allow once, Allow for this session and Deny. There is no "Always allow".
-
-</td>
-<td width="58%">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/feature-cards-light.png">
-  <img src="docs/images/feature-cards.png" alt="Chat cards: a blocked card with a striped header and no buttons, a permission request with three equal buttons, and a question card with answer chips" width="100%">
-</picture>
-</td>
-</tr>
-</table>
-
-And also:
-
-- **Worktrees first.** Projects, their worktrees and one or more sessions per worktree.
-- **Chat controls.** A chat has model and effort selects, pasted images and long tool runs folded into one line.
-- **Sessions survive a relaunch.** Open tabs come back read-only with the chat history claude saved; `Resume` continues the same conversation, and only when you press it.
-- **Keyboard first.** `/` lists claude's slash commands and `@` the worktree's files in the message box, `⌘F` finds text in a chat, and `⇧⌘P` opens a command palette for commands, worktrees and tabs.
-- **Open in Terminal and Show in Finder** for the selected worktree, and a usage note per chat (claude's own cost estimate and token counts).
-- **Git state under the gate panel.** The worktree's git state: branch, upstream, changed-file counts and the last commits, also for repos keel does not gate.
+- **Chat controls.** Model and effort selects, pasted images, and three or more tool calls in a row folded into one line.
+- **Composer menus.** `/` lists claude's slash commands and `@` lists the worktree's files. A pick only edits the message box.
+- **Sessions survive a relaunch.** Open tabs come back read-only with the chat history claude saved. `Resume` continues the same conversation, and only when you press it, so a relaunch never spends tokens.
+- **Find and palette.** `⌘F` finds text in a chat; `⇧⌘P` opens a command palette for commands, worktrees and tabs.
+- **Open in Terminal and Show in Finder** for the selected worktree, and a usage note per chat (claude's own cost estimate and token counts, not a bill).
+- **Git state** for the selected worktree: branch, upstream, changed-file counts and the last five commits, also for repositories keel does not gate. It is marked unverified, since anyone who commits writes it.
 - **Notices** when a session waits for input or a review verdict lands, with an in-app banner when a system notification cannot be shown.
 - **Dark and light themes**, resizable side panes, and rails below 1100 px and 900 px of window width.
 
-## Safety and trust model
-
-binnacle shows gate state. It never runs `push`, `merge` or `keel approve`, never writes keel evidence, and its own process never edits settings or hooks. The optional Install keel button opens Terminal.app and runs the bundled install script, which installs the keel plugin and links its hooks.
-
-- **A blocked card has no buttons.** When a keel hook denies a tool call the card shows the guard, the rule and the command. Nothing in the app can override it.
-- **A permission request offers Allow once, Allow for this session and Deny**, drawn as three equal buttons. There is no "Always allow".
-- **Cards differ by shape as well as colour**, so they stay distinct in grayscale: border weight, glyph and header pattern.
-- **Three trust tiers.** A signed owner approval is a neutral outline with a key glyph. Other keel verdicts are plain pills: rose, amber or gray where they need attention, a neutral outline or plain text otherwise. Values that only a session reported are italic, muted and tagged `unverified`.
-- **No success green and no check mark on gate data.** "Passed review" is not "approved by the owner", and the UI does not let one look like the other.
-- **Two separate marks per worktree.** The activity mark says a session is working or waiting for input; the gate badge says what keel knows. They never share a word, a colour or a shape.
-- **Sessions start in a fixed environment.** Settings files are scanned against an allowlist of environment variables; a session is refused or stopped when a forbidden one appears.
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/gate-and-approval-light.png">
-  <img src="docs/images/gate-and-approval.png" alt="The gate panel and the approval queue at a narrower window width">
-</picture>
-
 keel is optional. Without it every repository runs with the badge `ungated (keel not installed)`, and a setup sheet offers the install steps. A repository listed in keel's registry gets no session until keel is present.
 
-## Requirements
+## Screens
 
-- macOS on Apple silicon (the package target is arm64).
-- Node.js 24 or later (the tests run TypeScript files directly).
-- The `claude` CLI, signed in.
-- Optional: [keel](https://github.com/flareshin/keel) for gates, review chains and approvals.
+| | |
+|---|---|
+| <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-gate-light.png"><img src="docs/images/feature-gate.png" alt="The gate panel for one worktree: risk, signed state, review verdict, chain, tests, an unverified score, why the branch is not ready and the recent denies" width="300"></picture> | **Gate panel.** Signed approval, keel's judgment and unverified values each look different; the score carries the word `unverified`. |
+| <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-session-light.png"><img src="docs/images/feature-session.png" alt="An agent terminal session above the diff drawer with one file expanded" width="420"></picture> | **Agent terminal over the diff.** The real `claude` CLI in a terminal tab, with the read-only diff against `origin/main` below it. |
+| <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-cards-light.png"><img src="docs/images/feature-cards.png" alt="Chat cards: tool calls, a blocked card with a striped header and no buttons, a permission request with three equal buttons, and a question card with answer chips" width="420"></picture> | **Cards that say what happened.** A blocked card has no buttons. A permission request offers Allow once, Allow for this session and Deny. There is no "Always allow". |
+| <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/gate-and-approval-light.png"><img src="docs/images/gate-and-approval.png" alt="The workspace at a narrower window width: the approval queue at the bottom of the sidebar and the gate panel on the right" width="420"></picture> | **Approval queue.** "Needs your approval in Terminal.app" lists chains by repo and id. A row opens the owner window; it never starts anything. |
 
-## Install from a download
+## Install
 
-binnacle is a direct download. It is ad-hoc signed and not notarized (there is no Apple Developer account behind it), so macOS asks before the first launch.
+### Requirements
+
+| | |
+|---|---|
+| Mac | Apple silicon. The package target is arm64 only. |
+| Claude Code | The `claude` CLI, signed in. binnacle looks for it in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.claude/local`. |
+| keel | Optional. [keel](https://github.com/flareshin/keel) adds gates, review chains and approvals. |
+| Node.js 24 or later | Only to build from source and run the tests. |
+
+### Download
+
+binnacle is a direct download: an ad-hoc signed `binnacle-<version>-arm64.dmg`. No release has been published yet and where downloads will be hosted is not decided; until then, [build from source](#build-from-source) and use the dmg that `npm run dist` writes to `out/dist/`.
+
+### First launch
+
+binnacle is ad-hoc signed and not notarized (there is no Apple Developer account behind it), so macOS asks before the first launch.
 
 1. Open `binnacle-<version>-arm64.dmg` and drag binnacle to Applications.
 2. Open binnacle once. macOS says it cannot check the app; close that message.
-3. Open System Settings, Privacy & Security, scroll to the message about binnacle and choose Open Anyway. This is needed once.
+3. Open System Settings, Privacy & Security, scroll to the message about binnacle and choose **Open Anyway**. This is needed once.
 
 In place of steps 2 and 3 you can clear the download mark yourself:
 
@@ -141,7 +103,110 @@ In place of steps 2 and 3 you can clear the download mark yourself:
 xattr -dr com.apple.quarantine /Applications/binnacle.app
 ```
 
-binnacle updates itself once it is in the Applications folder: it checks the releases for a newer version, verifies it against the project's release key, downloads it in the background and offers **Restart to Update**. Settings has a switch for the automatic check, and the app menu has **Check for Updates…**. A build made without a release key does not check. Your projects and settings live in `~/Library/Application Support/binnacle` and are kept.
+On first run binnacle asks you once to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`) and shows the keel setup sheet. Then add a project: any folder that is a git repository.
+
+### Where data lives
+
+| What | Where |
+|---|---|
+| Projects, settings and app state | `~/Library/Application Support/binnacle` (Help → Show Data Folder in Finder) |
+| Log | `~/Library/Logs/binnacle/main.log` (Help → Show Logs in Finder) |
+| Conversations | claude's own transcripts. binnacle stores no conversation text. |
+
+## Updating
+
+> **Status.** The update code is in the app, but it only becomes active from the first published release built with a release key. The current source has no release key, so a build from it makes no update request, and Settings says "This build has no release key, so it does not check for updates."
+
+Once active, it works as follows. Electron's own updater needs an Apple-signed app, so trust comes from the project's own release key instead:
+
+1. **Check.** binnacle downloads the release's `update.json` and its signature `update.json.sig`, and checks the Ed25519 signature with a public key built into the app before it reads anything else. The manifest names the bundle id, the version, the architecture, and the zip's name, size and SHA-512. A version that is not higher than the one running is not an update.
+2. **Download.** Over HTTPS only. The zip is refused when it is longer, shorter or different from what the manifest signed.
+3. **Check the bundle.** The zip must hold exactly one `binnacle.app` with the same bundle id and the signed version, and `codesign --verify --deep --strict` must pass.
+4. **Replace.** Nothing is replaced while binnacle runs. A banner says the new version is ready and offers **Restart to Update**. Running sessions close, the bundle is checked once more, and after binnacle has exited a helper moves the old app aside, moves the new one in and opens it. If that move fails, the old app is put back and opened, and it shows the failure.
+
+Settings (`⌘,`) has a **Check for updates automatically** switch, on by default, and the app menu has **Check for Updates…**. With the switch on, binnacle checks 15 seconds after launch and every 6 hours.
+
+binnacle does not update itself when it runs from the disk image, from a translocated copy, or from a folder you cannot write to; Settings then says to move it to Applications. It never asks for sudo. A development build never checks.
+
+## Keyboard shortcuts
+
+From the app menu (`src/shared/menu.ts`, and `src/main/appMenu.ts` for tab selection).
+
+| Shortcut | Command |
+|---|---|
+| `⌘T` | New Agent Terminal |
+| `⇧⌘T` | New Chat |
+| `⌘L` | Focus Input |
+| `⌘1` … `⌘9` | Select Tab 1 to 9 |
+| `⌃⇥` or `⇧⌘]` | Show Next Tab |
+| `⌃⇧⇥` or `⇧⌘[` | Show Previous Tab |
+| `⌘W` | Close Tab |
+| `⌥⌘↑` | Previous Worktree |
+| `⌥⌘↓` | Next Worktree |
+| `⇧⌘D` | Toggle Diff |
+| `⇧⌘G` | Toggle Side Panel |
+| `⇧⌘P` | Command Palette… |
+| `⌘F` | Find in Chat… |
+| `⌘,` | Settings… |
+| `⌘0`, `⌘=`, `⌘-` | Actual Size, Zoom In, Zoom Out |
+
+**keel Setup and Updates…** is in the app menu with no shortcut. In the message box, `/` at the start opens the slash command menu and `@` at the start of a word opens the file menu; Enter during Korean composition never sends.
+
+## Security and privacy
+
+### What binnacle sends
+
+binnacle's own code makes one kind of web request: the update check above, to `https://github.com/flareshin/binnacle/releases`. It carries no identifier and no usage data, and a build without a release key does not make it. There is no telemetry and no analytics.
+
+Network traffic that comes from the tools binnacle runs for you, not from binnacle:
+
+- **Claude sessions** talk to Anthropic, or to the provider your claude settings name, exactly as `claude` does from Terminal.
+- **git** fetches your repository's remotes when you open the new-worktree sheet.
+- **keel's update check** runs `git ls-remote origin HEAD` in `~/git/keel` at startup and every 6 hours, when that checkout exists. Nothing is fetched or pulled.
+- **Install keel** and **Update keel** run bundled scripts in Terminal.app, where you see every command. Install clones keel, installs its Claude Code plugin and links its hooks; neither script ever passes `--force` or `--adopt`.
+
+External links open in your browser only after a confirmation that shows the full URL.
+
+### What binnacle stores
+
+- `~/Library/Application Support/binnacle`: the project list, preferences, pane widths, window place, the data-directory values you confirmed, spawn records, and the open tabs (session id, worktree path, kind and label). A confirmed credential helper is kept only as its SHA-256, never its value. No conversation text, token or environment is stored.
+- `~/Library/Logs/binnacle/main.log`: app events. It keeps no tool target and no raw stderr: a tool is logged by name with the kind and length of its target, and claude's stderr by its length and a first line with credential shapes hidden. Your account e-mail is never logged.
+
+### Trust model
+
+- **The app page is untrusted.** It draws agent content, so it runs sandboxed with context isolation and reaches the main process only through a typed preload and an allowlist of IPC calls.
+- **No approve, push or merge function exists.** Approval is `keel approve <id>`, typed by you in Terminal.app and confirmed with Touch ID. The owner window that shows it runs no script and has no copy button, because an agent can rewrite the clipboard.
+- **Sessions start in a fixed environment.** Settings files are scanned against an allowlist of environment variables; a session is refused, or stopped while it runs, when a forbidden one appears. Credential helpers in project settings refuse the start; in user settings they are pinned to the value you confirmed.
+- **Git runs from a fixed table.** Read-only subcommands plus worktree add and remove, with no push, merge or force. binnacle's own git calls do not run hooks, pagers, external diffs or SSH commands a repository's config names.
+- **Updates are trusted by the release key, not by Apple.** A packaged app has Electron's `RunAsNode`, `NODE_OPTIONS` and inspector fuses off, and refuses to start with a remote-debugging, inspector, extension or web-security switch.
+
+Known limits and how to report a vulnerability: [SECURITY.md](SECURITY.md). Full design: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Limits and non-goals
+
+| Limit | Detail |
+|---|---|
+| Apple silicon only | No Intel, Windows or Linux build. |
+| Not notarized | Ad-hoc signed; the first launch needs Open Anyway. |
+| Updates | Active only from the first published release built with a release key. |
+| keel only | Gates come from keel. Agents other than Claude Code are not supported. |
+| Session cap | At most eight sessions run at once. |
+| Terminal state | "Waiting for input" in an agent terminal is estimated from output silence and marked "(estimated)". A resumed terminal starts with an empty screen until claude redraws. |
+| Agent-writable settings | Allow rules and hooks in a worktree's `.claude/settings.json` and `.claude/settings.local.json` bypass the permission cards. binnacle shows a banner when they change; it does not stop the session. |
+| `/clear` | Refused in chat, because it starts a new conversation the tab cannot follow. Open a new chat instead. |
+
+What binnacle does not do, by design:
+
+- **No shell in the app.** Every terminal tab runs `claude` directly and never shows a prompt. `Open in Terminal` opens macOS Terminal, outside binnacle.
+- **No permanent "Always allow".** Allow for this session lives in memory and is never written to settings.
+- **No push, merge, approve, pull request or GitHub API call.**
+- **No code editing.** No LSP, debugger or extensions; use your editor.
+- **No telemetry, licensing or payment.**
+- **Nothing restarts by itself.** A relaunch starts no agent, and a session stopped by a settings change is never restarted.
+
+### Status
+
+Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude inside a packaged smoke build: menus, an `@file` turn, compaction, restore and resume, permission cards and Stop. A scripted hands-on pass also drove a packaged build ([docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md)); that pass made no tool call. The production download was built, opened from its dmg and started; no chat was driven in it. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
 ## Build from source
 
@@ -153,9 +218,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` builds first, because the window loads the built renderer from `dist/renderer`, not a dev server. Rerun it to see a renderer change.
-
-Other commands:
+`npm run dev` builds first, because the window loads the built renderer from `dist/renderer`, not a dev server. Rerun it to see a renderer change. A development build never hosts sessions on a gated repository; only the packaged app may.
 
 | Command | What it does |
 |---|---|
@@ -163,27 +226,46 @@ Other commands:
 | `npm run package` | Builds and packages an ad-hoc signed arm64 `.app` directory, with the icon from `build-resources/` |
 | `npm run dist` | Builds the download: an ad-hoc signed arm64 `.dmg` and `.zip` in `out/dist/` |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | `node --test` over `tests/` |
+| `npm test` | `node --test` over `tests/**/*.test.ts` |
 | `npx electron scripts/showcase/capture.ts --out docs/images` | Re-renders the screenshots on this page from sample data |
 
-## What it does not do
-
-- Edit code (no LSP, debugger or extensions); use your editor.
-- Call the GitHub API or open pull requests.
-- Start agents with an environment the owner did not fix.
-
-## Status
-
-Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude inside a packaged smoke build: menus, an `@file` turn, compaction, restore and resume, permission cards and Stop. A scripted hands-on pass also drove a packaged build ([docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md)); that pass made no tool call. The production download was built, opened from its dmg and started; no chat was driven in it. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
-
-## Documentation
+How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md). Further reading:
 
 - [docs/DESIGN.md](docs/DESIGN.md): architecture, trust boundaries and policies
 - [docs/SCREENS.md](docs/SCREENS.md): screens and states
 - [docs/UI-DESIGN.md](docs/UI-DESIGN.md): visual rules, tokens and card grammar
 - [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md): build stages, tests and reviews
 - [docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md): driving the packaged app from a script, and what that cannot test
+- [CHANGELOG.md](CHANGELOG.md): changes not yet released
 
-## License
+## FAQ
 
-Apache License 2.0, see [LICENSE](LICENSE).
+**Does binnacle run on an Intel Mac?**
+No. The package is built for arm64 only.
+
+**Why does macOS warn me when I open it?**
+binnacle is ad-hoc signed and not notarized; there is no Apple Developer account behind it. macOS cannot check who made it, so it asks once. Use Open Anyway in Privacy & Security, or clear the quarantine mark as shown in [First launch](#first-launch).
+
+**Does binnacle send my code anywhere?**
+binnacle itself does not. Its only own request is the update check, which carries no identifier. Your sessions run `claude`, which sends what claude always sends to Anthropic or your configured provider. See [What binnacle sends](#what-binnacle-sends).
+
+**What is keel, and do I need it?**
+[keel](https://github.com/flareshin/keel) is the review and approval harness binnacle reports on: it checks pushes and merges, records review chains and signs the owner's approvals. It is optional. Without it every repository runs as `ungated (keel not installed)`, except repositories listed in keel's registry, which get no session until keel is present. The keel sheet (app menu → keel Setup and Updates…) can install it in Terminal.app.
+
+**Can an agent approve its own work through binnacle?**
+No. binnacle has no approve, push or merge function. The approval window only shows the command; you type it in Terminal.app and confirm with Touch ID. Run `keel evidence show --root <id>` there first for more certainty.
+
+**Which Claude account does it use?**
+The one your `claude` CLI is signed in to. binnacle has no login screen. When no account is found it says: "Not signed in to Claude. In Terminal.app run `claude`, then `/login`."
+
+**Where are the logs?**
+Help → Show Logs in Finder opens `~/Library/Logs/binnacle/main.log`. It keeps no tool target or raw stderr, but read it before you attach it to an issue: paths and project names can appear in it.
+
+**How do I uninstall binnacle completely?**
+Quit binnacle, then delete `/Applications/binnacle.app`, `~/Library/Application Support/binnacle` and `~/Library/Logs/binnacle`. Worktrees binnacle created are ordinary git worktrees in sibling folders of your repositories; remove them with `git worktree remove` if you no longer want them. keel, if you installed it, is a separate project and stays installed.
+
+## License and third-party notices
+
+binnacle is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
+
+The agent crab pixel art in the Delivery tab is adapted from savvy-progress by johnnyvizz under the MIT License; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The notices also ship inside the app (Help → Show Third-Party Notices in Finder).

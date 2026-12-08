@@ -1,0 +1,93 @@
+# Security policy
+
+binnacle runs coding agents on your machine and shows what keel says they may ship. Its security rests on a few invariants: the app page is untrusted, binnacle has no approve, push or merge function, sessions start in a fixed environment, and updates are trusted by a release key. This file says how to report a problem and what binnacle does and does not protect against today.
+
+## Supported versions
+
+| Version | Supported |
+|---|---|
+| Latest published release | Yes |
+| Any older release | No. Update to the latest release first. |
+
+No release has been published yet.
+
+## Reporting a vulnerability
+
+Use GitHub's private vulnerability reporting on this repository: the **Security** tab, then **Report a vulnerability**. Do not open a public issue, discussion or pull request for a vulnerability.
+
+A good report contains:
+
+- what an attacker can do, and from where (an agent in a session, a file in a repository, another process of the same user, the network);
+- the binnacle version (Settings shows it under Updates) or the commit you built, and the macOS version and Mac model;
+- the shortest steps that reproduce it, with a scratch repository if one is needed;
+- what you expected and what happened;
+- log lines from `~/Library/Logs/binnacle/main.log` if they help. Read them first and remove anything you would not publish.
+
+Do not include real credentials, tokens or private repository content. A synthetic value of the same shape is enough.
+
+## Scope
+
+In scope:
+
+- the binnacle app: main process, preload, renderer and the IPC allowlist;
+- the owner window used for approvals and for confirming plugin directories and credential helpers;
+- the settings scan, the environment allowlist, the git command table and the other fixed command tables;
+- the in-app updater, its manifest check and its install step, and the release scripts in `scripts/release`;
+- the bundled `keel-install.command`, `keel-update.command` and `keel-setup-lib.sh`.
+
+Out of scope here (report to the project concerned):
+
+- keel itself, including its hooks, its evidence store and `keel approve`;
+- Claude Code, the Claude Agent SDK, Electron and macOS, unless binnacle uses them in an unsafe way.
+
+A known limit listed below is not a new finding by itself. A way to go beyond what it describes is.
+
+## Trust model
+
+From [docs/DESIGN.md](docs/DESIGN.md) §5 and §10.
+
+- **The renderer is untrusted.** It draws agent content (chat markdown, diffs, agent terminals). It runs with context isolation and sandbox, and reaches main only through a typed preload and an allowlist of IPC calls. Commands run from fixed tables through `execFile`. No approve, push or merge function exists.
+- **Main shows the approval.** When you pick a queue entry, main re-reads `keel evidence show`, validates the chain id (`^[A-Za-z0-9._-]{8,64}$`) and opens an owner window the renderer cannot draw into. The window runs no script, shows the `keel approve <id>` text and the Touch ID prompt text, and has only Close. You type the command in your own Terminal.app; there is no copy button, because an agent can rewrite the clipboard with `pbcopy`. Touch ID proves presence, not intent; the prompt text lets you tell binnacle's request from an agent's.
+- **Gate data is display-only.** Apart from signed approvals, keel's readings are unsigned evidence in a store protected by checks of command spelling, which an interpreter can bypass. Badges and the queue built from them never decide anything.
+- **Fixed environment.** Sessions and keel calls start with an environment allowlist. Settings `env` names must be on an exact allowlist; any other name refuses the start or stops the running session. Credential helpers in project or local settings refuse; in user settings they are pinned to the value you confirmed, and only its SHA-256 is stored.
+- **Git.** Only fixed, mostly read-only entries run, with no push, merge or force. Every call carries `core.hooksPath=/dev/null`, `core.sshCommand=/usr/bin/ssh`, `core.pager=cat`, `core.askPass=`, `diff.external=`, `protocol.ext.allow=never` and `uploadpack.packObjectsHook=`. Filter drivers and upload-pack commands set in a repository's local config are blanked or refused before status, diff, fetch, ls-remote and worktree removal.
+- **Packaged build.** Electron fuses `RunAsNode`, `EnableNodeOptionsEnvironmentVariable` and `EnableNodeCliInspectArguments` are off; `EnableEmbeddedAsarIntegrityValidation` and `OnlyLoadAppFromAsar` are on; `GrantFileProtocolExtraPrivileges` is off. A packaged app refuses to start with a remote-debugging, inspector, extension or web-security switch. A development build never hosts sessions on gated repositories.
+- **Updates.** The app checks an Ed25519 signature over `update.json` with a public key built into it before parsing anything. The manifest pins the bundle id, version, architecture and the zip's name, size and SHA-512. The extracted bundle must have the same bundle id and version and pass `codesign --verify --deep --strict`, which proves the bundle is whole, not who made it. Nothing is replaced while the app runs. A build with no release key, or a development build, makes no update request.
+
+## Known limits
+
+Accepted in [docs/DESIGN.md](docs/DESIGN.md) and not fixed today.
+
+### Signature and same-user processes
+
+- binnacle is ad-hoc signed, not Developer ID signed and not notarized. An agent running as your user can replace the app by hand.
+- After an update macOS may ask again for permissions it ties to the code identity, because each ad-hoc build has a new one.
+- The owner window is themed, so a compromised renderer can imitate it inside the app window more easily than a system alert. An imitation cannot pin a value, but an imitated approval could show a different chain id. Running `keel evidence show --root <id>` in Terminal.app and reading the Touch ID text remain the checks.
+- The confirmation guard swallows keys and early presses for 600 ms after the window is shown or focused. An owner who presses nothing for 600 ms and then, without reading, presses Tab and Enter or clicks the confirm button confirms, as with any dialog.
+- At 11 px a composed Hangul syllable can pass for a Latin pair, and such a path is shown with no warning. A name that mixes Hangul and Latin letters gets a warning line.
+
+### Updates
+
+- A replayed manifest of an older but still higher version is accepted (no signed sequence or expiry yet).
+- A rotated-out key keeps its power until a build without it is installed.
+- The release feed location is provisional until the owner decides where public downloads live.
+
+### Git
+
+- Filter drivers from your global git config still run (for example your own LFS).
+- `worktree add` still runs a local smudge filter; blanking it would check out encrypted or LFS files undecoded.
+- Submodules are left out of status and diff, and fetch does not recurse into them, so a submodule's own filters and commands do not run; the cost is that a moved submodule commit does not show as a change.
+- The repository's config is listed and then used in two steps; a process that rewrites `.git/config` between them is not stopped, and such a process can already act directly.
+
+### Settings and keel
+
+- Allow rules and hooks in agent-writable settings (a worktree's `.claude/settings.json` and `.claude/settings.local.json`) bypass the permission cards. binnacle shows a banner on each change and does not stop the session. Changes in user settings are not flagged.
+- Credential helper coverage does not include nested MCP `headersHelper`, admin-only `policyHelper` or `processWrapper`.
+- Managed settings are not read (a managed `disableAllHooks`, `allowManagedHooksOnly`, `permissions.denyInsteadOfPrompting`).
+- While keel is missing, a session in an unlisted repository has no keel hooks and can still `git -C` into a listed repository, or push to one as a submodule.
+- The keel update check asks whatever `origin` of `~/git/keel` is and does not test its URL; only the update script refuses a foreign origin.
+
+## Further reading
+
+- [docs/DESIGN.md](docs/DESIGN.md), §5 "keel integration and security" and §10 for every decision above
+- [README.md](README.md#security-and-privacy) for what binnacle sends and stores
