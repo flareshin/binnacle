@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { installPlace, removeUpdateLeftovers, stageBundle, swapBundles } from '../src/main/update/bundle.ts';
+import { checkStagedBundle, installPlace, removeUpdateLeftovers, stageBundle } from '../src/main/update/bundle.ts';
 import { BUNDLE_ID, makeBundle, runTool, zipOf } from './helpers/fakeBundle.ts';
 
 const EXPECTED = { bundleId: BUNDLE_ID, version: '0.2.0' };
@@ -65,20 +65,28 @@ test('a zip that is not exactly that bundle is refused and its staging folder is
   }
 });
 
-test('the swap puts the staged bundle where the installed one was and keeps the old one beside it until the next start', async () => {
+test('a staged bundle is checked again as it is on disk: a real directory of the expected id and version with an intact signature', async () => {
   const dir = scratch();
-  const installed = makeBundle(path.join(dir, 'Applications'), '0.1.0');
-  const staged = makeBundle(path.join(dir, 'Applications', '.binnacle-update-a'), '0.2.0');
-  await swapBundles(installed, staged);
-  assert.match(readFileSync(path.join(installed, 'Contents', 'MacOS', 'binnacle'), 'utf8'), /echo 0\.2\.0/);
-  assert.match(readFileSync(path.join(dir, 'Applications', '.binnacle-previous.app', 'Contents', 'MacOS', 'binnacle'), 'utf8'), /echo 0\.1\.0/);
-  assert.deepEqual((await removeUpdateLeftovers(path.join(dir, 'Applications'))).sort(), ['.binnacle-previous.app', '.binnacle-update-a']);
-  assert.deepEqual(readdirSync(path.join(dir, 'Applications')), ['binnacle.app']);
+  const staged = makeBundle(path.join(dir, '.binnacle-update-a'), '0.2.0');
+  assert.equal(await checkStagedBundle(staged, EXPECTED, runTool), null);
+  assert.equal(await checkStagedBundle(staged, { ...EXPECTED, version: '0.3.0' }, runTool), 'other_version');
+  assert.equal(await checkStagedBundle(staged, { ...EXPECTED, bundleId: 'com.example.other' }, runTool), 'other_app');
+  assert.equal(await checkStagedBundle(path.join(dir, 'absent', 'binnacle.app'), EXPECTED, runTool), 'not_a_real_bundle');
+  mkdirSync(path.join(dir, 'linked'));
+  symlinkSync(staged, path.join(dir, 'linked', 'binnacle.app'));
+  assert.equal(await checkStagedBundle(path.join(dir, 'linked', 'binnacle.app'), EXPECTED, runTool), 'not_a_real_bundle');
+  appendFileSync(path.join(staged, 'Contents', 'MacOS', 'binnacle'), 'echo changed after staging\n');
+  assert.equal(await checkStagedBundle(staged, EXPECTED, runTool), 'signature_broken');
 });
 
-test('a swap that cannot bring the new bundle in puts the old one back', async () => {
+test('the leftovers of an install, the previous bundle and the staging folders, are removed and nothing else', async () => {
   const dir = scratch();
-  const installed = makeBundle(path.join(dir, 'Applications'), '0.1.0');
-  await assert.rejects(swapBundles(installed, path.join(dir, 'Applications', '.binnacle-update-a', 'binnacle.app')), /ENOENT/);
-  assert.match(readFileSync(path.join(installed, 'Contents', 'MacOS', 'binnacle'), 'utf8'), /echo 0\.1\.0/);
+  const applications = path.join(dir, 'Applications');
+  makeBundle(applications, '0.2.0');
+  makeBundle(applications, '0.1.0', { name: '.binnacle-previous.app' });
+  mkdirSync(path.join(applications, '.binnacle-update-a'));
+  makeBundle(applications, '1.0.0', { name: 'Other.app', sign: false });
+  assert.deepEqual((await removeUpdateLeftovers(applications)).sort(), ['.binnacle-previous.app', '.binnacle-update-a']);
+  assert.deepEqual(readdirSync(applications).sort(), ['Other.app', 'binnacle.app']);
+  assert.match(readFileSync(path.join(applications, 'binnacle.app', 'Contents', 'MacOS', 'binnacle'), 'utf8'), /echo 0\.2\.0/);
 });

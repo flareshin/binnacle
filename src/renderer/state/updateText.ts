@@ -1,6 +1,14 @@
 import { UPDATE_OFF_TEXT, type UpdateState, type UpdateView } from '../../shared/update.ts';
 
 const PERCENT = 100;
+const NOT_INSTALLED = 'The update could not be installed';
+
+export const INSTALL_FAILURE_TEXT: ReadonlyMap<string, string> = new Map([
+  ['still_running', `${NOT_INSTALLED}: binnacle was still running.`],
+  ['old_not_moved', `${NOT_INSTALLED}: the installed app could not be moved aside, so it was left as it was.`],
+  ['new_not_moved', `${NOT_INSTALLED}: the new version could not be moved into place, so the installed app was put back.`],
+  ['unknown', `${NOT_INSTALLED}.`],
+]);
 
 export function updateStatusText(view: UpdateView): string {
   const { state } = view;
@@ -17,6 +25,7 @@ export function updateStatusText(view: UpdateView): string {
     case 'ready':
       return `${state.version} is ready to install.`;
     case 'failed':
+      if (state.step === 'install') return INSTALL_FAILURE_TEXT.get(state.reason) ?? `${NOT_INSTALLED}: the downloaded version failed its check (${state.reason}).`;
       return `Update failed at ${state.step}: ${state.reason}`;
   }
 }

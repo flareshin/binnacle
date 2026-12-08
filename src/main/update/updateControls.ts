@@ -1,8 +1,8 @@
 import type { UpdateState, UpdateView } from '../../shared/update.ts';
 import type { Logger } from '../log.ts';
-import type { SwapOutcome, Updater } from './updater.ts';
+import type { InstallPaths, Updater } from './updater.ts';
 
-export type UpdaterLike = Pick<Updater, 'state' | 'check' | 'requestInstallOnQuit' | 'swapIfRequested'>;
+export type UpdaterLike = Pick<Updater, 'state' | 'check' | 'requestInstallOnQuit' | 'installPaths'>;
 
 export interface UpdateControlsDeps {
   makeUpdater: (onChange: (state: UpdateState) => void) => UpdaterLike;
@@ -17,7 +17,7 @@ export interface UpdateControls {
   view(): UpdateView;
   check(): Promise<void>;
   install(): boolean;
-  swapIfRequested(): Promise<SwapOutcome>;
+  installPaths(): Promise<InstallPaths | null>;
 }
 
 export function updateControls({ makeUpdater, runningVersion, automatic, publish, quit, log }: UpdateControlsDeps): UpdateControls {
@@ -32,7 +32,7 @@ export function updateControls({ makeUpdater, runningVersion, automatic, publish
       quit();
       return true;
     },
-    swapIfRequested: () => updater.swapIfRequested(),
+    installPaths: () => updater.installPaths(),
   };
 }
 

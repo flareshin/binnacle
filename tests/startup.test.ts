@@ -203,13 +203,19 @@ test('main applies the stored theme while the state loads and saves a theme pick
   assert.ok(main.includes('        setTheme: onThemeChosen,'));
 });
 
-test('main removes update leftovers before the updater exists, checks on the schedule only after the services are ready, and swaps only as the last step before exit', () => {
+test('main removes update leftovers and reads the last install failure before the updater exists, checks on the schedule only after the services are ready, and starts the install helper only as the last step before exit', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   const leftovers = main.indexOf('await removeLeftoversBeside(updatePlace(app.isPackaged, process.execPath, canWrite), removeUpdateLeftovers, log);');
   const updater = main.indexOf('makeUpdater: (onChange) => new Updater(updaterDeps(host, { onChange, log })),');
   assert.ok(leftovers > 0 && updater > leftovers);
   assert.ok(main.indexOf("log('app.services_ready', {});") < main.indexOf('startUpdateSchedule({'));
   assert.ok(main.includes('publish: (view) => currentWindow()?.webContents.send(EVENT_CHANNELS.updateChanged, view),'));
-  assert.ok(main.includes('const outcome = await swapThenRelaunch(() => updates.swapIfRequested(), () => app.relaunch());'));
+  assert.ok(main.includes('      const outcome = await installOnExit(sessionsClosed, {'));
+  assert.ok(main.includes('        spawnHelper: (args) => spawnDetachedHelper(args, log),'));
+  assert.ok(main.includes('        appPid: process.pid,'));
+  assert.ok(main.includes('        opener: UPDATE_OVERRIDES.opener,'));
+  assert.ok(main.includes('const UPDATE_OVERRIDES = updateOverrides(__BINNACLE_SMOKE_BUILD__, process.env);'));
+  assert.ok(main.includes('    installFailure: await takeInstallFailure(path.join(dataDir, INSTALL_FAILURE_FILE), log),'));
+  assert.ok(main.includes('  quitAfterClosingSessions(sessions, updates, path.join(dataDir, INSTALL_FAILURE_FILE), log);'));
   assert.ok(main.includes('    exit: (code) => app.exit(code),'));
 });

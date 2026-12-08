@@ -11,9 +11,10 @@ import type { Logger } from './log.ts';
 import type { NoticeCenter } from './noticeCenter.ts';
 import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
+import type { UpdateControls } from './update/updateControls.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 'first-run'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools', 'first-run', 'update'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -26,6 +27,7 @@ const NOTICE_SETTLE_MS = 5000;
 const LAYOUT_WIDTHS = [1000, 850] as const;
 const LAYOUT_HEIGHT = 800;
 const CHAT_TURN_TIMEOUT_MS = 180_000;
+const UPDATE_SETTLE_TIMEOUT_MS = 120_000;
 const SHOWN_CHAT = '.chat-pane:not([hidden])';
 const CHAT_INPUT = `${SHOWN_CHAT} .chat-input:not(:disabled)`;
 const CHAT_ROWS = `${SHOWN_CHAT} .chat-rows`;
@@ -50,6 +52,7 @@ export interface SmokeContext {
   setTheme: (choice: ThemeChoice) => void;
   metrics: () => Promise<AppMetrics>;
   quit: () => void;
+  updates: Pick<UpdateControls, 'view' | 'check' | 'install'>;
 }
 
 export function smokeRequest(env: NodeJS.ProcessEnv): SmokeRequest | null {
@@ -74,6 +77,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's15-restore') await restoredChatScenario(context);
     else if (request.step === 's15-tools') await toolTurnScenario(request.repo, context);
     else if (request.step === 'first-run') await firstRunScenario(request.repo, context);
+    else if (request.step === 'update') await updateScenario(context);
     else await persistedScenario(context);
   } catch (error) {
     log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
@@ -531,6 +535,19 @@ function confirmPendingPluginDirs({ controller, log }: SmokeContext): void {
   if (!controller.snapshot().firstLaunch.dataDirsConfirmed) controller.confirmDataDirs();
   const pending = controller.snapshot().pluginDirs.pending;
   if (pending) log('smoke.plugin_dirs_pending', { file: pending.file, confirmBy: 'owner dialog' });
+}
+
+async function updateScenario({ updates, log }: SmokeContext): Promise<void> {
+  log('smoke.update_view', { view: updates.view() });
+  void updates.check();
+  const settled = await waitFor(() => ['ready', 'failed'].includes(updates.view().state.phase), UPDATE_SETTLE_TIMEOUT_MS);
+  const { state } = updates.view();
+  log('smoke.update_state', { settled, state });
+  if (state.phase !== 'ready') {
+    log('smoke.update_not_ready', { phase: state.phase });
+    return;
+  }
+  log('smoke.update_install', { requested: updates.install() });
 }
 
 async function persistedScenario(context: SmokeContext): Promise<void> {

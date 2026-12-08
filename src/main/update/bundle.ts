@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 export const APP_BUNDLE_NAME = 'binnacle.app';
@@ -39,18 +39,6 @@ export async function stageBundle(zipFile: string, stagingDir: string, expected:
   return staged;
 }
 
-export async function swapBundles(installed: string, staged: string): Promise<void> {
-  const previous = path.join(path.dirname(installed), PREVIOUS_BUNDLE_NAME);
-  await rm(previous, { recursive: true, force: true });
-  await rename(installed, previous);
-  try {
-    await rename(staged, installed);
-  } catch (error) {
-    await rename(previous, installed);
-    throw error;
-  }
-}
-
 export async function removeUpdateLeftovers(parent: string): Promise<string[]> {
   const leftovers = (await readdir(parent)).filter((name) => name === PREVIOUS_BUNDLE_NAME || name.startsWith(STAGING_PREFIX));
   for (const name of leftovers) await rm(path.join(parent, name), { recursive: true, force: true });
@@ -63,12 +51,18 @@ async function checkedBundle(zipFile: string, stagingDir: string, expected: Expe
   const entries = await readdir(stagingDir);
   if (entries.length !== 1 || entries[0] !== APP_BUNDLE_NAME) return { kind: 'failed', reason: 'unexpected_contents' };
   const bundle = path.join(stagingDir, APP_BUNDLE_NAME);
-  if (!(await lstat(bundle)).isDirectory()) return { kind: 'failed', reason: 'not_a_real_bundle' };
+  const failure = await checkStagedBundle(bundle, expected, run);
+  return failure === null ? { kind: 'staged', bundle, stagingDir } : { kind: 'failed', reason: failure };
+}
+
+export async function checkStagedBundle(bundle: string, expected: ExpectedBundle, run: RunTool): Promise<BundleFailure | null> {
+  const found = await lstat(bundle).catch(() => null);
+  if (found === null || !found.isDirectory()) return 'not_a_real_bundle';
   const plist = path.join(bundle, 'Contents', 'Info.plist');
-  if ((await plistValue(run, plist, 'CFBundleIdentifier')) !== expected.bundleId) return { kind: 'failed', reason: 'other_app' };
-  if ((await plistValue(run, plist, 'CFBundleShortVersionString')) !== expected.version) return { kind: 'failed', reason: 'other_version' };
-  if ((await run(CODESIGN, ['--verify', '--deep', '--strict', bundle])).exitCode !== 0) return { kind: 'failed', reason: 'signature_broken' };
-  return { kind: 'staged', bundle, stagingDir };
+  if ((await plistValue(run, plist, 'CFBundleIdentifier')) !== expected.bundleId) return 'other_app';
+  if ((await plistValue(run, plist, 'CFBundleShortVersionString')) !== expected.version) return 'other_version';
+  if ((await run(CODESIGN, ['--verify', '--deep', '--strict', bundle])).exitCode !== 0) return 'signature_broken';
+  return null;
 }
 
 async function plistValue(run: RunTool, plist: string, key: string): Promise<string | null> {

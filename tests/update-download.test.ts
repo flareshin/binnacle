@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from '
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { downloadVerified, fetchSmall, type FetchUrl } from '../src/main/update/download.ts';
+import { DEFAULT_FETCH_RULES, downloadVerified, fetchSmall, isAllowedUrl, STALL_MS, writeAll, type FetchUrl, type StallTimer } from '../src/main/update/download.ts';
 
 const BODY = Buffer.from('a release zip, in three chunks');
 const SHA = createHash('sha512').update(BODY).digest('hex');
@@ -72,4 +72,93 @@ test('a small fetch returns the bytes and stops at its cap', async () => {
   assert.equal('kind' in capped && capped.kind === 'failed' && capped.reason, 'too_large');
   const missing = await fetchSmall(serving(BODY, 404), URL, 64);
   assert.equal('kind' in missing && missing.kind === 'failed' && missing.reason, 'http_status');
+});
+
+function fakeStallTimer() {
+  const armed = new Map<number, { run: () => void; delayMs: number }>();
+  let next = 0;
+  const timer: StallTimer = {
+    set: (run, delayMs) => {
+      armed.set(++next, { run, delayMs });
+      return next;
+    },
+    clear: (handle) => void armed.delete(handle as number),
+  };
+  return { timer, armed, fire: () => [...armed.values()].forEach((entry) => entry.run()) };
+}
+
+const ARMED_WAIT_MS = 5000;
+
+async function armed(stall: ReturnType<typeof fakeStallTimer>, ready: () => boolean = () => true): Promise<void> {
+  const started = Date.now();
+  while (!(ready() && stall.armed.size > 0) && Date.now() - started < ARMED_WAIT_MS) await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
+test('a download that stops sending for 60 s is aborted and leaves no file; every stall timer is cleared on a normal read', async () => {
+  const stall = fakeStallTimer();
+  let signal: AbortSignal | undefined;
+  const hanging: FetchUrl = async (_url, given) => {
+    signal = given;
+    return { status: 200, chunks: (async function* () { yield BODY.subarray(0, 10); await new Promise(() => undefined); })() };
+  };
+  const file = target();
+  let received = 0;
+  const pending = downloadVerified(hanging, URL, file, { size: BODY.byteLength, sha512: SHA }, (bytes) => (received = bytes), { allowLoopbackHttp: false, timer: stall.timer });
+  await armed(stall, () => received === 10);
+  assert.deepEqual([...stall.armed.values()].map((entry) => entry.delayMs), [STALL_MS]);
+  assert.equal(STALL_MS, 60_000);
+  stall.fire();
+  assert.deepEqual(await pending, { kind: 'failed', reason: 'stalled', detail: 'no data for 60 s' });
+  assert.equal(signal?.aborted, true);
+  assert.equal(existsSync(file), false);
+
+  const quiet = fakeStallTimer();
+  const neverAnswers: FetchUrl = () => new Promise(() => undefined);
+  const headers = fetchSmall(neverAnswers, URL, 64, { allowLoopbackHttp: false, timer: quiet.timer });
+  await armed(quiet);
+  quiet.fire();
+  assert.deepEqual(await headers, { kind: 'failed', reason: 'stalled', detail: 'no data for 60 s' });
+
+  const clean = fakeStallTimer();
+  assert.deepEqual(await fetchSmall(serving(BODY), URL, 64, { allowLoopbackHttp: false, timer: clean.timer }), BODY);
+  assert.equal(clean.armed.size, 0);
+});
+
+test('a refused status, a finished read and a capped read each abort the request so no body is left open', async () => {
+  const signals: AbortSignal[] = [];
+  const recording = (status: number): FetchUrl => async (url, signal) => {
+    signals.push(signal!);
+    return serving(BODY, status)(url);
+  };
+  await fetchSmall(recording(404), URL, 64);
+  await fetchSmall(recording(200), URL, 64);
+  await fetchSmall(recording(200), URL, 5);
+  await downloadVerified(recording(500), URL, target(), { size: BODY.byteLength, sha512: SHA }, () => {});
+  assert.deepEqual(signals.map((signal) => signal.aborted), [true, true, true, true]);
+});
+
+test('plain http is refused unless loopback http is allowed, and then only to 127.0.0.1 with a port and no user part', async () => {
+  const loopback = 'http://127.0.0.1:8765/releases/latest/download/update.json';
+  assert.equal(isAllowedUrl(loopback, false), false);
+  assert.equal(isAllowedUrl(loopback, true), true);
+  assert.equal(isAllowedUrl('https://github.com/x', false), true);
+  for (const url of ['http://127.0.0.1:1@evil.example/x', 'http://127.0.0.1:8765@evil.example/', 'http://localhost:8765/x', 'http://127.0.0.10:8765/x', 'http://example.com/x', 'ftp://127.0.0.1:21/x']) {
+    assert.equal(isAllowedUrl(url, true), false, url);
+  }
+  assert.deepEqual(await fetchSmall(serving(BODY), loopback, 64, { ...DEFAULT_FETCH_RULES, allowLoopbackHttp: true }), BODY);
+  const refused = await fetchSmall(serving(BODY), loopback, 64);
+  assert.equal('kind' in refused && refused.kind === 'failed' && refused.reason, 'not_https');
+});
+
+test('a chunk is written in full even when the file takes it a few bytes at a time', async () => {
+  const written: number[] = [];
+  const slow = {
+    write: async (buffer: Uint8Array, offset: number, length: number) => {
+      const bytesWritten = Math.min(3, length);
+      written.push(...buffer.subarray(offset, offset + bytesWritten));
+      return { bytesWritten, buffer };
+    },
+  };
+  await writeAll(slow as unknown as Parameters<typeof writeAll>[0], BODY);
+  assert.deepEqual(Buffer.from(written), BODY);
 });

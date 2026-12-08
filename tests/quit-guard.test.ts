@@ -71,8 +71,8 @@ test('the step before exit runs after the sessions are closed and before the exi
   let finishStep!: () => void;
   const handler = beforeQuitHandler({
     closeAll: async () => void steps.push('close'),
-    beforeExit: () => {
-      steps.push('before exit');
+    beforeExit: (sessionsClosed) => {
+      steps.push(`before exit, closed ${sessionsClosed}`);
       return new Promise<void>((resolve) => (finishStep = resolve));
     },
     exit: (code) => steps.push(`exit ${code}`),
@@ -81,14 +81,14 @@ test('the step before exit runs after the sessions are closed and before the exi
   });
   handler(quitEvent().event);
   await settle();
-  assert.deepEqual(steps, ['app.quit_requested', 'close', 'app.sessions_closed', 'before exit']);
+  assert.deepEqual(steps, ['app.quit_requested', 'close', 'app.sessions_closed', 'before exit, closed true']);
   const during = quitEvent();
   handler(during.event);
   assert.equal(during.prevented(), true);
 
   finishStep();
   await settle();
-  assert.deepEqual(steps, ['app.quit_requested', 'close', 'app.sessions_closed', 'before exit', 'exit 0']);
+  assert.deepEqual(steps, ['app.quit_requested', 'close', 'app.sessions_closed', 'before exit, closed true', 'exit 0']);
 });
 
 test('a failing step before exit is logged and the app still exits', async () => {
@@ -109,4 +109,20 @@ test('a failing step before exit is logged and the app still exits', async () =>
     ['app.sessions_closed', { closeMs: 0 }],
     ['app.before_exit_failed', { message: 'rename failed' }],
   ]);
+});
+
+test('when closing the sessions failed, the step before exit is told so and the app still exits', async () => {
+  const told: boolean[] = [];
+  const exits: number[] = [];
+  const handler = beforeQuitHandler({
+    closeAll: () => Promise.reject(new Error('kill failed')),
+    beforeExit: async (sessionsClosed) => void told.push(sessionsClosed),
+    exit: (code) => exits.push(code),
+    log: () => {},
+    now: () => 0,
+  });
+  handler(quitEvent().event);
+  await settle();
+  assert.deepEqual(told, [false]);
+  assert.deepEqual(exits, [0]);
 });

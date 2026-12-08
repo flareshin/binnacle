@@ -59,7 +59,9 @@ import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
 import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
 import { removeUpdateLeftovers } from './update/bundle.ts';
-import { canWrite, removeLeftoversBeside, swapThenRelaunch, updatePlace, updaterDeps } from './update/electronUpdater.ts';
+import { canWrite, installOnExit, removeLeftoversBeside, spawnDetachedHelper, updatePlace, updaterDeps } from './update/electronUpdater.ts';
+import { INSTALL_FAILURE_FILE, takeInstallFailure } from './update/installHelper.ts';
+import { updateOverrides } from './update/releaseKeys.ts';
 import { startUpdateSchedule } from './update/schedule.ts';
 import { updateControls, type UpdateControls } from './update/updateControls.ts';
 import { Updater } from './update/updater.ts';
@@ -74,6 +76,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standa
 
 const smoke = smokeRequest(process.env);
 if (smoke?.userData) app.setPath('userData', smoke.userData);
+const UPDATE_OVERRIDES = updateOverrides(__BINNACLE_SMOKE_BUILD__, process.env);
 
 const refusedStartSwitch = app.isPackaged ? refusedSwitch(process.argv, (name) => app.commandLine.hasSwitch(name)) : null;
 if (refusedStartSwitch !== null) {
@@ -128,7 +131,7 @@ async function main(): Promise<void> {
   }
   const { runtime, sessions, gate, controller, smokeOutput, updates } = started;
   log('app.services_ready', {});
-  quitAfterClosingSessions(sessions, updates, log);
+  quitAfterClosingSessions(sessions, updates, path.join(dataDir, INSTALL_FAILURE_FILE), log);
   startUpdateSchedule({ check: () => updates.check(), automatic: () => updates.view().automatic, timer: { set: (run, delayMs) => setTimeout(run, delayMs) } });
   await controller.checkKeel();
   window?.webContents.send(EVENT_CHANNELS.appChanged);
@@ -140,7 +143,7 @@ async function main(): Promise<void> {
 
   await probeClaude(runtime, log);
   if (smoke && SMOKE_PATH_ENABLED) {
-    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme: applyTheme, metrics: () => services.metrics(), quit: () => app.quit() });
+    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme: applyTheme, metrics: () => services.metrics(), quit: () => app.quit(), updates });
   }
   else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
 }
@@ -327,7 +330,9 @@ async function startUpdates(dataDir: string, log: Logger, currentWindow: () => B
     userData: dataDir,
     version: app.getVersion(),
     arch: process.arch,
-    netFetch: (url: string) => net.fetch(url, { cache: 'no-store' }),
+    netFetch: (url: string, signal?: AbortSignal) => net.fetch(url, { cache: 'no-store', signal: signal ?? null }),
+    overrides: UPDATE_OVERRIDES,
+    installFailure: await takeInstallFailure(path.join(dataDir, INSTALL_FAILURE_FILE), log),
   };
   const updates = updateControls({
     makeUpdater: (onChange) => new Updater(updaterDeps(host, { onChange, log })),
@@ -524,14 +529,21 @@ function denyAllPermissionRequests(): void {
 }
 
 
-function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<UpdateControls, 'swapIfRequested'>, log: Logger): void {
+function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<UpdateControls, 'installPaths'>, failureFile: string, log: Logger): void {
   const handler = beforeQuitHandler({
     closeAll: () => {
       log('app.quit_running', { running: sessions.runningCount() });
       return sessions.closeAll();
     },
-    beforeExit: async () => {
-      const outcome = await swapThenRelaunch(() => updates.swapIfRequested(), () => app.relaunch());
+    beforeExit: async (sessionsClosed) => {
+      const outcome = await installOnExit(sessionsClosed, {
+        installPaths: () => updates.installPaths(),
+        spawnHelper: (args) => spawnDetachedHelper(args, log),
+        appPid: process.pid,
+        failureFile,
+        opener: UPDATE_OVERRIDES.opener,
+        log,
+      });
       log('update.quit_outcome', { outcome });
     },
     exit: (code) => app.exit(code),

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -12,22 +13,26 @@ import {
   bodyChunks,
   canWrite,
   fetchOver,
+  installOnExit,
   removeLeftoversBeside,
   runTool,
-  swapThenRelaunch,
+  spawnDetachedHelper,
   updatePlace,
   updaterDeps,
   type UpdaterHost,
 } from '../src/main/update/electronUpdater.ts';
-import { RELEASE_FEED, RELEASE_KEYS } from '../src/main/update/releaseKeys.ts';
+import { BUNDLE_OPENER, INSTALL_FAILURE_FILE, takeInstallFailure } from '../src/main/update/installHelper.ts';
+import { RELEASE_FEED, RELEASE_KEYS, updateOverrides } from '../src/main/update/releaseKeys.ts';
 import { FIRST_CHECK_DELAY_MS, RECHECK_INTERVAL_MS, startUpdateSchedule } from '../src/main/update/schedule.ts';
 import { updateControls, type UpdaterLike } from '../src/main/update/updateControls.ts';
 import { zipNameFor } from '../src/main/update/manifest.ts';
-import { Updater, type SwapOutcome } from '../src/main/update/updater.ts';
+import { Updater, type InstallPaths } from '../src/main/update/updater.ts';
 import { BUNDLE_ID, makeBundle, zipOf } from './helpers/fakeBundle.ts';
 
 const ED25519_KEY_BASE64 = /^[A-Za-z0-9+/]{43}=$/;
 const FEED = 'https://downloads.example/releases';
+const POLL_MS = 100;
+const HELPER_WAIT_MS = 10_000;
 
 function tempDir(): string {
   return realpathSync(mkdtempSync(path.join(os.tmpdir(), 'binnacle-update-wiring-')));
@@ -59,6 +64,8 @@ function host(overrides: Partial<UpdaterHost> = {}): UpdaterHost {
     version: '0.1.0',
     arch: 'arm64',
     netFetch: async () => ({ status: 404, body: null }),
+    overrides: updateOverrides(false, {}),
+    installFailure: null,
     ...overrides,
   };
 }
@@ -109,6 +116,21 @@ test('the response body is read chunk by chunk, an absent body is empty, and sto
   const result = await fetchSmall(fetchUrl, 'https://downloads.example/update.json', 10);
   assert.deepEqual(result, { kind: 'failed', reason: 'too_large', detail: 'more than 10 bytes' });
   assert.deepEqual(tooLarge, ['cancelled']);
+});
+
+test('a body that is never read is cancelled when its request is aborted, as after a refused status', async () => {
+  const cancelled: string[] = [];
+  const abort = new AbortController();
+  const fetchUrl = fetchOver(async () => ({ status: 404, body: streamOf([Buffer.from('not found')], cancelled) }));
+  const fetched = await fetchUrl('https://downloads.example/update.json', abort.signal);
+  assert.equal(fetched.status, 404);
+  abort.abort();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(cancelled, ['cancelled']);
+  const refused = await fetchSmall(fetchOver(async () => ({ status: 500, body: streamOf([Buffer.from('error page')], cancelled) })), 'https://downloads.example/update.json', 64);
+  assert.deepEqual(refused, { kind: 'failed', reason: 'http_status', detail: '500' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(cancelled, ['cancelled', 'cancelled']);
 });
 
 test('the fetch adapter passes the status and the url through unchanged', async () => {
@@ -162,14 +184,6 @@ test('leftovers beside the app are removed and logged only when the app can upda
   assert.deepEqual(logged.at(-1), ['update.leftovers_not_removed', { parent: '/x', message: 'EACCES' }]);
 });
 
-test('the app relaunches only when the new bundle was swapped in', async () => {
-  for (const [outcome, relaunches] of [['swapped', 1], ['failed', 0], ['nothing_to_install', 0]] as Array<[SwapOutcome, number]>) {
-    let relaunched = 0;
-    assert.equal(await swapThenRelaunch(async () => outcome, () => void relaunched++), outcome);
-    assert.equal(relaunched, relaunches, outcome);
-  }
-});
-
 function fakeTimer() {
   const pending: Array<{ run: () => void; delayMs: number }> = [];
   return {
@@ -208,7 +222,7 @@ function fakeUpdater(initial: UpdateState) {
     state: () => state,
     check: async () => void calls.push('check'),
     requestInstallOnQuit: () => state.phase === 'ready',
-    swapIfRequested: async () => 'nothing_to_install',
+    installPaths: async () => null,
   };
   return {
     calls,
@@ -249,7 +263,7 @@ test('a manual check runs even with automatic checks off, and install quits only
   assert.deepEqual(logged, ['update.install_requested']);
 });
 
-test('through the adapter, a signed release is fetched as web streams, checked with the real ditto, plutil and codesign, staged and swapped in', async () => {
+test('through the adapter, a signed release is fetched as web streams, checked with the real ditto, plutil and codesign, staged, and installed by the detached helper after the app exits', async () => {
   const keys = generateKeyPairSync('ed25519');
   const root = tempDir();
   const applications = path.join(root, 'Applications');
@@ -285,8 +299,145 @@ test('through the adapter, a signed release is fetched as web streams, checked w
   await updater.check();
   assert.deepEqual(updater.state(), { phase: 'ready', version: '0.2.0', notes: 'n' });
   assert.equal(updater.requestInstallOnQuit(), true);
-  let relaunched = 0;
-  assert.equal(await swapThenRelaunch(() => updater.swapIfRequested(), () => void relaunched++), 'swapped');
-  assert.equal(relaunched, 1);
+  const app = spawn('/bin/sleep', ['1'], { stdio: 'ignore' });
+  const opened = path.join(root, 'opened.txt');
+  const opener = path.join(root, 'opener.sh');
+  writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > "${opened}"\n`, { mode: 0o755 });
+  const outcome = await installOnExit(true, {
+    installPaths: () => updater.installPaths(),
+    spawnHelper: (args) => spawnDetachedHelper(args, () => undefined),
+    appPid: app.pid!,
+    failureFile: path.join(root, INSTALL_FAILURE_FILE),
+    opener,
+    log: () => undefined,
+  });
+  assert.equal(outcome, 'helper_started');
+  assert.match(readFileSync(path.join(bundle, 'Contents', 'MacOS', 'binnacle'), 'utf8'), /echo 0\.1\.0/);
+  assert.ok(await eventually(() => existsSync(opened), HELPER_WAIT_MS));
+  assert.equal(app.exitCode, 0);
+  assert.equal(readFileSync(opened, 'utf8'), bundle);
   assert.match(readFileSync(path.join(bundle, 'Contents', 'MacOS', 'binnacle'), 'utf8'), /echo 0\.2\.0/);
+  assert.equal(existsSync(path.join(root, INSTALL_FAILURE_FILE)), false);
+});
+
+async function eventually(condition: () => boolean, timeoutMs: number): Promise<boolean> {
+  for (let waited = 0; waited < timeoutMs; waited += POLL_MS) {
+    if (condition()) return true;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+  return condition();
+}
+
+test('at quit, the helper starts only after the sessions closed cleanly and only when there is something to install', async () => {
+  const paths: InstallPaths = { installed: '/Applications/binnacle.app', staged: '/Applications/.binnacle-update-a1/binnacle.app', previous: '/Applications/.binnacle-previous.app' };
+  const spawned: string[][] = [];
+  const logged: string[] = [];
+  let asked = 0;
+  const deps = (found: InstallPaths | null) => ({
+    installPaths: async () => {
+      asked++;
+      return found;
+    },
+    spawnHelper: (args: string[]) => void spawned.push(args),
+    appPid: 4242,
+    failureFile: '/Users/owner/Library/Application Support/binnacle/update-install-failed.txt',
+    opener: BUNDLE_OPENER,
+    log: (event: string) => void logged.push(event),
+  });
+  assert.equal(await installOnExit(false, deps(paths)), 'sessions_not_closed');
+  assert.equal(asked, 0);
+  assert.equal(await installOnExit(true, deps(null)), 'nothing_to_install');
+  assert.equal(spawned.length, 0);
+  assert.equal(await installOnExit(true, deps(paths)), 'helper_started');
+  assert.deepEqual(spawned.map((args) => args.slice(3)), [['4242', paths.installed, paths.staged, paths.previous, '/Users/owner/Library/Application Support/binnacle/update-install-failed.txt', '/usr/bin/open']]);
+  assert.deepEqual(logged, ['update.install_skipped', 'update.helper_started']);
+});
+
+test('the install failure the helper left is read once, deleted, and named only by a known word; a broken file never throws', async () => {
+  const dir = tempDir();
+  const file = path.join(dir, INSTALL_FAILURE_FILE);
+  const logged: Array<[string, Record<string, unknown> | undefined]> = [];
+  const log = (event: string, fields?: Record<string, unknown>) => void logged.push([event, fields]);
+  assert.equal(await takeInstallFailure(file, log), null);
+  assert.equal(logged.length, 0);
+  const cases: Array<[string, string]> = [['still_running\n', 'still_running'], ['old_not_moved', 'old_not_moved'], ['new_not_moved\n', 'new_not_moved'], ['rm -rf ~', 'unknown'], ['', 'unknown']];
+  for (const [written, reason] of cases) {
+    writeFileSync(file, written);
+    assert.equal(await takeInstallFailure(file, log), reason, written);
+    assert.equal(existsSync(file), false, written);
+  }
+  mkdirSync(file);
+  assert.equal(await takeInstallFailure(file, log), null);
+  assert.equal(logged.at(-1)![0], 'update.install_failure_unread');
+});
+
+test('outside a smoke build the feed, keys, opener and http rule are fixed whatever the environment says', () => {
+  const hostile = {
+    BINNACLE_SMOKE_UPDATE_FEED: 'http://127.0.0.1:8765/releases',
+    BINNACLE_SMOKE_UPDATE_KEY: 'A'.repeat(43) + '=',
+    BINNACLE_SMOKE_UPDATE_OPENER: '/tmp/evil.sh',
+  };
+  assert.deepEqual(updateOverrides(false, hostile), { feedBase: RELEASE_FEED, releaseKeys: RELEASE_KEYS, opener: '/usr/bin/open', allowLoopbackHttp: false });
+  assert.deepEqual(updateOverrides(true, hostile), { feedBase: 'http://127.0.0.1:8765/releases', releaseKeys: ['A'.repeat(43) + '='], opener: '/tmp/evil.sh', allowLoopbackHttp: true });
+  const malformed = { BINNACLE_SMOKE_UPDATE_FEED: 'http://127.0.0.1:1@evil.example', BINNACLE_SMOKE_UPDATE_KEY: 'short', BINNACLE_SMOKE_UPDATE_OPENER: 'open' };
+  assert.deepEqual(updateOverrides(true, malformed), { feedBase: RELEASE_FEED, releaseKeys: RELEASE_KEYS, opener: '/usr/bin/open', allowLoopbackHttp: false });
+  assert.deepEqual(updateOverrides(true, { BINNACLE_SMOKE_UPDATE_FEED: 'https://evil.example/releases' }).feedBase, RELEASE_FEED);
+});
+
+test('nothing in main relaunches the app: the helper outside it opens the new version', () => {
+  const mainDir = new URL('../src/main/', import.meta.url);
+  const files = (readdirSync(mainDir, { recursive: true, encoding: 'utf8' }) as string[]).filter((file) => file.endsWith('.ts'));
+  assert.ok(files.length > 30);
+  for (const file of files) assert.doesNotMatch(readFileSync(new URL(file, mainDir), 'utf8'), /relaunch/, file);
+});
+
+test('the smoke step update starts one check, waits up to 120 s for ready or failed, logs the state, and installs through the same path as Restart to Update', () => {
+  const smoke = readFileSync(new URL('../src/main/smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /const SMOKE_STEPS = \[[^\]]*'update'\] as const;/);
+  assert.ok(smoke.includes("    else if (request.step === 'update') await updateScenario(context);"));
+  assert.ok(smoke.includes('const UPDATE_SETTLE_TIMEOUT_MS = 120_000;'));
+  const scenario = smoke.slice(smoke.indexOf('async function updateScenario('), smoke.indexOf('async function persistedScenario('));
+  assert.deepEqual([...scenario.matchAll(/log\('(smoke\.[a-z_]+)'/g)].map((match) => match[1]), ['smoke.update_view', 'smoke.update_state', 'smoke.update_not_ready', 'smoke.update_install']);
+  assert.ok(scenario.includes('  void updates.check();'));
+  assert.ok(scenario.includes("waitFor(() => ['ready', 'failed'].includes(updates.view().state.phase), UPDATE_SETTLE_TIMEOUT_MS)"));
+  assert.ok(scenario.includes('requested: updates.install()'));
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.ok(main.includes("quit: () => app.quit(), updates });"));
+  const startup = readFileSync(new URL('../src/main/startup.ts', import.meta.url), 'utf8');
+  assert.ok(startup.includes('    updateInstall: async () => (await ready()).updates.install(),'));
+});
+
+test('in a smoke build the loopback feed, its key and the last install failure reach the updater, and outside one the same environment fetches nothing', async () => {
+  const keys = generateKeyPairSync('ed25519');
+  const key = keys.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
+  const feed = 'http://127.0.0.1:8765/releases';
+  const env = { BINNACLE_SMOKE_UPDATE_FEED: feed, BINNACLE_SMOKE_UPDATE_KEY: key, BINNACLE_SMOKE_UPDATE_OPENER: '/bin/echo' };
+  const root = tempDir();
+  const bundle = makeBundle(path.join(root, 'Applications'), '0.1.0');
+  const zipName = zipNameFor('0.2.0', 'arm64');
+  const zip = readFileSync(zipOf(makeBundle(path.join(root, 'release'), '0.2.0'), path.join(root, zipName)));
+  const manifest = Buffer.from(JSON.stringify({ format: 1, bundleId: BUNDLE_ID, version: '0.2.0', arch: 'arm64', notes: 'n', zip: { name: zipName, size: zip.byteLength, sha512: createHash('sha512').update(zip).digest('hex') } }));
+  const served = new Map<string, Uint8Array>([
+    [`${feed}/latest/download/update.json`, manifest],
+    [`${feed}/latest/download/update.json.sig`, Buffer.from(sign(null, manifest, keys.privateKey).toString('base64'))],
+    [`${feed}/download/v0.2.0/${zipName}`, zip],
+  ]);
+  const asked: string[] = [];
+  const netFetch = async (url: string) => {
+    asked.push(url);
+    const body = served.get(url);
+    return body === undefined ? { status: 404, body: null } : { status: 200, body: streamOf([body]) };
+  };
+  const smokeHost = host({ isPackaged: true, execPath: path.join(bundle, 'Contents', 'MacOS', 'binnacle'), userData: path.join(root, 'userData'), netFetch, overrides: updateOverrides(true, env), installFailure: 'still_running' });
+  const updater = new Updater(updaterDeps(smokeHost, { onChange: () => undefined, log: () => undefined }));
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'install', reason: 'still_running' });
+  await updater.check();
+  assert.deepEqual(updater.state(), { phase: 'ready', version: '0.2.0', notes: 'n' });
+  assert.deepEqual(asked, [...served.keys()]);
+
+  asked.length = 0;
+  const shipped = new Updater(updaterDeps({ ...smokeHost, overrides: updateOverrides(false, env), installFailure: null }, { onChange: () => undefined, log: () => undefined }));
+  assert.deepEqual(shipped.state(), { phase: 'off', reason: 'no_release_key' });
+  await shipped.check();
+  assert.deepEqual(asked, []);
 });

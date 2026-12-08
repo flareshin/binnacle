@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { UpdateState } from '../src/shared/update.ts';
 import { installPlace } from '../src/main/update/bundle.ts';
 import type { FetchUrl } from '../src/main/update/download.ts';
+import { HELPER_SHELL, installHelperArgs } from '../src/main/update/installHelper.ts';
 import { zipNameFor } from '../src/main/update/manifest.ts';
 import { Updater, type UpdaterDeps } from '../src/main/update/updater.ts';
 import { BUNDLE_ID, makeBundle, runTool, zipOf } from './helpers/fakeBundle.ts';
@@ -66,7 +68,15 @@ function installed(version = '0.1.0') {
   return { root, applications, bundle, states, logged, deps, runs };
 }
 
-test('a newer signed release is fetched, checked, staged beside the app, and swapped in only when the owner asked and the app is quitting', async () => {
+const NO_SUCH_PID = 2 ** 22 + 1;
+
+function runHelper(root: string, paths: { installed: string; staged: string; previous: string }): void {
+  const opener = path.join(root, 'opener.sh');
+  writeFileSync(opener, '#!/bin/sh\n', { mode: 0o755 });
+  execFileSync(HELPER_SHELL, installHelperArgs({ appPid: NO_SUCH_PID, ...paths, failureFile: path.join(root, 'failed.txt'), opener }), { stdio: 'ignore' });
+}
+
+test('a newer signed release is fetched, checked, staged beside the app, and handed to the install helper only when the owner asked and the app is quitting', async () => {
   const app = installed();
   const updater = new Updater(app.deps(feed(release(app.root, '0.2.0'))));
   assert.deepEqual(updater.state(), { phase: 'idle', checkedAt: null, foundNothing: false });
@@ -77,12 +87,40 @@ test('a newer signed release is fetched, checked, staged beside the app, and swa
   assert.deepEqual(readdirSync(app.applications).sort(), ['.binnacle-update-a1', 'binnacle.app']);
   assert.equal(existsSync(path.join(app.root, 'userData', 'updates')), false);
   assert.match(app.runs(), /echo 0\.1\.0/);
-  assert.equal(await updater.swapIfRequested(), 'nothing_to_install');
-  assert.match(app.runs(), /echo 0\.1\.0/);
+  assert.equal(await updater.installPaths(), null);
   assert.equal(updater.requestInstallOnQuit(), true);
-  assert.equal(await updater.swapIfRequested(), 'swapped');
+  const paths = await updater.installPaths();
+  const staged = path.join(app.applications, '.binnacle-update-a1', 'binnacle.app');
+  assert.deepEqual(paths, { installed: app.bundle, staged, previous: path.join(app.applications, '.binnacle-previous.app') });
+  assert.match(app.runs(), /echo 0\.1\.0/);
+  runHelper(app.root, paths!);
   assert.match(app.runs(), /echo 0\.2\.0/);
-  assert.ok(app.logged.includes('update.ready') && app.logged.includes('update.swapped'));
+  assert.ok(app.logged.includes('update.ready'));
+});
+
+test('a staged bundle changed after staging is refused at quit: the update shows as failed at install and nothing is handed over', async () => {
+  const app = installed();
+  const updater = new Updater(app.deps(feed(release(app.root, '0.2.0'))));
+  await updater.check();
+  assert.equal(updater.requestInstallOnQuit(), true);
+  appendFileSync(path.join(app.applications, '.binnacle-update-a1', 'binnacle.app', 'Contents', 'MacOS', 'binnacle'), 'echo planted\n');
+  assert.equal(await updater.installPaths(), null);
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'install', reason: 'signature_broken' });
+  assert.deepEqual(app.states.at(-1), { phase: 'failed', step: 'install', reason: 'signature_broken' });
+  assert.equal(updater.requestInstallOnQuit(), false);
+  assert.equal(await updater.installPaths(), null);
+  assert.match(app.runs(), /echo 0\.1\.0/);
+});
+
+test('an install that failed last time starts the updater in that failure, a later check proceeds from it, and off still wins', async () => {
+  const app = installed();
+  const updater = new Updater(app.deps(feed(release(app.root, '0.2.0')), { installFailure: 'new_not_moved' }));
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'install', reason: 'new_not_moved' });
+  await updater.check();
+  assert.deepEqual(updater.state(), { phase: 'ready', version: '0.2.0', notes: 'What changed in 0.2.0.' });
+  const off = new Updater(app.deps(feed(null), { installFailure: 'still_running', place: { kind: 'unsupported', reason: 'development_build' } }));
+  assert.deepEqual(off.state(), { phase: 'off', reason: 'development_build' });
+  assert.deepEqual(new Updater(app.deps(feed(null), { installFailure: null })).state(), { phase: 'idle', checkedAt: null, foundNothing: false });
 });
 
 test('a tampered zip, a manifest signed by someone else, a downgrade and a zip holding another version each leave the installed app as it was', async () => {
@@ -102,7 +140,7 @@ test('a tampered zip, a manifest signed by someone else, a downgrade and a zip h
     assert.equal(state.phase, phase, name);
     if (state.phase === 'failed') assert.ok(state.reason.includes(reason!), `${name}: ${state.reason}`);
     assert.equal(updater.requestInstallOnQuit(), false, name);
-    assert.equal(await updater.swapIfRequested(), 'nothing_to_install', name);
+    assert.equal(await updater.installPaths(), null, name);
     assert.match(app.runs(), /echo 0\.1\.0/, name);
     assert.deepEqual(readdirSync(app.applications), ['binnacle.app'], name);
   }

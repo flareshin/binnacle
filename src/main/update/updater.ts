@@ -1,9 +1,9 @@
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import type { UpdateState } from '../../shared/update.ts';
+import type { UpdateState, UpdateStep } from '../../shared/update.ts';
 import type { Logger } from '../log.ts';
-import { stageBundle, swapBundles, STAGING_PREFIX, type InstallPlace, type RunTool } from './bundle.ts';
-import { downloadVerified, fetchSmall, type DownloadResult, type FetchUrl } from './download.ts';
+import { checkStagedBundle, PREVIOUS_BUNDLE_NAME, stageBundle, STAGING_PREFIX, type InstallPlace, type RunTool } from './bundle.ts';
+import { DEFAULT_FETCH_RULES, downloadVerified, fetchSmall, type DownloadResult, type FetchRules, type FetchUrl } from './download.ts';
 import { judgeManifest, MAX_MANIFEST_BYTES, type RunningApp, type UpdateManifest } from './manifest.ts';
 
 export const MANIFEST_NAME = 'update.json';
@@ -24,9 +24,15 @@ export interface UpdaterDeps {
   newId: () => string;
   onChange: (state: UpdateState) => void;
   log: Logger;
+  fetchRules?: FetchRules;
+  installFailure?: string | null;
 }
 
-export type SwapOutcome = 'swapped' | 'nothing_to_install' | 'failed';
+export interface InstallPaths {
+  installed: string;
+  staged: string;
+  previous: string;
+}
 
 export class Updater {
   readonly #deps: UpdaterDeps;
@@ -61,25 +67,26 @@ export class Updater {
     return true;
   }
 
-  async swapIfRequested(): Promise<SwapOutcome> {
-    const { place, log } = this.#deps;
-    if (!this.#installOnQuit || this.#staged === null || place.kind !== 'ok') return 'nothing_to_install';
-    try {
-      await swapBundles(place.bundle, this.#staged);
-    } catch (error) {
-      log('update.swap_failed', { message: error instanceof Error ? error.message : String(error) });
+  async installPaths(): Promise<InstallPaths | null> {
+    const { place, run, running } = this.#deps;
+    const staged = this.#staged;
+    if (!this.#installOnQuit || staged === null || place.kind !== 'ok' || this.#state.phase !== 'ready') return null;
+    const failure = await checkStagedBundle(staged, { bundleId: running.bundleId, version: this.#state.version }, run);
+    if (failure !== null) {
       this.#installOnQuit = false;
-      return 'failed';
+      this.#staged = null;
+      this.#fail('install', failure);
+      return null;
     }
-    log('update.swapped', { bundle: place.bundle });
-    return 'swapped';
+    return { installed: place.bundle, staged, previous: path.join(place.parent, PREVIOUS_BUNDLE_NAME) };
   }
 
   async #checkAndStage(parent: string): Promise<void> {
     const { feedBase, fetchUrl, releaseKeys, running, now } = this.#deps;
-    const manifestBytes = await fetchSmall(fetchUrl, `${feedBase}/latest/download/${MANIFEST_NAME}`, MAX_MANIFEST_BYTES);
+    const rules = this.#fetchRules();
+    const manifestBytes = await fetchSmall(fetchUrl, `${feedBase}/latest/download/${MANIFEST_NAME}`, MAX_MANIFEST_BYTES, rules);
     if ('kind' in manifestBytes) return this.#feedUnreachable(manifestBytes);
-    const signature = await fetchSmall(fetchUrl, `${feedBase}/latest/download/${SIGNATURE_NAME}`, MAX_SIGNATURE_BYTES);
+    const signature = await fetchSmall(fetchUrl, `${feedBase}/latest/download/${SIGNATURE_NAME}`, MAX_SIGNATURE_BYTES, rules);
     if ('kind' in signature) return this.#feedUnreachable(signature);
     const verdict = judgeManifest(manifestBytes, Buffer.from(signature).toString('utf8'), releaseKeys, running);
     if (verdict.kind === 'refused') return this.#fail('verify', verdict.reason);
@@ -98,7 +105,7 @@ export class Updater {
       if (receivedBytes - reported < PROGRESS_STEP_BYTES && receivedBytes !== manifest.zipSize) return;
       reported = receivedBytes;
       this.#set({ phase: 'downloading', version: manifest.version, receivedBytes, totalBytes: manifest.zipSize });
-    });
+    }, this.#fetchRules());
     if (saved.kind === 'failed') return this.#fail('download', `${saved.reason}: ${saved.detail}`);
     const staged = await stageBundle(zipFile, path.join(parent, `${STAGING_PREFIX}${newId()}`), { bundleId: running.bundleId, version: manifest.version }, run);
     await rm(downloadDir, { recursive: true, force: true });
@@ -114,7 +121,11 @@ export class Updater {
     this.#fail('check', `${result.reason}: ${result.detail}`);
   }
 
-  #fail(step: 'check' | 'download' | 'verify', reason: string): void {
+  #fetchRules(): FetchRules {
+    return this.#deps.fetchRules ?? DEFAULT_FETCH_RULES;
+  }
+
+  #fail(step: UpdateStep, reason: string): void {
     this.#deps.log('update.failed', { step, reason });
     this.#set({ phase: 'failed', step, reason });
   }
@@ -128,5 +139,6 @@ export class Updater {
 function initialState(deps: UpdaterDeps): UpdateState {
   if (deps.place.kind === 'unsupported') return { phase: 'off', reason: deps.place.reason };
   if (deps.releaseKeys.length === 0) return { phase: 'off', reason: 'no_release_key' };
+  if (deps.installFailure) return { phase: 'failed', step: 'install', reason: deps.installFailure };
   return { phase: 'idle', checkedAt: null, foundNothing: false };
 }

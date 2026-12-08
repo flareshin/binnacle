@@ -1,6 +1,11 @@
+import { readFile, rm } from 'node:fs/promises';
+import type { Logger } from '../log.ts';
+
 export const HELPER_SHELL = '/bin/sh';
 export const BUNDLE_OPENER = '/usr/bin/open';
-export const INSTALL_FAILURE_FILE = 'install-failed.txt';
+export const INSTALL_FAILURE_FILE = 'update-install-failed.txt';
+export const INSTALL_FAILURE_REASONS = ['still_running', 'old_not_moved', 'new_not_moved'] as const;
+export const UNKNOWN_INSTALL_FAILURE = 'unknown';
 const HELPER_NAME = 'binnacle-update';
 const EXIT_POLLS = 300;
 
@@ -28,4 +33,23 @@ export interface InstallPlan {
 
 export function installHelperArgs(plan: InstallPlan): string[] {
   return ['-c', INSTALL_SCRIPT, HELPER_NAME, String(plan.appPid), plan.installed, plan.staged, plan.previous, plan.failureFile, plan.opener];
+}
+
+export async function takeInstallFailure(file: string, log: Logger): Promise<string | null> {
+  let text: string;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log('update.install_failure_unread', { file, message: messageOf(error) });
+    return null;
+  }
+  await rm(file, { force: true }).catch((error: unknown) => log('update.install_failure_not_removed', { file, message: messageOf(error) }));
+  const word = text.trim();
+  const reason = (INSTALL_FAILURE_REASONS as readonly string[]).includes(word) ? word : UNKNOWN_INSTALL_FAILURE;
+  log('update.install_failed_last_time', { reason });
+  return reason;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

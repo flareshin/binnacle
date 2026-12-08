@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { UPDATE_OFF_TEXT, type UpdateOffReason, type UpdateState } from '../src/shared/update.ts';
-import { checkNowDisabled, readyBannerText, restartWarningText, updateStatusText } from '../src/renderer/state/updateText.ts';
+import { INSTALL_FAILURE_REASONS, UNKNOWN_INSTALL_FAILURE } from '../src/main/update/installHelper.ts';
+import { checkNowDisabled, INSTALL_FAILURE_TEXT, readyBannerText, restartWarningText, updateStatusText } from '../src/renderer/state/updateText.ts';
 
 function status(state: UpdateState): string {
   return updateStatusText({ runningVersion: '0.1.0', automatic: true, state });
@@ -54,4 +55,14 @@ test('the main window shows the ready banner with Restart to Update and Later as
     app,
     /<span>\{readyBannerText\(readyUpdate\.version\)\}<\/span>\n {14}\{restartWarning !== null && <span>\{restartWarning\}<\/span>\}\n {12}<\/span>\n {12}<button type="button" className="link-btn" onClick=\{restartToUpdate\}>\n {14}Restart to Update\n {12}<\/button>\n {12}<button type="button" className="link-btn" onClick=\{\(\) => setUpdateBannerLaterAt\(updateChanges\)\}>\n {14}Later\n/,
   );
+});
+
+test('every install failure main can report has its own sentence, and a failed re-check at quit names its reason', () => {
+  for (const reason of [...INSTALL_FAILURE_REASONS, UNKNOWN_INSTALL_FAILURE]) assert.ok(INSTALL_FAILURE_TEXT.has(reason), reason);
+  assert.equal(status({ phase: 'failed', step: 'install', reason: 'still_running' }), 'The update could not be installed: binnacle was still running.');
+  assert.equal(status({ phase: 'failed', step: 'install', reason: 'old_not_moved' }), 'The update could not be installed: the installed app could not be moved aside, so it was left as it was.');
+  assert.equal(status({ phase: 'failed', step: 'install', reason: 'new_not_moved' }), 'The update could not be installed: the new version could not be moved into place, so the installed app was put back.');
+  assert.equal(status({ phase: 'failed', step: 'install', reason: 'unknown' }), 'The update could not be installed.');
+  assert.equal(status({ phase: 'failed', step: 'install', reason: 'signature_broken' }), 'The update could not be installed: the downloaded version failed its check (signature_broken).');
+  assert.equal(status({ phase: 'failed', step: 'install', reason: 'constructor' }), 'The update could not be installed: the downloaded version failed its check (constructor).');
 });
