@@ -132,7 +132,7 @@ export function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params:
     return Promise.resolve({ ok: false, code: 'refused', stderr: error instanceof Error ? error.message : String(error) });
   }
   return new Promise((resolve) => {
-    execFile(GIT_BINARY, argv, { cwd, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(GIT_BINARY, argv, { cwd, env: { ...env }, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) resolve({ ok: false, code: error.code ?? null, stderr: String(stderr) });
       else resolve({ ok: true, stdout: String(stdout) });
     });

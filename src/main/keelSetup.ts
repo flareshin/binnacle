@@ -62,7 +62,7 @@ export type CommandRunner = (file: string, args: readonly string[], env: SpawnEn
 
 export const execSetupCommand: CommandRunner = (file, args, env) =>
   new Promise((resolve) => {
-    execFile(file, [...args], { env, timeout: SETUP_COMMAND_TIMEOUT_MS, maxBuffer: SETUP_COMMAND_MAX_OUTPUT_BYTES }, (error, stdout) => {
+    execFile(file, [...args], { env: { ...env }, timeout: SETUP_COMMAND_TIMEOUT_MS, maxBuffer: SETUP_COMMAND_MAX_OUTPUT_BYTES }, (error, stdout) => {
       const out = String(stdout);
       if (!error) return resolve({ exitCode: 0, stdout: out });
       if (typeof error.code === 'number') return resolve({ exitCode: error.code, stdout: out });

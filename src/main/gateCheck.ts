@@ -87,7 +87,7 @@ function firstLine(text: string): string {
 
 export const execKeel: KeelRunner = (keelPath, args, env, signal) =>
   new Promise((resolve) => {
-    execFile(keelPath, [...args], { env, timeout: KEEL_TIMEOUT_MS, maxBuffer: KEEL_MAX_OUTPUT_BYTES, signal }, (error, stdout, stderr) => {
+    execFile(keelPath, [...args], { env: { ...env }, timeout: KEEL_TIMEOUT_MS, maxBuffer: KEEL_MAX_OUTPUT_BYTES, signal }, (error, stdout, stderr) => {
       const out = String(stdout);
       const err = String(stderr);
       if (!error) return resolve({ exitCode: 0, stdout: out, stderr: err });
