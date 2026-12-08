@@ -152,7 +152,7 @@ Other commands:
 
 ## Status
 
-Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat is built and tested but has not yet run a full live turn in a packaged build. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
+Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat answered a one-line prompt in a packaged build during a scripted hands-on pass ([docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md)); that pass made no tool call, so it did not exercise the permission card. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
 ## Documentation
 
