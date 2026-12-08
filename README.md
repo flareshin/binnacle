@@ -132,6 +132,8 @@ npm install
 npm run dev
 ```
 
+`npm run dev` builds first, because the window loads the built renderer from `dist/renderer`, not a dev server. Rerun it to see a renderer change.
+
 Other commands:
 
 | Command | What it does |
