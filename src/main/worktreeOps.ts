@@ -1,6 +1,7 @@
 import type { BaseBranchList, BaseBranches, RemoveWorktreeResult } from '../shared/ipc.ts';
 import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts';
-import { isBranchName, isWorktreeFolder, type GitResult, type GitRunner } from './git.ts';
+import { isBranchName } from '../shared/refName.ts';
+import { isWorktreeFolder, type GitResult, type GitRunner } from './git.ts';
 
 const REMOTE_PREFIX = 'refs/remotes/';
 const LOCAL_PREFIX = 'refs/heads/';

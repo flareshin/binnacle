@@ -212,6 +212,7 @@ export class KeelSetup {
     const detection = await this.#deps.probe();
     this.#last = { detection, checkedAt: this.#deps.now().toISOString() };
     this.#registry = registryView(this.#deps.readRegistry());
+    if (!detection.missing && detection.checks.every((check) => check.ok)) this.#deps.markSeen();
     this.#deps.log('keel.setup', {
       missing: detection.missing,
       status: detection.status,

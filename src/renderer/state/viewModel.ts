@@ -1,6 +1,6 @@
 import type { ChatAuth } from '../../shared/auth.ts';
 import type { ChatItemKind } from '../../shared/chat.ts';
-import type { SessionState, SessionView, SettingsFinding, StartRefusal } from '../../shared/ipc.ts';
+import type { ProjectView, SessionState, SessionView, SettingsFinding, StartRefusal, WorktreeView } from '../../shared/ipc.ts';
 import type {
   DataDirEntry,
   GateBadge,
@@ -133,10 +133,27 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
 }
 
 const NO_RETRY_TEXT = 'No Retry and no automatic restart. After fixing the file, open a new session.';
-const CONFIRM_THEN_NEW_SESSION_TEXT = 'No Retry and no automatic restart. Confirm the value in the sheet binnacle opened, or change the file, then open a new session.';
+const CONFIRM_THEN_NEW_SESSION_TEXT = 'No Retry and no automatic restart. Confirm the value in the confirmation sheet, or change the file, then open a new session.';
 
 export function settingsNextStepText(finding: SettingsFinding): string {
   return finding.kind === 'plugin_dirs_unconfirmed' || finding.kind === 'credential_helper_unconfirmed' ? CONFIRM_THEN_NEW_SESSION_TEXT : NO_RETRY_TEXT;
+}
+
+export interface PendingConfirmations {
+  pluginDirs: { file: string; value: string } | null;
+  credentialHelper: { file: string; key: string } | null;
+}
+
+export function refusalAwaitsConfirmation(refusal: StartRefusal, pending: PendingConfirmations): boolean {
+  if (refusal.kind !== 'settings') return false;
+  const finding = refusal.finding;
+  if (finding.kind === 'plugin_dirs_unconfirmed') return pending.pluginDirs?.file === finding.file && pending.pluginDirs.value === finding.value;
+  if (finding.kind === 'credential_helper_unconfirmed') return pending.credentialHelper?.file === finding.file && pending.credentialHelper.key === finding.key;
+  return false;
+}
+
+export function worktreeOnBranch(projects: readonly ProjectView[], projectId: string, branch: string): WorktreeView | null {
+  return projects.find((project) => project.id === projectId)?.worktrees.find((worktree) => worktree.branch === branch) ?? null;
 }
 
 export function canCreateSession(

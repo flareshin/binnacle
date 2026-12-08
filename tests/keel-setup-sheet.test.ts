@@ -6,7 +6,7 @@ import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { worktreeBadge, type GateView } from '../src/shared/gate.ts';
 import type { BinaryView } from '../src/shared/ipc.ts';
-import { KEEL_DRIFT_BADGE, KEEL_LESS_BADGE, KEEL_LINK_DRIFT_CHIP, KEEL_NOT_INSTALLED_CHIP, KEEL_UPDATE_CHIP, keelLessBadge, type KeelCheckView, type KeelSetupView } from '../src/shared/keelSetup.ts';
+import { KEEL_DRIFT_BADGE, KEEL_LESS_BADGE, KEEL_LINK_DRIFT_CHIP, KEEL_NOT_INSTALLED_CHIP, KEEL_UPDATE_CHIP, keelLessBadge, keelSheetOpensUnasked, type KeelCheckView, type KeelSetupView } from '../src/shared/keelSetup.ts';
 import { badgeParts } from '../src/renderer/state/gateText.ts';
 import { GATE_BADGE_CODES } from '../src/renderer/state/viewModel.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -86,7 +86,7 @@ test('the buttons come in the brief order with Install first, focused while keel
   const html = renderSheet(readView());
   const buttons = [...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text);
   assert.deepEqual(buttons, ['Install keel', 'Copy commands', 'Check again', 'Continue without keel']);
-  assert.match(html, /<button[^>]*autofocus=""[^>]*>Install keel</);
+  assert.match(html, /<button[^>]*data-initial-focus=""[^>]*>Install keel</);
   assert.match(html, /role="status"/);
 });
 
@@ -98,7 +98,7 @@ test('the sheet shows the UTC time main sent as the local clock time of the chec
 test('with every check passing the sheet shows no install text, commands or buttons, only Check again and Close; while keel is missing a dev build offers no Install', () => {
   const installed = renderSheet(readView(INSTALLED));
   assert.deepEqual([...installed.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text), ['Check again', 'Close']);
-  assert.match(installed, /<button[^>]*autofocus=""[^>]*>Close</);
+  assert.match(installed, /<button[^>]*data-initial-focus=""[^>]*>Close</);
   assert.doesNotMatch(installed, /keel-commands|git clone|Install keel|Copy commands|packaged app|Continue without keel/);
   assert.match(renderSheet(readView()), /class="keel-commands"[^>]*>git clone/);
   const dev = renderSheet(readView({ installAvailable: false }));
@@ -194,4 +194,12 @@ test('keel that runs with one listed check failing does not read as all passed a
   assert.match(html, /keel runs, but a check below did not pass\./);
   assert.match(html, /class="keel-commands"[^>]*>git clone/);
   assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text), ['Install keel', 'Copy commands', 'Check again', 'Close']);
+});
+
+test('the sheet opens unasked while keel is missing, and on a first run only when a check failed; a healthy keel and a dismissed sheet stay closed', () => {
+  assert.equal(keelSheetOpensUnasked(readView({ firstRun: false })), true);
+  assert.equal(keelSheetOpensUnasked(readView({ ...INSTALLED, firstRun: true })), false);
+  assert.equal(keelSheetOpensUnasked(readView({ missing: false, status: 'installed', firstRun: true })), true);
+  assert.equal(keelSheetOpensUnasked(readView({ missing: false, status: 'installed', firstRun: false })), false);
+  assert.equal(keelSheetOpensUnasked(readView({ dismissed: true })), false);
 });

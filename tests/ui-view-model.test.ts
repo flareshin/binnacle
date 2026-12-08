@@ -123,6 +123,6 @@ test('trust tiers, data dir changes and the memory warning follow their threshol
 test('a session refused over unconfirmed plugin directories says to confirm the value, not to fix the file, and does not claim an earlier confirmation', () => {
   const pending = { kind: 'plugin_dirs_unconfirmed', file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins' } as const;
   assert.equal(refusalText({ kind: 'settings', finding: pending }).detail, 'CLAUDE_CODE_PLUGIN_DIRS in /Users/o/.claude/settings.json is not a value you confirmed');
-  assert.equal(settingsNextStepText(pending), 'No Retry and no automatic restart. Confirm the value in the sheet binnacle opened, or change the file, then open a new session.');
+  assert.equal(settingsNextStepText(pending), 'No Retry and no automatic restart. Confirm the value in the confirmation sheet, or change the file, then open a new session.');
   assert.equal(settingsNextStepText({ kind: 'forbidden_env', file: '/wt/.claude/settings.local.json', variable: 'NODE_OPTIONS' }), 'No Retry and no automatic restart. After fixing the file, open a new session.');
 });

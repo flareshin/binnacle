@@ -15,7 +15,7 @@ import {
   type NeedsRow,
   type StageStrip,
 } from '../state/deliveryView.ts';
-import { CHECKING_TEXT, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+import { CHECKING_TEXT, MERGE_READINESS_TOOLTIP, UNGATED_NOTE } from '../state/gateText.ts';
 import { AgentCrab } from './AgentCrab.tsx';
 import { describedTip } from './Tooltip.tsx';
 import { sessionTabMark } from '../state/viewModel.ts';
@@ -69,7 +69,7 @@ function Stages({ strip }: { strip: StageStrip }) {
       <div className="gp-section-title">STAGES</div>
       {strip.kind === 'checking' && <div className="gp-detail">{CHECKING_TEXT}</div>}
       {strip.kind === 'unknown' && <div className="gp-detail">unknown: {strip.detail}</div>}
-      {strip.kind === 'ungated' && <div className="gp-detail">ungated: this repo is not in keel&apos;s registry</div>}
+      {strip.kind === 'ungated' && <div className="gp-detail">{UNGATED_NOTE}</div>}
       {strip.kind === 'stages' && (
         <>
           <ol className="gp-list">

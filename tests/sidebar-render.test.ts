@@ -61,3 +61,29 @@ test('a session title is escaped as text, never rendered as markup', () => {
   assert.doesNotMatch(html, /<img/);
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
 });
+
+test('a project with only its own folder says no other worktrees exist yet, and a gate badge explains itself on hover', () => {
+  const ignore = () => {};
+  const html = renderToStaticMarkup(
+    createElement(Sidebar, {
+      projects: [{ ...PROJECT, worktrees: [PROJECT.worktrees[0]] }],
+      sessions: [],
+      worktreeTitles: {},
+      selectedWorktreeId: 'w1',
+      addProjectError: null,
+      gates: new Map([['w1', { worktreeId: 'w1', git: null, checking: false, checkedAt: null, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } }]]),
+      keelLessBadge: null,
+      queue: [],
+      showUnread: [],
+      approvalError: null,
+      onOpenApproval: ignore,
+      onSelectWorktree: ignore,
+      onAddProject: ignore,
+      onNewWorktree: ignore,
+      onRemoveWorktree: ignore,
+      onRemoveProject: ignore,
+    }),
+  );
+  assert.match(html, /<span>No other worktrees yet<\/span>/);
+  assert.match(html, /class="gate-badge badge-dim" data-tip="This repo is not in keel&#x27;s registry, so keel does not check its pushes and merges">ungated</);
+});

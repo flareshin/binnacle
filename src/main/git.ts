@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { isBranchName, isRefName } from '../shared/refName.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
@@ -85,8 +86,6 @@ type ParamName = keyof GitParams;
 
 const PLACEHOLDER = /<(branch|path|base|file|commit)>/g;
 const MAX_FILE_PATH_LENGTH = 4096;
-const REF_CHARACTERS = /^[A-Za-z0-9._\/-]+$/;
-const MAX_REF_LENGTH = 200;
 
 export function gitArgv(name: GitCommandName, params: GitParams = {}): string[] {
   if (!Object.hasOwn(GIT_COMMAND_TABLE, name)) throw new Error(`git command not in table: ${String(name)}`);
@@ -121,26 +120,6 @@ export function isCommitId(value: string): boolean {
 
 export function isRepoFilePath(value: string): boolean {
   return value.length > 0 && value.length <= MAX_FILE_PATH_LENGTH && !value.includes('\0') && !value.startsWith('/');
-}
-
-export function isBranchName(value: string): boolean {
-  return isRefName(value) && !value.startsWith('refs/');
-}
-
-export function isRefName(value: string): boolean {
-  return (
-    value.length > 0 &&
-    value.length <= MAX_REF_LENGTH &&
-    REF_CHARACTERS.test(value) &&
-    !value.startsWith('-') &&
-    !value.startsWith('/') &&
-    !value.endsWith('/') &&
-    !value.endsWith('.') &&
-    !value.endsWith('.lock') &&
-    !value.includes('..') &&
-    !value.includes('//') &&
-    !value.split('/').some((part) => part.startsWith('.') || part.startsWith('-'))
-  );
 }
 
 export function isWorktreeFolder(value: string): boolean {

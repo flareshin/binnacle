@@ -707,8 +707,20 @@ test('update opens only the bundled update script with the fixed open -a Termina
   assert.equal(devView.state === 'read' && devView.updateScriptAvailable, false);
 });
 
+test('a check that finds keel healthy ends the first run without a sheet, so a check that fails later is not treated as a first run', async (t) => {
+  const { controller, appState, keel } = controllerFor(t);
+  const healthy = await controller.checkKeel();
+  assert.equal(healthy.state === 'read' && !healthy.firstRun && !healthy.dismissed, true);
+  assert.equal(appState.state().keelSetupSeen, true);
+
+  keel.missing = true;
+  const later = await controller.checkKeel();
+  assert.equal(later.state === 'read' && later.missing && !later.firstRun, true);
+});
+
 test('dismissing the keel sheet marks it seen for later launches and copy goes through main', async (t) => {
   const { controller, appState, keel } = controllerFor(t);
+  keel.missing = true;
   assert.deepEqual(controller.snapshot().keelSetup, { state: 'checking' });
   const view = await controller.checkKeel();
   assert.equal(view.state === 'read' && view.firstRun, true);

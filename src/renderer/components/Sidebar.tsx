@@ -3,7 +3,7 @@ import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
-import { badgeParts, gateBadgeLabel, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
+import { badgeParts, gateBadgeLabel, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
 import { worktreeActivityMark } from '../state/viewModel.ts';
 
@@ -170,7 +170,7 @@ function ProjectGroup({ project, sessions, worktreeTitles, gates, keelLessBadge,
       ))}
       {!project.problem && linkedWorktrees.length === 0 && (
         <div className="empty-wt">
-          <span>No worktrees yet</span>
+          <span>No other worktrees yet</span>
           <button type="button" className="link-btn" onClick={onNewWorktree}>
             + New worktree
           </button>
@@ -218,7 +218,7 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessB
           </span>
         )}
         <span className="wt-badge-line" aria-hidden="true">
-          <span className={`gate-badge badge-${parts.style}`}>
+          <span className={`gate-badge badge-${parts.style}`} {...tip(gateBadgeTip(badge))}>
             {parts.style === 'signed' && '⚿ '}
             {parts.text}
             {parts.starred && (

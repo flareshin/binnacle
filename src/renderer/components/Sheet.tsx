@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
+const INITIAL_FOCUS_ATTRIBUTE = 'data-initial-focus';
+
+export function initialFocus(wanted = true): { autoFocus?: true; [INITIAL_FOCUS_ATTRIBUTE]?: '' } {
+  return wanted ? { autoFocus: true, [INITIAL_FOCUS_ATTRIBUTE]: '' } : {};
+}
+
 interface SheetProps {
   title: string;
   onDismiss: () => void;
@@ -14,7 +20,10 @@ export function Sheet({ title, onDismiss, dismissible = true, children }: SheetP
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+      dialog.querySelector<HTMLElement>(`[${INITIAL_FOCUS_ATTRIBUTE}]`)?.focus();
+    }
     const onCancel = (event: Event) => {
       if (!dismissible) event.preventDefault();
     };

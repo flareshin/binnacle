@@ -1151,6 +1151,10 @@ button.tb-chip.warn[aria-expanded='true'] {
   display: none;
 }
 
+.refusal-panel .btn-ui {
+  align-self: flex-start;
+}
+
 .refusal-panel h2 {
   color: var(--crimson);
   font-size: 15px;

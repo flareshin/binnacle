@@ -19,7 +19,7 @@ import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.t
 import { InstallFailureBanner } from './components/InstallFailureBanner.tsx';
 import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
 import { PreferencesSheet } from './components/PreferencesSheet.tsx';
-import { keelLessBadge as keelLessBadgeFor } from '../shared/keelSetup.ts';
+import { keelLessBadge as keelLessBadgeFor, keelSheetOpensUnasked } from '../shared/keelSetup.ts';
 import { CloseTabSheet, CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { closeTabWarning, type CloseTabWarning } from '../shared/ownerAttention.ts';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -38,7 +38,7 @@ import { paneWidthActions } from './state/paneWidthActions.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { isLiveSession, latestChatAuth } from './state/viewModel.ts';
+import { isLiveSession, latestChatAuth, worktreeOnBranch } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
@@ -228,6 +228,17 @@ export function App({ api }: { api: BinnacleApi }) {
     [sessions],
   );
 
+  const selectCreatedWorktree = useCallback(
+    async (projectId: string, branch: string) => {
+      const latest = await api.snapshot();
+      setSnapshot(latest);
+      setProjects(latest.projects);
+      const created = worktreeOnBranch(latest.projects, projectId, branch);
+      if (created) selectWorktree(created.id);
+    },
+    [api, selectWorktree],
+  );
+
   useEffect(() => setGateExpanded(mode === 'full'), [mode]);
 
   const focusTarget = useCallback((target: NoticeTarget) => {
@@ -375,13 +386,17 @@ export function App({ api }: { api: BinnacleApi }) {
     snapshot?.firstLaunch.dataDirsConfirmed && !pluginDirsSheetOpen && pendingCredentialHelper && credentialHelperDismissed !== pendingCredentialHelperId,
   );
   const keelSetup = snapshot?.keelSetup ?? null;
+  const keelSheetOpenedUnasked = keelSetup?.state === 'read' && keelSheetOpensUnasked(keelSetup);
+  useEffect(() => {
+    if (keelSheetOpenedUnasked) setKeelSheetRequested(true);
+  }, [keelSheetOpenedUnasked]);
   const keelLessBadge = keelLessBadgeFor(keelSetup ?? undefined);
   const keelSheetView =
     snapshot?.firstLaunch.dataDirsConfirmed &&
     !pluginDirsSheetOpen &&
     !credentialHelperSheetOpen &&
     keelSetup?.state === 'read' &&
-    (keelSheetRequested || (!keelSetup.dismissed && (keelSetup.firstRun || keelSetup.missing)))
+    (keelSheetRequested || keelSheetOpenedUnasked)
       ? keelSetup
       : null;
   const preferences = snapshot?.preferences ?? DEFAULT_PREFERENCES;
@@ -540,7 +555,15 @@ export function App({ api }: { api: BinnacleApi }) {
           onClose={() => setCredentialHelperDismissed(pendingCredentialHelperId)}
         />
       )}
-      {sheet?.kind === 'newWorktree' && <NewWorktreeSheet api={api} project={sheet.project} onDone={closeSheet} />}
+      {sheet?.kind === 'newWorktree' && <NewWorktreeSheet
+          api={api}
+          project={sheet.project}
+          onCreated={(branch) => {
+            setSheet(null);
+            void selectCreatedWorktree(sheet.project.id, branch);
+          }}
+          onDone={closeSheet}
+        />}
       {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onDone={closeSheet} />}
       {sheet?.kind === 'removeProject' && (
         <RemoveProjectSheet
@@ -646,6 +669,8 @@ export function App({ api }: { api: BinnacleApi }) {
             sessionCap={snapshot?.sessionCap ?? 0}
             preferences={preferences}
             createError={createError}
+            pendingConfirmations={{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper }}
+            onOpenConfirmation={reopenConfirmSheets}
             newSessionSignal={newSessionSignal}
             newChatSignal={newChatSignal}
             focusSignal={focusSignal}

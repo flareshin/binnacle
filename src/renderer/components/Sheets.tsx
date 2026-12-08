@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
+import { BRANCH_NAME_RULE, isBranchName } from '../../shared/refName.ts';
 import { worktreeFolder } from '../../shared/worktreeFolder.ts';
 import { KEEL_DEFAULT } from '../state/dataDirs.ts';
 import { closeTabText, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
-import { Sheet } from './Sheet.tsx';
+import { initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
 interface DataDirsSheetProps {
@@ -18,7 +19,7 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
   return (
     <Sheet title="Confirm the data directories" onDismiss={() => {}} dismissible={false}>
       <p className="sheet-text">
-        binnacle passes these to every session. They come from the login shell {loginShell.shell} and are untrusted.
+        binnacle passes these to every session. They come from the login shell {loginShell.shell}, whose startup files any program can edit, so check that each one is a folder you expect before you continue.
       </p>
       {loginShell.status === 'failed' && (
         <div className="kv-row">
@@ -41,7 +42,7 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
         <button type="button" className="btn-ui" onClick={onQuit}>
           Quit
         </button>
-        <button type="button" className="btn-ui primary" autoFocus onClick={onUse}>
+        <button type="button" className="btn-ui primary" {...initialFocus()} onClick={onUse}>
           Use these
         </button>
       </div>
@@ -132,7 +133,14 @@ function baseSourceLabel(bases: Extract<BaseBranchList, { ok: true }>): string {
   return bases.source === 'local' ? '(local, no remote)' : '(fetched remote)';
 }
 
-export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; project: ProjectView; onDone: () => void }) {
+interface NewWorktreeSheetProps {
+  api: BinnacleApi;
+  project: ProjectView;
+  onCreated: (branch: string) => void;
+  onDone: () => void;
+}
+
+export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktreeSheetProps) {
   const [bases, setBases] = useState<BaseBranchList | null>(null);
   const [base, setBase] = useState('');
   const [branch, setBranch] = useState('');
@@ -151,11 +159,18 @@ export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; p
     };
   }, [api, project.id]);
 
+  const branchName = branch.trim();
+  const nameIsValid = isBranchName(branchName);
+  const editBranch = (value: string) => {
+    setBranch(value);
+    setError(null);
+  };
+
   const create = async () => {
     setBusy(true);
-    const result = await api.createWorktree(project.id, base, branch.trim());
+    const result = await api.createWorktree(project.id, base, branchName);
     setBusy(false);
-    if (result.ok) onDone();
+    if (result.ok) onCreated(branchName);
     else setError(result.error);
   };
 
@@ -187,11 +202,16 @@ export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; p
           </label>
           <label className="field">
             <span>New branch name</span>
-            <input value={branch} autoFocus spellCheck={false} onChange={(event) => setBranch(event.target.value)} />
+            <input value={branch} {...initialFocus()} spellCheck={false} aria-invalid={branchName !== '' && !nameIsValid} onChange={(event) => editBranch(event.target.value)} />
+            {branchName !== '' && !nameIsValid && (
+              <span className="inline-error">
+                {BRANCH_NAME_RULE}
+              </span>
+            )}
           </label>
           <div className="field">
             <span>Folder</span>
-            <code className="folder-preview">{branch.trim() ? worktreeFolder(project.root, branch.trim()) : '—'}</code>
+            <code className="folder-preview">{nameIsValid ? worktreeFolder(project.root, branchName) : '—'}</code>
           </div>
           {error && (
             <p className="inline-error" role="alert">
@@ -202,7 +222,7 @@ export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; p
             <button type="button" className="btn-ui" onClick={onDone}>
               Cancel
             </button>
-            <button type="submit" className="btn-ui primary" disabled={busy || !branch.trim() || !base}>
+            <button type="submit" className="btn-ui primary" disabled={busy || !nameIsValid || !base}>
               {worktreeActionLabel('create', busy)}
             </button>
           </div>
@@ -210,7 +230,7 @@ export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; p
       )}
       {bases !== null && !bases.ok && (
         <div className="sheet-actions">
-          <button type="button" className="btn-ui" autoFocus onClick={onDone}>
+          <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
             Close
           </button>
         </div>
@@ -269,7 +289,7 @@ export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleAp
       )}
       {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="sheet-actions">
-        <button type="button" className="btn-ui" autoFocus onClick={onDone}>
+        <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
           {blocked ? 'Close' : 'Cancel'}
         </button>
         {!blocked && (
@@ -298,7 +318,7 @@ export function RemoveProjectSheet({ project, runningSessions, onRemove, onDone 
         </div>
       )}
       <div className="sheet-actions">
-        <button type="button" className="btn-ui" autoFocus onClick={onDone}>
+        <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
           Cancel
         </button>
         <button type="button" className="btn-ui danger" onClick={onRemove}>
@@ -314,7 +334,7 @@ export function CloseTabSheet({ session, warning, onClose, onDone }: { session: 
     <Sheet title={`Close tab · ${session.label}`} onDismiss={onDone}>
       <p className="sheet-text">{closeTabText(session.label, warning)}</p>
       <div className="sheet-actions">
-        <button type="button" className="btn-ui" autoFocus onClick={onDone}>
+        <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
           Cancel
         </button>
         <button type="button" className="btn-ui danger" onClick={onClose}>

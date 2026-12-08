@@ -11,7 +11,7 @@ import {
   type KeelStatus,
 } from '../../shared/keelSetup.ts';
 import { clockTime } from '../state/gateText.ts';
-import { Sheet } from './Sheet.tsx';
+import { initialFocus, Sheet } from './Sheet.tsx';
 
 const STATUS_CLEAR_MS = 4000;
 const REPEAT_MARK = ' ';
@@ -101,7 +101,7 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
         )}
         {!everyCheckPassed && (
           <>
-            <button type="button" className="btn-ui primary" autoFocus={view.missing && view.installAvailable} disabled={!view.installAvailable} onClick={() => void install()}>
+            <button type="button" className="btn-ui primary" {...initialFocus(view.missing && view.installAvailable)} disabled={!view.installAvailable} onClick={() => void install()}>
               Install keel
             </button>
             <button type="button" className="btn-ui" onClick={() => void copy()}>
@@ -112,7 +112,7 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
         <button type="button" className="btn-ui" onClick={() => void checkAgain()}>
           Check again
         </button>
-        <button type="button" className="btn-ui" autoFocus={!view.missing || !view.installAvailable} onClick={onDismiss}>
+        <button type="button" className="btn-ui" {...initialFocus(!view.missing || !view.installAvailable)} onClick={onDismiss}>
           {view.missing ? 'Continue without keel' : 'Close'}
         </button>
       </div>

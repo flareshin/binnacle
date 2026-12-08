@@ -24,6 +24,11 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Changed
 
+- The keel sheet no longer opens on first run when every check passed. It still opens when keel is missing, and on first run when a check failed.
+- A new worktree is selected once it is created, and its sheet says which characters a branch name takes while you type, in place of "Invalid branch name" after Create.
+- A project with only its own folder reads "No other worktrees yet".
+- The gate panel says what ungated means, its rows and the sidebar's gate badges explain themselves on hover, and the data directories sheet says what to check.
+- A session refused over an unconfirmed value has a button that opens the confirmation sheet again.
 - An update is installed by a separate helper after binnacle has exited, not by the running app. The staged bundle is checked again at quit, a failed install is shown at the next start, and a stalled download is stopped.
 - The confirmation window can grow to 640 px so its warning lines stay in view, and a plain file extension no longer counts as mixing Hangul and Latin letters.
 - A turn you stopped ends with "Stopped." instead of claude's diagnostic.
@@ -46,6 +51,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Sheets start on the button they mark: the data directories sheet started on Quit and the keel sheet on its first button, because the mark was applied before the sheet opened.
 - Restoring a saved chat could hang startup on certain command markup; it is now read in one pass.
 - A stopped turn stays marked as stopped when any of its interrupts was accepted.
 - A request claude withdrew before it arrived is cancelled at once and shows nothing.

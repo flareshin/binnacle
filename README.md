@@ -105,7 +105,7 @@ In place of steps 2 and 3 you can clear the download mark yourself:
 xattr -dr com.apple.quarantine /Applications/binnacle.app
 ```
 
-On first run binnacle asks you once to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`) and shows the keel setup sheet. Then add a project: any folder that is a git repository.
+On first run binnacle asks you once to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). The keel setup sheet follows only when keel is missing or one of its checks failed; with a healthy keel it stays in the app menu. Then add a project: any folder that is a git repository.
 
 ### Where data lives
 

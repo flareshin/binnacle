@@ -37,3 +37,14 @@ test('while keel is being read the rendered gate panel shows checking… in plac
   assert.match(settled, />recorded</);
   assert.doesNotMatch(settled, /checking…/);
 });
+
+test('an ungated repo says what ungated means, and the risk and gated rows carry their glossary meaning', () => {
+  const ungated = render({ ...gatedView(false), check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, show: { kind: 'not_read' } } as GateView);
+  assert.match(ungated, /ungated: this repo is not in keel&#x27;s registry<div class="gp-detail">keel does not check its pushes and merges, so no review or approval shows here\.<\/div>/);
+  assert.match(ungated, /data-tip="The registry&#x27;s label for how strict keel&#x27;s gate is for this repo"[^>]*><span class="gp-label">risk</);
+  assert.match(ungated, /data-tip="A gated repo is listed in keel&#x27;s registry: keel checks its pushes and merges"[^>]*><span class="gp-label">gated</);
+
+  const gated = render(gatedView(false));
+  assert.doesNotMatch(gated, /keel does not check its pushes and merges/);
+  assert.match(gated, /data-tip="The latest review&#x27;s result: PASS or NEEDS_FIXES"[^>]*><span class="gp-label">review</);
+});

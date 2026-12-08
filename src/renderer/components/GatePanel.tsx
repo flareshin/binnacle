@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { describedTip, tip } from './Tooltip.tsx';
 import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
-import { CHECKING_TEXT, clockTime, commitTip, gateRowValue, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+import { CHECKING_TEXT, clockTime, commitTip, GATE_TERM_TIPS, gateRowValue, MERGE_READINESS_TOOLTIP, UNGATED_MEANING, UNGATED_NOTE } from '../state/gateText.ts';
 
 const Checking = createContext(false);
 
@@ -55,11 +55,16 @@ function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps)
         </div>
       ) : (
         <div className="gp-group">
-          <Row label="risk" value={check.risk ?? '—'} />
-          <Row label="gated" value={check.gated ? 'yes' : 'no'} />
+          <Row label="risk" value={check.risk ?? '—'} tip={GATE_TERM_TIPS.risk} />
+          <Row label="gated" value={check.gated ? 'yes' : 'no'} tip={GATE_TERM_TIPS.gated} />
         </div>
       )}
-      {check.kind === 'read' && !check.gated && <div className="gp-note">ungated: this repo is not in keel&apos;s registry</div>}
+      {check.kind === 'read' && !check.gated && (
+        <div className="gp-note">
+          {UNGATED_NOTE}
+          <div className="gp-detail">{UNGATED_MEANING}</div>
+        </div>
+      )}
       {check.kind === 'read' && check.gated && (
         <>
           <EvidenceRows view={view} />
@@ -125,12 +130,12 @@ function EvidenceRows({ view }: { view: GateView }) {
   }
   return (
     <>
-      <div className="gp-group" aria-label="Signed by the owner">
+      <div className="gp-group" aria-label="Signed by the owner" {...describedTip(GATE_TERM_TIPS.signed)}>
         <SignedRow chain={show.chain} />
       </div>
       <div className="gp-group" aria-label="keel's judgment">
-        <Row label="review" value={show.chain?.verdict ?? 'none'} tone={show.chain?.verdict === 'NEEDS_FIXES' ? 'rose' : undefined} />
-        {show.chain && <Row label="chain" value={show.chain.id} mono />}
+        <Row label="review" value={show.chain?.verdict ?? 'none'} tone={show.chain?.verdict === 'NEEDS_FIXES' ? 'rose' : undefined} tip={GATE_TERM_TIPS.review} />
+        {show.chain && <Row label="chain" value={show.chain.id} mono tip={GATE_TERM_TIPS.chain} />}
         <Row
           label="tests"
           value={show.testsRecorded ? 'recorded' : 'none'}

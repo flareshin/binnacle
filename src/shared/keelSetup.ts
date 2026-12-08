@@ -38,6 +38,11 @@ export type KeelSetupView =
       updateScriptAvailable: boolean;
     };
 
+export function keelSheetOpensUnasked(view: Extract<KeelSetupView, { state: 'read' }>): boolean {
+  if (view.dismissed) return false;
+  return view.missing || (view.firstRun && view.checks.some((check) => !check.ok));
+}
+
 export type KeelInstallResult = { ok: true } | { ok: false; error: string };
 
 export const KEEL_NOT_INSTALLED_CHIP = 'keel: not installed';

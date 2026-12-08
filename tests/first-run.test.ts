@@ -77,10 +77,75 @@ test('the new-session menu and its button share one name, and both items are dis
 test('a refusal over a value the owner has not confirmed tells them to confirm it; any other settings refusal tells them to fix the file', async () => {
   const { RefusalPanel } = await importTsx<{ RefusalPanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/RefusalPanel.tsx');
   const panel = (finding: Record<string, unknown>) => renderToStaticMarkup(createElement(RefusalPanel, { refusal: { kind: 'settings', finding }, visible: true }));
-  const confirm = 'Confirm the value in the sheet binnacle opened, or change the file, then open a new session.';
+  const confirm = 'Confirm the value in the confirmation sheet, or change the file, then open a new session.';
   assert.ok(panel({ kind: 'plugin_dirs_unconfirmed', file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins' }).includes(confirm));
   assert.ok(panel({ kind: 'credential_helper_unconfirmed', file: '/Users/o/.claude/settings.json', key: 'apiKeyHelper' }).includes(`apiKeyHelper in /Users/o/.claude/settings.json is not a value you confirmed</p><p>No Retry and no automatic restart. ${confirm}`));
   const forbidden = panel({ kind: 'forbidden_env', file: '/wt/.claude/settings.local.json', variable: 'NODE_OPTIONS' });
   assert.ok(forbidden.includes('After fixing the file, open a new session.'));
   assert.ok(!forbidden.includes(confirm));
+});
+
+test('a refusal offers the way back to the confirmation sheet only while its own value still waits for confirmation', async () => {
+  const { refusalAwaitsConfirmation } = await import('../src/renderer/state/viewModel.ts');
+  const pluginDirs = { kind: 'settings', finding: { kind: 'plugin_dirs_unconfirmed', file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins' } } as const;
+  const forbidden = { kind: 'settings', finding: { kind: 'forbidden_env', file: '/wt/.claude/settings.local.json', variable: 'NODE_OPTIONS' } } as const;
+
+  const helper = { kind: 'settings', finding: { kind: 'credential_helper_unconfirmed', file: '/Users/o/.claude/settings.json', key: 'apiKeyHelper' } } as const;
+  const samePluginDirs = { file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins' };
+  const sameHelper = { file: '/Users/o/.claude/settings.json', key: 'apiKeyHelper' };
+
+  assert.equal(refusalAwaitsConfirmation(pluginDirs, { pluginDirs: samePluginDirs, credentialHelper: null }), true);
+  assert.equal(refusalAwaitsConfirmation(pluginDirs, { pluginDirs: { ...samePluginDirs, value: '/Users/o/other' }, credentialHelper: null }), false);
+  assert.equal(refusalAwaitsConfirmation(pluginDirs, { pluginDirs: null, credentialHelper: sameHelper }), false);
+  assert.equal(refusalAwaitsConfirmation(helper, { pluginDirs: null, credentialHelper: sameHelper }), true);
+  assert.equal(refusalAwaitsConfirmation(helper, { pluginDirs: samePluginDirs, credentialHelper: { ...sameHelper, key: 'awsAuthRefresh' } }), false);
+  assert.equal(refusalAwaitsConfirmation(forbidden, { pluginDirs: samePluginDirs, credentialHelper: sameHelper }), false);
+});
+
+test('the refusal panel draws the confirmation button only when it is given a way to open the sheet', async () => {
+  const { RefusalPanel } = await importTsx<{ RefusalPanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/RefusalPanel.tsx');
+  const refusal = { kind: 'settings', finding: { kind: 'plugin_dirs_unconfirmed', file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins' } };
+  const buttons = (props: Record<string, unknown>) => [...renderToStaticMarkup(createElement(RefusalPanel, { refusal, visible: true, ...props })).matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]);
+
+  assert.deepEqual(buttons({ onOpenConfirmation: () => {} }), ['Open the confirmation sheet']);
+  assert.deepEqual(buttons({}), []);
+});
+
+test('the data directories sheet starts on Use these and says what to check; the plugin directories sheet marks no button, so it starts on Not now', async () => {
+  const { DataDirsSheet } = await importTsx<{ DataDirsSheet: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const dataDirs = renderToStaticMarkup(createElement(DataDirsSheet, { loginShell: { status: 'read', shell: '/bin/zsh' }, dataDirs: [{ name: 'KEEL_DATA_DIR', used: '/Users/o/.claude', dropped: null }], onUse: () => {}, onQuit: () => {} }));
+  const startsOn = (html: string) => [...html.matchAll(/<button[^>]*data-initial-focus=""[^>]*>([^<]*)</g)].map((match) => match[1]);
+
+  assert.deepEqual(startsOn(dataDirs), ['Use these']);
+  assert.match(dataDirs, /check that each one is a folder you expect before you continue/);
+
+  const pluginDirs = renderToStaticMarkup(createElement(PluginDirsSheet, { file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins', onReview: () => {}, onClose: () => {} }));
+  assert.deepEqual(startsOn(pluginDirs), []);
+  assert.deepEqual([...pluginDirs.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Not now', 'Review in confirmation window…']);
+});
+
+test('the sheets that remove or stop something start on the button that does nothing', async () => {
+  const { RemoveProjectSheet, CloseTabSheet, RemoveWorktreeSheet } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
+  const startsOn = (html: string) => [...html.matchAll(/<button[^>]*data-initial-focus=""[^>]*>([^<]*)</g)].map((match) => match[1]);
+  const ignore = () => {};
+
+  assert.deepEqual(startsOn(renderToStaticMarkup(createElement(RemoveProjectSheet!, { project: { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] }, runningSessions: [], onRemove: ignore, onDone: ignore }))), ['Cancel']);
+  assert.deepEqual(startsOn(renderToStaticMarkup(createElement(CloseTabSheet!, { session: { label: 'Chat 1' }, warning: 'working', onClose: ignore, onDone: ignore }))), ['Cancel']);
+  const removeWorktree = renderToStaticMarkup(createElement(RemoveWorktreeSheet!, { api: { removalPlan: () => new Promise(ignore) }, worktree: { id: 'w2', path: '/repo-feat', branch: 'feat', head: null }, onDone: ignore }));
+  assert.deepEqual(startsOn(removeWorktree), ['Close']);
+});
+
+test('the worktree to select after a create is the one on the new branch in that project, and none while it is not listed', async () => {
+  const { worktreeOnBranch } = await import('../src/renderer/state/viewModel.ts');
+  const main = { id: 'w1', path: '/repo', branch: 'main', head: null };
+  const created = { id: 'w2', path: '/repo-fix-login', branch: 'fix-login', head: null };
+  const projects = [
+    { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [main, created] },
+    { id: 'p2', name: 'docs', root: '/docs', problem: null, worktrees: [{ id: 'w3', path: '/docs-fix-login', branch: 'fix-login', head: null }] },
+  ];
+
+  assert.equal(worktreeOnBranch(projects, 'p1', 'fix-login'), created);
+  assert.equal(worktreeOnBranch(projects, 'p2', 'fix-login')?.id, 'w3');
+  assert.equal(worktreeOnBranch(projects, 'p1', 'not-listed'), null);
+  assert.equal(worktreeOnBranch(projects, 'gone', 'fix-login'), null);
 });

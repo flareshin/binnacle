@@ -4,7 +4,7 @@ import type { BinnacleApi, SessionKind, SessionView, WorktreeOpener } from '../.
 import type { Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { sessionPanelId, sessionTabId, spawnSize, type TerminalSize } from '../state/sessionList.ts';
-import { canCreateSession, isLiveSession } from '../state/viewModel.ts';
+import { canCreateSession, isLiveSession, refusalAwaitsConfirmation, type PendingConfirmations } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { terminalAppearance } from '../terminal/appearance.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
@@ -26,6 +26,7 @@ interface SessionAreaProps {
   sessionCap: number;
   preferences: Preferences;
   createError: string | null;
+  pendingConfirmations: PendingConfirmations;
   newSessionSignal: number;
   newChatSignal: number;
   focusSignal: number;
@@ -36,6 +37,7 @@ interface SessionAreaProps {
   onResumeSession: (sessionId: string, size: TerminalSize) => void;
   onOpenWorktree: (opener: WorktreeOpener) => void;
   onAddProject: () => void;
+  onOpenConfirmation: () => void;
   onDismissError: () => void;
 }
 
@@ -91,7 +93,10 @@ export function SessionArea(props: SessionAreaProps) {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;
           const panelId = sessionPanelId(session.id);
           const tabId = sessionTabId(session.id);
-          if (session.state.phase === 'refused') return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} panelId={panelId} />;
+          if (session.state.phase === 'refused') {
+            const awaitsConfirmation = refusalAwaitsConfirmation(session.state.refusal, props.pendingConfirmations);
+            return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} panelId={panelId} onOpenConfirmation={awaitsConfirmation ? props.onOpenConfirmation : undefined} />;
+          }
           if (session.kind === 'chat') {
             return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={session.resumable === true} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
           }

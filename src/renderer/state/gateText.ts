@@ -4,6 +4,34 @@ import type { GateBadge } from '../../shared/types.ts';
 export const MERGE_READINESS_TOOLTIP = 'merge readiness is not checked by keel yet';
 export const CHECKING_TEXT = 'checking…';
 
+export const GATE_TERM_TIPS = {
+  risk: "The registry's label for how strict keel's gate is for this repo",
+  gated: "A gated repo is listed in keel's registry: keel checks its pushes and merges",
+  signed: 'Your approval of a passed review chain, signed in Terminal.app and confirmed with Touch ID',
+  review: "The latest review's result: PASS or NEEDS_FIXES",
+  chain: 'The id of the review chain: one code review and its follow-up re-reviews',
+} as const;
+
+export const UNGATED_NOTE = "ungated: this repo is not in keel's registry";
+export const UNGATED_MEANING = 'keel does not check its pushes and merges, so no review or approval shows here.';
+
+const BADGE_TIPS: Record<GateBadge, string> = {
+  unknown: 'keel could not be read for this worktree',
+  ungated: "This repo is not in keel's registry, so keel does not check its pushes and merges",
+  NEEDS_FIXES: 'The latest review asks for fixes',
+  'needs approval': 'The review passed and you have not approved it yet',
+  'signed approved': 'keel reports your signed approval',
+  'auto-merge PASS*': 'The review passed in an auto_merge repo, which needs no approval from you',
+  'push-ready*': 'keel evidence check says this worktree is ready to push',
+  'not ready': 'keel evidence check says this worktree is not ready to push',
+  'ungated (keel not installed)': 'keel is not installed, so nothing checks pushes and merges here',
+  'ungated (keel link drift)': "keel's hook links have drifted, so nothing checks pushes and merges here",
+};
+
+export function gateBadgeTip(badge: GateBadge | null): string {
+  return badge === null ? 'Reading keel for this worktree' : BADGE_TIPS[badge];
+}
+
 export function clockTime(iso: string): string {
   const moment = new Date(iso);
   if (Number.isNaN(moment.getTime())) return '--:--';
