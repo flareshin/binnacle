@@ -172,7 +172,7 @@ test('consecutive rows share one group and prose between them starts a new one',
   assert.deepEqual(ownerWindowBlocks(), []);
 });
 
-test('the window height grows by 27 px a row, 16 px a row line wrapped between words or inside a long one, 19 px a prose line and 22 px a wrapped title line, between 180 and 560 px', () => {
+test('the window height grows by 27 px a row, 16 px a row line wrapped between words or inside a long one, 19 px a prose line and 22 px a wrapped title line, between 180 and 640 px', () => {
   const sized = (items: Parameters<typeof ownerWindowBlocks>, message = CONFIRM.message) => ownerWindowHeight({ ...CONFIRM, message, blocks: ownerWindowBlocks(...items) });
   const row = { key: 'value', value: '/bin/helper' };
   const four = [row, row, row, row];
@@ -186,7 +186,7 @@ test('the window height grows by 27 px a row, 16 px a row line wrapped between w
   assert.equal(sized(four, 'x'.repeat(57)) - sized(four), 22);
   assert.ok(sized([...four, { key: 'a-much-longer-key-than-value', value: 'x'.repeat(200) }]) > sized([...four, { key: 'k', value: 'x'.repeat(200) }]));
   assert.ok(sized([...four, { key: 'k'.repeat(120), value: 'v' }]) > sized([...four, row]));
-  assert.equal(sized(Array(40).fill(row)), 560);
+  assert.equal(sized(Array(40).fill(row)), 640);
 });
 
 test('pressing a button answers with its index and closes the window once', async () => {

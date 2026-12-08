@@ -16,6 +16,7 @@ const MIXED_SCRIPT_WARNING = 'A name mixes Hangul and Latin letters. Read it let
 const NAME_SEPARATORS = /[\s/:]+/;
 const HANGUL_SYLLABLE = /[\uAC00-\uD7A3]|[\u1100-\u1112][\u1161-\u1175]/;
 const LATIN_LETTER = /[A-Za-z]/;
+const FILE_EXTENSION = /(?<=.)\.[A-Za-z0-9]{1,8}$/;
 const MAX_REVIEWABLE_CHARS = 1024;
 const HIDDEN_MARK = '[hidden]';
 const FIRST_PRINTABLE = 0x20;
@@ -182,7 +183,7 @@ function reviewWarnings(shown: ReviewText): string[] {
 }
 
 function mixesHangulAndLatin(text: string): boolean {
-  return text.split(NAME_SEPARATORS).some((name) => HANGUL_SYLLABLE.test(name) && LATIN_LETTER.test(name));
+  return text.split(NAME_SEPARATORS).some((name) => HANGUL_SYLLABLE.test(name) && LATIN_LETTER.test(name.replace(FILE_EXTENSION, '')));
 }
 
 function escapedForReview(text: string): ReviewText {

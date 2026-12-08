@@ -395,6 +395,9 @@ test('a name that mixes Hangul and Latin letters gets one warning line, in the f
   const plain = '/Users/owner/.claude/settings.json';
   assert.ok(!lines('/Users/\uc0ac\uc6a9\uc790/\ud55c\uae00 \ud3f4\ub354/.claude/settings.json', '/bin/\ud55c\uae00/helper').includes(warning));
   assert.ok(!lines(plain, '/bin/helper').includes(warning));
+  assert.ok(!lines('/Users/owner/\uc124\uc815.json', '/opt/\ub3c4\uad6c/\uc2a4\ud06c\ub9bd\ud2b8.sh \ubcf4\uace0\uc11c.md').includes(warning));
+  assert.equal(lines(plain, '/opt/\ub514aude.json')[0], warning);
+  assert.equal(lines(plain, '/opt/\ubcf4\uace0\uc11c.m\uc774')[0], warning);
   assert.equal(lines('/Users/owner/.\ub514aude/settings.json', '/bin/helper')[0], warning);
   assert.equal(lines(plain, '/opt/to\uc774s/bin/helper')[0], warning);
   assert.equal(lines(plain, '/opt/\u110b\u1175s/helper')[0], warning);
