@@ -19,6 +19,7 @@ import appCss from '../renderer/styles/app.css?raw';
 import { openApprovalDialog } from './approvalDialog.ts';
 import { askInOwnerWindow } from './ownerWindow.ts';
 import { openOwnerWindow } from './ownerWindowElectron.ts';
+import { keepWindowBackgroundInTheme, windowBackground } from './windowBackground.ts';
 import type { OwnerWindowOptions } from './ownerWindowPage.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
@@ -415,6 +416,7 @@ function createWindow(log: Logger): BrowserWindow {
     minHeight: 560,
     title: 'binnacle',
     titleBarStyle: 'hiddenInset',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: {
       preload: PRELOAD_SCRIPT,
       contextIsolation: true,
@@ -424,6 +426,7 @@ function createWindow(log: Logger): BrowserWindow {
       spellcheck: false,
     },
   });
+  keepWindowBackgroundInTheme(window, nativeTheme);
   const contents = window.webContents;
   contents.setWindowOpenHandler(({ url }) => {
     log('window.open_denied', { url });

@@ -7,6 +7,7 @@ Based on [SCREENS.md](SCREENS.md) and [DESIGN.md](DESIGN.md) v0.5. Rule numbers 
 ## 1. Window & Grid Architecture
 
 - **Full-width macOS desktop frame (`100vw × 100vh`)**: zero side margins at every monitor size (13" laptop to 32" 6K display).
+- **Window background**: the native window is painted in `--bg-app` of the current theme (`windowBackground.ts`, kept equal to the CSS value by a test) and repainted when the theme changes, so the area a resize uncovers before the page redraws is not white in the dark theme.
 - **Title bar (`36px` height)**:
   - Left: macOS traffic lights, the `binnacle` wordmark, and a `DEV BUILD` pill shown only in unpackaged dev builds.
   - Right:
