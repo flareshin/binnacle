@@ -17,7 +17,6 @@ import { binaryCandidates } from './binaries.ts';
 import type { GatedRegistry } from './gatedRegistry.ts';
 import { claudeUserConfigDir, isPlainObject } from './settingsEnv.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
-import { UNSHOWN_CHARS } from './worktreeTitles.ts';
 
 export const KEEL_CHECKOUT = 'git/keel';
 export const JQ_CANDIDATES = ['/opt/homebrew/bin/jq', '/usr/local/bin/jq', '/usr/bin/jq'] as const;
@@ -29,6 +28,7 @@ const SETUP_COMMAND_TIMEOUT_MS = 30_000;
 const SETUP_COMMAND_MAX_OUTPUT_BYTES = 1024 * 1024;
 const LINK_REPORT_MAX_LINES = 6;
 const LINK_REPORT_MAX_LINE_CHARS = 300;
+const LINK_REPORT_UNSHOWN_CHARS = /[\p{C}\p{Zl}\p{Zp}]/gu;
 
 export const KEEL_SETUP_COMMANDS = {
   linkCheck: ['<home>/git/keel/bin/link', '--check'],
@@ -150,8 +150,8 @@ function linkReportedLines(stdout: string): string[] {
 
 function reportedLine(prefix: string, parts: unknown[]): string[] {
   if (!parts.every((part) => typeof part === 'string')) return [];
-  const line = (prefix + parts.join(': ')).replace(UNSHOWN_CHARS, ' ');
-  return [line.length > LINK_REPORT_MAX_LINE_CHARS ? `${line.slice(0, LINK_REPORT_MAX_LINE_CHARS - 1)}…` : line];
+  const chars = [...(prefix + parts.join(': ')).replace(LINK_REPORT_UNSHOWN_CHARS, ' ')];
+  return [chars.length > LINK_REPORT_MAX_LINE_CHARS ? `${chars.slice(0, LINK_REPORT_MAX_LINE_CHARS - 1).join('')}…` : chars.join('')];
 }
 
 function jsonObject(text: string): Record<string, unknown> | null {

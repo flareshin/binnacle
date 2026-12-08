@@ -183,6 +183,11 @@ test('reported lines are capped in number and length and carry no control charac
   assert.ok(hostile![0]!.startsWith('a [31mb c: /p q : xxx'), hostile![0]);
   assert.ok(hostile![0]!.endsWith('…'));
   assert.doesNotMatch(hostile![0]!, /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
+  const unseen = await linkReported(JSON.stringify({ actions: [], problems: [{ kind: 'k\u{e0041}', path: 'p\u00adq\u200dr', detail: 's\u2028t\u2029u\ufff9v\ud800w' }] }));
+  assert.deepEqual(unseen, ['k : p q r: s t u v w']);
+  const astral = await linkReported(JSON.stringify({ actions: [], problems: [{ kind: 'k', path: '/p', detail: '😀'.repeat(400) }] }));
+  assert.equal([...astral![0]!].length, 300);
+  assert.doesNotMatch(astral![0]!, /\p{Cs}/u);
 });
 
 test('only a finished run that exits 1 carries reported lines', async () => {
