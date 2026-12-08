@@ -1,8 +1,13 @@
 import { useEffect, useId, useRef } from 'react';
 import type { SessionKind } from '../../shared/ipc.ts';
+import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
+import { moveRovingFocus } from '../state/rovingFocus.ts';
+import { ariaKeyShortcuts, NEW_SESSION_COMMANDS } from '../state/shortcuts.ts';
 import { describedTip, tip } from './Tooltip.tsx';
 
 const MENU_NAME = 'New session';
+const MENU_ITEM_SELECTOR = '[role="menuitem"]';
+const MENU_KINDS: readonly SessionKind[] = ['terminal', 'chat'];
 
 interface NewSessionMenuProps {
   allowed: boolean;
@@ -14,6 +19,7 @@ interface NewSessionMenuProps {
 export function NewSessionMenu({ allowed, refusedReason, onCreate, closeSignal }: NewSessionMenuProps) {
   const menuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     menuRef.current?.hidePopover?.();
   }, [closeSignal]);
@@ -21,19 +27,63 @@ export function NewSessionMenu({ allowed, refusedReason, onCreate, closeSignal }
     menuRef.current?.hidePopover?.();
     onCreate(kind);
   };
+  const focusFirstItem = () => menuRef.current?.querySelector<HTMLElement>(`${MENU_ITEM_SELECTOR}:not(:disabled)`)?.focus();
+  const closeToButton = () => {
+    menuRef.current?.hidePopover?.();
+    buttonRef.current?.focus();
+  };
 
   return (
     <>
-      <button type="button" className="new-tab-btn" disabled={!allowed} {...(allowed ? tip(MENU_NAME) : describedTip(refusedReason))} aria-label={MENU_NAME} popoverTarget={menuId}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="new-tab-btn"
+        disabled={!allowed}
+        {...(allowed ? tip(MENU_NAME) : describedTip(refusedReason))}
+        aria-label={MENU_NAME}
+        aria-haspopup="menu"
+        popoverTarget={menuId}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          if (menuRef.current?.matches(':popover-open')) focusFirstItem();
+          else event.currentTarget.click();
+        }}
+      >
         +
       </button>
-      <div id={menuId} ref={menuRef} popover="auto" className="new-session-menu" role="menu" aria-label={MENU_NAME}>
-        <button type="button" role="menuitem" aria-label="New Agent Terminal" disabled={!allowed} onClick={() => createFromMenu('terminal')}>
-          <span className="tab-kind" aria-hidden="true">&gt;_</span> New Agent Terminal
-        </button>
-        <button type="button" role="menuitem" aria-label="New Chat" disabled={!allowed} onClick={() => createFromMenu('chat')}>
-          <span className="tab-kind tab-kind-chat" aria-hidden="true">💬</span> New Chat
-        </button>
+      <div
+        id={menuId}
+        ref={menuRef}
+        popover="auto"
+        className="new-session-menu"
+        role="menu"
+        aria-label={MENU_NAME}
+        onToggle={(event) => {
+          if (event.newState === 'open' && buttonRef.current?.matches(':focus-visible')) focusFirstItem();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeToButton();
+            return;
+          }
+          moveRovingFocus(event, MENU_ITEM_SELECTOR, 'vertical');
+        }}
+      >
+        {MENU_KINDS.map((kind) => {
+          const item = MENU_ITEMS[NEW_SESSION_COMMANDS[kind]];
+          return (
+            <button key={kind} type="button" role="menuitem" aria-label={item.label} aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)} tabIndex={-1} disabled={!allowed} onClick={() => createFromMenu(kind)}>
+              {kind === 'chat' ? <span className="tab-kind tab-kind-chat" aria-hidden="true">💬</span> : <span className="tab-kind" aria-hidden="true">&gt;_</span>}
+              <span className="menu-item-label">{item.label}</span>
+              <kbd className="shortcut-hint" aria-hidden="true">
+                {shortcutText(item.accelerator)}
+              </kbd>
+            </button>
+          );
+        })}
       </div>
     </>
   );

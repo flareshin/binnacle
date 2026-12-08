@@ -1,8 +1,9 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { describedTip } from './Tooltip.tsx';
+import { describedTip, tip } from './Tooltip.tsx';
 import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
-import { CHECKING_TEXT, clockTime, gateRowValue, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+import { CHECKING_TEXT, clockTime, commitTip, gateRowValue, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
+import { SIDE_PANEL_ID } from './PanelTabs.tsx';
 
 const Checking = createContext(false);
 
@@ -17,7 +18,7 @@ interface GatePanelProps {
 
 export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, tabs, onClose }: GatePanelProps) {
   return (
-    <aside className="gate-panel" aria-label="Gate" aria-busy={view?.checking ?? false}>
+    <aside className="gate-panel" id={SIDE_PANEL_ID} aria-label="Gate" aria-busy={view?.checking ?? false}>
       {tabs}
       <div className="gp-title-row">
         <div className="gp-section-title">{worktreeName ? `GATE · ${worktreeName}` : 'GATE'}</div>
@@ -32,9 +33,9 @@ export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, t
       ) : view === null || view.check === null ? (
         <div className="placeholder-note">{CHECKING_TEXT}</div>
       ) : (
-        <Checking.Provider value={view.checking}>
+        <Checking value={view.checking}>
           <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} />
-        </Checking.Provider>
+        </Checking>
       )}
     </aside>
   );
@@ -96,7 +97,7 @@ function GitRows({ git }: { git: GitReading }) {
       {git.commits.length > 0 && (
         <ul className="gp-list gp-commits" aria-label="Recent commits">
           {git.commits.map((commit) => (
-            <li key={commit.hash} {...describedTip(commit.committedAt)}>
+            <li key={commit.hash} {...tip(commitTip(commit))} aria-description={commit.committedAt}>
               <span className="mono">{commit.hash}</span> {commit.subject}
             </li>
           ))}

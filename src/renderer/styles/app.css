@@ -76,6 +76,7 @@ button {
   background: none;
   border: none;
   cursor: pointer;
+  user-select: none;
 }
 
 button:disabled {
@@ -148,6 +149,32 @@ dialog.sheet,
   height: 100vh;
   display: flex;
   flex-direction: column;
+  user-select: none;
+}
+
+.chat-scroll,
+.diff-lines,
+.terminal-host,
+.gp-value,
+.gp-list,
+.gp-detail,
+.gp-note,
+.gp-unverified,
+.dv-detail,
+.kv-v,
+.inline-error,
+.diff-failed,
+.stopped-banner,
+.refusal-panel,
+.terminal-footer.error,
+.sheet-text,
+.folder-preview,
+.keel-commands,
+.full-output-text,
+.setup-screen code,
+input,
+textarea {
+  user-select: text;
 }
 
 .titlebar {
@@ -245,16 +272,6 @@ button.tb-chip.warn[aria-expanded='true'] {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-overlay);
   -webkit-app-region: no-drag;
-}
-
-.popover {
-  position: absolute;
-  top: calc(var(--titlebar-height) + 4px);
-  right: 12px;
-  z-index: 50;
-}
-
-.auth-popover {
   margin: 4px 0 0;
   position-area: bottom span-left;
 }
@@ -803,10 +820,30 @@ button.tb-chip.warn[aria-expanded='true'] {
   align-items: center;
   gap: 4px;
   padding: 0 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--border);
+}
+
+.tab-strip {
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab-strip[data-overflow='start'] {
+  mask-image: linear-gradient(to right, transparent, var(--bg-sidebar) 28px);
+}
+
+.tab-strip[data-overflow='end'] {
+  mask-image: linear-gradient(to left, transparent, var(--bg-sidebar) 28px);
+}
+
+.tab-strip[data-overflow='both'] {
+  mask-image: linear-gradient(to right, transparent, var(--bg-sidebar) 28px, var(--bg-sidebar) calc(100% - 28px), transparent);
 }
 
 .session-tab {
@@ -943,9 +980,51 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--text-muted);
 }
 
-.tab-bar .inline-error {
-  margin: 0 0 0 6px;
-  white-space: nowrap;
+.session-error {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 14px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.session-error .inline-error {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.shortcut-hint {
+  margin-left: auto;
+  padding-left: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.empty-actions .btn-ui {
+  display: inline-flex;
+  align-items: center;
+}
+
+.window-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
 }
 
 .new-session-menu {
@@ -1001,10 +1080,17 @@ button.tb-chip.warn[aria-expanded='true'] {
   display: none;
 }
 
+.terminal-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0 0 12px;
+}
+
 .terminal-host {
   flex: 1;
   min-height: 0;
-  padding: 8px 0 0 12px;
 }
 
 .terminal-measure {
@@ -1474,10 +1560,15 @@ button.tb-chip.warn[aria-expanded='true'] {
   overflow-wrap: anywhere;
 }
 
+.chat-dock {
+  position: relative;
+  flex-shrink: 0;
+}
+
 .jump-latest {
   position: absolute;
   right: 24px;
-  bottom: 124px;
+  bottom: calc(100% + 12px);
   padding: 4px 12px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
@@ -1488,6 +1579,18 @@ button.tb-chip.warn[aria-expanded='true'] {
 
 .jump-latest:hover {
   background: var(--bg-hover);
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .chat-composer {
@@ -2278,11 +2381,22 @@ dialog.sheet .inline-error {
   .phase-waiting .tab-mark {
     animation: waiting-pulse 1.6s ease-in-out infinite;
   }
+
+  .act-working,
+  .phase-working .tab-mark {
+    animation: working-spin 2.4s linear infinite;
+  }
 }
 
 @keyframes waiting-pulse {
   50% {
     opacity: 0.45;
+  }
+}
+
+@keyframes working-spin {
+  to {
+    rotate: 1turn;
   }
 }
 
@@ -2891,4 +3005,19 @@ body.owner-window {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.btn-ui:active:not(:disabled),
+.icon-btn:active,
+.new-tab-btn:active:not(:disabled),
+.tab-close:active,
+button.tb-chip:active,
+.answer-chip:active:not(:disabled),
+.panel-tab:active,
+.new-session-menu button:active:not(:disabled),
+.jump-latest:active,
+.rail-toggle:active,
+.diff-file-row:active {
+  background: color-mix(in srgb, var(--text-primary) 10%, var(--bg-elevated));
+  transition-duration: 0s;
 }

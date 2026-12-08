@@ -20,11 +20,13 @@ interface TerminalViewProps {
   preferences: Preferences;
   visible: boolean;
   focusSignal: number;
+  panelId?: string;
+  tabId?: string;
 }
 
 export const RESUME_TERMINAL_LABEL = 'Resume session';
 
-export function TerminalView({ api, router, sessionId, state, resumable, onResume, preferences, visible, focusSignal }: TerminalViewProps) {
+export function TerminalView({ api, router, sessionId, state, resumable, onResume, preferences, visible, focusSignal, panelId, tabId }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
@@ -89,13 +91,15 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
   useFocusOnSignal(focusSignal, visible, () => terminalRef.current?.focus());
 
   return (
-    <div className="terminal-pane" hidden={!visible}>
+    <div className="terminal-pane" hidden={!visible} id={panelId} role={panelId === undefined ? undefined : 'tabpanel'} aria-labelledby={tabId}>
       {state.phase === 'stopped' && (
         <div className="stopped-banner" role="alert">
           ▲ Session stopped by settings watcher · {settingsFindingText(state.finding)}. {settingsNextStepText(state.finding)}
         </div>
       )}
-      <div className="terminal-host" ref={hostRef} />
+      <div className="terminal-frame">
+        <div className="terminal-host" ref={hostRef} />
+      </div>
       {state.phase === 'ended' && (
         <div className="terminal-footer">
           <span>Session ended (exit {state.exitCode})</span>

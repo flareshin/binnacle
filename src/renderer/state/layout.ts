@@ -60,3 +60,15 @@ export function neighborId(ids: readonly string[], current: string | null, step:
   if (index === -1) return ids[step === 1 ? 0 : ids.length - 1]!;
   return ids[(index + step + ids.length) % ids.length]!;
 }
+
+export type ScrollEdges = 'none' | 'start' | 'end' | 'both';
+
+const SCROLL_EDGE_SLACK_PX = 1;
+
+export function scrollEdges(scrollLeft: number, scrollWidth: number, clientWidth: number): ScrollEdges {
+  const hiddenBefore = scrollLeft > SCROLL_EDGE_SLACK_PX;
+  const hiddenAfter = scrollWidth - clientWidth - scrollLeft > SCROLL_EDGE_SLACK_PX;
+  if (hiddenBefore && hiddenAfter) return 'both';
+  if (hiddenBefore) return 'start';
+  return hiddenAfter ? 'end' : 'none';
+}

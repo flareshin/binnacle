@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effortLevelsFor, isChatSend, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, attachmentProblem, defaultModelLabel, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, isAwaitingOwner, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
+import { answeredLine, attachmentProblem, defaultModelLabel, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, isAwaitingOwner, keptAfterSend, outputPreview, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -136,4 +136,33 @@ test('a send request needs text or an image, at most five images, an allowed typ
   assert.equal(isChatSend('hi', [{ mediaType: 'image/png', data: 'A'.repeat((5 * 1024 * 1024 * 4) / 3 - ((5 * 1024 * 1024 * 4) / 3) % 4) }]), true);
   assert.equal(isChatSend('hi', 'iVBORw0KGgo='), false);
   assert.equal(isChatSend('hi', [null]), false);
+});
+
+test('after a send, text typed meanwhile is kept; a refused send puts the submitted text back only into an empty box', () => {
+  assert.equal(keptAfterSend('first', '', true), '');
+  assert.equal(keptAfterSend('first', 'typed meanwhile', true), 'typed meanwhile');
+  assert.equal(keptAfterSend('first', '', false), 'first');
+  assert.equal(keptAfterSend('first', 'typed meanwhile', false), 'typed meanwhile');
+  const png = { mediaType: 'image/png', data: 'iVBORw0KGgo=' };
+  assert.deepEqual(keptAfterSend([png], [], false), [png]);
+  assert.deepEqual(keptAfterSend([png], [], true), []);
+});
+
+test('the working time reads m:ss from the turn start and never goes negative', () => {
+  assert.equal(elapsedText(0), '0:00');
+  assert.equal(elapsedText(999), '0:00');
+  assert.equal(elapsedText(12_400), '0:12');
+  assert.equal(elapsedText(65_000), '1:05');
+  assert.equal(elapsedText(3_725_000), '62:05');
+  assert.equal(elapsedText(-500), '0:00');
+});
+
+test('an empty chat says starting, invites a message only while it can take one, and tells an ended, a restored and a stopped chat apart', () => {
+  assert.equal(emptyChatText('starting', false), 'starting…');
+  assert.equal(emptyChatText('waiting', false), 'Send a message to start.');
+  assert.equal(emptyChatText('working', false), 'Send a message to start.');
+  assert.equal(emptyChatText('ended', true), 'No saved messages to show. Resume chat to go on with this conversation.');
+  assert.equal(emptyChatText('ended', false), 'This chat ended before any message was sent.');
+  assert.equal(emptyChatText('stopped', false), 'This chat stopped before any message was sent.');
+  for (const phase of ['ended', 'stopped', 'error'] as const) assert.doesNotMatch(emptyChatText(phase, false), /Send a message/);
 });

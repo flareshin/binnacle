@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { createElement, type FunctionComponent } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { SessionView } from '../src/shared/ipc.ts';
+import { scrollEdges } from '../src/renderer/state/layout.ts';
+import { rovingTarget } from '../src/renderer/state/rovingFocus.ts';
+import { ariaKeyShortcuts } from '../src/renderer/state/shortcuts.ts';
+import { importTsx } from './helpers/renderTsx.ts';
+
+const { SessionTabBar } = await importTsx<{ SessionTabBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SessionTabBar.tsx');
+const { PanelTabs } = await importTsx<{ PanelTabs: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/PanelTabs.tsx');
+
+const SESSIONS: SessionView[] = [
+  { id: 's1', worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } },
+  { id: 's2', worktreeId: 'w1', kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false } },
+  { id: 's3', worktreeId: 'w2', kind: 'chat', label: 'Chat 2', state: { phase: 'ended', exitCode: 0 } },
+];
+
+function tabBar(props: Record<string, unknown> = {}): string {
+  const ignore = () => {};
+  return renderToStaticMarkup(
+    createElement(SessionTabBar, {
+      tabs: SESSIONS.filter((session) => session.worktreeId === 'w1'),
+      activeSessionId: 's2',
+      worktreeSelected: true,
+      refusedReason: null,
+      createError: null,
+      menuCloseSignal: 0,
+      onCreate: ignore,
+      onSelectSession: ignore,
+      onCloseSession: ignore,
+      onOpenWorktree: ignore,
+      onDismissError: ignore,
+      ...props,
+    }),
+  );
+}
+
+test('arrow keys move along the tabs and wrap, Home and End jump to the ends, and other keys do nothing', () => {
+  assert.equal(rovingTarget('ArrowRight', 0, 3, 'horizontal'), 1);
+  assert.equal(rovingTarget('ArrowRight', 2, 3, 'horizontal'), 0);
+  assert.equal(rovingTarget('ArrowLeft', 0, 3, 'horizontal'), 2);
+  assert.equal(rovingTarget('Home', 2, 3, 'horizontal'), 0);
+  assert.equal(rovingTarget('End', 0, 3, 'horizontal'), 2);
+  assert.equal(rovingTarget('ArrowDown', 0, 3, 'horizontal'), null);
+  assert.equal(rovingTarget('Enter', 0, 3, 'horizontal'), null);
+  assert.equal(rovingTarget('ArrowRight', 0, 0, 'horizontal'), null);
+});
+
+test('in a menu the up and down arrows move and wrap, and the left and right arrows do nothing', () => {
+  assert.equal(rovingTarget('ArrowDown', 0, 2, 'vertical'), 1);
+  assert.equal(rovingTarget('ArrowDown', 1, 2, 'vertical'), 0);
+  assert.equal(rovingTarget('ArrowUp', 0, 2, 'vertical'), 1);
+  assert.equal(rovingTarget('ArrowRight', 0, 2, 'vertical'), null);
+});
+
+test('an arrow pressed on something inside the list that is not one of its items, such as a tab close button, moves nothing', () => {
+  const source = readFileSync(new URL('../src/renderer/state/rovingFocus.ts', import.meta.url), 'utf8');
+  assert.match(source, /const current = items\.indexOf\(event\.target as HTMLElement\);\n  if \(current === -1\) return null;/);
+});
+
+test('a menu accelerator reads as the aria-keyshortcuts names', () => {
+  assert.equal(ariaKeyShortcuts('CmdOrCtrl+T'), 'Meta+T');
+  assert.equal(ariaKeyShortcuts('CmdOrCtrl+Shift+T'), 'Meta+Shift+T');
+  assert.equal(ariaKeyShortcuts('CmdOrCtrl+Alt+Up'), 'Meta+Alt+ArrowUp');
+  assert.equal(ariaKeyShortcuts(null), undefined);
+});
+
+test('the tab strip says which of its edges hides tabs, so the cut edge can fade', () => {
+  assert.equal(scrollEdges(0, 300, 300), 'none');
+  assert.equal(scrollEdges(0, 600, 300), 'end');
+  assert.equal(scrollEdges(300, 600, 300), 'start');
+  assert.equal(scrollEdges(150, 600, 300), 'both');
+  assert.equal(scrollEdges(0.5, 300.5, 300), 'none');
+});
+
+test('the tablist holds only the tabs; the selected tab alone is in the tab order and each names the panel it controls', () => {
+  const html = tabBar();
+  const strip = /<div class="tab-strip" role="tablist" aria-label="Sessions" data-overflow="none">(.*?)<\/div><button[^>]*class="new-tab-btn"/.exec(html);
+  assert.ok(strip, html);
+  assert.deepEqual([...strip[1]!.matchAll(/role="tab" id="([^"]*)" aria-selected="(true|false)" aria-controls="([^"]*)" tabindex="(-?\d)"/g)].map((match) => match.slice(1)), [
+    ['session-tab-s1', 'false', 'session-panel-s1', '-1'],
+    ['session-tab-s2', 'true', 'session-panel-s2', '0'],
+  ]);
+  assert.deepEqual([...strip[1]!.matchAll(/class="tab-close" aria-label="[^"]*" tabindex="(-?\d)"/g)].map((match) => match[1]), ['-1', '0']);
+  assert.doesNotMatch(strip[1]!, /link-btn|cap-tag|inline-error/);
+  const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(area, /<ChatView [^\n]* panelId=\{panelId\} tabId=\{tabId\} \/>/);
+  assert.match(area, /<TerminalView [^\n]* panelId=\{panelId\} tabId=\{tabId\} \/>/);
+  const terminal = readFileSync(new URL('../src/renderer/terminal/TerminalView.tsx', import.meta.url), 'utf8');
+  assert.match(terminal, /<div className="terminal-pane" hidden=\{!visible\} id=\{panelId\} role=\{panelId === undefined \? undefined : 'tabpanel'\} aria-labelledby=\{tabId\}>/);
+});
+
+test('with no tab selected in the worktree, the first tab takes the tab stop so the list stays reachable', () => {
+  assert.match(tabBar({ activeSessionId: null }), /id="session-tab-s1" aria-selected="false" aria-controls="session-panel-s1" tabindex="0"/);
+});
+
+test('a session error is a dismissible alert line under the tab bar, not an item at the end of it', () => {
+  const html = tabBar({ createError: 'Worktree folder is gone' });
+  const bar = html.slice(html.indexOf('<div class="tab-bar">'), html.indexOf('<div class="session-error">'));
+  assert.doesNotMatch(bar, /Worktree folder is gone/);
+  assert.match(html, /<div class="session-error"><p class="inline-error" role="alert">Worktree folder is gone<\/p><button type="button" class="icon-btn" aria-label="Dismiss error" data-tip="Dismiss">×<\/button><\/div>$/);
+  assert.doesNotMatch(tabBar(), /session-error/);
+});
+
+test('an error from one worktree is cleared when another is selected, and the dismiss button clears it', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /useEffect\(\(\) => setCreateError\(null\), \[selectedWorktreeId\]\);/);
+  assert.match(app, /onDismissError=\{\(\) => setCreateError\(null\)\}/);
+});
+
+test('keyboard selection follows focus in both tab lists', () => {
+  const source = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const index = moveRovingFocus\(event, TAB_SELECTOR, 'horizontal'\);\n\s+const session = index === null \? undefined : tabs\[index\];\n\s+if \(session\) onSelectSession\(session\.id\);/);
+  const panelTabs = readFileSync(new URL('../src/renderer/components/PanelTabs.tsx', import.meta.url), 'utf8');
+  assert.match(panelTabs, /const index = moveRovingFocus\(event, '\[role="tab"\]', 'horizontal'\);\n\s+const tab = index === null \? undefined : PANEL_TABS\[index\];\n\s+if \(tab\) onSelect\(tab\);/);
+});
+
+test('the side panel tabs keep one tab stop and point the selected tab at the shown panel', async () => {
+  const html = renderToStaticMarkup(createElement(PanelTabs, { active: 'delivery', onSelect: () => {} }));
+  assert.match(html, /role="tab" aria-selected="false" id="panel-tab-gate" tabindex="-1"/);
+  assert.match(html, /role="tab" aria-selected="true" id="panel-tab-delivery" aria-controls="side-panel" tabindex="0"/);
+  const { GatePanel } = await importTsx<{ GatePanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/GatePanel.tsx');
+  assert.match(renderToStaticMarkup(createElement(GatePanel, { worktreeName: null, view: null, openSessions: [], onJumpToSession: () => {} })), /^<aside class="gate-panel" id="side-panel" aria-label="Gate"/);
+});
+
+test('the shortcut signals create a session through an effect event, not a ref written during render', () => {
+  const source = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const createFromShortcut = useEffectEvent\(\(kind: SessionKind\) => \{\n\s+if \(worktreeSelected && gate\.allowed\) create\(kind\);\n\s+\}\);/);
+  assert.doesNotMatch(source, /\.current = /);
+});

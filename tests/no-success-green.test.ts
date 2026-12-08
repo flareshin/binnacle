@@ -30,6 +30,10 @@ const MEASURED_STATE_RULE = {
   declarations: 'color: var(--green);',
 };
 const MEASURED_STATE_COMPONENT = path.join(RENDERER_DIR, 'components/KeelSetupSheet.tsx');
+const TERMINAL_THEME = path.join(RENDERER_DIR, 'terminal/theme.ts');
+const ANSI_GREEN_SLOT = /^ {2}(?:green|brightGreen): '#[0-9A-F]{6}',\n/gm;
+const ANSI_GREEN_SLOTS_PER_THEME = 2;
+const TERMINAL_THEMES = 2;
 const MEASURED_STATE_CLASS = /\bkeel-check\b/;
 
 function isSaturatedGreen(color: string): boolean {
@@ -43,12 +47,19 @@ function rulesUsingGreen(css: string): Array<{ selectors: string[]; declarations
     .map(([, selectors, declarations]) => ({ selectors: selectors!.split(',').map((selector) => selector.trim()), declarations: declarations!.trim() }));
 }
 
-test('the only saturated green in the renderer is the one green token', () => {
+function withoutAnsiGreenSlots(file: string, source: string): string {
+  if (file !== TERMINAL_THEME) return source;
+  assert.equal(source.match(ANSI_GREEN_SLOT)?.length, ANSI_GREEN_SLOTS_PER_THEME * TERMINAL_THEMES, 'the terminal themes each set the two ANSI green slots and nothing else green');
+  return source.replace(ANSI_GREEN_SLOT, '');
+}
+
+test('the only saturated green in the renderer is the one green token, apart from the ANSI green slots that draw claude output in the terminal', () => {
   const files = rendererFiles(['.css', '.ts', '.tsx']);
   assert.ok(files.length > 5);
+  assert.ok(files.includes(TERMINAL_THEME));
   let declarations = 0;
   for (const file of files) {
-    const source = readFileSync(file, 'utf8');
+    const source = withoutAnsiGreenSlots(file, readFileSync(file, 'utf8'));
     declarations += source.match(new RegExp(GREEN_TOKEN_DECLARATION, 'gm'))?.length ?? 0;
     const outsideToken = source.replace(GREEN_TOKEN_DECLARATION, '').replaceAll(GREEN_TOKEN_USE, '');
     for (const [color] of outsideToken.matchAll(/#[0-9a-fA-F]{6}\b/g)) {

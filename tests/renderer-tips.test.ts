@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { createElement, type FunctionComponent } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { commitTip, worktreeRowTip } from '../src/renderer/state/gateText.ts';
+import { worktreeActionLabel, worktreeRemovalText } from '../src/renderer/state/sheetText.ts';
+import { importTsx } from './helpers/renderTsx.ts';
+
+const { ComposerMenu, composerOptionTip } = await importTsx<{ ComposerMenu: FunctionComponent<Record<string, unknown>>; composerOptionTip: (option: { label: string; detail: string }) => string }>('src/renderer/chat/ComposerMenu.tsx');
+const { Sidebar } = await importTsx<{ Sidebar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sidebar.tsx');
+
+test('a commit tip holds the whole subject and the commit date; a worktree tip holds the whole branch name and the folder', () => {
+  assert.equal(commitTip({ subject: 'fix: keep the draft when a send fails and the box is empty', committedAt: '2026-12-07T10:31:00+09:00' }), 'fix: keep the draft when a send fails and the box is empty\n2026-12-07T10:31:00+09:00');
+  assert.equal(worktreeRowTip('claude/modest-bose-26d946', '/repo/.claude/worktrees/modest-bose-26d946'), 'claude/modest-bose-26d946\n/repo/.claude/worktrees/modest-bose-26d946');
+});
+
+test('a worktree row tip shows the branch and the folder, and the folder stays its accessible description', () => {
+  const ignore = () => {};
+  const html = renderToStaticMarkup(
+    createElement(Sidebar, {
+      projects: [{ id: 'p1', name: 'binnacle', root: '/repo', problem: null, worktrees: [{ id: 'w1', path: '/repo/.claude/worktrees/modest-bose-26d946', branch: 'claude/modest-bose-26d946', head: 'b'.repeat(40) }] }],
+      sessions: [],
+      worktreeTitles: {},
+      selectedWorktreeId: 'w1',
+      addProjectError: null,
+      gates: new Map(),
+      keelLessBadge: null,
+      queue: [],
+      showUnread: [],
+      approvalError: null,
+      onOpenApproval: ignore,
+      onSelectWorktree: ignore,
+      onAddProject: ignore,
+      onNewWorktree: ignore,
+      onRemoveWorktree: ignore,
+      onRemoveProject: ignore,
+    }),
+  );
+  assert.match(html, /class="worktree-row selected"[^>]*data-tip="claude\/modest-bose-26d946\n\/repo\/\.claude\/worktrees\/modest-bose-26d946" aria-description="\/repo\/\.claude\/worktrees\/modest-bose-26d946"/);
+});
+
+test('each composer menu row carries its full text as a tip, since the label and the description are cut with an ellipsis', () => {
+  assert.equal(composerOptionTip({ label: '/review', detail: 'Review the current diff against the base branch' }), '/review\nReview the current diff against the base branch');
+  assert.equal(composerOptionTip({ label: 'src/renderer/chat/ChatView.tsx', detail: '' }), 'src/renderer/chat/ChatView.tsx');
+  const html = renderToStaticMarkup(createElement(ComposerMenu, { id: 'm', label: 'Slash commands', options: [{ key: 'review', label: '/review', detail: 'Review the diff', insert: '/review ' }], activeIndex: 0, note: null, onPick: () => {} }));
+  assert.match(html, /<li id="m-option-0" role="option" aria-selected="true" class="composer-menu-option" data-tip="\/review\nReview the diff">/);
+});
+
+test('the worktree sheets name the running step on their main button and never print an empty branch name', () => {
+  assert.equal(worktreeActionLabel('create', false), 'Create');
+  assert.equal(worktreeActionLabel('create', true), 'Creating…');
+  assert.equal(worktreeActionLabel('remove', false), 'Remove worktree');
+  assert.equal(worktreeActionLabel('remove', true), 'Removing…');
+  assert.equal(worktreeRemovalText('feat-login'), 'The folder is removed; the branch feat-login stays.');
+  assert.equal(worktreeRemovalText(null), 'The folder is removed. No branch is checked out in it.');
+  const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.match(sheets, /disabled=\{busy \|\| !branch\.trim\(\) \|\| !base\}>\n\s+\{worktreeActionLabel\('create', busy\)\}/);
+  assert.match(sheets, /disabled=\{busy\} onClick=\{\(\) => void remove\(\)\}>\n\s+\{worktreeActionLabel\('remove', busy\)\}/);
+  assert.match(sheets, /<p className="sheet-text">\{worktreeRemovalText\(worktree\.branch\)\}<\/p>/);
+});
+
+test('moving through the command palette by keyboard keeps the highlighted row in view', () => {
+  const palette = readFileSync(new URL('../src/renderer/components/CommandPalette.tsx', import.meta.url), 'utf8');
+  assert.match(palette, /useEffect\(\(\) => \{\n\s+listRef\.current\?\.querySelector\('\[aria-selected="true"\]'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\);\n\s+\}, \[activeIndex\]\);/);
+  assert.match(palette, /<ul ref=\{listRef\} id=\{listId\} role="listbox"/);
+});

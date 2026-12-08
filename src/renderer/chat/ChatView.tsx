@@ -14,7 +14,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, imageDataUrl, imageFromDataUrl } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, keptAfterSend, WORKING_TEXT } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 const AT_BOTTOM_SLACK_PX = 24;
@@ -33,12 +33,14 @@ interface ChatViewProps {
   visible: boolean;
   focusSignal: number;
   findSignal: number;
+  panelId?: string;
+  tabId?: string;
 }
 
 export const AUTH_NOT_READ_TEXT = 'claude: sign-in not read yet';
 export const RESUME_CHAT_LABEL = 'Resume chat';
 
-export function ChatView({ api, sessionId, worktreeId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal, findSignal }: ChatViewProps) {
+export function ChatView({ api, sessionId, worktreeId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal, findSignal, panelId, tabId }: ChatViewProps) {
   const live = state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -49,6 +51,8 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   const attachedCount = useRef(0);
   attachedCount.current = images.length;
   const [sendError, setSendError] = useState<string | null>(null);
+  const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
   const [full, setFull] = useState<{ title: string; text: string } | null>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   const rows = useMemo(() => chatRows(items), [items]);
@@ -154,15 +158,26 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
 
   const send = async () => {
     const text = draft;
-    if (text.trim() === '' && images.length === 0) return;
+    const submittedImages = images;
+    if (sendingRef.current || (text.trim() === '' && submittedImages.length === 0)) return;
     if (startsNewConversation(text)) {
       setSendError(NEW_CONVERSATION_REFUSED);
       return;
     }
-    const accepted = await api.chatSend(sessionId, text, images);
+    sendingRef.current = true;
+    setSending(true);
+    setDraft('');
+    setCaret(0);
+    setImages([]);
+    const accepted = await api.chatSend(sessionId, text, submittedImages).catch((error: unknown) => {
+      console.warn(`chat send failed: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    });
+    sendingRef.current = false;
+    setSending(false);
+    setDraft((current) => keptAfterSend(text, current, accepted));
+    setImages((current) => keptAfterSend(submittedImages, current, accepted));
     if (accepted) {
-      setDraft('');
-      setImages((current) => current.filter((image) => !images.includes(image)));
       setSendError(null);
       setAtBottom(true);
     } else setSendError('Not sent: the chat did not take the message.');
@@ -197,7 +212,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   };
 
   return (
-    <div className="chat-pane" hidden={!visible}>
+    <div className="chat-pane" hidden={!visible} id={panelId} role={panelId === undefined ? undefined : 'tabpanel'} aria-labelledby={tabId}>
       {findOpen && (
         <ChatFindBar
           query={findQuery}
@@ -216,7 +231,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
         />
       )}
       <div className="chat-scroll" ref={scrollRef} onScroll={onScroll} role="log" aria-label="Chat messages" aria-live="polite">
-        {items.length === 0 && <p className="chat-empty">{state.phase === 'starting' ? 'starting…' : 'Send a message to start.'}</p>}
+        {items.length === 0 && <p className="chat-empty">{emptyChatText(state.phase, resumable)}</p>}
         <div className="chat-rows" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const row = rows[virtualRow.index];
@@ -233,101 +248,104 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
           })}
         </div>
       </div>
-      {!atBottom && (
-        <button type="button" className="jump-latest" onClick={() => {
-          setAtBottom(true);
-          jumpToLatest();
-        }}>
-          Jump to latest
-        </button>
-      )}
-      {live ? (
-        <div className="chat-composer">
-          <div className="chat-box">
-            {images.length > 0 && (
-              <ul className="chat-attachments" aria-label="Attached images">
-                {images.map((image, index) => (
-                  <li key={`${index}-${image.data.length}`} className="chat-attachment">
-                    <img src={imageDataUrl(image)} alt={`Attached image ${index + 1}`} />
-                    <button type="button" className="icon-btn" aria-label={`Remove image ${index + 1}`} onClick={() => setImages((current) => current.filter((_, position) => position !== index))}>
-                      ×
+      <div className="chat-dock">
+        {!atBottom && (
+          <button type="button" className="jump-latest" onClick={() => {
+            setAtBottom(true);
+            jumpToLatest();
+          }}>
+            Jump to latest
+          </button>
+        )}
+        {state.phase === 'working' && <WorkingStatus />}
+        {live ? (
+          <div className="chat-composer">
+            <div className="chat-box">
+              {images.length > 0 && (
+                <ul className="chat-attachments" aria-label="Attached images">
+                  {images.map((image, index) => (
+                    <li key={`${index}-${image.data.length}`} className="chat-attachment">
+                      <img src={imageDataUrl(image)} alt={`Attached image ${index + 1}`} />
+                      <button type="button" className="icon-btn" aria-label={`Remove image ${index + 1}`} onClick={() => setImages((current) => current.filter((_, position) => position !== index))}>
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {(menuOpen || menuNote !== null) && (
+                <ComposerMenu id={menuId} label={fileMenuOpen ? 'Files' : 'Slash commands'} options={menuOptions} activeIndex={Math.min(menuIndex, menuOptions.length - 1)} note={menuNote} onPick={pick} />
+              )}
+              <textarea
+                ref={inputRef}
+                className="chat-input"
+                aria-label="Message"
+                aria-autocomplete="list"
+                aria-controls={menuOpen ? menuId : undefined}
+                aria-activedescendant={menuOpen ? composerOptionId(menuId, Math.min(menuIndex, menuOptions.length - 1)) : undefined}
+                placeholder="Message… (/ for commands, @ for files)"
+                rows={3}
+                value={draft}
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                  setCaret(event.target.selectionStart);
+                  setMenuClosedForDraft(null);
+                }}
+                onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+                onPaste={(event) => {
+                  const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+                  if (files.length === 0) return;
+                  event.preventDefault();
+                  void attachPasted(files);
+                }}
+                onKeyDown={(event) => {
+                  const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode }, menuOpen ? 'options' : menuNote !== null ? 'note' : 'closed');
+                  if (action === 'none' || action === 'newline') return;
+                  event.preventDefault();
+                  const sendsTypedCommand = action === 'menu-pick' && event.key === 'Enter' && trigger?.kind === 'command' && isWholeCommandTyped(draft, activeOption?.label);
+                  if (action === 'send' || sendsTypedCommand) void send();
+                  else if (action === 'menu-pick') pick(activeOption);
+                  else if (action === 'menu-close') setMenuClosedForDraft(draft);
+                  else setMenuIndex((current) => steppedIndex(Math.min(current, menuOptions.length - 1), menuOptions.length, action === 'menu-next' ? 1 : -1));
+                }}
+              />
+              <div className="chat-box-footer">
+                <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />
+                <div className="chat-composer-actions">
+                  {usage && (
+                    <span className="chat-box-note" {...describedTip(USAGE_TOOLTIP)}>
+                      {usageText(usage)}
+                    </span>
+                  )}
+                  {auth ? <AuthChip auth={auth} /> : <span className="chat-box-note">{AUTH_NOT_READ_TEXT}</span>}
+                  {state.phase === 'working' && (
+                    <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
+                      Stop
                     </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {(menuOpen || menuNote !== null) && (
-              <ComposerMenu id={menuId} label={fileMenuOpen ? 'Files' : 'Slash commands'} options={menuOptions} activeIndex={Math.min(menuIndex, menuOptions.length - 1)} note={menuNote} onPick={pick} />
-            )}
-            <textarea
-              ref={inputRef}
-              className="chat-input"
-              aria-label="Message"
-              aria-autocomplete="list"
-              aria-controls={menuOpen ? menuId : undefined}
-              aria-activedescendant={menuOpen ? composerOptionId(menuId, Math.min(menuIndex, menuOptions.length - 1)) : undefined}
-              placeholder="Message… (/ for commands, @ for files)"
-              rows={3}
-              value={draft}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                setCaret(event.target.selectionStart);
-                setMenuClosedForDraft(null);
-              }}
-              onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-              onPaste={(event) => {
-                const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
-                if (files.length === 0) return;
-                event.preventDefault();
-                void attachPasted(files);
-              }}
-              onKeyDown={(event) => {
-                const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode }, menuOpen ? 'options' : menuNote !== null ? 'note' : 'closed');
-                if (action === 'none' || action === 'newline') return;
-                event.preventDefault();
-                const sendsTypedCommand = action === 'menu-pick' && event.key === 'Enter' && trigger?.kind === 'command' && isWholeCommandTyped(draft, activeOption?.label);
-                if (action === 'send' || sendsTypedCommand) void send();
-                else if (action === 'menu-pick') pick(activeOption);
-                else if (action === 'menu-close') setMenuClosedForDraft(draft);
-                else setMenuIndex((current) => steppedIndex(Math.min(current, menuOptions.length - 1), menuOptions.length, action === 'menu-next' ? 1 : -1));
-              }}
-            />
-            <div className="chat-box-footer">
-              <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />
-              <div className="chat-composer-actions">
-                {usage && (
-                  <span className="chat-box-note" {...describedTip(USAGE_TOOLTIP)}>
-                    {usageText(usage)}
-                  </span>
-                )}
-                {auth ? <AuthChip auth={auth} /> : <span className="chat-box-note">{AUTH_NOT_READ_TEXT}</span>}
-                {state.phase === 'working' && (
-                  <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
-                    Stop
+                  )}
+                  <button type="button" className="btn-ui" onClick={() => void send()} disabled={sending || (draft.trim() === '' && images.length === 0)}>
+                    {sending ? 'Sending…' : 'Send'}
                   </button>
-                )}
-                <button type="button" className="btn-ui" onClick={() => void send()} disabled={draft.trim() === '' && images.length === 0}>
-                  Send
-                </button>
+                </div>
               </div>
             </div>
+            {sendError && (
+              <p className="inline-error" role="alert">
+                {sendError}
+              </p>
+            )}
           </div>
-          {sendError && (
-            <p className="inline-error" role="alert">
-              {sendError}
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="terminal-footer">
-          <span>{state.phase === 'ended' ? 'Chat ended' : 'Chat stopped'} · read-only</span>
-          {resumable && (
-            <button type="button" className="btn-ui" onClick={onResume}>
-              {RESUME_CHAT_LABEL}
-            </button>
-          )}
-        </div>
-      )}
+        ) : (
+          <div className="terminal-footer">
+            <span>{state.phase === 'ended' ? 'Chat ended' : 'Chat stopped'} · read-only</span>
+            {resumable && (
+              <button type="button" className="btn-ui" onClick={onResume}>
+                {RESUME_CHAT_LABEL}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {full && (
         <dialog ref={fullRef} className="full-output" aria-label={full.title} onClose={() => setFull(null)}>
           <header className="full-output-header">
@@ -342,6 +360,25 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
         </dialog>
       )}
     </div>
+  );
+}
+
+const WORKING_TICK_MS = 1000;
+
+function WorkingStatus() {
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(startedAt);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), WORKING_TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <p className="chat-working" aria-live="off">
+      <span className="act-mark act-working" aria-hidden="true">
+        ◌
+      </span>
+      <span>{`${WORKING_TEXT} · ${elapsedText(now - startedAt)}`}</span>
+    </p>
   );
 }
 

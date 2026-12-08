@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ChatItem } from '../src/shared/chat.ts';
+import type { SessionState } from '../src/shared/ipc.ts';
+import { importTsx } from './helpers/renderTsx.ts';
+
+const { ChatView } = await importTsx<{ ChatView: (props: Record<string, unknown>) => unknown }>('src/renderer/chat/ChatView.tsx');
+const SOURCE = readFileSync(new URL('../src/renderer/chat/ChatView.tsx', import.meta.url), 'utf8');
+const MESSAGE: ChatItem = { kind: 'message', id: 'm1', author: 'You', text: 'Run the review.' };
+
+function render(state: SessionState, props: Record<string, unknown> = {}): string {
+  return renderToStaticMarkup(
+    createElement(ChatView as never, { api: {}, sessionId: 's1', worktreeId: 'w1', state, auth: undefined, controls: undefined, usage: undefined, resumable: false, onResume: () => {}, items: [MESSAGE], visible: true, focusSignal: 0, findSignal: 0, ...props }),
+  );
+}
+
+test('while claude works, a quiet status row outside the message log says so with the time since the turn started', () => {
+  const html = render({ phase: 'working' });
+  assert.match(html, /<p class="chat-working" aria-live="off"><span class="act-mark act-working" aria-hidden="true">◌<\/span><span>claude is working · 0:00<\/span><\/p>/);
+  const log = html.slice(html.indexOf('class="chat-scroll"'), html.indexOf('class="chat-dock"'));
+  assert.doesNotMatch(log, /chat-working/);
+  assert.doesNotMatch(render({ phase: 'waiting', estimated: false }), /chat-working/);
+  assert.doesNotMatch(render({ phase: 'ended', exitCode: 0 }), /chat-working/);
+});
+
+test('the working time ticks each second from a timer the row owns, so the message list does not re-render on each tick', () => {
+  assert.match(SOURCE, /function WorkingStatus\(\) \{\n  const \[startedAt\] = useState\(\(\) => Date\.now\(\)\);/);
+  assert.match(SOURCE, /const WORKING_TICK_MS = 1000;/);
+  assert.match(SOURCE, /\{state\.phase === 'working' && <WorkingStatus \/>\}/);
+});
+
+test('an empty ended chat with no composer never invites a message, and a restored one points at Resume chat', () => {
+  const ended = render({ phase: 'ended', exitCode: 0 }, { items: [] });
+  assert.match(ended, /<p class="chat-empty">This chat ended before any message was sent\.<\/p>/);
+  assert.doesNotMatch(ended, /chat-composer/);
+  assert.match(render({ phase: 'ended', exitCode: 0 }, { items: [], resumable: true }), /<p class="chat-empty">No saved messages to show\. Resume chat to go on with this conversation\.<\/p>/);
+  assert.match(render({ phase: 'waiting', estimated: false }, { items: [] }), /<p class="chat-empty">Send a message to start\.<\/p>/);
+});
+
+test('the composer and the ended footer sit in one dock, which the Jump to latest pill is placed against', () => {
+  assert.match(render({ phase: 'waiting', estimated: false }), /<div class="chat-dock"><div class="chat-composer">/);
+  assert.match(render({ phase: 'ended', exitCode: 0 }), /<div class="chat-dock"><div class="terminal-footer">/);
+  assert.match(SOURCE, /<div className="chat-dock">\n\s+\{!atBottom && \(\n\s+<button type="button" className="jump-latest"/);
+});
+
+test('a send locks until the request settles, clears the box at once and puts back what the request did not take', () => {
+  assert.match(SOURCE, /if \(sendingRef\.current \|\| \(text\.trim\(\) === '' && submittedImages\.length === 0\)\) return;/);
+  assert.match(SOURCE, /sendingRef\.current = true;\n\s+setSending\(true\);\n\s+setDraft\(''\);/);
+  assert.match(SOURCE, /\.catch\(\(error: unknown\) => \{[\s\S]*?return false;\n\s+\}\);\n\s+sendingRef\.current = false;\n\s+setSending\(false\);\n\s+setDraft\(\(current\) => keptAfterSend\(text, current, accepted\)\);\n\s+setImages\(\(current\) => keptAfterSend\(submittedImages, current, accepted\)\);/);
+  assert.match(SOURCE, /disabled=\{sending \|\| \(draft\.trim\(\) === '' && images\.length === 0\)\}>\n\s+\{sending \? 'Sending…' : 'Send'\}/);
+  assert.match(render({ phase: 'waiting', estimated: false }), /<button type="button" class="btn-ui" disabled="">Send<\/button>/);
+});
+
+test('a chat named as a tab panel carries the panel id and the id of its tab', () => {
+  assert.match(render({ phase: 'waiting', estimated: false }, { panelId: 'session-panel-s1', tabId: 'session-tab-s1' }), /^<div class="chat-pane" id="session-panel-s1" role="tabpanel" aria-labelledby="session-tab-s1">/);
+});

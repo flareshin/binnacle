@@ -3,7 +3,7 @@ import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
-import { badgeParts, gateBadgeLabel, MERGE_READINESS_TOOLTIP, queueUnreadText } from '../state/gateText.ts';
+import { badgeParts, gateBadgeLabel, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
 import { worktreeActivityMark } from '../state/viewModel.ts';
 
@@ -204,7 +204,8 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessB
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
         aria-label={`${name}, ${activity.label}, ${gateBadgeLabel(badge)}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
-        {...describedTip(worktree.path)}
+        {...tip(worktreeRowTip(name, worktree.path))}
+        aria-description={worktree.path}
         onClick={onSelect}
       >
         <span className="wt-name">⎇ {name}</span>

@@ -67,3 +67,11 @@ export class FitThenAttach {
 export function withoutSession(sessions: readonly SessionView[], sessionId: string): SessionView[] {
   return sessions.some((session) => session.id === sessionId) ? sessions.filter((session) => session.id !== sessionId) : [...sessions];
 }
+
+export function sessionTabId(sessionId: string): string {
+  return `session-tab-${sessionId}`;
+}
+
+export function sessionPanelId(sessionId: string): string {
+  return `session-panel-${sessionId}`;
+}

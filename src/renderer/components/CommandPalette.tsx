@@ -10,6 +10,7 @@ interface CommandPaletteProps {
 
 export function CommandPalette({ entries, onRun, onClose }: CommandPaletteProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -19,6 +20,10 @@ export function CommandPalette({ entries, onRun, onClose }: CommandPaletteProps)
   useEffect(() => {
     dialogRef.current?.showModal();
   }, []);
+
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
 
   const run = (entry: PaletteEntry | undefined) => {
     if (!entry) return;
@@ -62,7 +67,7 @@ export function CommandPalette({ entries, onRun, onClose }: CommandPaletteProps)
           }
         }}
       />
-      <ul id={listId} role="listbox" aria-label="Commands" className="palette-list">
+      <ul ref={listRef} id={listId} role="listbox" aria-label="Commands" className="palette-list">
         {shown.map((entry) => (
           <li key={entry.id} id={`${listId}-${entry.id}`} role="option" aria-selected={entry === active} className="palette-option" onClick={() => run(entry)}>
             <span>{entry.label}</span>

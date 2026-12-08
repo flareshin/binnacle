@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { diffHeaderText, diffLimitText, emptyDiffText, numstatChanged, patchLineKinds, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, DRAWER_MIN_PX } from '../state/layout.ts';
@@ -28,8 +28,10 @@ export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: D
   const expandedRef = useRef<ExpandedFile | null>(null);
   const summaryRef = useRef<DiffSummary | null>(null);
   const drawerRef = useRef<HTMLElement>(null);
-  expandedRef.current = expanded;
-  summaryRef.current = summary;
+  useLayoutEffect(() => {
+    expandedRef.current = expanded;
+    summaryRef.current = summary;
+  }, [expanded, summary]);
 
   const readFile = useCallback(
     async (path: string, full: boolean, request: number) => {

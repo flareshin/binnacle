@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import { worktreeFolder } from '../../shared/worktreeFolder.ts';
 import { KEEL_DEFAULT } from '../state/dataDirs.ts';
+import { worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
@@ -201,7 +202,7 @@ export function NewWorktreeSheet({ api, project, onDone }: { api: BinnacleApi; p
               Cancel
             </button>
             <button type="submit" className="btn-ui primary" disabled={busy || !branch.trim() || !base}>
-              Create
+              {worktreeActionLabel('create', busy)}
             </button>
           </div>
         </form>
@@ -252,7 +253,7 @@ export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleAp
       )}
       {plan?.ok && plan.changedFiles === 0 && error === null && (
         <>
-          <p className="sheet-text">The folder is removed; the branch {worktree.branch ?? ''} stays.</p>
+          <p className="sheet-text">{worktreeRemovalText(worktree.branch)}</p>
           {plan.runningSessions.length > 0 && (
             <div className="sheet-text">
               These sessions stop first:
@@ -272,7 +273,7 @@ export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleAp
         </button>
         {!blocked && (
           <button type="button" className="btn-ui danger" disabled={busy} onClick={() => void remove()}>
-            Remove worktree
+            {worktreeActionLabel('remove', busy)}
           </button>
         )}
       </div>

@@ -1,4 +1,4 @@
-import type { ShowUnread } from '../../shared/gate.ts';
+import type { GitCommit, ShowUnread } from '../../shared/gate.ts';
 import type { GateBadge } from '../../shared/types.ts';
 
 export const MERGE_READINESS_TOOLTIP = 'merge readiness is not checked by keel yet';
@@ -8,6 +8,14 @@ export function clockTime(iso: string): string {
   const moment = new Date(iso);
   if (Number.isNaN(moment.getTime())) return '--:--';
   return `${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`;
+}
+
+export function commitTip(commit: Pick<GitCommit, 'subject' | 'committedAt'>): string {
+  return `${commit.subject}\n${commit.committedAt}`;
+}
+
+export function worktreeRowTip(name: string, path: string): string {
+  return `${name}\n${path}`;
 }
 
 export function gateRowValue<T>(value: T, checking: boolean): T | typeof CHECKING_TEXT {

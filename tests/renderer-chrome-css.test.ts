@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const CSS = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+
+function rule(selector: string): string {
+  const start = CSS.indexOf(`\n${selector} {\n`);
+  assert.notEqual(start, -1, `no rule for ${selector}`);
+  return CSS.slice(start, CSS.indexOf('\n}', start));
+}
+
+function selectorList(declaration: string): string[] {
+  const match = new RegExp(`\\n((?:[^\\n{}]+,\\n)+[^\\n{}]+) \\{\\n  ${declaration.replace(/[()]/g, '\\$&')}\\n\\}`).exec(CSS);
+  assert.ok(match, `no selector list with only ${declaration}`);
+  return match[1]!.split(',\n');
+}
+
+test('the app chrome and every button cannot be selected, so Select All does not paint the whole window', () => {
+  assert.match(rule('.app-window'), /user-select: none;/);
+  assert.match(rule('button'), /user-select: none;/);
+});
+
+test('chat messages, diff lines, the terminal, panel values, error text and inputs stay selectable', () => {
+  const selectable = selectorList('user-select: text;');
+  for (const selector of ['.chat-scroll', '.diff-lines', '.terminal-host', '.gp-value', '.gp-list', '.kv-v', '.inline-error', '.sheet-text', 'input', 'textarea']) {
+    assert.ok(selectable.includes(selector), `${selector} is selectable`);
+  }
+});
+
+test('buttons show a pressed state built from the theme tokens, and the working ring turns unless motion is reduced', () => {
+  const pressed = /\n((?:[^\n{}]+,\n)+[^\n{}]+) \{\n  background: color-mix\(in srgb, var\(--text-primary\) 10%, var\(--bg-elevated\)\);\n  transition-duration: 0s;\n\}/.exec(CSS);
+  assert.ok(pressed, 'no pressed rule');
+  const selectors = pressed[1]!.split(',\n');
+  for (const selector of ['.btn-ui:active:not(:disabled)', '.icon-btn:active', '.new-tab-btn:active:not(:disabled)', '.tab-close:active', 'button.tb-chip:active', '.panel-tab:active']) assert.ok(selectors.includes(selector), selector);
+  for (const selector of selectors) {
+    const hover = CSS.indexOf(`\n${selector.replace(':active', ':hover')}`);
+    assert.notEqual(hover, -1, `${selector} has a hover rule`);
+    assert.ok(hover < pressed.index, `${selector}: the pressed rule comes after the hover rule, so a pressed button that is also hovered shows it`);
+  }
+  const motion = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: no-preference) {'), CSS.indexOf('@keyframes waiting-pulse'));
+  assert.match(motion, /\n  \.act-working,\n  \.phase-working \.tab-mark \{\n    animation: working-spin 2\.4s linear infinite;\n  \}/);
+  assert.match(CSS, /@keyframes working-spin \{\n  to \{\n    rotate: 1turn;\n  \}\n\}/);
+  assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{\n  \*,\n  \*::before,\n  \*::after \{\n    animation: none !important;/);
+});
+
+test('Jump to latest sits a fixed gap above the top of the composer or the ended footer, however tall the composer grows', () => {
+  assert.match(rule('.chat-dock'), /position: relative;/);
+  assert.match(rule('.jump-latest'), /position: absolute;\n  right: 24px;\n  bottom: calc\(100% \+ 12px\);/);
+  assert.doesNotMatch(CSS, /bottom: 124px/);
+});
+
+test('the working row is quiet muted text in the mono note style', () => {
+  assert.match(rule('.chat-working'), /font-size: 11px;\n  color: var\(--text-muted\);/);
+});
+
+test('a session error is its own line under the tab bar, no longer squeezed into the nowrap bar', () => {
+  assert.doesNotMatch(CSS, /\.tab-bar \.inline-error/);
+  assert.match(rule('.session-error'), /border-bottom: 1px solid var\(--border\);/);
+  assert.doesNotMatch(rule('.tab-bar'), /overflow/);
+});

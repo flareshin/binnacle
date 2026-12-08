@@ -2,12 +2,12 @@ export const TAB_SHORTCUT_COUNT = 9;
 
 export const MENU_ITEMS = {
   'toggle-diff': { label: 'Toggle Diff', accelerator: 'CmdOrCtrl+Shift+D' },
-  'toggle-gate-panel': { label: 'Toggle Gate Panel', accelerator: 'CmdOrCtrl+Shift+G' },
+  'toggle-gate-panel': { label: 'Toggle Side Panel', accelerator: 'CmdOrCtrl+Shift+G' },
   'command-palette': { label: 'Command Palette…', accelerator: 'CmdOrCtrl+Shift+P' },
   'find-in-chat': { label: 'Find in Chat…', accelerator: 'CmdOrCtrl+F' },
   'new-session': { label: 'New Agent Terminal', accelerator: 'CmdOrCtrl+T' },
   'new-chat': { label: 'New Chat', accelerator: 'CmdOrCtrl+Shift+T' },
-  'focus-terminal': { label: 'Focus Terminal', accelerator: 'CmdOrCtrl+L' },
+  'focus-terminal': { label: 'Focus Input', accelerator: 'CmdOrCtrl+L' },
   'previous-worktree': { label: 'Previous Worktree', accelerator: 'CmdOrCtrl+Alt+Up' },
   'next-worktree': { label: 'Next Worktree', accelerator: 'CmdOrCtrl+Alt+Down' },
   'open-preferences': { label: 'Settings…', accelerator: 'CmdOrCtrl+,' },

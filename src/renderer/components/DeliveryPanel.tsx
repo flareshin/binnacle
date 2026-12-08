@@ -18,6 +18,7 @@ import {
 } from '../state/deliveryView.ts';
 import { CHECKING_TEXT, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
 import { AgentCrab } from './AgentCrab.tsx';
+import { SIDE_PANEL_ID } from './PanelTabs.tsx';
 import { describedTip } from './Tooltip.tsx';
 import { sessionTabMark } from '../state/viewModel.ts';
 
@@ -42,7 +43,7 @@ export function DeliveryPanel(props: DeliveryPanelProps) {
   const { worktreeId, worktreeName, sessions, activeSessionId, deliveries } = props;
   const activeSession = sessions.find((session) => session.id === activeSessionId) ?? null;
   return (
-    <aside className="gate-panel" aria-label="Delivery">
+    <aside className="gate-panel" id={SIDE_PANEL_ID} aria-label="Delivery">
       {props.tabs}
       <div className="gp-title-row">
         <div className="gp-section-title">{worktreeName ? `DELIVERY · ${worktreeName}` : 'DELIVERY'}</div>

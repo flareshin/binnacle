@@ -1,4 +1,5 @@
 import { isChatImageType, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution } from '../../shared/chat.ts';
+import type { SessionPhase } from '../../shared/ipc.ts';
 
 const IME_PROCESS_KEY_CODE = 229;
 
@@ -32,6 +33,27 @@ export function composerKeyAction(event: ComposerKey, menu: ComposerMenuState = 
 
 export function isImeKey(event: Pick<ComposerKey, 'isComposing' | 'keyCode'>): boolean {
   return event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE;
+}
+
+export function keptAfterSend<T extends string | readonly unknown[]>(submitted: T, current: T, accepted: boolean): T {
+  return !accepted && current.length === 0 ? submitted : current;
+}
+
+export const WORKING_TEXT = 'claude is working';
+
+export function elapsedText(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+export function emptyChatText(phase: SessionPhase, resumable: boolean): string {
+  if (phase === 'starting') return 'starting…';
+  if (phase === 'working' || phase === 'waiting') return 'Send a message to start.';
+  if (resumable) return 'No saved messages to show. Resume chat to go on with this conversation.';
+  if (phase === 'ended') return 'This chat ended before any message was sent.';
+  return 'This chat stopped before any message was sent.';
 }
 
 export function upsertItem(items: readonly ChatItem[], item: ChatItem): ChatItem[] {

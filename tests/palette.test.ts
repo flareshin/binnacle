@@ -20,8 +20,8 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['New Chat', '⇧⌘T'],
     ['Find in Chat…', '⌘F'],
     ['Toggle Diff', '⇧⌘D'],
-    ['Toggle Gate Panel', '⇧⌘G'],
-    ['Focus Terminal', '⌘L'],
+    ['Toggle Side Panel', '⇧⌘G'],
+    ['Focus Input', '⌘L'],
     ['Previous Worktree', '⌥⌘↑'],
     ['Next Worktree', '⌥⌘↓'],
     ['Settings…', '⌘,'],
@@ -47,7 +47,7 @@ test('no palette entry approves, pushes, merges, removes or closes anything: eve
 test('every typed word must appear in the label, in any order and case', () => {
   const entries = paletteEntries(PROJECTS, SESSIONS);
   assert.deepEqual(matchingEntries(entries, 'main WEB').map((entry) => entry.label), ['Go to worktree: web-app / main', 'Go to tab: Chat 1 in web-app / main']);
-  assert.deepEqual(matchingEntries(entries, 'toggle').map((entry) => entry.label), ['Toggle Diff', 'Toggle Gate Panel']);
+  assert.deepEqual(matchingEntries(entries, 'toggle').map((entry) => entry.label), ['Toggle Diff', 'Toggle Side Panel']);
   assert.equal(matchingEntries(entries, '').length, 12);
   assert.deepEqual(matchingEntries(entries, 'zzz'), []);
 });

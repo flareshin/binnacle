@@ -51,17 +51,19 @@ test('text selection, the caret and form accents use app colors instead of the s
   assert.match(CSS, /--selection: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);/);
 });
 
-test('every scrolling region draws the themed thin scrollbar, except the tab bar which hides its own', () => {
+test('every scrolling region draws the themed thin scrollbar, except the session tab strip which hides its own and shows a fade at a cut edge instead', () => {
   const themedList = /\n((?:[^\n{}]+,\n)+[^\n{}]+) \{\n  scrollbar-width: thin;\n  scrollbar-color: var\(--scroll-thumb\) transparent;\n\}/.exec(CSS)?.[1];
   assert.ok(themedList, 'no themed scrollbar rule');
   const themed = new Set(themedList.split(',\n'));
   const scrolling = [...CSS.matchAll(/\n([^\n{}]+) \{[^}]*overflow(?:-[xy])?: (?:auto|scroll);/g)].map((match) => match[1]!);
   assert.ok(scrolling.length >= 12);
   for (const selector of scrolling) {
-    if (selector === '.tab-bar') assert.match(rule('.tab-bar'), /scrollbar-width: none;/);
+    if (selector === '.tab-strip') assert.match(rule('.tab-strip'), /scrollbar-width: none;/);
     else assert.ok(themed.has(selector), `${selector} scrolls with the system scrollbar`);
   }
   for (const selector of ['.chat-input', 'dialog.sheet']) assert.ok(themed.has(selector), selector);
+  assert.ok(scrolling.includes('.tab-strip'));
+  for (const edge of ['start', 'end', 'both']) assert.match(rule(`.tab-strip[data-overflow='${edge}']`), /mask-image: linear-gradient\(/);
 });
 
 test('the message box grows with its text between three lines and 40% of the window, with no system resize grip', () => {

@@ -138,6 +138,8 @@ export function App({ api }: { api: BinnacleApi }) {
     if (selectedWorktreeId !== null) void api.focusWorktree(selectedWorktreeId);
   }, [api, selectedWorktreeId]);
 
+  useEffect(() => setCreateError(null), [selectedWorktreeId]);
+
   useEffect(() => {
     let pushed = false;
     void api.updateView().then((view) => {
@@ -571,6 +573,7 @@ export function App({ api }: { api: BinnacleApi }) {
             onCloseSession={(sessionId) => void closeSession(sessionId)}
             onResumeSession={(sessionId, size) => void resumeSession(sessionId, size)}
             onOpenWorktree={(opener) => void openWorktree(opener)}
+            onDismissError={() => setCreateError(null)}
           />
           <DiffDrawer api={api} worktreeId={selectedWorktreeId} open={diffOpen} refreshSignal={diffRefresh} onToggle={() => setDiffOpen((open) => !open)} />
         </main>

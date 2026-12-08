@@ -1,3 +1,5 @@
+import { tip } from '../components/Tooltip.tsx';
+
 export interface ComposerMenuOption {
   key: string;
   label: string;
@@ -12,6 +14,10 @@ interface ComposerMenuProps {
   activeIndex: number;
   note: string | null;
   onPick: (option: ComposerMenuOption) => void;
+}
+
+export function composerOptionTip(option: Pick<ComposerMenuOption, 'label' | 'detail'>): string {
+  return option.detail === '' ? option.label : `${option.label}\n${option.detail}`;
 }
 
 export function composerOptionId(menuId: string, index: number): string {
@@ -29,6 +35,7 @@ export function ComposerMenu({ id, label, options, activeIndex, note, onPick }: 
             role="option"
             aria-selected={index === activeIndex}
             className="composer-menu-option"
+            {...tip(composerOptionTip(option))}
             onMouseDown={(event) => {
               event.preventDefault();
               onPick(option);

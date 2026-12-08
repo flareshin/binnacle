@@ -7,7 +7,8 @@ import { importTsx } from './helpers/renderTsx.ts';
 const { SessionEmptyState } = await importTsx<{ SessionEmptyState: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SessionEmptyState.tsx');
 const { PluginDirsSheet } = await importTsx<{ PluginDirsSheet: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
 
-const emptyState = (props: { hasProjects: boolean; worktreeSelected: boolean }) => renderToStaticMarkup(createElement(SessionEmptyState, { ...props, onAddProject: () => {} }));
+const emptyState = (props: { hasProjects: boolean; worktreeSelected: boolean; canCreate?: boolean }) =>
+  renderToStaticMarkup(createElement(SessionEmptyState, { canCreate: true, refusedReason: '8/8 running', onCreate: () => {}, onAddProject: () => {}, ...props }));
 
 test('with no project the centre says what a project is and offers the one next step; later empty states stay one line', () => {
   const welcome = emptyState({ hasProjects: false, worktreeSelected: false });
@@ -16,7 +17,31 @@ test('with no project the centre says what a project is and offers the one next 
   assert.deepEqual([...welcome.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Add project…']);
 
   assert.equal(emptyState({ hasProjects: true, worktreeSelected: false }), '<div class="empty-state">Select a worktree</div>');
-  assert.equal(emptyState({ hasProjects: true, worktreeSelected: true }), '<div class="empty-state">Open Agent Terminal or Chat</div>');
+});
+
+test('a worktree with no session offers New Chat and New Agent Terminal as buttons with their menu shortcuts', () => {
+  const html = emptyState({ hasProjects: true, worktreeSelected: true });
+  assert.match(html, /<p>Open Agent Terminal or Chat<\/p>/);
+  const buttons = [...html.matchAll(/<button type="button" class="btn-ui"([^>]*)>([^<]*)<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd><\/button>/g)].map((match) => [match[2], match[3], /aria-keyshortcuts="([^"]*)"/.exec(match[1]!)?.[1]]);
+  assert.deepEqual(buttons, [
+    ['New Chat', '⇧⌘T', 'Meta+Shift+T'],
+    ['New Agent Terminal', '⌘T', 'Meta+T'],
+  ]);
+  assert.doesNotMatch(html, /disabled/);
+});
+
+test('at the session cap both empty-state buttons are disabled and the reason is shown under them', () => {
+  const html = emptyState({ hasProjects: true, worktreeSelected: true, canCreate: false });
+  assert.equal([...html.matchAll(/<button type="button" class="btn-ui" disabled="" data-tip="8\/8 running" aria-description="8\/8 running"/g)].length, 2);
+  assert.match(html, /<p class="placeholder-note">8\/8 running<\/p>/);
+});
+
+test('the empty-state buttons call the same create handler as the New session menu, with the kind', async () => {
+  const source = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(source, /<SessionTabBar\n(?:\s+[^\n]*\n)*?\s+refusedReason=\{gate\.allowed \? null : gate\.reason\}\n(?:\s+[^\n]*\n)*?\s+onCreate=\{create\}\n/);
+  const tabBar = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
+  assert.match(tabBar, /<NewSessionMenu allowed=\{refusedReason === null\} refusedReason=\{refusedReason \?\? ''\} onCreate=\{onCreate\}/);
+  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{gate\.allowed\} refusedReason=\{refusedReason\} onCreate=\{create\}/);
 });
 
 test('the plugin directories to confirm are listed one per line, each whole, in the saved order', () => {
@@ -42,6 +67,9 @@ test('the new-session menu and its button share one name, and both items are dis
   assert.match(menu(true), /<div[^>]*role="menu"[^>]*aria-label="New session"/);
   assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*data-tip="New session"[^>]*aria-label="New session"/);
   assert.deepEqual([...menu(true).matchAll(/role="menuitem" aria-label="([^"]*)"/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
+  assert.deepEqual([...menu(true).matchAll(/aria-keyshortcuts="([^"]*)" tabindex="-1"/g)].map((match) => match[1]), ['Meta+T', 'Meta+Shift+T']);
+  assert.deepEqual([...menu(true).matchAll(/<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd>/g)].map((match) => match[1]), ['⌘T', '⇧⌘T']);
+  assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*aria-haspopup="menu"/);
   assert.match(menu(false), /class="new-tab-btn" disabled="" data-tip="session cap reached" aria-description="session cap reached"/);
   assert.equal([...menu(false).matchAll(/role="menuitem"[^>]*disabled=""/g)].length, 2);
 });
