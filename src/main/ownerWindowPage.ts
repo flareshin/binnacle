@@ -156,7 +156,7 @@ function reviewTextLines(text: string, charsPerLine: number): number {
 function wordWrappedLines(text: string, charsPerLine: number): number {
   let lines = 1;
   let used = 0;
-  for (const piece of text.match(/\s+|[^\s-]*-+|[^\s-]+/g) ?? []) {
+  for (const piece of text.match(/\s+|[^\s?-]*[-?]+|[^\s?-]+/g) ?? []) {
     if (/^\s/.test(piece)) {
       used += piece.length;
       continue;
