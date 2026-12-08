@@ -10,19 +10,15 @@ function rule(selector: string): string {
   return CSS.slice(start, CSS.indexOf('\n}', start));
 }
 
-function selectorList(declaration: string): string[] {
-  const match = new RegExp(`\\n((?:[^\\n{}]+,\\n)+[^\\n{}]+) \\{\\n  ${declaration.replace(/[()]/g, '\\$&')}\\n\\}`).exec(CSS);
-  assert.ok(match, `no selector list with only ${declaration}`);
-  return match[1]!.split(',\n');
-}
-
 test('the app chrome and every button cannot be selected, so Select All does not paint the whole window', () => {
   assert.match(rule('.app-window'), /user-select: none;/);
   assert.match(rule('button'), /user-select: none;/);
 });
 
 test('chat messages, diff lines, the terminal, panel values, error text and inputs stay selectable', () => {
-  const selectable = selectorList('user-select: text;');
+  const scoped = /\n\.app-window\n  :is\(\n((?:    [^\n{}]+,?\n)+)  \) \{\n  user-select: text;\n\}/.exec(CSS);
+  assert.ok(scoped, 'no selectable list scoped to the main window');
+  const selectable = scoped[1]!.split('\n').map((line) => line.trim().replace(/,$/, ''));
   for (const selector of ['.chat-scroll', '.diff-lines', '.terminal-host', '.gp-value', '.gp-list', '.kv-v', '.inline-error', '.sheet-text', 'input', 'textarea']) {
     assert.ok(selectable.includes(selector), `${selector} is selectable`);
   }

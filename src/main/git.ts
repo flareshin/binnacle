@@ -15,29 +15,32 @@ export const GIT_HARDENING_CONFIG = [
   '-c', 'protocol.file.allow=user',
   '-c', 'protocol.ext.allow=never',
   '-c', 'uploadpack.packObjectsHook=',
+  '-c', 'core.alternateRefsCommand=',
 ] as const;
+
+export const GIT_ENV_OVERRIDES = { GIT_PROXY_COMMAND: '' } as const;
 
 const REPO_COMMAND_KEYS = '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.uploadpack)$';
 
 export const GIT_COMMAND_TABLE = {
   worktreeList: ['worktree', 'list', '--porcelain'],
   showToplevel: ['rev-parse', '--show-toplevel'],
-  fetchAll: ['fetch', '--all', '--quiet'],
+  fetchAll: ['fetch', '--all', '--quiet', '--no-recurse-submodules'],
   remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
   localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
   branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
-  changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+  changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'],
   worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
   worktreeRemove: ['worktree', 'remove', '--', '<path>'],
   originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
-  diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z', '--merge-base', '<base>', '--'],
-  diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', '<base>', '--', '<file>'],
+  diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=all', '--numstat', '-z', '--merge-base', '<base>', '--'],
+  diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=all', '--merge-base', '<base>', '--', '<file>'],
   originUrl: ['remote', 'get-url', 'origin'],
   headCommit: ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'],
   originHeadCommit: ['ls-remote', '--exit-code', 'origin', 'HEAD'],
   commitPresent: ['rev-parse', '--verify', '--quiet', '<commit>^{commit}'],
   headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
-  branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
+  branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=all'],
   recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
   trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
   untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
@@ -59,8 +62,10 @@ export const GIT_COMMAND_CONFIG = {
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 
 const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {
-  diff: ['--no-ext-diff', '--no-textconv'],
+  diff: ['--no-ext-diff', '--no-textconv', '--ignore-submodules=all'],
   log: ['--no-ext-diff', '--no-textconv'],
+  status: ['--ignore-submodules=all'],
+  fetch: ['--no-recurse-submodules'],
 };
 
 export function missingRequiredFlags(argv: readonly string[]): string[] {
@@ -188,6 +193,11 @@ export function filterDriverOverrides(drivers: readonly string[]): string[] {
 
 type RepoOverrides = { ok: true; args: string[] } | { ok: false; failure: GitResult };
 
+function configListingFolder(name: GitCommandName, cwd: string, params: GitParams): string {
+  if (name === 'worktreeRemove' && params.path !== undefined) return params.path;
+  return cwd;
+}
+
 async function readRepoOverrides(name: GitCommandName, cwd: string, env: SpawnEnv): Promise<RepoOverrides> {
   const listed = await execGit(hardenedGitArgv(gitArgv('repoCommandKeys')), cwd, env);
   if (!listed.ok && listed.code !== CONFIG_NO_MATCH_EXIT) return { ok: false, failure: listed };
@@ -212,14 +222,14 @@ export async function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, p
   } catch (error) {
     return refusal(error);
   }
-  const overrides: RepoOverrides = REPO_CONFIG_READERS.has(name) ? await readRepoOverrides(name, cwd, env) : { ok: true, args: [] };
+  const overrides: RepoOverrides = REPO_CONFIG_READERS.has(name) ? await readRepoOverrides(name, configListingFolder(name, cwd, params), env) : { ok: true, args: [] };
   if (!overrides.ok) return overrides.failure;
   return execGit(hardenedGitArgv(argv, overrides.args), cwd, env);
 }
 
 function execGit(argv: readonly string[], cwd: string, env: SpawnEnv): Promise<GitResult> {
   return new Promise((resolve) => {
-    execFile(GIT_BINARY, argv, { cwd, env: { ...env }, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(GIT_BINARY, argv, { cwd, env: { ...env, ...GIT_ENV_OVERRIDES }, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) resolve({ ok: false, code: error.code ?? null, stderr: String(stderr), stdoutSoFar: String(stdout) });
       else resolve({ ok: true, stdout: String(stdout) });
     });

@@ -55,3 +55,11 @@ test('a packaged app checks its switches before it takes the single-instance loc
   assert.ok(guard > 0 && exit > guard);
   assert.equal(main.indexOf('requestSingleInstanceLock'), exit + '  app.exit(1);\n} else if (app.'.length);
 });
+
+test('every refused switch is found with one leading dash too, as -name and as -name=value, which Chromium accepts on macOS', () => {
+  for (const name of REFUSED_SWITCHES) {
+    assert.equal(refusedSwitch([APP, `-${name}`], noSwitch), name, `-${name}`);
+    assert.equal(refusedSwitch([APP, `-${name}=9222`], noSwitch), name, `-${name}=9222`);
+  }
+  assert.equal(refusedSwitch([APP, '-inspector'], noSwitch), null);
+});

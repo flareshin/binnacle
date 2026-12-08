@@ -152,28 +152,31 @@ dialog.sheet,
   user-select: none;
 }
 
-.chat-scroll,
-.diff-lines,
-.terminal-host,
-.gp-value,
-.gp-list,
-.gp-detail,
-.gp-note,
-.gp-unverified,
-.dv-detail,
-.kv-v,
-.inline-error,
-.diff-failed,
-.stopped-banner,
-.refusal-panel,
-.terminal-footer.error,
-.sheet-text,
-.folder-preview,
-.keel-commands,
-.full-output-text,
-.setup-screen code,
-input,
-textarea {
+.app-window
+  :is(
+    .chat-scroll,
+    .diff-lines,
+    .terminal-host,
+    .gp-value,
+    .gp-list,
+    .gp-detail,
+    .gp-note,
+    .gp-unverified,
+    .dv-detail,
+    .kv-v,
+    .inline-error,
+    .diff-failed,
+    .stopped-banner,
+    .refusal-panel,
+    .terminal-footer.error,
+    .sheet-text,
+    .folder-preview,
+    .keel-commands,
+    .full-output-text,
+    .setup-screen code,
+    input,
+    textarea
+  ) {
   user-select: text;
 }
 

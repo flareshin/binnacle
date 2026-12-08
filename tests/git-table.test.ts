@@ -19,22 +19,22 @@ test('the command table is pinned', () => {
   assert.deepEqual(GIT_COMMAND_TABLE, {
     worktreeList: ['worktree', 'list', '--porcelain'],
     showToplevel: ['rev-parse', '--show-toplevel'],
-    fetchAll: ['fetch', '--all', '--quiet'],
+    fetchAll: ['fetch', '--all', '--quiet', '--no-recurse-submodules'],
     remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
     localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
     branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
-    changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+    changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'],
     worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
     worktreeRemove: ['worktree', 'remove', '--', '<path>'],
     originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
-    diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z', '--merge-base', '<base>', '--'],
-    diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', '<base>', '--', '<file>'],
+    diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=all', '--numstat', '-z', '--merge-base', '<base>', '--'],
+    diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=all', '--merge-base', '<base>', '--', '<file>'],
     originUrl: ['remote', 'get-url', 'origin'],
     headCommit: ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'],
     originHeadCommit: ['ls-remote', '--exit-code', 'origin', 'HEAD'],
     commitPresent: ['rev-parse', '--verify', '--quiet', '<commit>^{commit}'],
     headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
-    branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
+    branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=all'],
     recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
     trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
     untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
@@ -93,14 +93,17 @@ test('fetch runs with no credential helper, and a file diff reads its path liter
     trackedFiles: ['--no-optional-locks'],
     untrackedFiles: ['--no-optional-locks'],
   });
-  assert.deepEqual(gitArgv('fetchAll'), ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'fetch', '--all', '--quiet']);
+  assert.deepEqual(gitArgv('fetchAll'), ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'fetch', '--all', '--quiet', '--no-recurse-submodules']);
 });
 
-test('a diff or log entry must turn off external diff and textconv', () => {
-  assert.deepEqual(missingRequiredFlags(['diff', '--stat']), ['--no-ext-diff', '--no-textconv']);
+test('a diff or log entry must turn off external diff and textconv, a diff or status entry must not look into submodules, and a fetch entry must not recurse into them', () => {
+  assert.deepEqual(missingRequiredFlags(['diff', '--stat']), ['--no-ext-diff', '--no-textconv', '--ignore-submodules=all']);
   assert.deepEqual(missingRequiredFlags(['log', '--no-ext-diff', '--oneline']), ['--no-textconv']);
-  assert.deepEqual(missingRequiredFlags(['diff', '--no-ext-diff', '--no-textconv']), []);
-  assert.deepEqual(missingRequiredFlags(['status', '--porcelain=v1']), []);
+  assert.deepEqual(missingRequiredFlags(['diff', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all']), []);
+  assert.deepEqual(missingRequiredFlags(['status', '--porcelain=v1']), ['--ignore-submodules=all']);
+  assert.deepEqual(missingRequiredFlags(['status', '--porcelain=v1', '--ignore-submodules=all']), []);
+  assert.deepEqual(missingRequiredFlags(['fetch', '--all']), ['--no-recurse-submodules']);
+  assert.deepEqual(missingRequiredFlags(['rev-parse', '--show-toplevel']), []);
   for (const argv of Object.values(GIT_COMMAND_TABLE)) assert.deepEqual(missingRequiredFlags(argv), [], argv.join(' '));
 });
 
@@ -145,7 +148,7 @@ test('no table entry carries a forcing, hook-skipping or command-running argumen
 test('a file diff puts the file after the end of options and its pathspec magic is off', () => {
   assert.deepEqual(gitArgv('diffFile', { base: 'main', file: ':(glob)**' }), [
     '-c', 'core.fsmonitor=false', '--literal-pathspecs',
-    'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', 'main', '--', ':(glob)**',
+    'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=all', '--merge-base', 'main', '--', ':(glob)**',
   ]);
 });
 

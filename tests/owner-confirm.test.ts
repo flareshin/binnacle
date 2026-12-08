@@ -408,3 +408,23 @@ test('a name that mixes Hangul and Latin letters gets one warning line, in the f
   const dirs = textOf(pluginDirsDialog({ file: plain, value: '/Users/owner/\ub514ient-api:/Users/owner/mods' })).split('\n');
   assert.equal(dirs[0], warning);
 });
+
+test('only a short lowercase file extension after a Hangul name is exempt from the mixed-script warning: up to 5 lowercase letters or digits after the last dot', () => {
+  const warning = 'A name mixes Hangul and Latin letters. Read it letter by letter.';
+  const warns = (value: string) => textOf(credentialHelperDialog({ file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', value })).split('\n').includes(warning);
+  assert.equal(warns('/opt/보고서.md'), false);
+  assert.equal(warns('/opt/보고서.mp3'), false);
+  assert.equal(warns('/opt/디.cla12'), false);
+  assert.equal(warns('/opt/디.claude'), true);
+  assert.equal(warns('/opt/디.CLaude'), true);
+  assert.equal(warns('/opt/디.Md'), true);
+  assert.equal(warns('/opt/디.JSON'), true);
+  assert.equal(warns('/opt/.md'), false);
+  assert.equal(warns('/opt/디/.md'), false);
+});
+
+test('an uppercase Latin letter in a name with Hangul gets the mixed-script warning', () => {
+  const warning = 'A name mixes Hangul and Latin letters. Read it letter by letter.';
+  const lines = textOf(credentialHelperDialog({ file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper', value: '/opt/디AUDE/helper' })).split('\n');
+  assert.equal(lines[0], warning);
+});

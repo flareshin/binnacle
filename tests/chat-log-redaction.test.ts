@@ -89,3 +89,57 @@ test('a target is logged by its kind and length: a URL, a path or other text', a
   const logged = chat.logs.filter(([event]) => event === 'chat.permission_session_allowed').map(([, fields]) => [fields.targetKind, fields.targetLength]);
   assert.deepEqual(logged, kinds.map(([input, kind]) => [kind, String(input.command).length]));
 });
+
+const STDERR_TEXT = `Error: Bash ran cat ~/notes/plan.md and printed: quarterly plan for the board ${TOKEN}`;
+const SDK_EXIT = 'Claude Code process exited with code 1';
+const sdkExitError = () => new Error(`${SDK_EXIT}. stderr: ${STDERR_TEXT}\nsecond stderr line with file text`);
+
+function assertNoStderrLogged(logs: ReadonlyArray<[string, Record<string, unknown>]>): void {
+  const logged = JSON.stringify(logs);
+  for (const planted of ['. stderr: ', 'cat ~/notes', 'plan.md', 'quarterly plan', 'file text', 'Tok3nValue']) assert.ok(!logged.includes(planted), planted);
+}
+
+test('a failure in the SDK\'s real shape, exit code then ". stderr: " and the tail, logs only the part before the stderr; the error state still shows the whole message', async () => {
+  const chat = chatHarness();
+  chat.session.send('go');
+  chat.children[0]!.emit('exit', 1, null);
+  chat.query.fail(sdkExitError());
+  await flush();
+  await flush();
+
+  const failed = chat.logs.find(([event]) => event === 'chat.failed')?.[1];
+  assert.equal(failed?.message, SDK_EXIT);
+  assertNoStderrLogged(chat.logs);
+  assert.deepEqual(chat.states.at(-1), { phase: 'error', message: sdkExitError().message });
+});
+
+test('a logged failure message with no stderr part is redacted and then cut at 120 characters', async () => {
+  const chat = chatHarness();
+  chat.session.send('go');
+  chat.query.fail(new Error(`${'m'.repeat(118)} ${TOKEN} after`));
+  await flush();
+  await flush();
+  assert.equal(chat.logs.find(([event]) => event === 'chat.failed')?.[1].message, `${'m'.repeat(118)} [`);
+});
+
+test('a refused interrupt, an unread command list and an unread account in the SDK\'s real shape log only the part before the stderr', async () => {
+  const stopped = chatHarness();
+  stopped.session.send('count');
+  stopped.query.rejectControl = sdkExitError();
+  await stopped.session.stop();
+  assert.equal(stopped.logs.find(([event]) => event === 'chat.interrupt_failed')?.[1].message, SDK_EXIT);
+  assertNoStderrLogged(stopped.logs);
+
+  const unlisted = chatHarness({ commandsFailure: sdkExitError() });
+  await flush();
+  assert.equal(unlisted.logs.find(([event]) => event === 'chat.commands_unread')?.[1].message, SDK_EXIT);
+  assertNoStderrLogged(unlisted.logs);
+
+  const unread = chatHarness();
+  unread.query.account = () => Promise.reject(sdkExitError());
+  unread.query.emit({ type: 'system', subtype: 'init', permissionMode: 'default', apiKeySource: 'none' });
+  await flush();
+  await flush();
+  assert.equal(unread.logs.find(([event]) => event === 'chat.auth_unread')?.[1].message, SDK_EXIT);
+  assertNoStderrLogged(unread.logs);
+});

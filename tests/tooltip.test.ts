@@ -73,6 +73,9 @@ test('the message box grows with its text between three lines and 40% of the win
 test('the owner window keeps its buttons in view while the rows and prose scroll, and its text cannot be selected or copied', () => {
   assert.match(rule('body.owner-window'), /display: flex;\n  flex-direction: column;/);
   assert.match(rule('body.owner-window'), /user-select: none;/);
+  const selectable = [...CSS.matchAll(/([^{}]+)\{[^{}]*user-select: text;[^{}]*\}/g)].map((match) => match[1]!.trim());
+  assert.ok(selectable.length > 0);
+  for (const selector of selectable) assert.match(selector, /^\.app-window\s/, `${selector} would make owner window text selectable`);
   const content = rule('.owner-window-content');
   assert.match(content, /flex: 1;\n  min-height: 0;\n  overflow-y: auto;/);
   assert.doesNotMatch(content, /text-overflow|line-clamp|overflow: hidden/);

@@ -22,6 +22,8 @@ export const OTHER_CONVERSATION_STARTED = 'Chat closed: claude started a new con
 export const QUESTIONS_OUT_OF_RANGE = `binnacle shows 1 to ${MAX_QUESTIONS} questions per card; this question request was denied.`;
 const STDERR_TAIL_CHARS = 4096;
 const LOGGED_STDERR_LINE_CHARS = 120;
+const LOGGED_ERROR_CHARS = 120;
+const SDK_STDERR_MARK = '. stderr: ';
 const URL_TARGET = /^[a-z][a-z0-9+.-]*:\/\//i;
 const PATH_TARGET = /^(?:\/|~|\.{1,2}\/)/;
 
@@ -226,7 +228,7 @@ export class ChatSession {
       await this.#query.interrupt();
       if (stoppedTurn === this.#turnsEnded) this.#interruptAccepted = true;
     } catch (error) {
-      this.#deps.log('chat.interrupt_failed', { sessionId: this.#request.sessionId, message: errorText(error) });
+      this.#deps.log('chat.interrupt_failed', { sessionId: this.#request.sessionId, message: loggedErrorText(error) });
     } finally {
       if (stoppedTurn === this.#turnsEnded) this.#interruptsBeingDelivered -= 1;
     }
@@ -299,7 +301,7 @@ export class ChatSession {
     try {
       return await this.#deps.readDenies(this.#request.sessionId);
     } catch (error) {
-      this.#deps.log('chat.denies_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
+      this.#deps.log('chat.denies_unread', { sessionId: this.#request.sessionId, message: loggedErrorText(error) });
       return [];
     }
   }
@@ -340,7 +342,7 @@ export class ChatSession {
     try {
       models = await this.#query.supportedModels();
     } catch (error) {
-      if (!this.#closed) this.#deps.log('chat.models_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
+      if (!this.#closed) this.#deps.log('chat.models_unread', { sessionId: this.#request.sessionId, message: loggedErrorText(error) });
       return;
     }
     if (this.#closed) return;
@@ -361,7 +363,7 @@ export class ChatSession {
     try {
       listed = await this.#query.supportedCommands();
     } catch (error) {
-      if (!this.#closed) this.#deps.log('chat.commands_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
+      if (!this.#closed) this.#deps.log('chat.commands_unread', { sessionId: this.#request.sessionId, message: loggedErrorText(error) });
       return;
     }
     if (this.#closed || this.#commandsPushed) return;
@@ -388,7 +390,7 @@ export class ChatSession {
       account = await this.#query.accountInfo();
     } catch (error) {
       if (this.#closed) return;
-      this.#deps.log('chat.auth_unread', { sessionId: this.#request.sessionId, message: errorText(error) });
+      this.#deps.log('chat.auth_unread', { sessionId: this.#request.sessionId, message: loggedErrorText(error) });
       this.#setAuth(unreadAuth(apiKeySource));
       return;
     }
@@ -580,9 +582,8 @@ export class ChatSession {
     this.#cancelPending();
     if (this.#delivery.stopLiveAgents()) this.#events.delivery(this.#delivery.view());
     if (error !== null && !this.#closed) {
-      const message = errorText(error);
-      this.#deps.log('chat.failed', { sessionId: this.#request.sessionId, message: hideSecrets(message), ...this.#stderrLogFields() });
-      this.#setState({ phase: 'error', message });
+      this.#deps.log('chat.failed', { sessionId: this.#request.sessionId, message: loggedErrorText(error), ...this.#stderrLogFields() });
+      this.#setState({ phase: 'error', message: errorText(error) });
       return;
     }
     this.#setState({ phase: 'ended', exitCode: this.#exitCode ?? 0 });
@@ -655,6 +656,13 @@ function mayFollowKeelDeny(message: SDKMessage): boolean {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function loggedErrorText(error: unknown): string {
+  const text = errorText(error);
+  const stderrAt = text.indexOf(SDK_STDERR_MARK);
+  const withoutStderr = stderrAt === -1 ? text : text.slice(0, stderrAt);
+  return hideSecrets(withoutStderr).slice(0, LOGGED_ERROR_CHARS);
 }
 
 const NUMBERED_ITEM_ID = /^[a-z](\d{1,15})$/;

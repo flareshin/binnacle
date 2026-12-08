@@ -77,6 +77,7 @@ test('only the known modules spawn processes, and every keel call takes its argv
     'main/nodePty.ts',
     'main/orphans.ts',
     'main/processControl.ts',
+    'main/update/bundle.ts',
     'main/update/electronUpdater.ts',
   ]);
   const keelSetup = readFileSync(path.join(SRC, 'main/keelSetup.ts'), 'utf8');
