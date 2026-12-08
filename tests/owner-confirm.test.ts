@@ -3,7 +3,7 @@ import test from 'node:test';
 import { fakeAnthropicKey, fakeJwt, fakeKey, urlWithPassword } from './helpers/fakeSecrets.ts';
 import { credentialHelperDigest } from '../src/main/settingsEnv.ts';
 import { assessValue, CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type OwnerDialog } from '../src/main/ownerConfirm.ts';
-import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
+import { ownerWindowHeight, ownerWindowText } from '../src/main/ownerWindowPage.ts';
 
 const FILE = '/Users/owner/.claude/settings.json';
 const helperDialog = (value: string) => credentialHelperDialog({ file: FILE, key: 'apiKeyHelper', value });
@@ -342,4 +342,66 @@ test('a file path with Hangul syllables, composed or as the jamo that compose on
   const dirs = pluginDirsDialog({ file: '/Users/\uc0ac\uc6a9\uc790/.claude/settings.json', value: '/Users/\uc0ac\uc6a9\uc790/\ud50c\ub7ec\uadf8\uc778:/Users/\uc0ac\uc6a9\uc790/mods' });
   assert.ok(textOf(dirs).includes('/Users/\uc0ac\uc6a9\uc790/\ud50c\ub7ec\uadf8\uc778'));
   assert.ok(!textOf(dirs).includes('\\u{') && !textOf(dirs).includes('shown escaped'));
+});
+
+const HIDDEN_TAIL_WARNING = 'The value is longer than the box shows. Scroll the value to read all of it before you confirm.';
+
+test('a value the box shows in full has no scroll warning; a value one estimated line longer than the eight-line box gets it as the first value warning, after the file warning and before the others', () => {
+  const kinds = ({ options }: OwnerDialog) => options.blocks.map((block) => block.kind);
+  const eightLines = helperDialog('x'.repeat(66 * 8));
+  assert.equal(eightLines.pinnable, true);
+  assert.deepEqual(kinds(eightLines), ['rows', 'value', 'text']);
+  assert.ok(!textOf(eightLines).includes(HIDDEN_TAIL_WARNING));
+
+  const nineLines = helperDialog('x'.repeat(66 * 8 + 1));
+  assert.equal(nineLines.pinnable, true);
+  assert.deepEqual(kinds(nineLines), ['text', 'rows', 'value', 'text']);
+  assert.equal(textOf(nineLines).split('\n')[0], HIDDEN_TAIL_WARNING);
+  assert.equal(valueLine(textOf(nineLines)), `value: ${'x'.repeat(66 * 8 + 1)}`);
+
+  const nineWords = helperDialog(Array.from({ length: 9 }, () => 'y'.repeat(60)).join(' '));
+  assert.equal(textOf(nineWords).split('\n')[0], HIDDEN_TAIL_WARNING);
+  assert.ok(!textOf(helperDialog(Array.from({ length: 8 }, () => 'y'.repeat(60)).join(' '))).includes(HIDDEN_TAIL_WARNING));
+
+  const everyWarning = credentialHelperDialog({ file: '/a\tb', key: 'apiKeyHelper', value: ` /bïn/helper QUJDREVG/0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODk= ${'z'.repeat(600)}` });
+  assert.deepEqual(textOf(everyWarning).split('\n').slice(0, 5), [
+    'The file path contains unusual characters (shown escaped).',
+    HIDDEN_TAIL_WARNING,
+    NON_ASCII_WARNING,
+    'Starts or ends with a space (shown escaped).',
+    'Contains a long encoded string that may be a secret.',
+  ]);
+  assert.equal(textOf(pluginDirsDialog({ file: FILE, value: 'p'.repeat(66 * 8 + 1) })).split('\n')[0], HIDDEN_TAIL_WARNING);
+});
+
+test('the window height of a value whose tail is hidden grows by the two prose lines of its warning', () => {
+  const height = (dialog: OwnerDialog) => ownerWindowHeight(dialog.options);
+  assert.equal(height(helperDialog('x'.repeat(66 * 8 + 1))) - height(helperDialog('x'.repeat(66 * 8))), 6 + 2 * 19 + 6);
+});
+
+test('a refused value and a value too long to review do not get the scroll warning', () => {
+  const refused = helperDialog(`${fakeAnthropicKey('api03', 'AbC_dEf', '123xyz')} ${'z'.repeat(600)}`);
+  assert.equal(refused.pinnable, false);
+  assert.deepEqual(refused.options.blocks.map((block) => block.kind), ['rows', 'value', 'text']);
+  assert.ok(!textOf(refused).includes(HIDDEN_TAIL_WARNING));
+  const tooLong = helperDialog('x'.repeat(1025));
+  assert.deepEqual(tooLong.options.blocks.map((block) => block.kind), ['rows', 'text']);
+  assert.ok(!textOf(tooLong).includes(HIDDEN_TAIL_WARNING));
+});
+
+test('a name that mixes Hangul and Latin letters gets one warning line, in the file path or in the value; names of one script do not', () => {
+  const warning = 'A name mixes Hangul and Latin letters. Read it letter by letter.';
+  const lines = (file: string, value: string) => textOf(credentialHelperDialog({ file, key: 'apiKeyHelper', value })).split('\n');
+  const plain = '/Users/owner/.claude/settings.json';
+  assert.ok(!lines('/Users/\uc0ac\uc6a9\uc790/\ud55c\uae00 \ud3f4\ub354/.claude/settings.json', '/bin/\ud55c\uae00/helper').includes(warning));
+  assert.ok(!lines(plain, '/bin/helper').includes(warning));
+  assert.equal(lines('/Users/owner/.\ub514aude/settings.json', '/bin/helper')[0], warning);
+  assert.equal(lines(plain, '/opt/to\uc774s/bin/helper')[0], warning);
+  assert.equal(lines(plain, '/opt/\u110b\u1175s/helper')[0], warning);
+  assert.equal(lines('/Users/owner/.\ub514aude/settings.json', '/opt/to\uc774s/bin').filter((line) => line === warning).length, 1);
+  assert.equal(lines('/Users/owner/.\ub514aude/settings.json', 'x'.repeat(1025))[0], warning);
+  const escapedToo = lines('/Users/\u3163/.\ub514aude/settings.json', '/bin/helper');
+  assert.deepEqual(escapedToo.slice(0, 2), ['The file path contains unusual characters (shown escaped).', warning]);
+  const dirs = textOf(pluginDirsDialog({ file: plain, value: '/Users/owner/\ub514ient-api:/Users/owner/mods' })).split('\n');
+  assert.equal(dirs[0], warning);
 });

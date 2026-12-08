@@ -6,6 +6,7 @@ import type { SessionDelivery } from '../../shared/delivery.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
+import { hideSecrets } from '../ownerConfirm.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
 import { assistantParts, chatCommands, commandNames, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
@@ -20,6 +21,9 @@ export const CANCELLED_BY_STOP = 'The owner stopped the turn in binnacle.';
 export const OTHER_CONVERSATION_STARTED = 'Chat closed: claude started a new conversation inside this tab. binnacle matches keel denies and Resume to the conversation the tab began with, so it stopped here. Open a new chat.';
 export const QUESTIONS_OUT_OF_RANGE = `binnacle shows 1 to ${MAX_QUESTIONS} questions per card; this question request was denied.`;
 const STDERR_TAIL_CHARS = 4096;
+const LOGGED_STDERR_LINE_CHARS = 120;
+const URL_TARGET = /^[a-z][a-z0-9+.-]*:\/\//i;
+const PATH_TARGET = /^(?:\/|~|\.{1,2}\/)/;
 
 export interface ChatSessionRequest {
   sessionId: string;
@@ -88,6 +92,7 @@ export class ChatSession {
   #pid: number | null = null;
   #exitCode: number | null = null;
   #stderrTail = '';
+  #stderrLength = 0;
   #nextId = 0;
   #auth: ChatAuth | null = null;
   #initKeySource: string | null = null;
@@ -118,10 +123,11 @@ export class ChatSession {
         started: (pid, envNames) => this.#onStarted(pid, envNames),
         stderr: (text) => {
           this.#stderrTail = (this.#stderrTail + text).slice(-STDERR_TAIL_CHARS);
+          this.#stderrLength += text.length;
         },
         exited: (code, signal) => {
           this.#exitCode = code;
-          deps.log('chat.process_exited', { sessionId: request.sessionId, code, signal, stderrTail: this.#stderrTail.slice(-400) });
+          deps.log('chat.process_exited', { sessionId: request.sessionId, code, signal, ...this.#stderrLogFields() });
         },
       },
       deps.spawnChild,
@@ -476,7 +482,7 @@ export class ChatSession {
     const target = toolTarget(input);
     const sessionKey = sessionAllowKey(tool, input);
     if (sessionKey !== null && this.#allowedThisSession.has(sessionKey)) {
-      this.#deps.log('chat.permission_session_allowed', { sessionId: this.#request.sessionId, tool, target });
+      this.#deps.log('chat.permission_session_allowed', { sessionId: this.#request.sessionId, tool, targetKind: targetKind(target), targetLength: target.length });
       return Promise.resolve({ behavior: 'allow' });
     }
     const itemId = this.#newId('p');
@@ -575,11 +581,18 @@ export class ChatSession {
     if (this.#delivery.stopLiveAgents()) this.#events.delivery(this.#delivery.view());
     if (error !== null && !this.#closed) {
       const message = errorText(error);
-      this.#deps.log('chat.failed', { sessionId: this.#request.sessionId, message, stderrTail: this.#stderrTail.slice(-400) });
+      this.#deps.log('chat.failed', { sessionId: this.#request.sessionId, message: hideSecrets(message), ...this.#stderrLogFields() });
       this.#setState({ phase: 'error', message });
       return;
     }
     this.#setState({ phase: 'ended', exitCode: this.#exitCode ?? 0 });
+  }
+
+  #stderrLogFields(): { stderrLength: number; stderrFirstLine: string } {
+    const tailWasCut = this.#stderrLength > this.#stderrTail.length;
+    const lines = this.#stderrTail.split('\n').slice(tailWasCut ? 1 : 0);
+    const firstLine = lines.find((line) => line.trim() !== '')?.trim() ?? '';
+    return { stderrLength: this.#stderrLength, stderrFirstLine: hideSecrets(firstLine).slice(0, LOGGED_STDERR_LINE_CHARS) };
   }
 
   #refreshState(): void {
@@ -654,4 +667,10 @@ function highestItemNumber(ids: Iterable<string>): number {
   let highest = 0;
   for (const id of ids) highest = Math.max(highest, Number(NUMBERED_ITEM_ID.exec(id)?.[1] ?? 0));
   return highest;
+}
+
+function targetKind(target: string): 'url' | 'path' | 'text' {
+  if (URL_TARGET.test(target)) return 'url';
+  if (PATH_TARGET.test(target)) return 'path';
+  return 'text';
 }

@@ -9,6 +9,7 @@ import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate, type FinderPlace } from './appMenu.ts';
+import { refusedSwitch } from './startupSwitches.ts';
 import { finderTarget, MAIN_LOG_NAME } from './finderPlaces.ts';
 import { DiffReader } from './diff.ts';
 import { oneReadAtATime, readWorktreeFiles } from './worktreeFiles.ts';
@@ -74,7 +75,11 @@ protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standa
 const smoke = smokeRequest(process.env);
 if (smoke?.userData) app.setPath('userData', smoke.userData);
 
-if (app.requestSingleInstanceLock()) void main();
+const refusedStartSwitch = app.isPackaged ? refusedSwitch(process.argv, (name) => app.commandLine.hasSwitch(name)) : null;
+if (refusedStartSwitch !== null) {
+  console.error(`binnacle: refused to start with --${refusedStartSwitch}`);
+  app.exit(1);
+} else if (app.requestSingleInstanceLock()) void main();
 else app.quit();
 
 async function main(): Promise<void> {

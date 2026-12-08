@@ -4,7 +4,20 @@ import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
 export const GIT_GLOBAL_ARGS = ['-c', 'core.fsmonitor=false'] as const;
-export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files'] as const;
+export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files', 'config'] as const;
+
+export const GIT_HARDENING_CONFIG = [
+  '-c', 'core.hooksPath=/dev/null',
+  '-c', 'core.sshCommand=/usr/bin/ssh',
+  '-c', 'core.pager=cat',
+  '-c', 'core.askPass=',
+  '-c', 'diff.external=',
+  '-c', 'protocol.file.allow=user',
+  '-c', 'protocol.ext.allow=never',
+  '-c', 'uploadpack.packObjectsHook=',
+] as const;
+
+const REPO_COMMAND_KEYS = '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.uploadpack)$';
 
 export const GIT_COMMAND_TABLE = {
   worktreeList: ['worktree', 'list', '--porcelain'],
@@ -28,11 +41,12 @@ export const GIT_COMMAND_TABLE = {
   recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
   trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
   untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
+  repoCommandKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', REPO_COMMAND_KEYS],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
 export type GitCommandName = keyof typeof GIT_COMMAND_TABLE;
 
-const NETWORK_CONFIG = ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'] as const;
+const NETWORK_CONFIG = ['-c', 'credential.helper='] as const;
 
 export const GIT_COMMAND_CONFIG = {
   fetchAll: NETWORK_CONFIG,
@@ -134,13 +148,76 @@ export type GitResult = { ok: true; stdout: string } | { ok: false; code: number
 
 export type GitRunner = (name: GitCommandName, cwd: string, params?: GitParams) => Promise<GitResult>;
 
-export function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams = {}): Promise<GitResult> {
+const REPO_CONFIG_READERS: ReadonlySet<GitCommandName> = new Set(['changedFiles', 'branchStatus', 'diffNumstat', 'diffFile', 'fetchAll', 'originHeadCommit', 'worktreeRemove']);
+const UPLOAD_PACK_USERS: ReadonlySet<GitCommandName> = new Set(['fetchAll', 'originHeadCommit']);
+const TRUSTED_CONFIG_SCOPES: ReadonlySet<string> = new Set(['system', 'global']);
+const FILTER_COMMAND_KEY = /^filter\.(.*)\.(?:clean|smudge|process)$/s;
+const UPLOAD_PACK_KEY = /^remote\..*\.uploadpack$/s;
+const FILTER_DRIVER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const CONFIG_NO_MATCH_EXIT = 1;
+const ODD_FILTER_NAME = 'git refused: the repo config names a filter driver whose name binnacle cannot override safely';
+const UPLOAD_PACK_SET = 'git refused: the repo config sets remote.<name>.uploadpack, a command git would run to fetch';
+
+export function hardenedGitArgv(argv: readonly string[], repoOverrides: readonly string[] = []): string[] {
+  return [...GIT_HARDENING_CONFIG, ...repoOverrides, ...argv];
+}
+
+export interface RepoCommandKeys {
+  filterDrivers: string[];
+  uploadPackSet: boolean;
+}
+
+export function repoCommandKeys(scopedKeys: string): RepoCommandKeys {
+  const fields = scopedKeys.split('\0');
+  const drivers = new Set<string>();
+  let uploadPackSet = false;
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    if (TRUSTED_CONFIG_SCOPES.has(fields[index]!)) continue;
+    const key = fields[index + 1]!;
+    const driver = FILTER_COMMAND_KEY.exec(key)?.[1];
+    if (driver !== undefined && !FILTER_DRIVER_NAME.test(driver)) throw new Error(ODD_FILTER_NAME);
+    if (driver !== undefined) drivers.add(driver);
+    if (UPLOAD_PACK_KEY.test(key)) uploadPackSet = true;
+  }
+  return { filterDrivers: [...drivers], uploadPackSet };
+}
+
+export function filterDriverOverrides(drivers: readonly string[]): string[] {
+  return drivers.flatMap((name) => ['-c', `filter.${name}.clean=`, '-c', `filter.${name}.smudge=`, '-c', `filter.${name}.process=`, '-c', `filter.${name}.required=false`]);
+}
+
+type RepoOverrides = { ok: true; args: string[] } | { ok: false; failure: GitResult };
+
+async function readRepoOverrides(name: GitCommandName, cwd: string, env: SpawnEnv): Promise<RepoOverrides> {
+  const listed = await execGit(hardenedGitArgv(gitArgv('repoCommandKeys')), cwd, env);
+  if (!listed.ok && listed.code !== CONFIG_NO_MATCH_EXIT) return { ok: false, failure: listed };
+  let keys: RepoCommandKeys;
+  try {
+    keys = repoCommandKeys(listed.ok ? listed.stdout : '');
+  } catch (error) {
+    return { ok: false, failure: refusal(error) };
+  }
+  if (keys.uploadPackSet && UPLOAD_PACK_USERS.has(name)) return { ok: false, failure: refusal(new Error(UPLOAD_PACK_SET)) };
+  return { ok: true, args: filterDriverOverrides(keys.filterDrivers) };
+}
+
+function refusal(error: unknown): GitResult {
+  return { ok: false, code: 'refused', stderr: error instanceof Error ? error.message : String(error) };
+}
+
+export async function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams = {}): Promise<GitResult> {
   let argv: string[];
   try {
     argv = gitArgv(name, params);
   } catch (error) {
-    return Promise.resolve({ ok: false, code: 'refused', stderr: error instanceof Error ? error.message : String(error) });
+    return refusal(error);
   }
+  const overrides: RepoOverrides = REPO_CONFIG_READERS.has(name) ? await readRepoOverrides(name, cwd, env) : { ok: true, args: [] };
+  if (!overrides.ok) return overrides.failure;
+  return execGit(hardenedGitArgv(argv, overrides.args), cwd, env);
+}
+
+function execGit(argv: readonly string[], cwd: string, env: SpawnEnv): Promise<GitResult> {
   return new Promise((resolve) => {
     execFile(GIT_BINARY, argv, { cwd, env: { ...env }, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) resolve({ ok: false, code: error.code ?? null, stderr: String(stderr), stdoutSoFar: String(stdout) });

@@ -11,7 +11,7 @@ import {
 } from '../src/main/git.ts';
 
 test('the allowed subcommands are pinned', () => {
-  assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files']);
+  assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files', 'config']);
   assert.equal(GIT_BINARY, '/usr/bin/git');
 });
 
@@ -38,18 +38,15 @@ test('the command table is pinned', () => {
     recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
     trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
     untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
+    repoCommandKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.uploadpack)$'],
   });
 });
 
-test('the keel update check only reads: one ls-remote of origin HEAD, hardened like fetch, and one ancestry question about a full commit id', () => {
+test('the keel update check only reads: one ls-remote of origin HEAD, with no credential helper like fetch, and one ancestry question about a full commit id', () => {
   const entries = Object.values(GIT_COMMAND_TABLE) as ReadonlyArray<readonly string[]>;
   assert.deepEqual(entries.filter((argv) => argv[0] === 'ls-remote'), [['ls-remote', '--exit-code', 'origin', 'HEAD']]);
   assert.deepEqual(entries.filter((argv) => argv[0] === 'merge-base'), [['merge-base', '--is-ancestor', '<commit>', 'HEAD']]);
-  assert.deepEqual(gitArgv('originHeadCommit'), [
-    '-c', 'core.fsmonitor=false',
-    '-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never',
-    'ls-remote', '--exit-code', 'origin', 'HEAD',
-  ]);
+  assert.deepEqual(gitArgv('originHeadCommit'), ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'ls-remote', '--exit-code', 'origin', 'HEAD']);
   const commit = '0123456789abcdef0123456789abcdef01234567';
   assert.deepEqual(gitArgv('headContains', { commit }).slice(2), ['merge-base', '--is-ancestor', commit, 'HEAD']);
   for (const hostile of ['--all', '-a', 'HEAD', 'origin/main', commit.slice(1), `${commit}0`, commit.toUpperCase(), `${commit}\n`, '']) {
@@ -86,21 +83,17 @@ test('every built argv disables fsmonitor first and uses an allowed subcommand a
   }
 });
 
-test('fetch runs plain ssh with no credential helper and no ext transport, and a file diff reads its path literally', () => {
+test('fetch runs with no credential helper, and a file diff reads its path literally', () => {
   assert.deepEqual(GIT_COMMAND_CONFIG, {
-    fetchAll: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
-    originHeadCommit: ['-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never'],
+    fetchAll: ['-c', 'credential.helper='],
+    originHeadCommit: ['-c', 'credential.helper='],
     diffFile: ['--literal-pathspecs'],
     changedFiles: ['--no-optional-locks'],
     branchStatus: ['--no-optional-locks'],
     trackedFiles: ['--no-optional-locks'],
     untrackedFiles: ['--no-optional-locks'],
   });
-  assert.deepEqual(gitArgv('fetchAll'), [
-    '-c', 'core.fsmonitor=false',
-    '-c', 'core.sshCommand=ssh', '-c', 'credential.helper=', '-c', 'protocol.ext.allow=never',
-    'fetch', '--all', '--quiet',
-  ]);
+  assert.deepEqual(gitArgv('fetchAll'), ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'fetch', '--all', '--quiet']);
 });
 
 test('a diff or log entry must turn off external diff and textconv', () => {
@@ -154,4 +147,10 @@ test('a file diff puts the file after the end of options and its pathspec magic 
     '-c', 'core.fsmonitor=false', '--literal-pathspecs',
     'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--merge-base', 'main', '--', ':(glob)**',
   ]);
+});
+
+test('the only config entry lists key names with their scope; nothing sets, unsets or edits a value', () => {
+  const configEntries = Object.values(GIT_COMMAND_TABLE).filter((argv) => argv[0] === 'config');
+  assert.deepEqual(configEntries, [GIT_COMMAND_TABLE.repoCommandKeys]);
+  assert.deepEqual(GIT_COMMAND_TABLE.repoCommandKeys.slice(0, 5), ['config', '--show-scope', '--name-only', '-z', '--get-regexp']);
 });

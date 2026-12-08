@@ -1,4 +1,4 @@
-import { ownerWindowBlocks, type OwnerWindowBlock, type OwnerWindowOptions, type OwnerWindowRow, type OwnerWindowValue } from './ownerWindowPage.ts';
+import { ownerWindowBlocks, valueBoxHidesLines, type OwnerWindowBlock, type OwnerWindowOptions, type OwnerWindowRow, type OwnerWindowValue } from './ownerWindowPage.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
 
 export const DIGEST_PREFIX_CHARS = 12;
@@ -10,8 +10,14 @@ const ENCODED_WARNING = 'Contains a long encoded string that may be a secret.';
 const NON_ASCII_WARNING = 'Contains non-ASCII characters (shown escaped). Check the path carefully.';
 const EDGE_SPACE_WARNING = 'Starts or ends with a space (shown escaped).';
 const FILE_WARNING = 'The file path contains unusual characters (shown escaped).';
+const HIDDEN_TAIL_WARNING = 'The value is longer than the box shows. Scroll the value to read all of it before you confirm.';
 const HANGUL_SYLLABLES = /[\uAC00-\uD7A3]|[\u1100-\u1112][\u1161-\u1175][\u11A8-\u11C2]?/g;
+const MIXED_SCRIPT_WARNING = 'A name mixes Hangul and Latin letters. Read it letter by letter.';
+const NAME_SEPARATORS = /[\s/:]+/;
+const HANGUL_SYLLABLE = /[\uAC00-\uD7A3]|[\u1100-\u1112][\u1161-\u1175]/;
+const LATIN_LETTER = /[A-Za-z]/;
 const MAX_REVIEWABLE_CHARS = 1024;
+const HIDDEN_MARK = '[hidden]';
 const FIRST_PRINTABLE = 0x20;
 const LAST_PRINTABLE = 0x7e;
 
@@ -56,7 +62,11 @@ export function assessValue(value: string): ValueAssessment {
   if (value.length > MAX_REVIEWABLE_CHARS) return { kind: 'too_long', length: value.length };
   const spans = secretSpans(value);
   if (spans.length === 0) return { kind: 'verbatim', mayBeEncodedSecret: hasLongEncodedRun(value) };
-  return { kind: 'refuse', kinds: [...new Set(spans.map((span) => span.kind))], shown: withSpansHidden(value, spans) };
+  return { kind: 'refuse', kinds: [...new Set(spans.map((span) => span.kind))], shown: withSpansReplaced(value, spans, (span) => `[${span.kind} hidden]`) };
+}
+
+export function hideSecrets(text: string): string {
+  return withSpansReplaced(text, secretSpans(text), () => HIDDEN_MARK);
 }
 
 export function credentialHelperDialog(pending: PendingCredentialHelper): OwnerDialog {
@@ -69,7 +79,8 @@ export function pluginDirsDialog(pending: { file: string; value: string }): Owne
 
 function ownerDialog(name: string, file: string, value: string, extraRows: OwnerWindowRow[], confirmText: string): OwnerDialog {
   const shownFile = escapedForReview(file);
-  const fileWarnings = shownFile.escaped || shownFile.edgeSpace ? [FILE_WARNING] : [];
+  const escapeWarnings = shownFile.escaped || shownFile.edgeSpace ? [FILE_WARNING] : [];
+  const fileWarnings = [...escapeWarnings, ...(mixesHangulAndLatin(file) || mixesHangulAndLatin(value) ? [MIXED_SCRIPT_WARNING] : [])];
   const fileRows: OwnerWindowRow[] = [{ key: 'file', value: shownFile.text, underReview: true }, ...extraRows];
   const assessed = assessValue(value);
   if (assessed.kind === 'too_long') {
@@ -97,6 +108,7 @@ function ownerDialog(name: string, file: string, value: string, extraRows: Owner
       CONFIRM_BUTTONS,
       ownerWindowBlocks(
         ...fileWarnings,
+        ...(valueBoxHidesLines(shown.text) ? [HIDDEN_TAIL_WARNING] : []),
         ...reviewWarnings(shown),
         ...(assessed.mayBeEncodedSecret ? [ENCODED_WARNING] : []),
         ...fileRows,
@@ -144,11 +156,11 @@ function secretSpans(value: string): SecretSpan[] {
   return spans;
 }
 
-function withSpansHidden(value: string, spans: readonly SecretSpan[]): string {
+function withSpansReplaced(value: string, spans: readonly SecretSpan[], mark: (span: SecretSpan) => string): string {
   let shown = '';
   let at = 0;
   for (const span of spans) {
-    shown += `${value.slice(at, span.start)}[${span.kind} hidden]`;
+    shown += `${value.slice(at, span.start)}${mark(span)}`;
     at = span.end;
   }
   return shown + value.slice(at);
@@ -167,6 +179,10 @@ interface ReviewText {
 
 function reviewWarnings(shown: ReviewText): string[] {
   return [...(shown.escaped ? [NON_ASCII_WARNING] : []), ...(shown.edgeSpace ? [EDGE_SPACE_WARNING] : [])];
+}
+
+function mixesHangulAndLatin(text: string): boolean {
+  return text.split(NAME_SEPARATORS).some((name) => HANGUL_SYLLABLE.test(name) && LATIN_LETTER.test(name));
 }
 
 function escapedForReview(text: string): ReviewText {

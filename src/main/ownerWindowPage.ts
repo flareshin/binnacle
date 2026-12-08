@@ -152,6 +152,10 @@ function rowHeight(row: OwnerWindowRow): number {
   return ROW_HEIGHT + (Math.max(keyLines, shownValueLines) - 1) * ROW_LINE_HEIGHT + (cut ? CUT_LINE_HEIGHT : 0);
 }
 
+export function valueBoxHidesLines(text: string): boolean {
+  return wordWrappedLines(text, VALUE_BOX_CHARS_PER_LINE) > VALUE_BOX_MAX_LINES;
+}
+
 function wordWrappedLines(text: string, charsPerLine: number): number {
   let lines = 1;
   let used = 0;

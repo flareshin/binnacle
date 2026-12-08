@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { askInOwnerWindow, PRESS_GUARD_MS, type KeyHandling, type OwnerWindowHandle, type OwnerWindowKey, type OwnerWindowPage } from '../src/main/ownerWindow.ts';
-import { ownerWindowAnswer, ownerWindowBlocks, ownerWindowHeight, ownerWindowHtml, ownerWindowText, type OwnerWindowOptions } from '../src/main/ownerWindowPage.ts';
+import { ownerWindowAnswer, ownerWindowBlocks, ownerWindowHeight, ownerWindowHtml, ownerWindowText, valueBoxHidesLines, type OwnerWindowOptions } from '../src/main/ownerWindowPage.ts';
 
 const TOKEN = '3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d';
 const ANSWER_URL = `app://binnacle/owner-window-answer/${TOKEN}`;
@@ -458,4 +458,14 @@ test('the height counts the lines a value wraps into: a run of spaces hangs at t
 
 test('the wait is 600 ms', () => {
   assert.equal(PRESS_GUARD_MS, 600);
+});
+
+test('the value box hides lines only when the value wraps into more than its eight lines, counted as the height estimate counts them', () => {
+  assert.equal(valueBoxHidesLines('x'), false);
+  assert.equal(valueBoxHidesLines('x'.repeat(66 * 8)), false);
+  assert.equal(valueBoxHidesLines('x'.repeat(66 * 8 + 1)), true);
+  assert.equal(valueBoxHidesLines(Array.from({ length: 8 }, () => 'y'.repeat(60)).join(' ')), false);
+  assert.equal(valueBoxHidesLines(Array.from({ length: 9 }, () => 'y'.repeat(60)).join(' ')), true);
+  assert.equal(valueBoxHidesLines('가'.repeat(33 * 8)), false);
+  assert.equal(valueBoxHidesLines('가'.repeat(33 * 8 + 1)), true);
 });
