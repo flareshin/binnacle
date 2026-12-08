@@ -186,3 +186,22 @@ export function answeredLine(answer: string): string {
 export function questionLine(resolution: QuestionResolution): string {
   return resolution.kind === 'cancelled' ? PERMISSION_RESOLUTION_TEXT.cancelled : answeredLine(resolution.answer);
 }
+
+export const SESSION_ALLOW_SCOPE_TEXT = 'Allow for this session lets only this exact call run again without asking: the same tool with the same input.';
+
+export const MATCH_IN_FULL_OUTPUT_TEXT = `The match is past the first ${TOOL_OUTPUT_PREVIEW_LINES} lines of output. Show full output to see it.`;
+
+export type AnswerDrafts = ReadonlyMap<string, readonly string[]>;
+
+export function draftsOfOpenQuestions(drafts: AnswerDrafts, items: readonly ChatItem[]): AnswerDrafts {
+  const open = new Set(items.flatMap((item) => (item.kind === 'question' && item.resolution === null ? [item.id] : [])));
+  const kept = [...drafts].filter(([itemId]) => open.has(itemId));
+  return kept.length === drafts.size ? drafts : new Map(kept);
+}
+
+export function withAnswerDraft(drafts: AnswerDrafts, itemId: string, index: number, value: string): AnswerDrafts {
+  const current = drafts.get(itemId) ?? [];
+  const next = Array.from({ length: Math.max(current.length, index + 1) }, (_, position) => (position === index ? value : (current[position] ?? '')));
+  return new Map(drafts).set(itemId, next);
+}
+

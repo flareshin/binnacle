@@ -73,6 +73,11 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
             ))}
           </select>
         </label>
+        <label className="update-toggle">
+          <input type="checkbox" checked={preferences.terminalScreenReader} onChange={(event) => onChange({ terminalScreenReader: event.target.checked })} />
+          <span>Terminal screen reader support</span>
+        </label>
+        <p className="sheet-text">{SCREEN_READER_NOTE}</p>
       </div>
       <h2 className="sheet-section">Updates</h2>
       <label className="update-toggle">
@@ -194,6 +199,8 @@ function FontFamilyField({ family, onCommit }: { family: string; onCommit: (fami
     </form>
   );
 }
+
+const SCREEN_READER_NOTE = 'Lets VoiceOver read the text of each terminal. Applies to open terminals at once.';
 
 const FONT_FAMILY_RULE = `Use one installed font name: letters, digits, spaces, dots, hyphens and underscores, up to ${TERMINAL_FONT_FAMILY_MAX_CHARS} characters.`;
 

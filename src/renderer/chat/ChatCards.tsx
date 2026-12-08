@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { BLOCKED_HEADER, QUESTION_HEADER, type ChatItem, type PermissionChoice } from '../../shared/chat.ts';
-import { imageCountText, questionLine, outputPreview, permissionLine, toolGroupNames, toolGroupSummary, toolStatusText, type ToolCallItem } from './chatView.ts';
+import { isOnlyInFullOutput } from './chatSearch.ts';
+import { imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, questionLine, outputPreview, permissionLine, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type ToolCallItem } from './chatView.ts';
 import { MarkdownView } from './MarkdownView.tsx';
 
 type Item<Kind extends ChatItem['kind']> = Extract<ChatItem, { kind: Kind }>;
@@ -11,16 +12,29 @@ export interface ChatCardActions {
   showFull(title: string, text: string): void;
 }
 
-export function ChatCard({ item, actions, readOnly }: { item: ChatItem; actions: ChatCardActions; readOnly: boolean }) {
+export interface FindHit {
+  query: string;
+  callIds: ReadonlySet<string>;
+}
+
+export interface ChatCardView {
+  openCalls: ReadonlySet<string>;
+  toggleCall(callId: string): void;
+  findHit: FindHit | null;
+  answerDrafts: AnswerDrafts;
+  setAnswerDraft(itemId: string, index: number, value: string): void;
+}
+
+export function ChatCard({ item, actions, view, readOnly }: { item: ChatItem; actions: ChatCardActions; view: ChatCardView; readOnly: boolean }) {
   switch (item.kind) {
     case 'message':
       return <MessageBlock item={item} />;
     case 'tool_call':
-      return <ToolCallCard item={item} actions={actions} />;
+      return <ToolCallCard item={item} actions={actions} view={view} />;
     case 'permission':
       return <PermissionCard item={item} actions={actions} readOnly={readOnly} />;
     case 'question':
-      return <QuestionCard item={item} actions={actions} readOnly={readOnly} />;
+      return <QuestionCard item={item} actions={actions} view={view} readOnly={readOnly} />;
     case 'blocked':
       return <BlockedCard item={item} />;
     case 'notice':
@@ -38,7 +52,7 @@ function MessageBlock({ item }: { item: Item<'message'> }) {
   );
 }
 
-export function ToolGroupCard({ calls, open, onToggle, actions }: { calls: ToolCallItem[]; open: boolean; onToggle: () => void; actions: ChatCardActions }) {
+export function ToolGroupCard({ calls, open, onToggle, actions, view }: { calls: ToolCallItem[]; open: boolean; onToggle: () => void; actions: ChatCardActions; view: ChatCardView }) {
   return (
     <section className="tool-group" aria-label={toolGroupSummary(calls)}>
       <button type="button" className="tool-row tool-group-row" aria-expanded={open} onClick={onToggle}>
@@ -51,7 +65,7 @@ export function ToolGroupCard({ calls, open, onToggle, actions }: { calls: ToolC
       {open && (
         <div className="tool-group-calls">
           {calls.map((call) => (
-            <ToolCallCard key={call.id} item={call} actions={actions} />
+            <ToolCallCard key={call.id} item={call} actions={actions} view={view} />
           ))}
         </div>
       )}
@@ -59,12 +73,18 @@ export function ToolGroupCard({ calls, open, onToggle, actions }: { calls: ToolC
   );
 }
 
-function ToolCallCard({ item, actions }: { item: Item<'tool_call'>; actions: ChatCardActions }) {
-  const [open, setOpen] = useState(false);
+function ToolCallCard({ item, actions, view }: { item: Item<'tool_call'>; actions: ChatCardActions; view: ChatCardView }) {
+  const open = view.openCalls.has(item.id);
+  const hitQuery = view.findHit?.callIds.has(item.id) ? view.findHit.query : null;
+  const revealed = open && hitQuery !== null;
+  const cardRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (revealed) cardRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [revealed]);
   const preview = item.output === null ? null : outputPreview(item.output);
   return (
-    <section className={`tool-card status-${item.status}`} aria-label={`tool ${item.tool}`}>
-      <button type="button" className="tool-row" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+    <section ref={cardRef} className={`tool-card status-${item.status}${hitQuery === null ? '' : ' tool-card-hit'}`} aria-label={`tool ${item.tool}`}>
+      <button type="button" className="tool-row" aria-expanded={open} onClick={() => view.toggleCall(item.id)}>
         <span className="tool-name">tool · {item.tool}</span>
         <span className="tool-summary mono">{item.summary}</span>
         <span className="tool-status">{toolStatusText(item)}</span>
@@ -80,6 +100,7 @@ function ToolCallCard({ item, actions }: { item: Item<'tool_call'>; actions: Cha
             <>
               <div className="tool-label">Output</div>
               <pre className="tool-pre">{preview.text}</pre>
+              {hitQuery !== null && isOnlyInFullOutput(item, hitQuery) && <p className="tool-find-note">{MATCH_IN_FULL_OUTPUT_TEXT}</p>}
               {preview.hiddenLines > 0 && (
                 <button type="button" className="btn-ui" onClick={() => actions.showFull(`tool · ${item.tool} output`, item.output ?? '')}>
                   Show full output
@@ -127,16 +148,18 @@ function PermissionCard({ item, actions, readOnly }: { item: Item<'permission'>;
           </button>
         ))}
       </div>
+      {item.allowSession && <p className="permission-note">{SESSION_ALLOW_SCOPE_TEXT}</p>}
     </section>
   );
 }
 
-function QuestionCard({ item, actions, readOnly }: { item: Item<'question'>; actions: ChatCardActions; readOnly: boolean }) {
-  const [drafts, setDrafts] = useState<string[]>(() => item.questions.map(() => ''));
+function QuestionCard({ item, actions, view, readOnly }: { item: Item<'question'>; actions: ChatCardActions; view: ChatCardView; readOnly: boolean }) {
   if (item.resolution !== null) return <p className="card-resolved">{questionLine(item.resolution)}</p>;
+  const saved = view.answerDrafts.get(item.id);
+  const drafts = item.questions.map((_, index) => saved?.[index] ?? '');
   const single = item.questions.length === 1;
   const ready = drafts.every((draft) => draft.trim() !== '');
-  const setDraft = (index: number, value: string) => setDrafts((current) => current.map((draft, position) => (position === index ? value : draft)));
+  const setDraft = (index: number, value: string) => view.setAnswerDraft(item.id, index, value);
   const choose = (index: number, label: string) => (single ? actions.answer(item.id, [label]) : setDraft(index, label));
 
   return (

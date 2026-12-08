@@ -23,6 +23,8 @@ test('a worktree row tip shows the branch and the folder, and the folder stays i
       sessions: [],
       worktreeTitles: {},
       selectedWorktreeId: 'w1',
+      collapsedRoots: [],
+      onToggleProject: () => {},
       addProjectError: null,
       gates: new Map(),
       keelLessBadge: null,
@@ -57,11 +59,12 @@ test('the worktree sheets name the running step on their main button and never p
   const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.match(sheets, /disabled=\{busy \|\| !nameIsValid \|\| !base\}>\n\s+\{worktreeActionLabel\('create', busy\)\}/);
   assert.match(sheets, /disabled=\{busy\} onClick=\{\(\) => void remove\(\)\}>\n\s+\{worktreeActionLabel\('remove', busy\)\}/);
-  assert.match(sheets, /<p className="sheet-text">\{worktreeRemovalText\(worktree\.branch\)\}<\/p>/);
+  assert.match(sheets, /<p className="sheet-text">\{plan\.folderGone \? goneWorktreeRemovalText\(worktree\.branch\) : worktreeRemovalText\(worktree\.branch\)\}<\/p>/);
 });
 
 test('moving through the command palette by keyboard keeps the highlighted row in view', () => {
   const palette = readFileSync(new URL('../src/renderer/components/CommandPalette.tsx', import.meta.url), 'utf8');
-  assert.match(palette, /useEffect\(\(\) => \{\n\s+listRef\.current\?\.querySelector\('\[aria-selected="true"\]'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\);\n\s+\}, \[activeIndex\]\);/);
+  assert.match(palette, /useEffect\(\(\) => \{\n\s+listRef\.current\?\.querySelector\('\[aria-selected="true"\]'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\);\n\s+\}, \[active\]\);/);
+  assert.match(palette, /const active = shown\[Math\.min\(activeIndex, shown\.length - 1\)\];/);
   assert.match(palette, /<ul ref=\{listRef\} id=\{listId\} role="listbox"/);
 });

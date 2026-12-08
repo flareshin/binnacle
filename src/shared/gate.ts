@@ -107,16 +107,23 @@ export interface GateSnapshot {
   showUnread: ShowUnread[];
 }
 
+export function gateBadgesSettled(wasSettled: boolean, badges: readonly (GateBadge | null)[]): boolean {
+  return wasSettled || badges.every((badge) => badge !== null);
+}
+
+export function rowDrawsBadge(badge: GateBadge | null, projectBadge: GateBadge | null, settled: boolean): boolean {
+  return settled && badge !== null && badge !== projectBadge;
+}
+
 export function worktreeBadge(view: GateView | null, keelLessBadge: GateBadge | null): GateBadge | null {
   if (keelLessBadge !== null) return keelLessBadge;
   return view === null ? null : gateBadge(view);
 }
 
 export function projectWideBadge(badges: readonly (GateBadge | null)[]): GateBadge | null {
-  const read = badges.filter((badge) => badge !== null);
-  const [first] = read;
-  if (first === undefined || !first.startsWith('ungated')) return null;
-  return read.every((badge) => badge === first) ? first : null;
+  const ungated = new Set(badges.filter((badge): badge is GateBadge => badge !== null && badge.startsWith('ungated')));
+  const [shared = null] = ungated;
+  return ungated.size === 1 ? shared : null;
 }
 
 export function gateBadge(view: GateView): GateBadge | null {

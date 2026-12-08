@@ -27,6 +27,7 @@ test('the command table is pinned', () => {
     changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
     worktreeAdd: ['worktree', 'add', '--no-track', '-b', '<branch>', '--', '<path>', '<base>'],
     worktreeRemove: ['worktree', 'remove', '--', '<path>'],
+    goneWorktreeRemove: ['worktree', 'remove', '--', '<path>'],
     checkedOutBranch: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'HEAD'],
     originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
     diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--numstat', '-z', '--merge-base', '<base>', '--'],
@@ -64,9 +65,10 @@ test('the only remote entry reads the origin URL; nothing adds, removes or rewri
   assert.deepEqual(gitArgv('originUrl'), ['-c', 'core.fsmonitor=false', 'remote', 'get-url', 'origin']);
 });
 
-test('the only worktree writes are add and remove, and neither forces', () => {
+test('the only worktree writes are add and remove, and neither forces; the remove of a gone folder is the same argv', () => {
   const worktreeEntries = Object.values(GIT_COMMAND_TABLE).filter((argv) => argv[0] === 'worktree');
-  assert.deepEqual(worktreeEntries.map((argv) => argv[1]).sort(), ['add', 'list', 'remove']);
+  assert.deepEqual(worktreeEntries.map((argv) => argv[1]).sort(), ['add', 'list', 'remove', 'remove']);
+  assert.deepEqual(GIT_COMMAND_TABLE.goneWorktreeRemove, GIT_COMMAND_TABLE.worktreeRemove);
   for (const argv of worktreeEntries) {
     assert.equal(argv.includes('--force' as never), false);
     assert.equal(argv.includes('-f' as never), false);

@@ -1,6 +1,9 @@
-import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
+import { lstat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { changeCounts, DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, patchLineKinds, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
+import { hasDotOrEmptyPart } from './artifactFile.ts';
 import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
-import { DEFAULT_BRANCHES, fullBaseRef, gitFailureLine, listBaseBranches } from './worktreeOps.ts';
+import { DEFAULT_BRANCHES, fullBaseRef, gitFailureText, listBaseBranches } from './worktreeOps.ts';
 
 const ORIGIN_PREFIX = 'origin/';
 const NOT_LISTED = 'This file is not in the last diff list; refresh the diff';
@@ -40,9 +43,11 @@ export class DiffReader {
     const numstat = await this.#git('diffNumstat', target.worktreePath, { base });
     if (!numstat.ok) return { kind: 'failed', base, error: diffFailure(numstat) };
     const status = await this.#git('changedFiles', target.worktreePath);
-    if (!status.ok) return { kind: 'failed', base, error: `git status failed: ${gitFailureLine(status)}` };
+    if (!status.ok) return { kind: 'failed', base, error: gitFailureText('git status failed', status) };
 
-    const files = [...parseNumstatZ(numstat.stdout), ...untrackedPaths(status.stdout).map(untrackedFile)];
+    const tracked = await Promise.all(parseNumstatZ(numstat.stdout).map((entry) => withBodyStamp(target.worktreePath, entry)));
+    const untracked = untrackedPaths(status.stdout).map(untrackedFile);
+    const files = [...inNaturalPathOrder(tracked), ...inNaturalPathOrder(untracked)];
     this.#listed.set(worktreeId, { base, files: new Map(files.map((file) => [file.path, file])) });
     const added = files.reduce((sum, file) => sum + file.added, 0);
     const deleted = files.reduce((sum, file) => sum + file.deleted, 0);
@@ -61,8 +66,9 @@ export class DiffReader {
     if (!patch.ok) return { kind: 'failed', path, error: diffFailure(patch) };
     const lines = patchLines(patch.stdout);
     const cap = full ? DIFF_FULL_LINE_CEILING : DIFF_LINE_CAP;
-    if (lines.length <= cap) return { kind: 'lines', path, lines, totalLines: lines.length, limit: null };
-    return { kind: 'lines', path, lines: lines.slice(0, cap), totalLines: lines.length, limit: full ? 'ceiling' : 'preview' };
+    if (lines.length <= cap) return { kind: 'lines', path, lines, totalLines: lines.length, limit: null, notShown: { added: 0, deleted: 0 } };
+    const notShown = changeCounts(patchLineKinds(lines).slice(cap));
+    return { kind: 'lines', path, lines: lines.slice(0, cap), totalLines: lines.length, limit: full ? 'ceiling' : 'preview', notShown };
   }
 }
 
@@ -84,7 +90,9 @@ async function originBase(git: GitRunner, projectRoot: string, remoteBases: read
   return { ok: false, error: 'origin/HEAD is not set and origin has no main or master branch' };
 }
 
-export function parseNumstatZ(stdout: string): DiffFile[] {
+type NumstatEntry = Omit<DiffFile, 'bodyStamp'>;
+
+export function parseNumstatZ(stdout: string): NumstatEntry[] {
   return stdout
     .split('\0')
     .filter((entry) => entry.length > 0)
@@ -108,7 +116,50 @@ export function untrackedPaths(porcelainZ: string): string[] {
 }
 
 function untrackedFile(path: string): DiffFile {
-  return { path, change: 'untracked', added: 0, deleted: 0, binary: false };
+  return { path, change: 'untracked', added: 0, deleted: 0, binary: false, bodyStamp: null };
+}
+
+export const UNSTAMPED_PATH = 'no stat: path not inside the worktree';
+
+export async function withBodyStamp(worktreePath: string, entry: NumstatEntry): Promise<DiffFile> {
+  if (entry.binary) return { ...entry, bodyStamp: null };
+  if (hasDotOrEmptyPart(entry.path)) return { ...entry, bodyStamp: UNSTAMPED_PATH };
+  try {
+    const stats = await lstat(join(worktreePath, entry.path), { bigint: true });
+    return { ...entry, bodyStamp: `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}` };
+  } catch (error) {
+    if (error instanceof Error && 'code' in error) return { ...entry, bodyStamp: `no stat: ${String(error.code)}` };
+    throw error;
+  }
+}
+
+function inNaturalPathOrder(files: DiffFile[]): DiffFile[] {
+  return files.toSorted((left, right) => compareNaturally(left.path, right.path));
+}
+
+const DIGIT_RUN = /(\d+)/;
+
+export function compareNaturally(left: string, right: string): number {
+  const leftParts = left.split(DIGIT_RUN);
+  const rightParts = right.split(DIGIT_RUN);
+  const shared = Math.min(leftParts.length, rightParts.length);
+  for (let index = 0; index < shared; index++) {
+    const isDigitRun = index % 2 === 1;
+    const order = isDigitRun ? compareDigitRuns(leftParts[index]!, rightParts[index]!) : compareCodeUnits(leftParts[index]!, rightParts[index]!);
+    if (order !== 0) return order;
+  }
+  return leftParts.length - rightParts.length || compareCodeUnits(left, right);
+}
+
+function compareDigitRuns(left: string, right: string): number {
+  const leftValue = left.replace(/^0+/, '');
+  const rightValue = right.replace(/^0+/, '');
+  return leftValue.length - rightValue.length || compareCodeUnits(leftValue, rightValue);
+}
+
+function compareCodeUnits(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
 }
 
 function patchLines(stdout: string): string[] {
@@ -119,5 +170,5 @@ function patchLines(stdout: string): string[] {
 
 function diffFailure(result: Extract<GitResult, { ok: false }>): string {
   if (result.code === GIT_OUTPUT_LIMIT_CODE) return 'The diff is larger than the 8 MB git output limit';
-  return `git diff failed: ${gitFailureLine(result)}`;
+  return gitFailureText('git diff failed', result);
 }

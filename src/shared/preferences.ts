@@ -5,6 +5,7 @@ export interface Preferences {
   terminalFontFamily: string;
   terminalFontSize: number;
   terminalScrollback: number;
+  terminalScreenReader: boolean;
   checkForUpdates: boolean;
 }
 
@@ -24,6 +25,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalFontFamily: 'SF Mono',
   terminalFontSize: 13,
   terminalScrollback: 5000,
+  terminalScreenReader: false,
   checkForUpdates: true,
 };
 
@@ -39,6 +41,10 @@ export function isTerminalScrollback(value: unknown): value is number {
   return isIntegerIn(TERMINAL_SCROLLBACK_RANGE, value);
 }
 
+export function isTerminalScreenReader(value: unknown): value is boolean {
+  return typeof value === 'boolean';
+}
+
 export function isCheckForUpdates(value: unknown): value is boolean {
   return typeof value === 'boolean';
 }
@@ -50,6 +56,7 @@ const FIELD_VALIDATORS: { [Field in keyof Preferences]: (value: unknown) => valu
   terminalFontFamily: isTerminalFontFamily,
   terminalFontSize: isTerminalFontSize,
   terminalScrollback: isTerminalScrollback,
+  terminalScreenReader: isTerminalScreenReader,
   checkForUpdates: isCheckForUpdates,
 };
 const FIELDS = Object.keys(FIELD_VALIDATORS) as Array<keyof Preferences>;

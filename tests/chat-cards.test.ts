@@ -12,6 +12,7 @@ const CSS = readFileSync(path.join(RENDERER, 'styles/app.css'), 'utf8');
 const CARDS = readFileSync(path.join(RENDERER, 'chat/ChatCards.tsx'), 'utf8');
 const { ChatCard } = await importTsx<{ ChatCard: FunctionComponent<Record<string, unknown>> }>('src/renderer/chat/ChatCards.tsx');
 const NO_ACTIONS = { permission: () => {}, answer: () => {}, showFull: () => {} };
+const NO_VIEW = { openCalls: new Set<string>(), toggleCall: () => {}, findHit: null, answerDrafts: new Map<string, string[]>(), setAnswerDraft: () => {} };
 
 function rule(selector: string): string {
   const start = CSS.indexOf(`\n${selector} {`);
@@ -26,8 +27,8 @@ function component(name: string): string {
   return CARDS.slice(start, next === -1 ? undefined : next);
 }
 
-function renderCard(item: ChatItem): string {
-  return renderToStaticMarkup(createElement(ChatCard, { item, actions: NO_ACTIONS, readOnly: false }));
+function renderCard(item: ChatItem, view: Partial<typeof NO_VIEW> | Record<string, unknown> = {}): string {
+  return renderToStaticMarkup(createElement(ChatCard, { item, actions: NO_ACTIONS, view: { ...NO_VIEW, ...view }, readOnly: false }));
 }
 
 function buttons(markup: string): Array<{ className: string; label: string }> {
@@ -75,6 +76,14 @@ test('a permission card with no target to show offers only Allow once and Deny',
   );
 });
 
+test('a card that offers Allow for this session says, under the buttons, that it covers only this exact call again; a card without it says nothing of it', () => {
+  const offered = renderCard(PERMISSION);
+  assert.match(offered, /<\/div><p class="permission-note">Allow for this session lets only this exact call run again without asking: the same tool with the same input\.<\/p><\/section>$/);
+  assert.equal(buttons(offered).length, 3);
+  assert.doesNotMatch(renderCard({ ...PERMISSION, target: '', allowSession: false }), /permission-note|exact call/);
+  assert.match(rule('.permission-note'), /color: var\(--text-secondary\)/);
+});
+
 test('question options are answer chips, not primary buttons, and resolved cards are neutral lines', () => {
   assert.match(component('QuestionCard'), /className="answer-chip"/);
   assert.doesNotMatch(component('QuestionCard'), /primary/);
@@ -88,6 +97,44 @@ test('a question card reads as answered or as cancelled once settled, and only a
   const open = renderCard({ ...question, resolution: null });
   assert.match(open, /class="answer-chip"/);
   assert.match(open, /Send answer/);
+});
+
+test('a question card shows the answers typed before it left the list, and its drafts live outside the card', () => {
+  const question: ChatItem = { kind: 'question', id: 'q1', questions: [{ header: 'Base', question: 'Which base?', options: ['main'] }, { header: 'Name', question: 'Which name?', options: [] }], resolution: null };
+  const fresh = renderCard(question);
+  assert.equal([...fresh.matchAll(/value=""/g)].length, 2);
+  assert.match(fresh, /disabled="">Send answer/);
+  const remounted = renderCard(question, { answerDrafts: new Map([['q1', ['develop', 'half typ']]]) });
+  assert.match(remounted, /aria-label="Your answer to: Which base\?"[^>]*value="develop"/);
+  assert.match(remounted, /aria-label="Your answer to: Which name\?"[^>]*value="half typ"/);
+  assert.doesNotMatch(remounted, /disabled="">Send answer/);
+  assert.doesNotMatch(renderCard(question, { answerDrafts: new Map([['q2', ['other']]]) }), /value="other"/);
+  assert.doesNotMatch(component('QuestionCard'), /useState/);
+});
+
+test('a tool call opens from the chat, not from state of its own, so a find hit can open it and scrolling away does not fold it', () => {
+  const call: ChatItem = { kind: 'tool_call', id: 't1', tool: 'Bash', summary: 'npm test', input: '{\n  "command": "npm test"\n}', status: 'error', durationMs: 900, output: 'Error: boom' };
+  assert.doesNotMatch(renderCard(call), /tool-body/);
+  const opened = renderCard(call, { openCalls: new Set(['t1']) });
+  assert.match(opened, /aria-expanded="true"/);
+  assert.match(opened, /Error: boom/);
+  assert.doesNotMatch(component('ToolCallCard'), /useState/);
+});
+
+test('the call that holds the current find hit is marked, and a hit past the shown lines says to open the full output', () => {
+  const lines = Array.from({ length: 230 }, (_, index) => `line ${index + 1}`);
+  const call: ChatItem = { kind: 'tool_call', id: 't1', tool: 'Bash', summary: 'npm test', input: '{}', status: 'error', durationMs: 900, output: [...lines, 'Error: late failure'].join('\n') };
+  const hit = (query: string) => ({ openCalls: new Set(['t1']), findHit: { query, callIds: new Set(['t1']) } });
+  const late = renderCard(call, hit('late failure'));
+  assert.match(late, /class="tool-card status-error tool-card-hit"/);
+  assert.match(late, /<p class="tool-find-note">The match is past the first 200 lines of output\. Show full output to see it\.<\/p><button type="button" class="btn-ui">Show full output<\/button>/);
+  const early = renderCard(call, hit('line 7'));
+  assert.match(early, /tool-card-hit/);
+  assert.doesNotMatch(early, /tool-find-note/);
+  const elsewhere = renderCard(call, { openCalls: new Set(['t1']), findHit: { query: 'late failure', callIds: new Set(['t2']) } });
+  assert.doesNotMatch(elsewhere, /tool-card-hit|tool-find-note/);
+  assert.match(component('ToolCallCard'), /const revealed = open && hitQuery !== null;[\s\S]*if \(revealed\) cardRef\.current\?\.scrollIntoView\(\{ block: 'nearest' \}\);\n\s+\}, \[revealed\]\);/);
+  assert.match(rule('.tool-card-hit,\n.tool-card-hit:hover'), /box-shadow: inset 3px 0 0 var\(--sky\)/);
 });
 
 test('no renderer file injects HTML, and agent content renders only through the markdown tree', () => {
@@ -106,7 +153,7 @@ test('chat headings are no larger than body text and chat columns have no max-wi
 test('a closed tool group shows one line and no call rows; opened, it shows every call and marks no success', async () => {
   const { ToolGroupCard } = await importTsx<{ ToolGroupCard: FunctionComponent<Record<string, unknown>> }>('src/renderer/chat/ChatCards.tsx');
   const calls = ['Bash', 'Read', 'Bash'].map((tool, index) => ({ kind: 'tool_call', id: `t${index}`, tool, summary: `call ${index}`, input: '{}', status: index === 1 ? 'error' : 'ok', durationMs: 100, output: '' }));
-  const render = (open: boolean) => renderToStaticMarkup(createElement(ToolGroupCard, { calls, open, onToggle: () => {}, actions: NO_ACTIONS }));
+  const render = (open: boolean) => renderToStaticMarkup(createElement(ToolGroupCard, { calls, open, onToggle: () => {}, actions: NO_ACTIONS, view: NO_VIEW }));
   const closed = render(false);
   assert.match(closed, /aria-expanded="false"/);
   assert.match(closed, /3 tool calls · 1 failed · 300 ms/);

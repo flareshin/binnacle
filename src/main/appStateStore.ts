@@ -39,6 +39,7 @@ export interface SpawnRecord {
 
 export const MAX_SESSION_LABEL_CHARS = 80;
 export const MAX_OPEN_SESSION_RECORDS = 64;
+export const MAX_COLLAPSED_PROJECTS = 256;
 
 export interface OpenSessionRecord {
   sessionId: string;
@@ -64,6 +65,7 @@ export interface AppState {
   openSessions: OpenSessionRecord[];
   preferences: Preferences;
   selection: StoredSelection | null;
+  collapsedProjects: string[];
 }
 
 type ConfirmedField = 'confirmedDataDirs' | 'confirmedPluginDirs' | 'confirmedCredentialHelpers';
@@ -98,6 +100,7 @@ const EMPTY_STATE: UnconfirmedState = {
   openSessions: [],
   preferences: { ...DEFAULT_PREFERENCES },
   selection: null,
+  collapsedProjects: [],
 };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -241,6 +244,13 @@ export class AppStateStore {
     this.#saveSoon();
   }
 
+  setProjectCollapsed(projectRoot: string, collapsed: boolean): void {
+    const current = this.#state.collapsedProjects;
+    if (current.includes(projectRoot) === collapsed) return;
+    this.#state.collapsedProjects = collapsed ? [...current, projectRoot].slice(-MAX_COLLAPSED_PROJECTS) : current.filter((root) => root !== projectRoot);
+    this.#save();
+  }
+
   flush(): void {
     if (this.#pendingSave === null) return;
     this.#saveReportingFailure();
@@ -360,6 +370,7 @@ function parseUnconfirmedState(raw: Record<string, unknown>): UnconfirmedState {
     openSessions: Array.isArray(raw.openSessions) ? raw.openSessions.filter(isOpenSessionRecord).slice(-MAX_OPEN_SESSION_RECORDS) : [],
     preferences: preferencesFromStored(raw.preferences),
     selection: isStoredSelection(raw.selection) ? { worktreePath: raw.selection.worktreePath, sessionId: raw.selection.sessionId } : null,
+    collapsedProjects: parseCollapsedProjects(raw.collapsedProjects),
   };
 }
 
@@ -368,6 +379,12 @@ function parsePaneWidths(value: unknown): StoredPaneWidths {
   const stored = value as Record<string, unknown>;
   const width = (side: PaneSide) => (isStoredPaneWidth(side, stored[side]) ? stored[side] : null);
   return Object.fromEntries(PANE_SIDES.map((side) => [side, width(side)])) as StoredPaneWidths;
+}
+
+function parseCollapsedProjects(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const roots = value.filter((root): root is string => typeof root === 'string' && path.isAbsolute(root));
+  return [...new Set(roots)].slice(-MAX_COLLAPSED_PROJECTS);
 }
 
 function parseDataDirs(value: unknown): DataDirValues | null {

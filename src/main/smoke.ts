@@ -317,7 +317,7 @@ async function liveChatScenario(repo: string, context: SmokeContext): Promise<vo
   log('smoke.s15_compact', { noticed: await waitForChatText(window, /claude compacted the conversation/), phase: chatView(sessions)?.state.phase });
   await waitFor(() => chatView(sessions)?.state.phase !== 'working', CHAT_TURN_TIMEOUT_MS);
 
-  menuItem('Find in Chat…').click();
+  menuItem('Find…').click();
   await waitForElement(window, '.chat-find-input');
   await window.webContents.insertText('mango');
   await sleep(800);

@@ -18,12 +18,12 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     diffSummary: async () => DIFF_SUMMARY,
     worktreeFiles: async () => ({ kind: 'read', files: DIFF_SUMMARY.kind === 'read' ? DIFF_SUMMARY.files.map((file) => file.path) : [], truncated: false }),
     diffFile: async (_worktreeId, path) => fileDiff(path),
-    artifactsList: async (worktreeId) => artifactList(worktreeId),
+    artifactsList: async (worktreeId, filter) => artifactList(worktreeId, filter),
     artifactsRead: async (worktreeId, artifactId) => artifactContent(worktreeId, artifactId),
     artifactsRender: async (worktreeId, artifactId, width) => artifactPicture(worktreeId, artifactId, width),
     listBases: async () => BASES,
     worktreeTitles: async () => ({}),
-    removalPlan: async () => ({ ok: true, changedFiles: 0, changedPaths: [], runningSessions: [] }),
+    removalPlan: async () => ({ ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [] }),
     onNoticeFocus: (listener) => {
       const timer = setTimeout(() => listener({ kind: 'session', ...focus }), AFTER_FIRST_SNAPSHOT_MS);
       return () => clearTimeout(timer);
@@ -74,6 +74,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     setPaneWidth: async () => true,
     setPreferences: async () => true,
     setSelection: async () => true,
+    setProjectCollapsed: async () => true,
     checkKeel: async () => SNAPSHOT.keelSetup,
     updateView: async () => ({ runningVersion: '0.1.0', automatic: true, state: { phase: 'off', reason: 'development_build' }, installFailure: null }),
     updateCheck: async () => undefined,

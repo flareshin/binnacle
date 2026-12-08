@@ -542,12 +542,31 @@ button.tb-chip.warn[aria-expanded='true'] {
 .project-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
   min-height: 26px;
   padding: 2px 2px 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   font-size: 12px;
   font-weight: 600;
+}
+
+.project-row.holds-selection {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+}
+
+.project-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.project-chevron {
+  flex-shrink: 0;
 }
 
 .project-name {
@@ -563,12 +582,25 @@ button.tb-chip.warn[aria-expanded='true'] {
 }
 
 .project-row .row-actions {
+  flex-shrink: 0;
   gap: 12px;
+  margin-left: auto;
 }
 
 .project-badge {
-  margin-left: 6px;
+  flex-shrink: 0;
   font-weight: 400;
+}
+
+.wt-unlisted {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.session-worktree-note {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 .wt-own-folder {
@@ -1159,10 +1191,23 @@ button.tb-chip.warn[aria-expanded='true'] {
 }
 
 .terminal-pane {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.terminal-find {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  z-index: 2;
+  width: min(420px, calc(100% - 32px));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-overlay);
 }
 
 .terminal-pane[hidden] {
@@ -1509,6 +1554,18 @@ button.tb-chip.warn[aria-expanded='true'] {
   margin-top: 8px;
 }
 
+.tool-card-hit,
+.tool-card-hit:hover {
+  border-color: var(--sky);
+  box-shadow: inset 3px 0 0 var(--sky);
+}
+
+.tool-find-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 .permission-card {
   padding: var(--pad-card);
   border: 1px solid var(--sky);
@@ -1553,6 +1610,12 @@ button.tb-chip.warn[aria-expanded='true'] {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
+}
+
+.permission-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .card-resolved {
@@ -2731,8 +2794,20 @@ body.owner-window {
 
 .artifact-toolbar {
   display: flex;
+  align-items: center;
   gap: 12px;
   padding-bottom: 8px;
+}
+
+.artifact-filter {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
 }
 
 .artifact-list {

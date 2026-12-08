@@ -7,7 +7,7 @@ export const MENU_ITEMS = {
   'show-delivery': { label: 'Show Delivery', accelerator: 'CmdOrCtrl+Alt+2' },
   'show-artifacts': { label: 'Show Artifacts', accelerator: 'CmdOrCtrl+Alt+3' },
   'command-palette': { label: 'Command Palette…', accelerator: 'CmdOrCtrl+Shift+P' },
-  'find-in-chat': { label: 'Find in Chat…', accelerator: 'CmdOrCtrl+F' },
+  'find-in-chat': { label: 'Find…', accelerator: 'CmdOrCtrl+F' },
   'new-session': { label: 'New Agent Terminal', accelerator: 'CmdOrCtrl+T' },
   'new-chat': { label: 'New Chat', accelerator: 'CmdOrCtrl+Shift+T' },
   'focus-terminal': { label: 'Focus Input', accelerator: 'CmdOrCtrl+L' },

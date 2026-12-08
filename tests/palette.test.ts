@@ -18,7 +18,7 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
   assert.deepEqual(entries.map((entry) => [entry.label, entry.hint]), [
     ['New Agent Terminal', '⌘T'],
     ['New Chat', '⇧⌘T'],
-    ['Find in Chat…', '⌘F'],
+    ['Find…', '⌘F'],
     ['Toggle Diff', '⇧⌘D'],
     ['Toggle Side Panel', '⇧⌘G'],
     ['Show Gate', '⌥⌘1'],
@@ -55,7 +55,7 @@ test('every typed word must appear in the label, in any order and case', () => {
   const entries = paletteEntries(PROJECTS, SESSIONS);
   assert.deepEqual(matchingEntries(entries, 'main WEB').map((entry) => entry.label), ['Go to worktree: web-app / main', 'Go to tab: Chat 1 in web-app / main']);
   assert.deepEqual(matchingEntries(entries, 'toggle').map((entry) => entry.label), ['Toggle Diff', 'Toggle Side Panel']);
-  assert.equal(matchingEntries(entries, '').length, 12);
+  assert.equal(matchingEntries(entries, '').length, entries.length);
   assert.deepEqual(matchingEntries(entries, 'zzz'), []);
 });
 
@@ -73,4 +73,23 @@ test('a shortcut reads in macOS order: option, shift, command, then the key', ()
   assert.equal(shortcutText(MENU_ITEMS['previous-tab'].accelerator), '⌃⇧⇥');
   assert.equal(shortcutText(MENU_ITEMS['next-tab'].accelerator), '⌃⇥');
   assert.equal(shortcutText(MENU_ITEMS['close-tab'].accelerator), '⌘W');
+});
+
+test('matching reads the whole text and the path of a worktree, while the shown label stays cut at 120 characters', () => {
+  const longBranch = `feat/${'x'.repeat(150)}-tail-word`;
+  const projects: ProjectView[] = [{ id: 'p1', name: 'web-app', root: '/repos/web-app', problem: null, worktrees: [{ id: 'w1', path: '/Users/me/worktrees/hidden-folder', branch: longBranch, head: 'a' }] }];
+  const entries = paletteEntries(projects, [{ id: 's1', worktreeId: 'w1', kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false } }]);
+  const worktree = entries.find((entry) => entry.action.kind === 'worktree')!;
+  assert.equal([...worktree.label].length, 120);
+  assert.ok(worktree.label.endsWith('…'));
+  assert.deepEqual(matchingEntries(entries, 'TAIL-WORD').map((entry) => entry.id), ['worktree:w1', 'session:s1']);
+  assert.deepEqual(matchingEntries(entries, 'hidden-folder').map((entry) => entry.id), ['worktree:w1']);
+});
+
+test('every match is returned, past any row count, so the arrow keys reach each one', () => {
+  const worktrees = Array.from({ length: 30 }, (_, index) => ({ id: `w${index}`, path: `/repos/many/w${index}`, branch: `topic-${index}`, head: 'a' }));
+  const entries = paletteEntries([{ id: 'p1', name: 'many', root: '/repos/many', problem: null, worktrees }], []);
+  const matches = matchingEntries(entries, 'topic');
+  assert.equal(matches.length, 30);
+  assert.equal(steppedIndex(28, matches.length, 1), 29);
 });

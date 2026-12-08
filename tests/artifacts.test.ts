@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { linkSync, mkdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { ArtifactReader } from '../src/main/artifacts.ts';
+import { ArtifactReader, MAX_STATTED_ARTIFACT_CANDIDATES } from '../src/main/artifacts.ts';
+import { filterFindingFile } from '../src/renderer/state/artifactsView.ts';
 import { MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_TEXT_BYTES, MAX_LISTED_ARTIFACTS, type ArtifactContent, type ArtifactList, type ArtifactMeta } from '../src/shared/artifacts.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
 import type { GitRunner } from '../src/main/git.ts';
@@ -57,7 +58,7 @@ function assertRefused(content: ArtifactContent, reason: RegExp): void {
 
 test('a clean worktree lists nothing, and an unknown worktree reads as failed', async (t) => {
   const { reader } = fixture(t);
-  assert.deepEqual(await reader.list('w1'), { kind: 'read', items: [], more: false });
+  assert.deepEqual(await reader.list('w1'), { kind: 'read', items: [], more: false, filter: '' });
   assert.deepEqual(await reader.list('w9'), { kind: 'failed', error: 'Unknown worktree' });
 });
 
@@ -223,4 +224,90 @@ test('two list calls for one worktree at once share one git status reading', asy
   assert.deepEqual(first, second);
   await reader.list('w1');
   assert.equal(statusCalls, 2);
+});
+
+test('a filter matches the path in any letter case before the 200 cut, so an older file can be listed and read', async (t) => {
+  const { repo, reader } = fixture(t);
+  for (let index = 0; index < MAX_LISTED_ARTIFACTS; index++) write(repo, `notes/n${String(index).padStart(3, '0')}.txt`, 'x', index + 10);
+  write(repo, 'archive/Old-Weekly.md', 'old report', 10_000);
+  assert.equal(items(await reader.list('w1')).some((item) => item.name === 'archive/Old-Weekly.md'), false);
+
+  const filtered = await reader.list('w1', '  old-WEEKLY ');
+  assert.deepEqual(items(filtered).map((item) => item.name), ['archive/Old-Weekly.md']);
+  assert.equal(filtered.kind === 'read' && filtered.filter, 'old-WEEKLY');
+  assert.equal(filtered.kind === 'read' && filtered.more, false);
+  const read = await reader.read('w1', items(filtered)[0]!.id);
+  assert.equal(read.kind === 'text' && read.text, 'old report');
+
+  const none = await reader.list('w1', 'no-such-name');
+  assert.deepEqual(items(none), []);
+});
+
+test('a filter is applied to the changed paths before the cap on files looked at', async (t) => {
+  const { repo } = fixture(t);
+  write(repo, 'late/target.md', 'found');
+  const missing = Array.from({ length: MAX_STATTED_ARTIFACT_CANDIDATES }, (_, index) => `?? gone/g${index}.md`);
+  const git: GitRunner = async () => ({ ok: true, stdout: [...missing, '?? late/target.md'].join('\0') + '\0' });
+  const reader = new ArtifactReader(git, () => repo);
+  const unfiltered = await reader.list('w1');
+  assert.deepEqual(items(unfiltered), []);
+  assert.equal(unfiltered.kind === 'read' && unfiltered.more, true);
+  assert.deepEqual(items(await reader.list('w1', 'target')).map((item) => item.name), ['late/target.md']);
+});
+
+test('lists with different filters are not shared, and run one after another so the latest request decides which ids can be read', async (t) => {
+  const { repo } = fixture(t);
+  write(repo, 'alpha.md', 'a');
+  write(repo, 'beta.md', 'b');
+  const releases: Array<() => void> = [];
+  const git: GitRunner = () =>
+    new Promise((resolve) => releases.push(() => resolve({ ok: true, stdout: '?? alpha.md\0?? beta.md\0' })));
+  const reader = new ArtifactReader(git, () => repo);
+  const alpha = reader.list('w1', 'alpha');
+  const beta = reader.list('w1', 'beta');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(releases.length, 1, 'the second list waits for the first');
+  releases[0]!();
+  assert.deepEqual(items(await alpha).map((item) => item.name), ['alpha.md']);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(releases.length, 2);
+  releases[1]!();
+  const betaItems = items(await beta);
+  assert.deepEqual(betaItems.map((item) => item.name), ['beta.md']);
+  assert.equal((await reader.read('w1', betaItems[0]!.id)).kind, 'text');
+  assertRefused(await reader.read('w1', items(await alpha)[0]!.id), /not in the current list/);
+});
+
+test('a list asked again for an earlier filter, while a newer filter waits, runs again after it instead of sharing the earlier read', async (t) => {
+  const { repo } = fixture(t);
+  write(repo, 'alpha.md', 'a');
+  write(repo, 'beta.md', 'b');
+  const releases: Array<() => void> = [];
+  const git: GitRunner = () => new Promise((resolve) => releases.push(() => resolve({ ok: true, stdout: '?? alpha.md\0?? beta.md\0' })));
+  const reader = new ArtifactReader(git, () => repo);
+  const first = reader.list('w1', '');
+  const filtered = reader.list('w1', 'beta');
+  const again = reader.list('w1', '');
+  assert.notEqual(again, first);
+  assert.equal(reader.list('w1', ''), again, 'the same filter as the newest request shares it');
+  for (let step = 0; step < 3; step++) {
+    while (releases.length <= step) await new Promise((resolve) => setTimeout(resolve, 5));
+    releases[step]!();
+  }
+  assert.equal(releases.length, 3);
+  assert.deepEqual(items(await first).map((item) => item.name).sort(), ['alpha.md', 'beta.md']);
+  assert.deepEqual(items(await filtered).map((item) => item.name), ['beta.md']);
+  const latest = items(await again);
+  assert.deepEqual(latest.map((item) => item.name).sort(), ['alpha.md', 'beta.md']);
+  for (const item of latest) assert.equal((await reader.read('w1', item.id)).kind, 'text', item.name);
+});
+
+test('the lookup an open file uses, by its own path, finds it past the newest 200 whatever filter is typed, and misses it only once it left the changed files', async (t) => {
+  const { repo, reader } = fixture(t);
+  for (let index = 0; index < MAX_LISTED_ARTIFACTS; index++) write(repo, `notes/n${String(index).padStart(3, '0')}.txt`, 'x', index + 10);
+  write(repo, 'archive/notes.md', 'old', 10_000);
+  const found = await reader.list('w1', filterFindingFile('archive/notes.md'));
+  assert.ok(items(found).some((item) => item.name === 'archive/notes.md'));
+  rmSync(path.join(repo, 'archive/notes.md'));
+  assert.equal(items(await reader.list('w1', filterFindingFile('archive/notes.md'))).some((item) => item.name === 'archive/notes.md'), false);
 });

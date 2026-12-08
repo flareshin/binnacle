@@ -142,6 +142,7 @@ export const SNAPSHOT: AppSnapshot = {
     updateScriptAvailable: true,
   },
   lastSelection: { kind: 'none' },
+  collapsedProjects: [],
 };
 
 export const METRICS: AppMetrics = {
@@ -368,10 +369,10 @@ export const DIFF_SUMMARY: DiffSummary = {
   kind: 'read',
   base: 'refs/remotes/origin/main',
   files: [
-    { path: LOGIN_PATH, change: 'diffed', added: 4, deleted: 1, binary: false },
-    { path: RATE_LIMIT_PATH, change: 'diffed', added: 46, deleted: 0, binary: false },
-    { path: 'tests/auth/rateLimit.test.ts', change: 'diffed', added: 58, deleted: 0, binary: false },
-    { path: 'docs/login-flow.png', change: 'diffed', added: 0, deleted: 0, binary: true },
+    { path: LOGIN_PATH, change: 'diffed', added: 4, deleted: 1, binary: false, bodyStamp: '412:1' },
+    { path: RATE_LIMIT_PATH, change: 'diffed', added: 46, deleted: 0, binary: false, bodyStamp: '1380:1' },
+    { path: 'tests/auth/rateLimit.test.ts', change: 'diffed', added: 58, deleted: 0, binary: false, bodyStamp: '1904:1' },
+    { path: 'docs/login-flow.png', change: 'diffed', added: 0, deleted: 0, binary: true, bodyStamp: null },
   ],
   added: 108,
   deleted: 1,
@@ -393,9 +394,10 @@ const LOGIN_PATCH = [
 ];
 
 export function fileDiff(path: string): FileDiff {
-  if (path === LOGIN_PATH) return { kind: 'lines', path, lines: LOGIN_PATCH, totalLines: LOGIN_PATCH.length, limit: null };
+  const nothingCut = { added: 0, deleted: 0 };
+  if (path === LOGIN_PATH) return { kind: 'lines', path, lines: LOGIN_PATCH, totalLines: LOGIN_PATCH.length, limit: null, notShown: nothingCut };
   if (path.endsWith('.png')) return { kind: 'binary', path };
-  return { kind: 'lines', path, lines: [`diff --git a/${path} b/${path}`, '@@ -0,0 +1,2 @@', '+export const WINDOW_MS = 60_000;', '+export const MAX_ATTEMPTS = 5;'], totalLines: 4, limit: null };
+  return { kind: 'lines', path, lines: [`diff --git a/${path} b/${path}`, '@@ -0,0 +1,2 @@', '+export const WINDOW_MS = 60_000;', '+export const MAX_ATTEMPTS = 5;'], totalLines: 4, limit: null, notShown: nothingCut };
 }
 
 export const BASES: BaseBranchList = { ok: true, source: 'remote', bases: ['origin/main', 'origin/develop', 'origin/release-2.4'], preferred: 'origin/main', fetchFailed: null };

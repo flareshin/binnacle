@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effortLevelsFor, isChatSend, MAX_CHAT_IMAGES, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, attachmentProblem, defaultModelLabel, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
+import { answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -171,4 +171,28 @@ test('an empty chat says starting, invites a message only while it can take one,
   assert.equal(emptyChatText('ended', false), 'This chat ended before any message was sent.');
   assert.equal(emptyChatText('stopped', false), 'This chat stopped before any message was sent.');
   for (const phase of ['ended', 'stopped', 'error'] as const) assert.doesNotMatch(emptyChatText(phase, false), /Send a message/);
+});
+
+test('typed answers are kept per question until the question is answered, cancelled or gone, and an unchanged set stays the same object', () => {
+  const question = (id: string, resolution: Extract<ChatItem, { kind: 'question' }>['resolution']): ChatItem => ({ kind: 'question', id, questions: [{ header: '', question: 'Which base?', options: [] }], resolution });
+  const drafts = new Map([
+    ['q-open', ['half typed']],
+    ['q-answered', ['main']],
+    ['q-cancelled', ['dev']],
+    ['q-gone', ['x']],
+  ]);
+  const items = [question('q-open', null), question('q-answered', { kind: 'answered', answer: 'main' }), question('q-cancelled', { kind: 'cancelled' })];
+  const kept = draftsOfOpenQuestions(drafts, items);
+  assert.deepEqual([...kept], [['q-open', ['half typed']]]);
+  assert.equal(draftsOfOpenQuestions(kept, items), kept);
+});
+
+test('typing into one answer keeps the other answers of the same card and leaves other cards alone', () => {
+  const start = new Map([['q2', ['other card']]]);
+  const first = withAnswerDraft(start, 'q1', 1, 'second answer');
+  assert.deepEqual(first.get('q1'), ['', 'second answer']);
+  const second = withAnswerDraft(first, 'q1', 0, 'first answer');
+  assert.deepEqual(second.get('q1'), ['first answer', 'second answer']);
+  assert.deepEqual(second.get('q2'), ['other card']);
+  assert.equal(start.has('q1'), false);
 });

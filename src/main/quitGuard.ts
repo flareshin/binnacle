@@ -1,4 +1,12 @@
+export interface PreventableEvent {
+  preventDefault(): void;
+}
+
 export interface QuitGuardDeps {
+  sessionsToEnd: () => number;
+  askToQuit: (sessions: number) => Promise<boolean>;
+  requestQuit: () => void;
+  whenQuitting?: () => void;
   closeAll: () => Promise<void>;
   beforeExit?: (sessionsClosed: boolean) => Promise<void>;
   exit: (code: number) => void;
@@ -6,27 +14,99 @@ export interface QuitGuardDeps {
   now: () => number;
 }
 
-export function beforeQuitHandler({ closeAll, beforeExit, exit, log, now }: QuitGuardDeps): (event: { preventDefault(): void }) => void {
-  let quitting: Promise<void> | null = null;
-  let sessionsClosed = false;
-  return (event) => {
-    if (sessionsClosed) return;
-    event.preventDefault();
-    if (quitting) return;
-    log('app.quit_requested');
+export interface QuitGuard {
+  beforeQuit(event: PreventableEvent): void;
+  windowClose(event: PreventableEvent): void;
+}
+
+type QuitPhase = 'open' | 'asking' | 'closing' | 'closed';
+
+export interface QuitAskInputs {
+  liveSessions: number;
+  installRequested: boolean;
+  unattended: boolean;
+}
+
+export function sessionsToAskAbout({ liveSessions, installRequested, unattended }: QuitAskInputs): number {
+  return installRequested || unattended ? 0 : liveSessions;
+}
+
+export const QUIT_RESPONSE = 0;
+const CANCEL_RESPONSE = 1;
+
+export interface QuitPrompt {
+  type: 'warning';
+  buttons: string[];
+  defaultId: number;
+  cancelId: number;
+  message: string;
+  detail: string;
+}
+
+export function quitPrompt(sessions: number): QuitPrompt {
+  const detail = sessions === 1 ? '1 running session will stop. Its tab comes back ended and read-only at the next launch.' : `${sessions} running sessions will stop. Their tabs come back ended and read-only at the next launch.`;
+  return { type: 'warning', buttons: ['Quit', 'Cancel'], defaultId: QUIT_RESPONSE, cancelId: CANCEL_RESPONSE, message: 'Quit binnacle?', detail };
+}
+
+export function quitGuard({ sessionsToEnd, askToQuit, requestQuit, whenQuitting, closeAll, beforeExit, exit, log, now }: QuitGuardDeps): QuitGuard {
+  let phase: QuitPhase = 'open';
+
+  const closeSessionsThenExit = () => {
+    phase = 'closing';
+    whenQuitting?.();
     const requestedAt = now();
     let closedCleanly = true;
-    quitting = closeAll()
+    void closeAll()
       .catch((error: unknown) => {
         closedCleanly = false;
-        log('app.close_failed', { message: error instanceof Error ? error.message : String(error) });
+        log('app.close_failed', { message: messageOf(error) });
       })
       .then(() => log('app.sessions_closed', { closeMs: Math.round(now() - requestedAt) }))
       .then(() => beforeExit?.(closedCleanly))
-      .catch((error: unknown) => log('app.before_exit_failed', { message: error instanceof Error ? error.message : String(error) }))
+      .catch((error: unknown) => log('app.before_exit_failed', { message: messageOf(error) }))
       .finally(() => {
-        sessionsClosed = true;
+        phase = 'closed';
         exit(0);
       });
   };
+
+  const askThenQuit = (sessions: number) => {
+    phase = 'asking';
+    log('app.quit_asked', { sessions });
+    void askToQuit(sessions)
+      .catch((error: unknown) => {
+        log('app.quit_ask_failed', { message: messageOf(error) });
+        return false;
+      })
+      .then((quit) => {
+        if (quit) {
+          closeSessionsThenExit();
+          return;
+        }
+        phase = 'open';
+        log('app.quit_cancelled', { sessions });
+      });
+  };
+
+  return {
+    beforeQuit(event) {
+      if (phase === 'closed') return;
+      event.preventDefault();
+      if (phase !== 'open') return;
+      log('app.quit_requested');
+      const sessions = sessionsToEnd();
+      if (sessions === 0) closeSessionsThenExit();
+      else askThenQuit(sessions);
+    },
+    windowClose(event) {
+      if (phase === 'closed') return;
+      if (phase === 'open' && sessionsToEnd() === 0) return;
+      event.preventDefault();
+      requestQuit();
+    },
+  };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

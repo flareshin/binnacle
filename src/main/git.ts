@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import { isBranchName, isRefName } from '../shared/refName.ts';
+import { folderGoneText } from '../shared/worktreeFolder.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
@@ -34,6 +36,7 @@ export const GIT_COMMAND_TABLE = {
   changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
   worktreeAdd: ['worktree', 'add', '--no-track', '-b', '<branch>', '--', '<path>', '<base>'],
   worktreeRemove: ['worktree', 'remove', '--', '<path>'],
+  goneWorktreeRemove: ['worktree', 'remove', '--', '<path>'],
   checkedOutBranch: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'HEAD'],
   originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
   diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--numstat', '-z', '--merge-base', '<base>', '--'],
@@ -136,7 +139,7 @@ export type GitResult = { ok: true; stdout: string } | { ok: false; code: number
 
 export type GitRunner = (name: GitCommandName, cwd: string, params?: GitParams) => Promise<GitResult>;
 
-const REPO_CONFIG_READERS: ReadonlySet<GitCommandName> = new Set(['changedFiles', 'branchStatus', 'diffNumstat', 'diffFile', 'fetchAll', 'originHeadCommit', 'worktreeRemove']);
+const REPO_CONFIG_READERS: ReadonlySet<GitCommandName> = new Set(['changedFiles', 'branchStatus', 'diffNumstat', 'diffFile', 'fetchAll', 'originHeadCommit', 'worktreeRemove', 'goneWorktreeRemove']);
 const LAZY_FETCHERS: ReadonlySet<GitCommandName> = new Set(['worktreeAdd']);
 const UPLOAD_PACK_USERS: ReadonlySet<GitCommandName> = new Set(['fetchAll', 'originHeadCommit', ...LAZY_FETCHERS]);
 const LAZY_FETCH_ALLOWED = { GIT_NO_LAZY_FETCH: '0' } as const;
@@ -200,7 +203,32 @@ function refusal(error: unknown): GitResult {
   return { ok: false, code: 'refused', stderr: error instanceof Error ? error.message : String(error) };
 }
 
+export const FOLDER_GONE_CODE = 'folder_gone';
+
+export function isFolderGone(result: GitResult): boolean {
+  return !result.ok && result.code === FOLDER_GONE_CODE;
+}
+
 export async function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams = {}): Promise<GitResult> {
+  const result = await runInFolder(name, cwd, env, params);
+  if (result.ok || folderPresence(cwd) !== 'gone') return result;
+  return { ok: false, code: FOLDER_GONE_CODE, stderr: folderGoneText(cwd) };
+}
+
+export type FolderPresence = 'folder' | 'gone' | 'unreadable';
+
+export function folderPresence(folder: string): FolderPresence {
+  let stat;
+  try {
+    stat = statSync(folder, { throwIfNoEntry: false });
+  } catch {
+    return 'unreadable';
+  }
+  if (stat === undefined) return 'gone';
+  return stat.isDirectory() ? 'folder' : 'unreadable';
+}
+
+async function runInFolder(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams): Promise<GitResult> {
   let argv: string[];
   try {
     argv = gitArgv(name, params);

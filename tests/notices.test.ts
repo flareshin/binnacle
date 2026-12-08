@@ -211,11 +211,19 @@ test('one chain id in two repos keeps a verdict per repo, so a change in one rep
   assert.equal(notices.onGateView(inRepo('w2', 'flareshin/api', 'PASS')), null);
 });
 
-test('the waiting notice names the worktree folder in printable ASCII, at most 40 characters', () => {
+test('the waiting notice names the worktree folder in any script, without control, format, private-use or unassigned characters, at most 40 characters', () => {
   assert.equal(waitingNoticeName('/Users/me/git/web-app-feat-login'), 'web-app-feat-login');
-  assert.equal(waitingNoticeName('/repos/caf\u00e9-\u001b[31mred\u0007-\u202eevil'), 'caf-[31mred-evil');
+  assert.equal(waitingNoticeName('/repos/caf\u00e9-\u001b[31mred\u0007-\u202eevil'), 'caf\u00e9-[31mred-evil');
   assert.equal(waitingNoticeName(`/repos/${'a'.repeat(60)}`), 'a'.repeat(40));
-  assert.equal(waitingNoticeName('/repos/\u4e2d\u6587'), 'worktree');
+  assert.equal(waitingNoticeName('/repos/\u4e2d\u6587'), '\u4e2d\u6587');
+  assert.equal(waitingNoticeName('/repos/\ud55c\uae00 \uc791\uc5c5'), '\ud55c\uae00 \uc791\uc5c5');
+  assert.equal(waitingNoticeName('/repos/\u1112\u1161\u11ab\u1100\u1173\u11af'), '\ud55c\uae00', 'a decomposed name is shown composed');
+  assert.equal(waitingNoticeName('/repos/a+b=c~$d'), 'a+b=c~$d');
+  assert.equal(waitingNoticeName('/repos/x\u200b\u200dy\u2066z\u2028w\ue000v\u0378u\u3164\u2800t\ufeffs'), 'xyzwvuts');
+  assert.equal(waitingNoticeName('/repos/\u202e\u200b\ue000'), 'worktree');
+  const astralAtTheCut = `${'a'.repeat(39)}\u{1F600}b`;
+  assert.equal(waitingNoticeName(`/repos/${astralAtTheCut}`), `${'a'.repeat(39)}\u{1F600}`);
+  assert.equal(waitingNoticeName(`/repos/${'\u{20000}'.repeat(45)}`), '\u{20000}'.repeat(40));
   assert.equal(waitingNoticeText(waitingNoticeName('/repos/web-app-feat')), 'web-app-feat: waiting for your input');
 });
 

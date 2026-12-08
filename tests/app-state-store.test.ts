@@ -107,6 +107,31 @@ test('pane widths persist per side; a missing, out-of-range or non-integer store
   assert.deepEqual(tampered.state().paneWidths, { sidebar: null, gate: null });
 });
 
+test('collapsed projects persist by root; a stored entry that is not an absolute path is dropped and duplicates read once', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.deepEqual(store.state().collapsedProjects, []);
+  store.setProjectCollapsed('/Users/owner/git/app', true);
+  store.setProjectCollapsed('/Users/owner/git/lib', true);
+  store.setProjectCollapsed('/Users/owner/git/app', true);
+  store.setProjectCollapsed('/Users/owner/git/lib', false);
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().collapsedProjects, ['/Users/owner/git/app']);
+
+  const stored = JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8'));
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ ...stored, collapsedProjects: ['/a', 'relative', 7, null, '/a', '/b'] }));
+  const tampered = new AppStateStore(dir);
+  tampered.load();
+  assert.deepEqual(tampered.state().collapsedProjects, ['/a', '/b']);
+
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ ...stored, collapsedProjects: { '/a': true } }));
+  const notAList = new AppStateStore(dir);
+  notAList.load();
+  assert.deepEqual(notAList.state().collapsedProjects, []);
+});
+
 test('a stored credential helper pin with a bad digest, an unknown key or no file is dropped on load', (t) => {
   const dir = tempDir(t);
   const pinned = { file: '/Users/owner/.claude/settings.json', key: 'apiKeyHelper' as const, sha256: 'a'.repeat(64) };
@@ -155,26 +180,26 @@ test('preferences persist; each missing or out-of-range stored field reads as it
   const dir = tempDir(t);
   const store = new AppStateStore(dir);
   store.load();
-  assert.deepEqual(store.state().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, checkForUpdates: true });
+  assert.deepEqual(store.state().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true });
   store.confirmDataDirs({ KEEL_DATA_DIR: '/a' });
-  store.setPreferences({ theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 20_000, checkForUpdates: false });
+  store.setPreferences({ theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 20_000, terminalScreenReader: true, checkForUpdates: false });
   const reloaded = new AppStateStore(dir);
   reloaded.load();
-  assert.deepEqual(reloaded.state().preferences, { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 20_000, checkForUpdates: false });
+  assert.deepEqual(reloaded.state().preferences, { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 20_000, terminalScreenReader: true, checkForUpdates: false });
 
   const stored = JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8'));
-  const tamperedPreferences = { theme: 'sepia', terminalFontFamily: 'Menlo"; } body { display: none', terminalFontSize: 16.5, terminalScrollback: 20_000, checkForUpdates: 'no' };
+  const tamperedPreferences = { theme: 'sepia', terminalFontFamily: 'Menlo"; } body { display: none', terminalFontSize: 16.5, terminalScrollback: 20_000, terminalScreenReader: 'on', checkForUpdates: 'no' };
   writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ ...stored, preferences: tamperedPreferences }));
   const tampered = new AppStateStore(dir);
   assert.deepEqual(tampered.load(), { ok: true });
-  assert.deepEqual(tampered.state().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 20_000, checkForUpdates: true });
+  assert.deepEqual(tampered.state().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 20_000, terminalScreenReader: false, checkForUpdates: true });
   assert.equal(tampered.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/a' }), true);
 
   const { preferences: _absent, ...withoutPreferences } = stored;
   writeFileSync(path.join(dir, STATE_FILE), JSON.stringify(withoutPreferences));
   const older = new AppStateStore(dir);
   assert.deepEqual(older.load(), { ok: true });
-  assert.deepEqual(older.state().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, checkForUpdates: true });
+  assert.deepEqual(older.state().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true });
   assert.equal(older.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/a' }), true);
 });
 

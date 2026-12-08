@@ -186,7 +186,7 @@ test('the shortcuts follow UI-DESIGN §8', () => {
     'Show Delivery': 'CmdOrCtrl+Alt+2',
     'Show Artifacts': 'CmdOrCtrl+Alt+3',
     'Command Palette…': 'CmdOrCtrl+Shift+P',
-    'Find in Chat…': 'CmdOrCtrl+F',
+    'Find…': 'CmdOrCtrl+F',
     'New Agent Terminal': 'CmdOrCtrl+T',
     'New Chat': 'CmdOrCtrl+Shift+T',
     'Focus Input': 'CmdOrCtrl+L',

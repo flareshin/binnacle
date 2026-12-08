@@ -60,7 +60,7 @@ import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
 import { ProjectRegistry } from './projects.ts';
 import { ProjectStore } from './projectStore.ts';
-import { beforeQuitHandler } from './quitGuard.ts';
+import { quitGuard, quitPrompt, QUIT_RESPONSE, sessionsToAskAbout } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
 import { loadAppState, servicesWhileStarting, themeChoiceSaver, type StartedApp } from './startup.ts';
 import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, keelPluginEnabled, projectSettingsFiles, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
@@ -145,7 +145,8 @@ async function main(): Promise<void> {
   }
   const { runtime, sessions, gate, controller, smokeOutput, updates, flushState } = started;
   log('app.services_ready', {});
-  quitAfterClosingSessions(sessions, updates, flushState, path.join(dataDir, INSTALL_FAILURE_FILE), log);
+  window?.on('focus', () => void controller.rereadProjects('window_focus'));
+  quitAfterClosingSessions(started, () => window, path.join(dataDir, INSTALL_FAILURE_FILE), log);
   startUpdateSchedule({ check: () => updates.automaticCheck(), automatic: () => updates.view().automatic, timer: { set: (run, delayMs) => setTimeout(run, delayMs) } });
   await controller.checkKeel();
   window?.webContents.send(EVENT_CHANNELS.appChanged);
@@ -153,7 +154,6 @@ async function main(): Promise<void> {
   setInterval(() => sessions.refreshEstimates(), ESTIMATE_REFRESH_MS);
   setInterval(() => controller.startKeelUpdateCheck(), KEEL_UPDATE_RECHECK_MS);
   gate.startPolling();
-  app.on('before-quit', () => gate.stop());
 
   await probeClaude(runtime, log);
   if (smoke && SMOKE_PATH_ENABLED) {
@@ -172,6 +172,7 @@ interface Services extends StartedApp {
   smokeOutput: SmokeOutput;
   updates: UpdateControls;
   flushState(): void;
+  stopPainter(): void;
 }
 
 async function startServices(
@@ -352,10 +353,9 @@ async function startServices(
   const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
   const painter = electronArtifactPainter({ deviceScale: () => displayScaleOf(currentWindow()), log });
   currentWindow()?.on('closed', () => painter.stop());
-  app.on('before-quit', () => painter.stop());
   const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId), undefined, { painter });
   const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
-  return { runtime, controller, sessions, gate, diff, worktreeFiles, artifacts, titles, smokeOutput, updates, flushState: () => appState.flush() };
+  return { runtime, controller, sessions, gate, diff, worktreeFiles, artifacts, titles, smokeOutput, updates, flushState: () => appState.flush(), stopPainter: () => painter.stop() };
 }
 
 async function startUpdates(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, automatic: () => boolean): Promise<UpdateControls> {
@@ -588,8 +588,17 @@ function readPackageJson(log: Logger): string | null {
 }
 
 
-function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<UpdateControls, 'installPaths' | 'installRequested'>, flushState: () => void, failureFile: string, log: Logger): void {
-  const handler = beforeQuitHandler({
+function quitAfterClosingSessions(started: Services, currentWindow: () => BrowserWindow | null, failureFile: string, log: Logger): void {
+  const { sessions, updates, gate, flushState, stopPainter } = started;
+  const unattended = smoke !== null && SMOKE_PATH_ENABLED;
+  const guard = quitGuard({
+    sessionsToEnd: () => sessionsToAskAbout({ liveSessions: sessions.liveCount(), installRequested: updates.installRequested(), unattended }),
+    askToQuit: (count) => askToQuit(currentWindow(), count),
+    requestQuit: () => app.quit(),
+    whenQuitting: () => {
+      gate.stop();
+      stopPainter();
+    },
     closeAll: () => {
       log('app.quit_running', { running: sessions.runningCount() });
       return sessions.closeAll();
@@ -612,7 +621,15 @@ function quitAfterClosingSessions(sessions: SessionManager, updates: Pick<Update
     log,
     now: () => performance.now(),
   });
-  app.on('before-quit', handler);
+  app.on('before-quit', guard.beforeQuit);
+  currentWindow()?.on('close', guard.windowClose);
+}
+
+async function askToQuit(window: BrowserWindow | null, sessions: number): Promise<boolean> {
+  const prompt = quitPrompt(sessions);
+  if (window === null) return (await dialog.showMessageBox(prompt)).response === QUIT_RESPONSE;
+  bringToFront(window);
+  return (await dialog.showMessageBox(window, prompt)).response === QUIT_RESPONSE;
 }
 
 function showPlaceInFinder(place: FinderPlace, log: Logger): void {

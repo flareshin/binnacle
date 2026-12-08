@@ -29,7 +29,7 @@ Any visual change **must** pass these invariants:
    - Keep **session activity** (`8px` mark to the right of the worktree name: `●` sky waiting, `▲` crimson failure, `◌` gray rotating working) strictly separate from the **gate badge** (pill under the name).
    - "Waiting for input" and "needs approval" must never share a word, color, or shape.
 4. **Grayscale Distinguishability (Chat Cards)**
-   - **Permission card**: `1px` `--sky` border, lock-open icon, `PERMISSION REQUEST` header, three equal-weight buttons (`Allow once`, `Allow for this session`, `Deny` — no primary/colored button, no "Always allow").
+   - **Permission card**: `1px` `--sky` border, lock-open icon, `PERMISSION REQUEST` header, three equal-weight buttons (`Allow once`, `Allow for this session`, `Deny` — no primary/colored button, no "Always allow"), and, when `Allow for this session` is offered, one secondary line under them saying it covers only this exact call again.
    - **Blocked card**: Heavy `2px` `--crimson` border on all sides, shield glyph, diagonal-striped header `BLOCKED BY KEEL · read-only`, hook/rule id + monospace command, **no buttons**.
    - **Question card**: `1px` `--indigo` border, `Question from Claude` header, answer chips + free-text reply.
 5. **Layout & Typography Invariants**

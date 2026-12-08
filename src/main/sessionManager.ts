@@ -311,8 +311,11 @@ export class SessionManager {
   }
 
   runningCount(): number {
-    const live = [...this.#sessions.values()].filter(isLive).length;
-    return live + this.#pendingKills.size;
+    return this.liveCount() + this.#pendingKills.size;
+  }
+
+  liveCount(): number {
+    return [...this.#sessions.values()].filter(isLive).length;
   }
 
   views(): SessionView[] {

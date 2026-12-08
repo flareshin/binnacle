@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -11,7 +11,7 @@ import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { ThemeChoice } from '../src/shared/menu.ts';
 import type { Preferences } from '../src/shared/preferences.ts';
-import { AppController, NOTHING_SAVED_ERROR, OPEN_FAILED_ERROR } from '../src/main/controller.ts';
+import { AppController, NOTHING_SAVED_ERROR, OPEN_FAILED_ERROR, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
 import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keelSetup.ts';
 import { KEEL_UPDATE_RECHECK_MS } from '../src/main/keelUpdate.ts';
@@ -73,16 +73,22 @@ function controllerFor(
   const macOsOpen = { exitCode: 0 as number | null };
   const appliedThemes: ThemeChoice[] = [];
   const changeNotices = { count: 0 };
+  const clock = { now: new Date('2026-12-07T00:00:00Z') };
   const box = gitSandbox();
   t.after(box.cleanup);
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   const killed: number[] = [];
+  const ptys: FakePty[] = [];
   const appState = new AppStateStore(dataDir);
   let nextId = 0;
   const sessions = new SessionManager(
     {
-      spawnPty: (file, args, options) => new FakePty(7000 + nextId, file, args, options),
+      spawnPty: (file, args, options) => {
+        const pty = new FakePty(7000 + nextId, file, args, options);
+        ptys.push(pty);
+        return pty;
+      },
       killTree: async (pid) => {
         killed.push(pid);
         return { targets: [pid], escalated: false, survivors: [] };
@@ -154,7 +160,7 @@ function controllerFor(
     keelSetup,
     log: () => {},
     notifyChanged: () => void changeNotices.count++,
-    now: () => new Date('2026-12-07T00:00:00Z'),
+    now: () => clock.now,
     askOwner: (options) => {
       dialog.shown.push(options);
       return dialog.answer(options);
@@ -174,7 +180,7 @@ function controllerFor(
     },
     applyTheme: (choice) => void appliedThemes.push(choice),
   });
-  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices };
+  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, clock, ptys };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -208,7 +214,7 @@ test('removing a clean worktree stops its sessions first and drops it from the l
   assert.ok(session.ok);
 
   assert.deepEqual(await controller.addProjectFrom(repo), { ok: false, error: 'Already added', detail: added.project.root, projectId: added.project.id });
-  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'] });
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'] });
   assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: true });
   assert.equal(killed.length, 1);
   assert.deepEqual(sessions.views(), []);
@@ -227,11 +233,223 @@ test('a dirty worktree keeps its sessions running and the main worktree cannot b
   await controller.createSession(worktree.id, 80, 24);
   writeFileSync(path.join(created.path, 'scratch.txt'), 'x');
 
-  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, changedFiles: 1, changedPaths: ['scratch.txt'], runningSessions: ['Agent terminal 1'] });
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 1, changedPaths: ['scratch.txt'], runningSessions: ['Agent terminal 1'] });
   assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: false, error: 'Commit or discard the 1 changed file first', changedFiles: 1 });
   assert.deepEqual(killed, []);
   assert.equal(sessions.runningCount(), 1);
   assert.deepEqual(await controller.removeWorktree(added.project.worktrees[0]!.id), { ok: false, error: 'The main worktree cannot be removed' });
+});
+
+test('a worktree whose folder was deleted outside binnacle can be removed: git drops only its record, the branch stays and the other gone entry is still listed', async (t) => {
+  const { box, controller, sessions, killed } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const first = await controller.createWorktree(added.project.id, 'main', 'gone-a');
+  const second = await controller.createWorktree(added.project.id, 'main', 'gone-b');
+  assert.ok(first.ok && second.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === first.path)!;
+  await controller.createSession(worktree.id, 80, 24);
+  rmSync(first.path, { recursive: true, force: true });
+  rmSync(second.path, { recursive: true, force: true });
+  assert.match(box.fixtureGit(repo, 'worktree', 'list', '--porcelain'), /prunable/);
+
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'] });
+  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: true });
+  assert.equal(killed.length, 1);
+  assert.deepEqual(sessions.views(), []);
+  assert.match(box.fixtureGit(repo, 'rev-parse', '--verify', 'refs/heads/gone-a'), /^[0-9a-f]{40}\n$/);
+  const listed = box.fixtureGit(repo, 'worktree', 'list', '--porcelain');
+  assert.doesNotMatch(listed, new RegExp(`worktree ${first.path}\n`));
+  assert.match(listed, new RegExp(`worktree ${second.path}\n`));
+  assert.deepEqual(controller.snapshot().projects[0]!.worktrees.map((candidate) => candidate.path), [repo, second.path]);
+});
+
+test('a worktree whose folder exists but whose status cannot be read is still refused', async (t) => {
+  const { box, controller, sessions } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'broken');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  await controller.createSession(worktree.id, 80, 24);
+  writeFileSync(path.join(created.path, '.git'), 'gitdir: /nowhere\n');
+
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: false, error: 'Could not read the worktree status' });
+  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: false, error: 'Could not read the worktree status' });
+  assert.equal(sessions.runningCount(), 1);
+  assert.equal(existsSync(created.path), true);
+});
+
+test('a project whose folder is gone says so in the New worktree sheet instead of a raw git error', async (t) => {
+  const { box, controller } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  rmSync(repo, { recursive: true, force: true });
+  assert.deepEqual(await controller.listBases(added.project.id), { ok: false, error: `The folder ${repo} is not there` });
+});
+
+test('a re-read on focus lists a worktree made outside binnacle, at most once per interval', async (t) => {
+  const { box, controller, changeNotices, clock } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const outside = path.join(box.dir, 'web-app-outside');
+  box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', 'outside', outside);
+  const noticesBefore = changeNotices.count;
+
+  assert.equal(await controller.rereadProjects('window_focus'), true);
+  assert.deepEqual(controller.snapshot().projects[0]!.worktrees.map((worktree) => worktree.path), [repo, outside]);
+  assert.equal(changeNotices.count, noticesBefore + 1);
+
+  const later = path.join(box.dir, 'web-app-later');
+  box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', 'later', later);
+  clock.now = new Date(clock.now.getTime() + PROJECTS_REREAD_MIN_INTERVAL_MS - 1);
+  assert.equal(await controller.rereadProjects('window_focus'), false);
+  assert.equal(controller.snapshot().projects[0]!.worktrees.length, 2);
+  clock.now = new Date(clock.now.getTime() + 1);
+  assert.equal(await controller.rereadProjects('window_focus'), true);
+  assert.equal(controller.snapshot().projects[0]!.worktrees.length, 3);
+
+  clock.now = new Date(clock.now.getTime() + PROJECTS_REREAD_MIN_INTERVAL_MS);
+  const unchanged = changeNotices.count;
+  assert.equal(await controller.rereadProjects('window_focus'), true);
+  assert.equal(changeNotices.count, unchanged);
+});
+
+test('a worktree removed outside binnacle with no live session leaves the list on the next re-read, and its ended tabs close with it', async (t) => {
+  const { box, controller, sessions, appState, ptys } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  const ended = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(ended.ok);
+  ptys[0]!.exit(0);
+  assert.equal(sessions.isRunning(ended.session.id), false);
+  const kept = await controller.createSession(added.project.worktrees[0]!.id, 80, 24);
+  assert.ok(kept.ok);
+  box.fixtureGit(repo, 'worktree', 'remove', created.path);
+
+  await controller.rereadProjects('window_focus');
+  assert.deepEqual(controller.snapshot().projects[0]!.worktrees.map((candidate) => candidate.path), [repo]);
+  assert.deepEqual(sessions.views().map((view) => view.id), [kept.session.id]);
+  assert.equal(sessions.isRunning(kept.session.id), true);
+  assert.equal(appState.worktreeBase(created.path), null);
+});
+
+test('a worktree moved outside binnacle keeps its row and its live session, marked as no longer listed, until no session in it runs', async (t) => {
+  const { box, controller, sessions, killed, ptys, clock } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  const live = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(live.ok);
+  const moved = path.join(box.dir, 'web-app-moved');
+  box.fixtureGit(repo, 'worktree', 'move', created.path, moved);
+
+  await controller.rereadProjects('window_focus');
+  const rows = controller.snapshot().projects[0]!.worktrees;
+  assert.deepEqual(rows.map((row) => [row.path, row.unlisted ?? false]), [[repo, false], [moved, false], [created.path, true]]);
+  assert.equal(rows[2]!.id, worktree.id);
+  assert.deepEqual(killed, []);
+  assert.equal(sessions.isRunning(live.session.id), true);
+
+  ptys[0]!.exit(0);
+  clock.now = new Date(clock.now.getTime() + PROJECTS_REREAD_MIN_INTERVAL_MS);
+  await controller.rereadProjects('window_focus');
+  assert.deepEqual(controller.snapshot().projects[0]!.worktrees.map((row) => row.path), [repo, moved]);
+  assert.deepEqual(sessions.views(), []);
+});
+
+test('creating another worktree drops a moved worktree whose session ended, and closes its tabs and forgets its base like a re-read does', async (t) => {
+  const { box, controller, sessions, ptys, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  const live = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(live.ok);
+  box.fixtureGit(repo, 'worktree', 'move', created.path, path.join(box.dir, 'web-app-moved'));
+  await controller.rereadProjects('window_focus');
+  assert.equal(controller.snapshot().projects[0]!.worktrees.find((row) => row.id === worktree.id)?.unlisted, true);
+  ptys[0]!.exit(0);
+
+  const other = await controller.createWorktree(added.project.id, 'main', 'other');
+  assert.ok(other.ok);
+  assert.equal(controller.snapshot().projects[0]!.worktrees.some((row) => row.id === worktree.id), false);
+  assert.deepEqual(sessions.views(), []);
+  assert.deepEqual(appState.state().openSessions.filter((record) => record.worktreePath === created.path), []);
+  assert.equal(appState.worktreeBase(created.path), null);
+});
+
+test('a worktree whose folder cannot be stat-ed for a reason other than not found is refused, never removed as gone', async (t) => {
+  const { box, controller } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const locked = path.join(box.dir, 'locked');
+  mkdirSync(locked);
+  const inside = path.join(locked, 'wt');
+  box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', 'inside', inside);
+  await controller.rereadProjects('window_focus');
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((row) => row.path === inside)!;
+  chmodSync(locked, 0o000);
+  try {
+    assert.deepEqual(await controller.removalPlan(worktree.id), { ok: false, error: 'Could not read the worktree status' });
+    assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: false, error: 'Could not read the worktree status' });
+  } finally {
+    chmodSync(locked, 0o755);
+  }
+  assert.match(box.fixtureGit(repo, 'worktree', 'list', '--porcelain'), new RegExp(`worktree ${inside}\\n`));
+});
+
+test('a failed re-read keeps the worktrees, their tabs and their saved records, and names the problem', async (t) => {
+  const { box, controller, sessions, killed, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const worktreeIds = added.project.worktrees.map((worktree) => worktree.id);
+  const started = await controller.createSession(worktreeIds[0]!, 80, 24);
+  assert.ok(started.ok);
+  const recordsBefore = appState.state().openSessions;
+  renameSync(repo, `${repo}-moved`);
+
+  await controller.rereadProjects('window_focus');
+  const project = controller.snapshot().projects[0]!;
+  assert.equal(project.problem, `The folder ${repo} is not there`);
+  assert.deepEqual(project.worktrees.map((worktree) => worktree.id), worktreeIds);
+  assert.deepEqual(killed, []);
+  assert.deepEqual(sessions.views().map((view) => view.id), [started.session.id]);
+  assert.deepEqual(appState.state().openSessions, recordsBefore);
+});
+
+test('a re-read of a project restored as no repository changes nothing and tells the window nothing', async (t) => {
+  const { box, dataDir, controller, changeNotices } = controllerFor(t);
+  const plain = path.join(box.dir, 'plain');
+  mkdirSync(plain);
+  new ProjectStore(dataDir).save([plain]);
+  await controller.restoreProjects();
+  const before = controller.snapshot().projects;
+  const notices = changeNotices.count;
+  await controller.rereadProjects('window_focus');
+  assert.deepEqual(controller.snapshot().projects, before);
+  assert.equal(before[0]!.problem, 'Not a git repository');
+  assert.equal(changeNotices.count, notices);
+});
+
+test('main re-reads the projects when the window gains focus', () => {
+  const main = readFileSync(path.join(import.meta.dirname, '../src/main/index.ts'), 'utf8');
+  assert.match(main, /window\?\.on\('focus', \(\) => void controller\.rereadProjects\('window_focus'\)\);/);
 });
 
 test('removing a project stops its sessions, keeps the repo and persists the shorter list', async (t) => {
@@ -247,6 +465,20 @@ test('removing a project stops its sessions, keeps the repo and persists the sho
   assert.equal(sessions.runningCount(), 0);
   assert.equal(existsSync(repo), true);
   assert.deepEqual(new ProjectStore(dataDir).load(), { ok: true, roots: [other] });
+});
+
+test('a collapsed project is kept by its root, reaches the snapshot, and is forgotten when the project is removed', async (t) => {
+  const { box, controller, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  assert.deepEqual(controller.snapshot().collapsedProjects, []);
+  assert.equal(controller.setProjectCollapsed(added.project.id, true), true);
+  assert.deepEqual(controller.snapshot().collapsedProjects, [repo]);
+  assert.deepEqual(appState.state().collapsedProjects, [repo]);
+  assert.equal(controller.setProjectCollapsed('p999', true), false);
+  await controller.removeProject(added.project.id);
+  assert.deepEqual(appState.state().collapsedProjects, []);
 });
 
 test('the settings sources include CLAUDE_CONFIG_DIR when the spawn env sets it', (t) => {
@@ -873,8 +1105,8 @@ test('opening a worktree runs the fixed open command on the path main holds, and
 
 test('saved preferences persist, apply the theme and tell the renderer; a change to one field keeps the others', (t) => {
   const { controller, dataDir, appliedThemes, changeNotices } = controllerFor(t);
-  assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, checkForUpdates: true });
-  const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000, checkForUpdates: false };
+  assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true });
+  const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: false };
   const noticesBefore = changeNotices.count;
   assert.equal(controller.setPreferences(chosen), true);
   assert.deepEqual(controller.snapshot().preferences, chosen);
@@ -889,7 +1121,7 @@ test('saved preferences persist, apply the theme and tell the renderer; a change
   assert.deepEqual(appliedThemes, ['dark', 'light', 'light', 'light', 'light']);
   const reloaded = new AppStateStore(dataDir);
   reloaded.load();
-  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000, checkForUpdates: true });
+  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: true });
 });
 
 test('a selection is stored by worktree path and comes back in the snapshot, and none is taken once quitting has begun', async (t) => {

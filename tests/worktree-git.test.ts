@@ -160,7 +160,7 @@ test('a dirty worktree is not removed and reports its changed file count', async
   writeFileSync(path.join(created.path, 'README.md'), 'changed\n');
   mkdirSync(path.join(created.path, '.claude'));
   writeFileSync(path.join(created.path, '.claude', 'settings.local.json'), '{}\n');
-  assert.deepEqual(await removeWorktree(box.git, repo, created.path), {
+  assert.deepEqual(await removeWorktree(box.git, repo, created.path, false), {
     ok: false,
     error: 'Commit or discard the 2 changed files first',
     changedFiles: 2,
@@ -174,7 +174,7 @@ test('a clean worktree is removed and its branch stays', async (t) => {
   const repo = box.initRepo('web-app');
   const created = await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'clean' });
   assert.ok(created.ok);
-  assert.deepEqual(await removeWorktree(box.git, repo, created.path), { ok: true });
+  assert.deepEqual(await removeWorktree(box.git, repo, created.path, false), { ok: true });
   assert.equal(existsSync(created.path), false);
   assert.equal(box.fixtureGit(repo, 'rev-parse', '--verify', '--quiet', 'refs/heads/clean').length > 0, true);
 });

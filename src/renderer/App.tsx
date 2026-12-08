@@ -24,6 +24,7 @@ import { keelLessBadge as keelLessBadgeFor, keelSheetOpensUnasked } from '../sha
 import { CloseTabSheet, CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { closeTabWarning, type CloseTabWarning } from '../shared/ownerAttention.ts';
 import { Sidebar } from './components/Sidebar.tsx';
+import { UNLISTED_WORKTREE_NOTE } from '../shared/worktreeFolder.ts';
 import { worktreeName } from '../shared/worktreeName.ts';
 import { TitleBar } from './components/TitleBar.tsx';
 import { TooltipLayer } from './components/Tooltip.tsx';
@@ -36,6 +37,7 @@ import { PaneSplitter } from './components/PaneSplitter.tsx';
 import { ElementWidthTracker } from './state/elementWidth.ts';
 import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
 import { paneWidthActions } from './state/paneWidthActions.ts';
+import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsView.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, withoutSession, type TerminalSize } from './state/sessionList.ts';
@@ -61,6 +63,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [deliveries, setDeliveries] = useState<DeliveriesBySession>({});
   const [panelTab, setPanelTab] = useState<PanelTab>('gate');
   const [openArtifact, setOpenArtifact] = useState<{ worktreeId: string; name: string } | null>(null);
+  const [artifactFilters, setArtifactFilters] = useState<ArtifactFilters>(new Map());
   const [selectedWorktreeId, setSelectedWorktreeId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [selectionRestored, setSelectionRestored] = useState(false);
@@ -87,6 +90,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [keelSheetRequested, setKeelSheetRequested] = useState(false);
   const [preferencesRequested, setPreferencesRequested] = useState(false);
   const [ownPaneWidths, setOwnPaneWidths] = useState<StoredPaneWidths | null>(null);
+  const [ownCollapsedRoots, setOwnCollapsedRoots] = useState<string[] | null>(null);
   const [updateView, setUpdateView] = useState<UpdateView | null>(null);
   const [updateChanges, setUpdateChanges] = useState(0);
   const [updateBannerLaterAt, setUpdateBannerLaterAt] = useState<number | null>(null);
@@ -401,6 +405,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const removeProject = useCallback(
     async (project: ProjectView) => {
       setSheet(null);
+      setOwnCollapsedRoots((own) => own?.filter((root) => root !== project.root) ?? null);
       await api.removeProject(project.id);
     },
     [api],
@@ -474,6 +479,11 @@ export function App({ api }: { api: BinnacleApi }) {
       onReset={() => paneActions.reset(side)}
     />
   );
+  const collapsedRoots = ownCollapsedRoots ?? snapshot?.collapsedProjects ?? [];
+  const toggleProject = (project: ProjectView, collapsed: boolean) => {
+    setOwnCollapsedRoots(collapsed ? [...collapsedRoots, project.root] : collapsedRoots.filter((root) => root !== project.root));
+    void api.setProjectCollapsed(project.id, collapsed);
+  };
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
   const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
@@ -521,6 +531,8 @@ export function App({ api }: { api: BinnacleApi }) {
           worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
           openName={openArtifact !== null && openArtifact.worktreeId === selectedWorktreeId ? openArtifact.name : null}
           onOpenName={(name) => setOpenArtifact(name === null || selectedWorktreeId === null ? null : { worktreeId: selectedWorktreeId, name })}
+          filter={filterOf(artifactFilters, selectedWorktreeId)}
+          onFilter={(text) => setArtifactFilters((filters) => withFilter(filters, selectedWorktreeId, text))}
           onClose={closePanel}
         />
       )}
@@ -671,6 +683,7 @@ export function App({ api }: { api: BinnacleApi }) {
             sessions={sessions}
             worktreeTitles={worktreeTitles}
             selectedWorktreeId={selectedWorktreeId}
+            collapsedRoots={collapsedRoots}
             addProjectError={addProjectError}
             gates={gatesByWorktree}
             keelLessBadge={keelLessBadge}
@@ -679,6 +692,7 @@ export function App({ api }: { api: BinnacleApi }) {
             approvalError={approvalError}
             onOpenApproval={(chainId) => void openApproval(chainId)}
             onSelectWorktree={selectWorktree}
+            onToggleProject={toggleProject}
             onAddProject={() => void addProject()}
             onNewWorktree={(project) => setSheet({ kind: 'newWorktree', project })}
             onRemoveWorktree={(worktree) => setSheet({ kind: 'removeWorktree', worktree })}
@@ -699,6 +713,7 @@ export function App({ api }: { api: BinnacleApi }) {
             sessionCap={snapshot?.sessionCap ?? 0}
             preferences={preferences}
             createError={createError}
+            worktreeNote={selectedWorktree?.unlisted ? UNLISTED_WORKTREE_NOTE : null}
             pendingConfirmations={{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper }}
             onOpenConfirmation={reopenConfirmSheets}
             onStartAgain={(sessionId, kind, size) => void startAgainAfterRefusal(sessionId, kind, size)}

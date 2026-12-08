@@ -37,6 +37,7 @@ export interface StartedApp {
     | 'confirmCredentialHelper'
     | 'setPaneWidth'
     | 'setSelection'
+    | 'setProjectCollapsed'
     | 'setPreferences'
     | 'checkKeel'
     | 'installKeel'
@@ -114,6 +115,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
     setSelection: (worktreeId, sessionId) => started?.controller.setSelection(worktreeId, sessionId) ?? false,
+    setProjectCollapsed: (projectId, collapsed) => started?.controller.setProjectCollapsed(projectId, collapsed) ?? false,
     setPreferences: (patch) => started?.controller.setPreferences(patch) ?? false,
     checkKeel: async () => (await ready()).controller.checkKeel(),
     installKeel: async () => (await ready()).controller.installKeel(),
@@ -132,7 +134,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
     diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
     worktreeFiles: async (worktreeId) => (await ready()).worktreeFiles(worktreeId),
-    artifactsList: async (worktreeId) => (await ready()).artifacts.list(worktreeId),
+    artifactsList: async (worktreeId, filter) => (await ready()).artifacts.list(worktreeId, filter),
     artifactsRead: async (worktreeId, artifactId) => (await ready()).artifacts.read(worktreeId, artifactId),
     artifactsRender: async (worktreeId, artifactId, width) => (await ready()).artifacts.render(worktreeId, artifactId, width),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
@@ -165,5 +167,6 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     preferences: { ...DEFAULT_PREFERENCES },
     keelSetup: { state: 'checking' },
     lastSelection: { kind: 'starting' },
+    collapsedProjects: [],
   };
 }

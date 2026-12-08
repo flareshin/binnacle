@@ -75,7 +75,8 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
     - `push-ready*`: `check` says ready, push readiness only;
     - `not ready`: none of the above.
   - "Waiting for input" and "needs approval" never share a word, a color or a shape.
-  - A collapsed project shows `●` when any of its worktrees waits for input.
+  - A project row collapses and expands with `▸`/`▾`; the choice survives a relaunch. A collapsed project shows `●` when any of its worktrees waits for input, and shows the selected look when the selected worktree is inside it.
+  - A folder that is not there says so with its path: the project row reads `The folder <path> is not there` (a folder that exists but is no repository still reads `Not a git repository`), and so do the gate panel's GIT section, the diff drawer and the New worktree sheet. A project with a problem offers no New worktree.
   - Under the name, a row shows the title of the latest Claude Code session run in that worktree, when there is one, so a worktree with a generated branch name can be told apart. It is untrusted text in the unverified look. Chat tabs binnacle opened since it started count; other SDK or scripted sessions do not.
 - **Actions:** add a project; add a worktree from a base branch; remove a worktree; add a session (see Flows).
 - **Approval queue** (bottom):
@@ -95,14 +96,15 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 | Message | Claude's or the owner's text, inside a message block with the author's name. Markdown without raw HTML, without remote images, headings no larger than h3 | — | — |
 | Tool call card | Tool name, input summary, result (✓ or ✗) and duration | Expand to see the full input and output | — |
 | Tool group | Three or more tool calls in a row as one line: the count, failures, total time and tool names | Expand to see each tool call card | — |
-| Permission card | What the tool wants to do | `Allow once`, `Allow for this session`, `Deny`. There is no "always allow"; nothing is stored past the session. | Read-only line: "Allowed once", "Allowed for this session" or "Denied" |
-| Question card | Header "Question from Claude", the question, its options | Pick an option, or type an answer | Read-only line: "Answered: <text>" |
+| Permission card | What the tool wants to do; with `Allow for this session` offered, a line saying it lets only this exact call (same tool, same input) run again without asking | `Allow once`, `Allow for this session`, `Deny`. There is no "always allow"; nothing is stored past the session. | Read-only line: "Allowed once", "Allowed for this session" or "Denied" |
+| Question card | Header "Question from Claude", the question, its options | Pick an option, or type an answer; a typed answer is kept while the card scrolls away and back | Read-only line: "Answered: <text>" |
 | Blocked card | keel rule id, hook, and the blocked command | None | — |
 | Input | One box: pasted image thumbnails, the message text, then a footer with `model` and `effort` selects, the usage note (`$0.85 est. · 141.1k in · 260 out`, claude's own estimate) and the sign-in chip | `Send`; `Stop` while a turn runs; pick a model or effort; paste or remove an image | — |
 
 ### 4. Diff (bottom of the center, collapsible)
 - Shows the changes against the integration base: a file list, then line diffs.
 - Read-only.
+- The list puts numbers in names in value order (`f2` before `f10`). A cut file diff says how many added and deleted lines the cut part holds.
 
 ### 5. Gate panel (right): the selected worktree
 The right panel has two tabs above its title, **Gate** and **Delivery** (§5a). A notice that points at the gate switches back to Gate.
@@ -163,8 +165,8 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **Session stopped mid-run** by the settings watcher, for the same reason. The tab keeps its history, read-only.
 - **Restored after a relaunch.** Tabs that were open at quit come back ended and read-only; a chat shows its saved history with the footer "Chat ended · read-only". Nothing runs until the owner presses `Resume chat` or `Resume session`. A refused resume opens the usual refused tab and leaves this one.
 - **Composer menus.** `/` as the first character lists claude's slash commands (name, argument hint, description as plain single-line text); `@` at the start of a word lists the worktree's files. Arrows move, Enter or Tab inserts, Escape closes; a command typed in full is the first row, and Enter then sends it instead of inserting it; while a Korean syllable is being composed none of these keys act. The file menu shows "Listing files…", "No file matches", "Files not listed: <reason>", "Only <count> of this worktree's files are searched" (the count searched) or, when the list was cut and nothing matches, "No file matches. Only <count> of this worktree's files are searched". With only a note showing, Escape closes it and Enter sends. A pick only edits the message box. `/clear`, `/reset` and `/new` are not listed and not sent: the box shows "Not sent: /clear, /reset and /new start a new claude conversation inside this tab, which binnacle cannot follow. Open a new chat instead."
-- **Find in chat.** `⌘F` on a chat tab opens a bar above the messages: the query, `2 of 5` or `No results`, previous, next and close. Enter goes to the next match, Shift+Enter to the previous, Escape closes. The current match has a solid sky outline and the others a dashed one; no colour alone carries it. On a terminal tab `⌘F` does nothing.
-- **Command palette.** `⇧⌘P` opens a centred dialog: a text field and a list of menu commands with their shortcuts, Add Project, `Go to worktree: <project> / <branch>` and `Go to tab: <label> in <project> / <branch>`. Enter runs the highlighted row; Escape or a click outside closes. It holds no approve, push, merge, remove or close action. It also lists `New Worktree in <project>…` for each project without a problem, which opens that project's new worktree sheet; in a window narrower than 900px, where the sidebar is a rail, this is the way to it.
+- **Find in chat.** `⌘F` on a chat tab opens a bar above the messages: the query, `2 of 5` or `No results`, previous, next and close. Enter goes to the next match, Shift+Enter to the previous, Escape closes. The current match has a solid sky outline and the others a dashed one; no colour alone carries it. Tool input and output are searched too: the current match opens its folded group and each tool call whose input or output holds the text when the call's own line (tool and summary) does not show it already, and marks those calls with a sky bar on their left edge. A match past the first 200 lines of output says so under the output and points to `Show full output`. On a terminal tab `⌘F` opens the same bar over the top right of the terminal, labelled `Find in terminal`: matches are highlighted in the terminal and its scrollback, with `2 of 5`, `No results`, or at 1,000 matches `2 of 1000 or more`; Escape closes it and returns focus to the terminal.
+- **Command palette.** `⇧⌘P` opens a centred dialog: a text field and a list of menu commands with their shortcuts, Add Project, `Go to worktree: <project> / <branch>` and `Go to tab: <label> in <project> / <branch>`. Enter runs the highlighted row; Escape or a click outside closes. Every typed word must appear in the entry's whole text, or in a worktree's folder path; every match is listed and the list scrolls with the arrow keys. It holds no approve, push, merge, remove or close action. It also lists `New Worktree in <project>…` for each project without a problem, which opens that project's new worktree sheet; in a window narrower than 900px, where the sidebar is a rail, this is the way to it.
 - **Hooks turned off.** A settings file sets `disableAllHooks`: a new session is refused like any start without keel, naming the file; a running one admitted with keel stops with "disableAllHooks in <file> turns every hook off, keel's included".
 - **Session cap reached.** `[+]` is disabled and shows how many run and what the cap is.
 - **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why ("Renderer reloaded: memory exceeded 1.50 GB").
@@ -180,7 +182,7 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **Long chats** use a virtualized list. Scrolled up, a "Jump to latest" control appears.
 - **Tool output** is collapsed by default. Expanded, it shows the first 200 lines and a "Show full output" control that opens a read-only scrolling view.
 - **Diffs:** a large diff shows the file list and expands one file at a time. A binary file shows "binary file changed". An empty diff says "No changes against <base>".
-- **Many projects:** the sidebar scrolls; projects collapse.
+- **Many projects:** the sidebar scrolls; projects collapse. Projects and worktrees are read again when the window gains focus, at most once every 5 s, so a worktree made or removed in a terminal shows up without a restart. A worktree git no longer lists stays, marked `git no longer lists this worktree`, while one of its sessions runs; a re-read never stops a session.
 
 ## Layout, theme and accessibility
 
@@ -208,7 +210,7 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 - notification wording and that a click only focuses;
 - the approval dialog showing `keel evidence show --root <id>` and only a Close button;
 - auto_merge chains staying in the queue while the registry row has changed;
-- the Settings sheet (`⌘,`): theme, terminal font, font size and scrollback, with the binary paths and the chat permission mode shown read-only (DESIGN §10).
+- the Settings sheet (`⌘,`): theme, terminal font, font size, scrollback and terminal screen reader support, with the binary paths and the chat permission mode shown read-only (DESIGN §10).
 
 ## Rules the visual design must keep
 

@@ -9,6 +9,12 @@ export interface DiffFile {
   added: number;
   deleted: number;
   binary: boolean;
+  bodyStamp: string | null;
+}
+
+export interface ChangeCounts {
+  added: number;
+  deleted: number;
 }
 
 export type DiffSummary =
@@ -16,7 +22,7 @@ export type DiffSummary =
   | { kind: 'failed'; base: string | null; error: string };
 
 export type FileDiff =
-  | { kind: 'lines'; path: string; lines: string[]; totalLines: number; limit: DiffLineLimit }
+  | { kind: 'lines'; path: string; lines: string[]; totalLines: number; limit: DiffLineLimit; notShown: ChangeCounts }
   | { kind: 'binary'; path: string }
   | { kind: 'untracked'; path: string }
   | { kind: 'failed'; path: string; error: string };
@@ -64,11 +70,17 @@ export function diffHeaderText(summary: DiffSummary): string {
 
 export function diffLimitText(diff: Extract<FileDiff, { kind: 'lines' }>): string {
   const shown = `Showing the first ${diff.lines.length} of ${diff.totalLines} lines`;
-  return diff.limit === 'ceiling' ? `${shown}; binnacle shows no more than ${DIFF_FULL_LINE_CEILING} lines of one file.` : `${shown}.`;
+  const limited = diff.limit === 'ceiling' ? `${shown}; binnacle shows no more than ${DIFF_FULL_LINE_CEILING} lines of one file.` : `${shown}.`;
+  return `${limited} Not shown: ${diff.notShown.added} added, ${diff.notShown.deleted} deleted.`;
 }
 
-export function numstatChanged(previous: DiffFile | undefined, next: DiffFile): boolean {
-  return previous === undefined || previous.added !== next.added || previous.deleted !== next.deleted || previous.binary !== next.binary || previous.change !== next.change;
+export function changeCounts(kinds: readonly PatchLineKind[]): ChangeCounts {
+  return { added: kinds.filter((kind) => kind === 'added').length, deleted: kinds.filter((kind) => kind === 'deleted').length };
+}
+
+export function listedFileChanged(previous: DiffFile | undefined, next: DiffFile): boolean {
+  if (previous === undefined) return true;
+  return previous.added !== next.added || previous.deleted !== next.deleted || previous.binary !== next.binary || previous.change !== next.change || previous.bodyStamp !== next.bodyStamp;
 }
 
 export function emptyDiffText(base: string): string {

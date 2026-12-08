@@ -1,7 +1,8 @@
-import type { ArtifactMeta, ArtifactPicture, ArtifactType } from '../../shared/artifacts.ts';
+import { MAX_ARTIFACT_FILTER_CHARS, type ArtifactMeta, type ArtifactPicture, type ArtifactType } from '../../shared/artifacts.ts';
 import { clockTime } from './gateText.ts';
 
 export const ARTIFACTS_POLL_MS = 15_000;
+export const ARTIFACT_FILTER_DELAY_MS = 250;
 export const ARTIFACTS_LISTED_TEXT = 'New or changed documents and images in this worktree show here until they are committed.';
 export const EMPTY_ARTIFACTS_TEXT = `No result files yet. ${ARTIFACTS_LISTED_TEXT}`;
 export const UNVERIFIED_FILE_NOTE = 'An agent may have written it. binnacle shows it and decides nothing from it.';
@@ -74,8 +75,42 @@ export class PictureCache {
   }
 }
 
-export function moreArtifactsText(shown: number): string {
-  return `Showing ${shown} of the changed files, newest first; the rest are not listed.`;
+export function moreArtifactsText(shown: number, filter: string): string {
+  if (filter === '') return `Showing ${shown} of the changed files, newest first; the rest are not listed. Type part of a name in the filter to find an older one.`;
+  return `Showing the ${shown} newest files whose path contains "${filter}"; the rest are not listed. Type more of the name to narrow it.`;
+}
+
+export type ArtifactFilters = ReadonlyMap<string, string>;
+
+export function filterOf(filters: ArtifactFilters, worktreeId: string | null): string {
+  return worktreeId === null ? '' : (filters.get(worktreeId) ?? '');
+}
+
+export function withFilter(filters: ArtifactFilters, worktreeId: string | null, text: string): ArtifactFilters {
+  if (worktreeId === null) return filters;
+  const next = new Map(filters);
+  if (text === '') next.delete(worktreeId);
+  else next.set(worktreeId, text);
+  return next;
+}
+
+export function filterFindingFile(name: string): string {
+  const kept: string[] = [];
+  let units = 0;
+  for (const character of [...name].reverse()) {
+    if (units + character.length > MAX_ARTIFACT_FILTER_CHARS) break;
+    kept.unshift(character);
+    units += character.length;
+  }
+  return kept.join('');
+}
+
+export function listFilterFor(reopen: string | null, typed: string): string {
+  return reopen === null ? typed : filterFindingFile(reopen);
+}
+
+export function noMatchingArtifactsText(filter: string): string {
+  return `No result file path contains "${filter}".`;
 }
 
 export function artifactTypeWord(type: ArtifactType): string {

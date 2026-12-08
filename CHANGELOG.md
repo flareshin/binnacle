@@ -25,14 +25,25 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - HTML and SVG in the Artifacts tab open as a picture of the page, drawn by a hidden window with scripts off, every request refused and DNS prefetching off, with `Rendered | Source` to switch and a larger view. A file over 4 MB, or a page that takes longer than 5 s to draw, is shown as source with the reason.
 - The View menu has Show Gate (`⌥⌘1`), Show Delivery (`⌥⌘2`) and Show Artifacts (`⌥⌘3`); the command palette lists them too.
 - The confirmation window lists the characters outside printable ASCII in a path or value as code points, under it.
+- Projects collapse: the triangle before a project name is a button. A collapsed project shows `●` when one of its worktrees waits for you and the selected look when it holds the selected worktree, and stays collapsed after a relaunch.
+- binnacle reads the projects and worktrees again when its window gains focus (at most every 5 s), so a worktree made or removed in a terminal shows up without a restart. A worktree git no longer lists stays, marked as such, while one of its sessions still runs; a re-read never stops a session.
+- A worktree whose folder was deleted outside binnacle can be removed: the sheet says the folder is not there, that git's record goes and the branch stays.
+- Quitting while a session runs, by closing the window, `⌘Q`, the app menu or the Dock, first asks in a dialog that says how many sessions will stop, with Quit and Cancel. Cancel keeps the app and its window as they were. Nothing is asked with no running session or after Restart to Update.
+- `⌘F` on an Agent Terminal tab opens a find bar over the terminal: matches in the screen and scrollback are highlighted, Enter and Shift+Enter step through them, Escape closes and returns to the terminal. The menu item is now `Find…`.
+- The Artifacts tab has a filter box. Typing part of a path lists the matching files, so a file older than the newest 200 can be found and opened; with nothing matching it says so.
+- Settings has Terminal screen reader support (off by default), so VoiceOver can read the terminal; it applies to open terminals at once.
 
 ### Changed
 
+- A permission card that offers Allow for this session says under its buttons that it lets only this exact call, the same tool with the same input, run again without asking.
+- Find in Chat also searches tool input and output. The current match opens the tool calls whose input or output holds it and marks them; a match past the first 200 lines of output says to open the full output.
 - The empty session area says beforehand when a waiting confirmation will refuse a new session, with a link to the confirmation sheet. A refused tab has a `Close this tab` button.
 - The plugin directories sheet says what the value does: Claude Code loads each folder in it as a plugin in every session.
 - With no projects, the sidebar keeps one way to add a project instead of two.
 - The diff drawer no longer shows git's four file header lines, marks added lines with a brighter bar, says how many untracked files its line totals leave out, and stays small while there is nothing to list.
 - The Artifacts tab says what it lists above the list, and the file view says what "unverified" means there.
+- A cut file diff in the diff drawer says how many added and deleted lines are not shown, so a rewritten file whose first 2000 lines are all deletions says its additions are below the cut.
+- The diff drawer lists `f1, f2, f10` instead of `f1, f10, f2`; tracked files still come before untracked ones.
 - Removing a worktree with uncommitted changes names up to five of the changed files instead of only their count.
 - A failed Add project names the folder. A folder that is already a project selects that project.
 - The empty session area says what Chat and Agent Terminal each are.
@@ -73,6 +84,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - The main window is painted in the theme's background, so a resize no longer uncovers white in the dark theme.
 - With no project yet, the centre of the window explains how to add one.
 - `npm run dev` builds first, since the window loads the built renderer.
+- The command palette matches the whole text of an entry, and a worktree's folder path, rather than the label cut at 120 characters, and lists every match instead of the first 12; the list scrolls with the arrow keys.
+- The waiting notification keeps a folder name in any script (a Korean name no longer becomes `worktree`), still without control, direction, zero-width or private-use characters, at most 40 characters.
 
 ### Security
 
@@ -88,6 +101,12 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The sidebar rows no longer shrink one by one at launch. A row drew a `checking…` line until its gate was read, then lost it; now the project row shows `checking…`, an unread row draws no line, and a project whose rows carry their own badges changes height once after every row is read.
+- A fully shown file diff is read again when the agent edits the file without changing its line counts, instead of keeping the old text.
+- A folder that is not there says so with its path in the sidebar, the gate panel, the diff drawer and the New worktree sheet, instead of `ENOENT` or `Not a git repository`; a project with a problem offers no New worktree.
+- One worktree with a different gate badge no longer brings a badge back under every row: the project row keeps the `ungated` badge its ungated rows share, and only rows with another badge show their own.
+- A long project name no longer pushes the project badge and buttons out of the sidebar; the name ends with an ellipsis.
+- A half-typed answer on a question card is no longer lost when the card scrolls far out of the chat and back; it is dropped once the question is answered or cancelled. An opened tool call also stays open.
 - A long path in a confirmation sheet breaks at a slash or a hyphen before it breaks inside a word.
 - Sheets start on the button they mark: the data directories sheet started on Quit and the keel sheet on its first button, because the mark was applied before the sheet opened.
 - Restoring a saved chat could hang startup on certain command markup; it is now read in one pass.

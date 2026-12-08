@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { diffHeaderText, diffLimitText, emptyDiffText, numstatChanged, withoutFileHeader, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
+import { diffHeaderText, diffLimitText, emptyDiffText, listedFileChanged, withoutFileHeader, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, DRAWER_MIN_PX } from '../state/layout.ts';
 
@@ -26,6 +26,17 @@ interface ExpandedFile {
   path: string;
   full: boolean;
   diff: FileDiff | null;
+}
+
+function listedFile(summary: DiffSummary | null, path: string): DiffFile | undefined {
+  return summary?.kind === 'read' ? summary.files.find((file) => file.path === path) : undefined;
+}
+
+export function openFileOnRefresh(open: ExpandedFile, previous: DiffSummary | null, read: DiffSummary): 'close' | 'keep' | 'read' {
+  const listed = listedFile(read, open.path);
+  if (listed === undefined) return 'close';
+  if (open.full && open.diff !== null && !listedFileChanged(listedFile(previous, open.path), listed)) return 'keep';
+  return 'read';
 }
 
 export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: DiffDrawerProps) {
@@ -61,14 +72,9 @@ export function DiffDrawer({ api, worktreeId, open, refreshSignal, onToggle }: D
     setListedFilesBefore(listsFiles(read));
     const current = expandedRef.current;
     if (current === null) return;
-    const listed = read.kind === 'read' ? read.files.find((file) => file.path === current.path) : undefined;
-    if (listed === undefined) {
-      setExpanded(null);
-      return;
-    }
-    const before = previous?.kind === 'read' ? previous.files.find((file) => file.path === current.path) : undefined;
-    if (current.full && current.diff !== null && !numstatChanged(before, listed)) return;
-    await readFile(current.path, current.full, request);
+    const next = openFileOnRefresh(current, previous, read);
+    if (next === 'close') setExpanded(null);
+    if (next === 'read') await readFile(current.path, current.full, request);
   }, [api, worktreeId, readFile]);
 
   useEffect(() => {

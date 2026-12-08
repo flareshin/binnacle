@@ -32,6 +32,7 @@ export const INVOKE_CHANNELS = {
   setPaneWidth: 'ui:pane-width',
   setPreferences: 'ui:preferences',
   setSelection: 'ui:selection',
+  setProjectCollapsed: 'ui:project-collapsed',
   checkKeel: 'keel-setup:check',
   installKeel: 'keel-setup:install',
   updateKeel: 'keel-setup:update',
@@ -119,6 +120,7 @@ export interface WorktreeView {
   path: string;
   branch: string | null;
   head: string | null;
+  unlisted?: true;
 }
 
 export interface ProjectView {
@@ -208,6 +210,7 @@ export interface AppSnapshot {
   preferences: Preferences;
   keelSetup: KeelSetupView;
   lastSelection: LastSelection;
+  collapsedProjects: string[];
 }
 
 export type LastSelection = { kind: 'starting' } | { kind: 'none' } | { kind: 'restored'; worktreeId: string; sessionId: string | null };
@@ -243,7 +246,7 @@ export type BaseBranchList = (Extract<BaseBranches, { ok: true }> & { preferred:
 export type CreateWorktreeResult = { ok: true; path: string } | { ok: false; error: string };
 
 export type WorktreeRemovalPlan =
-  | { ok: true; changedFiles: number; changedPaths: string[]; runningSessions: string[] }
+  | { ok: true; folderGone: boolean; changedFiles: number; changedPaths: string[]; runningSessions: string[] }
   | { ok: false; error: string };
 
 export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number };
@@ -282,6 +285,7 @@ export interface BinnacleApi {
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
   setPreferences(patch: PreferencesPatch): Promise<boolean>;
   setSelection(worktreeId: string, sessionId: string | null): Promise<boolean>;
+  setProjectCollapsed(projectId: string, collapsed: boolean): Promise<boolean>;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
   updateKeel(): Promise<KeelInstallResult>;
@@ -295,7 +299,7 @@ export interface BinnacleApi {
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
-  artifactsList(worktreeId: string): Promise<ArtifactList>;
+  artifactsList(worktreeId: string, filter: string): Promise<ArtifactList>;
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
   artifactsRender(worktreeId: string, artifactId: string, width: number): Promise<ArtifactPicture>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;

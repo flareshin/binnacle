@@ -1,3 +1,5 @@
+import { UNSHOWN_CHARS } from './singleLine.ts';
+
 export type NoticeTarget = { kind: 'session'; worktreeId: string; sessionId: string } | { kind: 'gate'; worktreeId: string } | { kind: 'keel_setup' };
 
 export interface Notice {
@@ -6,13 +8,14 @@ export interface Notice {
 }
 
 const NOTICE_NAME_MAX_CHARS = 40;
-const NOT_PRINTABLE_ASCII = /[^\x20-\x7e]/g;
+const NOT_SHOWN_IN_NOTICE = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 const UNNAMED_WORKTREE = 'worktree';
 
 export function waitingNoticeName(worktreePath: string): string {
   const folder = worktreePath.split('/').filter((part) => part.length > 0).at(-1) ?? '';
-  const printable = folder.replace(NOT_PRINTABLE_ASCII, '').slice(0, NOTICE_NAME_MAX_CHARS).trim();
-  return printable === '' ? UNNAMED_WORKTREE : printable;
+  const shown = folder.normalize('NFC').replace(NOT_SHOWN_IN_NOTICE, '').replace(UNSHOWN_CHARS, '');
+  const name = [...shown].slice(0, NOTICE_NAME_MAX_CHARS).join('').trim();
+  return name === '' ? UNNAMED_WORKTREE : name;
 }
 
 export function waitingNoticeText(worktreeName: string): string {

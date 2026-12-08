@@ -204,6 +204,26 @@ test('the sheets that remove or stop something start on the button that does not
   assert.deepEqual(startsOn(removeWorktree), ['Close']);
 });
 
+test('the removal sheet of a worktree whose folder is gone says so, says the branch stays and offers the removal; a status it cannot read still only closes', async () => {
+  const { RemovalPlanText } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
+  const worktree = { id: 'w2', path: '/repo-feat', branch: 'feat', head: null };
+  const gone = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Chat 1'] }, error: null }));
+  assert.match(gone, /<p class="sheet-text">The folder is not there\. Removing drops git&#x27;s record of this worktree; the branch feat stays\.<\/p>/);
+  assert.match(gone, /These sessions stop first:<ul><li>Chat 1<\/li><\/ul>/);
+  assert.doesNotMatch(gone, /role="alert"/);
+  const detached = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree: { ...worktree, branch: null }, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [] }, error: null }));
+  assert.match(detached, /The folder is not there\. Removing drops git&#x27;s record of this worktree\.<\/p>/);
+  const present = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [] }, error: null }));
+  assert.match(present, /The folder is removed; the branch feat stays\./);
+  const unreadable = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: false, error: 'Could not read the worktree status' }, error: null }));
+  assert.match(unreadable, /<p class="inline-error" role="alert">Could not read the worktree status<\/p>/);
+
+  const { RemovalActions } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
+  const buttons = (plan: unknown) => [...renderToStaticMarkup(createElement(RemovalActions!, { plan, error: null, busy: false, remove: async () => {}, onDone: () => {} })).matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]);
+  assert.deepEqual(buttons({ ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [] }), ['Cancel', 'Remove worktree']);
+  assert.deepEqual(buttons({ ok: false, error: 'Could not read the worktree status' }), ['Close']);
+});
+
 test('the worktree to select after a create is the one on the new branch in that project, and none while it is not listed', async () => {
   const { worktreeOnBranch } = await import('../src/renderer/state/viewModel.ts');
   const main = { id: 'w1', path: '/repo', branch: 'main', head: null };
@@ -336,7 +356,7 @@ test('the empty approval queue says what will be listed there, the memory chip s
 
 test('the project row keeps Remove project apart from New worktree, and a listed path breaks at its own breaks before it breaks inside a word', async () => {
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
-  assert.match(css, /\.project-row \.row-actions \{\n  gap: 12px;\n\}/);
+  assert.match(css, /\.project-row \.row-actions \{\n  flex-shrink: 0;\n  gap: 12px;\n  margin-left: auto;\n\}/);
   assert.match(css, /\.kv-v \{[^}]*word-break: normal;\n  overflow-wrap: anywhere;\n\}/);
 });
 

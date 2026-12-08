@@ -259,7 +259,7 @@ test('real git: a moved submodule pointer now counts as a change, so removing th
   t.after(fixture.box.cleanup);
   moveSubmodulePointer(fixture);
 
-  assert.deepEqual(await removeWorktree(fixture.box.git, fixture.superproject, fixture.superproject), { ok: false, error: changedFilesMessage(1), changedFiles: 1 });
+  assert.deepEqual(await removeWorktree(fixture.box.git, fixture.superproject, fixture.superproject, false), { ok: false, error: changedFilesMessage(1), changedFiles: 1 });
   assert.equal(existsSync(fixture.superproject), true);
   assert.deepEqual(fixture.ran(), []);
 });

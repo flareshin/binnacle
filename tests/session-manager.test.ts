@@ -191,6 +191,8 @@ test('quitting kills each live tree once and waits for kills already in flight',
   assert.ok(first.ok);
   void manager.close(first.session.id);
   ptys[1]!.exit(0);
+  assert.equal(manager.liveCount(), 1, 'a closed tab and an exited session whose kills are still running are not live');
+  assert.equal(manager.runningCount(), 3);
 
   let quitDone = false;
   const quitting = manager.closeAll().then(() => (quitDone = true));

@@ -5,16 +5,16 @@ import { NEW_CONVERSATION_REFUSED, startsNewConversation, USAGE_TOOLTIP, usageTe
 import { AuthChip } from '../components/AuthChip.tsx';
 import { describedTip } from '../components/Tooltip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
-import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
+import { ChatCard, ToolGroupCard, type ChatCardActions, type ChatCardView, type FindHit } from './ChatCards.tsx';
 import { ChatControlsBar } from './ChatControlsBar.tsx';
 import { ChatFindBar } from './ChatFindBar.tsx';
-import { matchingRowIndexes } from './chatSearch.ts';
+import { callsHoldingQuery, matchingRowIndexes } from './chatSearch.ts';
 import { ComposerMenu, composerOptionId, type ComposerMenuOption } from './ComposerMenu.tsx';
 import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, fileMenuNote, matchingCommands, matchingFiles, isWholeCommandTyped } from './composerMenu.ts';
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, WORKING_TEXT } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, WORKING_TEXT, type AnswerDrafts } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 const AT_BOTTOM_SLACK_PX = 24;
@@ -55,7 +55,11 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   const [sending, setSending] = useState(false);
   const [full, setFull] = useState<{ title: string; text: string } | null>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
+  const [openCalls, setOpenCalls] = useState<ReadonlySet<string>>(new Set());
+  const [answerDrafts, setAnswerDrafts] = useState<AnswerDrafts>(new Map());
   const rows = useMemo(() => chatRows(items), [items]);
+
+  useEffect(() => setAnswerDrafts((current) => draftsOfOpenQuestions(current, items)), [items]);
 
   const menuId = useId();
   const [caret, setCaret] = useState(0);
@@ -114,6 +118,8 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   const [findSteps, setFindSteps] = useState(0);
   const hits = useMemo(() => (findOpen ? matchingRowIndexes(rows, findQuery) : []), [findOpen, rows, findQuery]);
   const currentHit = hits[Math.min(findPosition, hits.length - 1)];
+  const currentHitRow = currentHit === undefined ? undefined : rows[currentHit];
+  const findHit = useMemo((): FindHit | null => (currentHitRow === undefined ? null : { query: findQuery, callIds: new Set(callsHoldingQuery(currentHitRow, findQuery)) }), [currentHitRow, findQuery]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -138,6 +144,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
     if (currentHit === undefined) return;
     const row = rows[currentHit];
     if (row?.kind === 'tool_group') setOpenGroups((current) => new Set(current).add(row.id));
+    if (findHit !== null) setOpenCalls((current) => withIds(current, [...findHit.callIds]));
     setAtBottom(false);
     virtualizer.scrollToIndex(currentHit, { align: 'center' });
   }, [currentHit, findQuery, findSteps]);
@@ -198,17 +205,20 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
     }
   };
 
-  const toggleGroup = (groupId: string) =>
-    setOpenGroups((current) => {
-      const next = new Set(current);
-      if (!next.delete(groupId)) next.add(groupId);
-      return next;
-    });
+  const toggleGroup = (groupId: string) => setOpenGroups((current) => toggledId(current, groupId));
 
   const actions: ChatCardActions = {
     permission: (itemId, choice) => void api.chatPermission(sessionId, itemId, choice),
     answer: (itemId, answers) => void api.chatAnswer(sessionId, itemId, answers),
     showFull: (title, text) => setFull({ title, text }),
+  };
+
+  const cardView: ChatCardView = {
+    openCalls,
+    toggleCall: (callId) => setOpenCalls((current) => toggledId(current, callId)),
+    findHit,
+    answerDrafts,
+    setAnswerDraft: (itemId, index, value) => setAnswerDrafts((current) => withAnswerDraft(current, itemId, index, value)),
   };
 
   return (
@@ -239,9 +249,9 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
             return (
               <div key={virtualRow.key} data-index={virtualRow.index} ref={virtualizer.measureElement} className={`chat-row${virtualRow.index === currentHit ? ' chat-row-current' : hits.includes(virtualRow.index) ? ' chat-row-match' : ''}`} style={{ transform: `translateY(${virtualRow.start}px)` }}>
                 {row.kind === 'tool_group' ? (
-                  <ToolGroupCard calls={row.calls} open={openGroups.has(row.id)} onToggle={() => toggleGroup(row.id)} actions={actions} />
+                  <ToolGroupCard calls={row.calls} open={openGroups.has(row.id)} onToggle={() => toggleGroup(row.id)} actions={actions} view={cardView} />
                 ) : (
-                  <ChatCard item={row.item} actions={actions} readOnly={!live} />
+                  <ChatCard item={row.item} actions={actions} view={cardView} readOnly={!live} />
                 )}
               </div>
             );
@@ -361,6 +371,16 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
       )}
     </div>
   );
+}
+
+function toggledId(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(ids);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
+function withIds(ids: ReadonlySet<string>, added: readonly string[]): ReadonlySet<string> {
+  return added.every((id) => ids.has(id)) ? ids : new Set([...ids, ...added]);
 }
 
 const WORKING_TICK_MS = 1000;

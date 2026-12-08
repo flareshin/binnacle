@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { ArtifactContent, ArtifactList, ArtifactMeta, ArtifactTextFormat } from '../../shared/artifacts.ts';
+import { MAX_ARTIFACT_FILTER_CHARS, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactTextFormat } from '../../shared/artifacts.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { useMarkdownDrawing } from '../chat/markdownDrawing.ts';
 import { MarkdownTree } from '../chat/MarkdownView.tsx';
 import {
+  ARTIFACT_FILTER_DELAY_MS,
   ARTIFACTS_POLL_MS,
   artifactMetaText,
   CUT_TEXT,
   ARTIFACTS_LISTED_TEXT,
   EMPTY_ARTIFACTS_TEXT,
   LatestRequest,
+  listFilterFor,
   modifiedTip,
   moreArtifactsText,
   nameParts,
   NO_LONGER_LISTED,
+  noMatchingArtifactsText,
   PLAIN_MARKDOWN_TEXT,
   READING_TEXT,
   UNVERIFIED_FILE_NOTE,
@@ -31,14 +34,18 @@ interface ArtifactsPanelProps {
   worktreeName: string | null;
   openName: string | null;
   onOpenName: (name: string | null) => void;
+  filter: string;
+  onFilter: (text: string) => void;
   onClose?: () => void;
 }
 
-export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpenName, onClose }: ArtifactsPanelProps) {
+export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpenName, filter, onFilter, onClose }: ArtifactsPanelProps) {
   const [list, setList] = useState<ArtifactList | null>(null);
   const [content, setContent] = useState<ArtifactContent | null>(null);
   const [focusName, setFocusName] = useState<string | null>(null);
   const [focusBack, setFocusBack] = useState(false);
+  const requestedFilter = useRef(filter);
+  const filterTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const requests = useRef(new LatestRequest());
   const selectedWorktree = useRef(worktreeId);
   const openNameRef = useRef(openName);
@@ -46,7 +53,8 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
   useLayoutEffect(() => {
     selectedWorktree.current = worktreeId;
     openNameRef.current = openName;
-  }, [worktreeId, openName]);
+    requestedFilter.current = filter;
+  }, [worktreeId, openName, filter]);
 
   const readListed = useCallback(
     async (listed: ArtifactList, name: string, ticket: RequestTicket, redraw: boolean) => {
@@ -75,7 +83,7 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
     async (reopen: string | null, redraw = false) => {
       if (worktreeId === null) return;
       const ticket = requests.current.start(worktreeId);
-      const listed = await api.artifactsList(worktreeId);
+      const listed = await api.artifactsList(worktreeId, listFilterFor(reopen, requestedFilter.current));
       if (!requests.current.accepts(ticket, selectedWorktree.current)) return;
       setList(listed);
       if (reopen !== null) await readListed(listed, reopen, ticket, redraw);
@@ -84,6 +92,7 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
   );
 
   useEffect(() => {
+    clearTimeout(filterTimer.current);
     setList(null);
     setContent(null);
     void refresh(openNameRef.current);
@@ -94,6 +103,15 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
     const timer = setInterval(() => void refresh(null), ARTIFACTS_POLL_MS);
     return () => clearInterval(timer);
   }, [worktreeId, openName, refresh]);
+
+  useEffect(() => () => clearTimeout(filterTimer.current), []);
+
+  const changeFilter = (text: string) => {
+    onFilter(text);
+    requestedFilter.current = text;
+    clearTimeout(filterTimer.current);
+    filterTimer.current = setTimeout(() => void refresh(null), ARTIFACT_FILTER_DELAY_MS);
+  };
 
   const open = (name: string) => {
     if (worktreeId === null || list === null) return;
@@ -117,6 +135,8 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
       worktreeId={worktreeId}
       worktreeName={worktreeName}
       list={list}
+      filter={filter}
+      onFilter={changeFilter}
       openName={openName}
       content={content}
       now={new Date()}
@@ -137,6 +157,8 @@ interface ArtifactsViewProps {
   worktreeId: string | null;
   worktreeName: string | null;
   list: ArtifactList | null;
+  filter: string;
+  onFilter: (text: string) => void;
   openName: string | null;
   content: ArtifactContent | null;
   now: Date;
@@ -167,7 +189,7 @@ export function ArtifactsView(props: ArtifactsViewProps) {
       {worktreeId === null ? (
         <div className="placeholder-note">Select a worktree</div>
       ) : openName === null ? (
-        <ArtifactListView list={list} now={props.now} focusName={props.focusName} onOpen={props.onOpen} onRefresh={props.onRefresh} onFocused={props.onFocused} />
+        <ArtifactListView list={list} filter={props.filter} onFilter={props.onFilter} now={props.now} focusName={props.focusName} onOpen={props.onOpen} onRefresh={props.onRefresh} onFocused={props.onFocused} />
       ) : (
         <ArtifactDetail
           name={openName}
@@ -188,6 +210,8 @@ export function ArtifactsView(props: ArtifactsViewProps) {
 
 interface ArtifactListViewProps {
   list: ArtifactList | null;
+  filter: string;
+  onFilter: (text: string) => void;
   now: Date;
   focusName: string | null;
   onOpen: (name: string) => void;
@@ -195,7 +219,7 @@ interface ArtifactListViewProps {
   onFocused: () => void;
 }
 
-function ArtifactListView({ list, now, focusName, onOpen, onRefresh, onFocused }: ArtifactListViewProps) {
+function ArtifactListView({ list, filter, onFilter, now, focusName, onOpen, onRefresh, onFocused }: ArtifactListViewProps) {
   const rows = useRef(new Map<string, HTMLButtonElement>());
   const refreshButton = useRef<HTMLButtonElement>(null);
   const [stopName, setStopName] = useState<string | null>(null);
@@ -217,13 +241,24 @@ function ArtifactListView({ list, now, focusName, onOpen, onRefresh, onFocused }
   return (
     <>
       <div className="artifact-toolbar">
+        <input
+          type="search"
+          className="artifact-filter"
+          aria-label="Filter result files by path"
+          placeholder="Filter by path"
+          value={filter}
+          maxLength={MAX_ARTIFACT_FILTER_CHARS}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => onFilter(event.target.value)}
+        />
         <button type="button" className="link-btn" ref={refreshButton} onClick={onRefresh}>
           Refresh
         </button>
       </div>
       {list === null && <div className="placeholder-note">{READING_TEXT}</div>}
       {list?.kind === 'failed' && <ListFailure error={list.error} />}
-      {list?.kind === 'read' && items.length === 0 && <div className="placeholder-note">{EMPTY_ARTIFACTS_TEXT}</div>}
+      {list?.kind === 'read' && items.length === 0 && <div className="placeholder-note">{list.filter === '' ? EMPTY_ARTIFACTS_TEXT : noMatchingArtifactsText(list.filter)}</div>}
       {items.length > 0 && <div className="placeholder-note artifact-rule">{ARTIFACTS_LISTED_TEXT}</div>}
       {items.length > 0 && (
         <ul
@@ -252,7 +287,7 @@ function ArtifactListView({ list, now, focusName, onOpen, onRefresh, onFocused }
           ))}
         </ul>
       )}
-      {list?.kind === 'read' && list.more && <div className="gp-detail artifact-more">{moreArtifactsText(items.length)}</div>}
+      {list?.kind === 'read' && list.more && <div className="gp-detail artifact-more">{moreArtifactsText(items.length, list.filter)}</div>}
     </>
   );
 }

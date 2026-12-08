@@ -62,6 +62,7 @@ The owner window is its own page target with a `data:` URL; list the targets aga
 - Real window resize: Electron does not implement `Browser.getWindowForTarget`.
 - Menu shortcuts, so far. Key events for cmd+F, shift+cmd+P, cmd+comma, cmd+R, cmd+W, cmd+A and cmd+C had no visible effect in this pass; the cause is not established. Palette, find and preferences stayed untested, and cmd+Q was not sent.
 - IME input, VoiceOver, Gatekeeper and signing.
+- By hand only, for the same reasons: the quit question with a live session (close the window, cmd+Q and the menu each ask once; Cancel leaves the session running), the re-read of projects when the window gains focus (the hidden window gets no focus event), the terminal find bar and the palette (menu shortcuts), the terminal's screen reader setting with VoiceOver, and the waiting notification with a Korean folder name.
 
 ## Traps
 

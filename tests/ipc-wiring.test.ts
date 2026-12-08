@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fakeAnthropicKey } from './helpers/fakeSecrets.ts';
+import { MAX_ARTIFACT_FILTER_CHARS } from '../src/shared/artifacts.ts';
 import { INVOKE_CHANNELS, SEND_CHANNELS } from '../src/shared/ipc.ts';
 import { registerIpc, type AppServices, type IpcMainLike, type IpcSender } from '../src/main/ipcHandlers.ts';
 
@@ -97,12 +98,15 @@ test('a file list request needs a worktree id and carries nothing else to main',
   assert.deepEqual(calls, ['worktreeFiles("w1")']);
 });
 
-test('artifact requests carry only a worktree id and an artifact id that main issued, never a path, URL or MIME type', async () => {
+test('artifact requests carry only a worktree id, a filter text up to its cap and an artifact id that main issued, never a path, URL or MIME type', async () => {
   const { handlers, calls } = wired();
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
   const id = `f${'a'.repeat(24)}`;
   assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsList, '/Users/owner/git/keel'), { kind: 'failed', error: 'Invalid request' });
-  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsList, 42), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsList, 42, ''), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsList, 'w1'), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsList, 'w1', 42), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsList, 'w1', 'x'.repeat(MAX_ARTIFACT_FILTER_CHARS + 1)), { kind: 'failed', error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', 'docs/report.md'), { kind: 'failed', error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', '/etc/passwd'), { kind: 'failed', error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', 'data:image/svg+xml;base64,PHN2Zz4='), { kind: 'failed', error: 'Invalid request' });
@@ -110,9 +114,10 @@ test('artifact requests carry only a worktree id and an artifact id that main is
   assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', id.toUpperCase()), { kind: 'failed', error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.artifactsRead, '../w1', id), { kind: 'failed', error: 'Invalid request' });
   assert.deepEqual(calls, []);
-  await invoke(INVOKE_CHANNELS.artifactsList, 'w1', '/etc');
+  await invoke(INVOKE_CHANNELS.artifactsList, 'w1', 'notes', '/etc');
+  await invoke(INVOKE_CHANNELS.artifactsList, 'w1', 'x'.repeat(MAX_ARTIFACT_FILTER_CHARS));
   await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', id, 'image/png');
-  assert.deepEqual(calls, ['artifactsList("w1")', `artifactsRead("w1","${id}")`]);
+  assert.deepEqual(calls, ['artifactsList("w1","notes")', `artifactsList("w1","${'x'.repeat(MAX_ARTIFACT_FILTER_CHARS)}")`, `artifactsRead("w1","${id}")`]);
 });
 
 test('a render request carries a worktree id, an artifact id main issued and a numeric width hint, never a path, URL, MIME or HTML', async () => {
@@ -195,7 +200,7 @@ test('a pane width reaches the services only for a known side and an integer wit
 test('a preferences change reaches the services only as known fields, each within its limits', async () => {
   const { handlers, calls } = wired();
   const invoke = (preferences: unknown) => handlers.get(INVOKE_CHANNELS.setPreferences)!(APP_FRAME, preferences);
-  const valid = { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 14, terminalScrollback: 8000, checkForUpdates: false };
+  const valid = { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 14, terminalScrollback: 8000, terminalScreenReader: false, checkForUpdates: false };
   const rejected: unknown[] = [
     undefined,
     'dark',
@@ -211,6 +216,8 @@ test('a preferences change reaches the services only as known fields, each withi
     { ...valid, terminalScrollback: 20_001 },
     { ...valid, terminalScrollback: 8000.5 },
     { ...valid, checkForUpdates: 'yes' },
+    { ...valid, terminalScreenReader: 'on' },
+    { ...valid, terminalScreenReader: 1 },
     { ...valid, checkForUpdates: 1 },
     { checkForUpdates: null },
     { ...valid, claudePath: '/tmp/evil' },
@@ -223,7 +230,8 @@ test('a preferences change reaches the services only as known fields, each withi
   await invoke(valid);
   await invoke({ terminalFontSize: 11 });
   await invoke({ checkForUpdates: true });
-  assert.deepEqual(calls, [`setPreferences(${JSON.stringify(valid)})`, 'setPreferences({"terminalFontSize":11})', 'setPreferences({"checkForUpdates":true})']);
+  await invoke({ terminalScreenReader: true });
+  assert.deepEqual(calls, [`setPreferences(${JSON.stringify(valid)})`, 'setPreferences({"terminalFontSize":11})', 'setPreferences({"checkForUpdates":true})', 'setPreferences({"terminalScreenReader":true})']);
 });
 
 test('the renderer can only ask main to open an owner dialog: a bad key never reaches the services and no value is forwarded', async () => {
@@ -292,6 +300,18 @@ test('a selection carries only a worktree id and a session id or null; anything 
   await invoke('w1', null);
   await invoke('w2', '0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10');
   assert.deepEqual(calls, ['setSelection("w1",null)', 'setSelection("w2","0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10")']);
+});
+
+test('a project collapse carries only a project id and a boolean; anything else never reaches main', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.setProjectCollapsed)!(APP_FRAME, ...args);
+  for (const [projectId, collapsed] of [['/Users/owner/git/keel', true], ['p1', 'true'], ['p1', 1], ['p1', undefined], [{ id: 'p1' }, true]] as const) {
+    assert.equal(await invoke(projectId, collapsed), false, JSON.stringify([projectId, collapsed]));
+  }
+  assert.deepEqual(calls, []);
+  await invoke('p1', true);
+  await invoke('p2', false);
+  assert.deepEqual(calls, ['setProjectCollapsed("p1",true)', 'setProjectCollapsed("p2",false)']);
 });
 
 test('Reload Window takes no argument and reaches the service only when called with none', async () => {

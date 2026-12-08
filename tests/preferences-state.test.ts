@@ -34,23 +34,24 @@ test('a typed font name is trimmed and saved only when it is a valid name that d
   assert.deepEqual(fontFamilyCommit('   ', 'SF Mono'), { kind: 'rejected' });
 });
 
-test('preferences map to the terminal font stack, size and scrollback', () => {
-  assert.deepEqual(terminalAppearance({ theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 2000, checkForUpdates: true }), {
+test('preferences map to the terminal font stack, size, scrollback and screen reader mode', () => {
+  assert.deepEqual(terminalAppearance({ theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 2000, terminalScreenReader: true, checkForUpdates: true }), {
     fontFamily: '"Menlo", ui-monospace, Menlo, monospace',
     fontSize: 15,
     scrollback: 2000,
+    screenReaderMode: true,
   });
 });
 
-test('an open terminal takes the new font, size and scrollback, and is refitted only while its host has a width', () => {
-  const appearance = { fontFamily: '"Menlo", ui-monospace, Menlo, monospace', fontSize: 18, scrollback: 10_000 };
-  const shown = { options: { fontFamily: '"SF Mono", ui-monospace, Menlo, monospace', fontSize: 13, scrollback: 5000 } };
+test('an open terminal takes the new font, size, scrollback and screen reader mode, and is refitted only while its host has a width', () => {
+  const appearance = { fontFamily: '"Menlo", ui-monospace, Menlo, monospace', fontSize: 18, scrollback: 10_000, screenReaderMode: true };
+  const shown = { options: { fontFamily: '"SF Mono", ui-monospace, Menlo, monospace', fontSize: 13, scrollback: 5000, screenReaderMode: false } };
   let refits = 0;
   applyTerminalAppearance(shown, appearance, 640, () => void refits++);
   assert.deepEqual(shown.options, appearance);
   assert.equal(refits, 1);
 
-  const hidden = { options: { fontFamily: '"SF Mono", ui-monospace, Menlo, monospace', fontSize: 13, scrollback: 5000 } };
+  const hidden = { options: { fontFamily: '"SF Mono", ui-monospace, Menlo, monospace', fontSize: 13, scrollback: 5000, screenReaderMode: false } };
   applyTerminalAppearance(hidden, appearance, 0, () => void refits++);
   assert.deepEqual(hidden.options, appearance);
   assert.equal(refits, 1);
@@ -60,17 +61,17 @@ function rendererSource(file: string): string {
   return readFileSync(new URL(`../src/renderer/${file}`, import.meta.url), 'utf8');
 }
 
-test('an open terminal view re-applies its appearance whenever the stored font, size or scrollback changes', () => {
+test('an open terminal view re-applies its appearance whenever the stored font, size, scrollback or screen reader mode changes', () => {
   const view = rendererSource('terminal/TerminalView.tsx');
-  assert.ok(view.includes('  const { fontFamily, fontSize, scrollback } = terminalAppearance(preferences);'));
+  assert.ok(view.includes('  const { fontFamily, fontSize, scrollback, screenReaderMode } = terminalAppearance(preferences);'));
   assert.ok(
     view.includes(
       [
         '  useEffect(() => {',
         '    const terminal = terminalRef.current;',
         '    if (!terminal) return;',
-        '    applyTerminalAppearance(terminal, { fontFamily, fontSize, scrollback }, hostRef.current?.offsetWidth ?? 0, () => fitRef.current?.());',
-        '  }, [fontFamily, fontSize, scrollback]);',
+        '    applyTerminalAppearance(terminal, { fontFamily, fontSize, scrollback, screenReaderMode }, hostRef.current?.offsetWidth ?? 0, () => fitRef.current?.());',
+        '  }, [fontFamily, fontSize, scrollback, screenReaderMode]);',
       ].join('\n'),
     ),
   );

@@ -1,5 +1,6 @@
+import type { ISearchResultChangeEvent, SearchAddon } from '@xterm/addon-search';
 import type { Terminal } from '@xterm/xterm';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import type { Preferences } from '../../shared/preferences.ts';
 import { chunkInput, FitThenAttach } from '../state/sessionList.ts';
@@ -8,6 +9,8 @@ import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
 import { applyTerminalAppearance, terminalAppearance } from './appearance.ts';
 import { openTerminal } from './openTerminal.ts';
+import { searchTerminal, stepTerminalSearch, terminalHitText, type FindStep } from './terminalFind.ts';
+import { TerminalFindBar } from './TerminalFindBar.tsx';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
 
 interface TerminalViewProps {
@@ -20,25 +23,31 @@ interface TerminalViewProps {
   preferences: Preferences;
   visible: boolean;
   focusSignal: number;
+  findSignal: number;
   panelId?: string;
   tabId?: string;
 }
 
 export const RESUME_TERMINAL_LABEL = 'Resume session';
 
-export function TerminalView({ api, router, sessionId, state, resumable, onResume, preferences, visible, focusSignal, panelId, tabId }: TerminalViewProps) {
+export function TerminalView({ api, router, sessionId, state, resumable, onResume, preferences, visible, focusSignal, findSignal, panelId, tabId }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
+  const searchRef = useRef<SearchAddon | null>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findResults, setFindResults] = useState<ISearchResultChangeEvent | null>(null);
   const ended = !isLiveSession(state);
-  const { fontFamily, fontSize, scrollback } = terminalAppearance(preferences);
-  const appearanceAtOpen = useRef({ fontFamily, fontSize, scrollback });
+  const { fontFamily, fontSize, scrollback, screenReaderMode } = terminalAppearance(preferences);
+  const appearanceAtOpen = useRef({ fontFamily, fontSize, scrollback, screenReaderMode });
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const darkScheme = window.matchMedia(DARK_SCHEME_QUERY);
-    const { terminal, fit } = openTerminal(host, appearanceAtOpen.current, terminalTheme(darkScheme.matches));
+    const { terminal, fit, search } = openTerminal(host, appearanceAtOpen.current, terminalTheme(darkScheme.matches));
+    const results = search.onDidChangeResults(setFindResults);
     const wiring = new FitThenAttach({
       resize: (cols, rows) => api.resize(sessionId, cols, rows),
       attach: () => router.attach(sessionId, (data) => terminal.write(data)),
@@ -49,6 +58,7 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
     };
     terminalRef.current = terminal;
     fitRef.current = fitAndSync;
+    searchRef.current = search;
 
     const onScheme = (event: MediaQueryListEvent) => {
       terminal.options.theme = terminalTheme(event.matches);
@@ -68,10 +78,12 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
       observer.disconnect();
       wiring.dispose();
       input.dispose();
+      results.dispose();
       darkScheme.removeEventListener('change', onScheme);
       terminal.dispose();
       terminalRef.current = null;
       fitRef.current = null;
+      searchRef.current = null;
     };
   }, [api, router, sessionId]);
 
@@ -85,10 +97,31 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
   useEffect(() => {
     const terminal = terminalRef.current;
     if (!terminal) return;
-    applyTerminalAppearance(terminal, { fontFamily, fontSize, scrollback }, hostRef.current?.offsetWidth ?? 0, () => fitRef.current?.());
-  }, [fontFamily, fontSize, scrollback]);
+    applyTerminalAppearance(terminal, { fontFamily, fontSize, scrollback, screenReaderMode }, hostRef.current?.offsetWidth ?? 0, () => fitRef.current?.());
+  }, [fontFamily, fontSize, scrollback, screenReaderMode]);
 
   useFocusOnSignal(focusSignal, visible, () => terminalRef.current?.focus());
+  const prefersDark = () => window.matchMedia(DARK_SCHEME_QUERY).matches;
+  const openFind = () => {
+    setFindOpen(true);
+    if (searchRef.current) searchTerminal(searchRef.current, findQuery, prefersDark());
+  };
+  useFocusOnSignal(findSignal, visible, openFind);
+
+  const changeFindQuery = (query: string) => {
+    setFindQuery(query);
+    if (query === '') setFindResults(null);
+    if (searchRef.current) searchTerminal(searchRef.current, query, prefersDark());
+  };
+  const stepFind = (step: FindStep) => {
+    if (searchRef.current) stepTerminalSearch(searchRef.current, findQuery, step, prefersDark());
+  };
+  const closeFind = () => {
+    setFindOpen(false);
+    searchRef.current?.clearDecorations();
+    setFindResults(null);
+    terminalRef.current?.focus();
+  };
 
   return (
     <div className="terminal-pane" hidden={!visible} id={panelId} role={panelId === undefined ? undefined : 'tabpanel'} aria-labelledby={tabId}>
@@ -96,6 +129,17 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
         <div className="stopped-banner" role="alert">
           ▲ Session stopped by settings watcher · {settingsFindingText(state.finding)}. {settingsNextStepText(state.finding)}
         </div>
+      )}
+      {findOpen && (
+        <TerminalFindBar
+          query={findQuery}
+          hitText={terminalHitText(findQuery, findResults)}
+          canStep={findQuery !== '' && (findResults === null || findResults.resultCount > 0)}
+          focusSignal={findSignal}
+          onQuery={changeFindQuery}
+          onStep={stepFind}
+          onClose={closeFind}
+        />
       )}
       <div className="terminal-frame">
         <div className="terminal-host" ref={hostRef} />

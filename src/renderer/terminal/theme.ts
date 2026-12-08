@@ -60,7 +60,8 @@ export function terminalTheme(prefersDark: boolean): ITheme {
 }
 
 export const TERMINAL_MINIMUM_CONTRAST_RATIO = 4.5;
+const SEARCH_HIGHLIGHTS_NEED_DECORATIONS = true;
 
 export function terminalOptions(appearance: TerminalAppearance, theme?: ITheme): ITerminalOptions {
-  return { ...appearance, theme, minimumContrastRatio: TERMINAL_MINIMUM_CONTRAST_RATIO };
+  return { ...appearance, theme, minimumContrastRatio: TERMINAL_MINIMUM_CONTRAST_RATIO, allowProposedApi: SEARCH_HIGHLIGHTS_NEED_DECORATIONS };
 }

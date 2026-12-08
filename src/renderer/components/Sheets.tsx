@@ -5,7 +5,7 @@ import { BRANCH_NAME_RULE, isBranchName } from '../../shared/refName.ts';
 import { singleLine } from '../../shared/singleLine.ts';
 import { unlistedChangedFilesText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
-import { closeTabText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
+import { closeTabText, goneWorktreeRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
@@ -271,9 +271,41 @@ export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleAp
     else setError(result.error);
   };
 
-  const blocked = plan === null || !plan.ok || plan.changedFiles > 0 || error !== null;
   return (
     <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone}>
+      <RemovalPlanText worktree={worktree} plan={plan} error={error} />
+      <RemovalActions plan={plan} error={error} busy={busy} remove={remove} onDone={onDone} />
+    </Sheet>
+  );
+}
+
+interface RemovalActionsProps {
+  plan: WorktreeRemovalPlan | null;
+  error: string | null;
+  busy: boolean;
+  remove: () => Promise<void>;
+  onDone: () => void;
+}
+
+export function RemovalActions({ plan, error, busy, remove, onDone }: RemovalActionsProps) {
+  const blocked = plan === null || !plan.ok || plan.changedFiles > 0 || error !== null;
+  return (
+    <div className="sheet-actions">
+      <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
+        {blocked ? 'Close' : 'Cancel'}
+      </button>
+      {!blocked && (
+        <button type="button" className="btn-ui danger" disabled={busy} onClick={() => void remove()}>
+          {worktreeActionLabel('remove', busy)}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function RemovalPlanText({ worktree, plan, error }: { worktree: WorktreeView; plan: WorktreeRemovalPlan | null; error: string | null }) {
+  return (
+    <>
       <p className="sheet-text mono">{worktree.path}</p>
       {plan === null && <p className="sheet-text">Reading the worktree status…</p>}
       {plan !== null && !plan.ok && <p className="inline-error" role="alert">{plan.error}</p>}
@@ -292,7 +324,7 @@ export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleAp
       )}
       {plan?.ok && plan.changedFiles === 0 && error === null && (
         <>
-          <p className="sheet-text">{worktreeRemovalText(worktree.branch)}</p>
+          <p className="sheet-text">{plan.folderGone ? goneWorktreeRemovalText(worktree.branch) : worktreeRemovalText(worktree.branch)}</p>
           {plan.runningSessions.length > 0 && (
             <div className="sheet-text">
               These sessions stop first:
@@ -306,17 +338,7 @@ export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleAp
         </>
       )}
       {error && <p className="inline-error" role="alert">{error}</p>}
-      <div className="sheet-actions">
-        <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
-          {blocked ? 'Close' : 'Cancel'}
-        </button>
-        {!blocked && (
-          <button type="button" className="btn-ui danger" disabled={busy} onClick={() => void remove()}>
-            {worktreeActionLabel('remove', busy)}
-          </button>
-        )}
-      </div>
-    </Sheet>
+    </>
   );
 }
 

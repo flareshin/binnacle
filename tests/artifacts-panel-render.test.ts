@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArtifactContent, ArtifactList, ArtifactMeta } from '../src/shared/artifacts.ts';
 import { markdownNestsTooDeep } from '../src/renderer/chat/markdown.ts';
 import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
-import { LatestRequest, modifiedText, nameParts, sizeText } from '../src/renderer/state/artifactsView.ts';
+import { filterFindingFile, filterOf, LatestRequest, listFilterFor, modifiedText, nameParts, sizeText, withFilter } from '../src/renderer/state/artifactsView.ts';
+import { MAX_ARTIFACT_FILTER_CHARS } from '../src/shared/artifacts.ts';
 import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
@@ -20,12 +21,14 @@ const EARLIER = new Date(2026, 11, 7, 9, 5).toISOString();
 const REPORT: ArtifactMeta = { id: `f${'1'.repeat(24)}`, name: 'out/reports/2026-12-08-weekly-summary-of-findings.md', type: 'markdown', bytes: 12_595, modifiedAt: TODAY };
 const DATA: ArtifactMeta = { id: `f${'2'.repeat(24)}`, name: 'data.json', type: 'text', bytes: 812, modifiedAt: EARLIER };
 const SHOT: ArtifactMeta = { id: `f${'3'.repeat(24)}`, name: 'shot.png', type: 'image', bytes: 2_400_000, modifiedAt: EARLIER };
-const LIST: ArtifactList = { kind: 'read', items: [REPORT, DATA, SHOT], more: false };
+const LIST: ArtifactList = { kind: 'read', items: [REPORT, DATA, SHOT], more: false, filter: '' };
 
 const BASE = {
   worktreeId: 'w1',
   worktreeName: 'feat-login',
   list: LIST,
+  filter: '',
+  onFilter: () => {},
   openName: null,
   content: null,
   now: NOW,
@@ -75,10 +78,10 @@ test('the list shows one row per file: the name split for a middle cut, its type
 });
 
 test('an empty list, a list still reading, a failed list and a list over the cap each say so plainly', () => {
-  assert.match(render({ list: { kind: 'read', items: [], more: false } }), /<div class="placeholder-note">No result files yet\. New or changed documents and images in this worktree show here until they are committed\.<\/div>/);
+  assert.match(render({ list: { kind: 'read', items: [], more: false, filter: '' } }), /<div class="placeholder-note">No result files yet\. New or changed documents and images in this worktree show here until they are committed\.<\/div>/);
   assert.match(render({ list: null }), /<div class="placeholder-note">reading…<\/div>/);
   assert.match(render({ list: { kind: 'failed', error: 'git status failed: fatal: bad object' } }), /<div class="inline-error artifact-error" role="alert">Files could not be listed: git status failed: fatal: bad object<\/div>/);
-  assert.match(render({ list: { ...LIST, more: true } }), /<div class="gp-detail artifact-more">Showing 3 of the changed files, newest first; the rest are not listed\.<\/div>/);
+  assert.match(render({ list: { ...LIST, more: true } }), /<div class="gp-detail artifact-more">Showing 3 of the changed files, newest first; the rest are not listed\. Type part of a name in the filter to find an older one\.<\/div>/);
   assert.doesNotMatch(render({ list: { ...LIST, more: true } }), /Showing 200/);
   assert.match(render({ worktreeId: null, worktreeName: null }), /Select a worktree/);
 });
@@ -219,4 +222,49 @@ test('Back from a file that left the list moves focus to the first row, or to Re
 test('a very long file name scrolls inside its own short box, so the content keeps its room', () => {
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\n\.artifact-detail-name \{[^}]*flex: none;[^}]*max-height: 4\.5em;[^}]*overflow-y: auto;/);
+});
+
+test('the list has a filter box above it; a filter that matches nothing says so, and a cut filtered list says how to narrow it', () => {
+  const html = render({ filter: 'weekly' });
+  assert.match(html, /<div class="artifact-toolbar"><input type="search" class="artifact-filter" aria-label="Filter result files by path" placeholder="Filter by path" maxLength="200" spellCheck="false" autoComplete="off" value="weekly"\/><button type="button" class="link-btn">Refresh<\/button><\/div>/);
+  assert.match(render({ filter: 'zzz', list: { kind: 'read', items: [], more: false, filter: 'zzz' } }), /<div class="placeholder-note">No result file path contains &quot;zzz&quot;\.<\/div>/);
+  assert.doesNotMatch(render({ filter: 'zzz', list: { kind: 'read', items: [], more: false, filter: 'zzz' } }), /No result files yet/);
+  assert.match(render({ filter: 'notes', list: { ...LIST, more: true, filter: 'notes' } }), /Showing the 3 newest files whose path contains &quot;notes&quot;; the rest are not listed\. Type more of the name to narrow it\./);
+  assert.doesNotMatch(detail({ kind: 'text', format: 'text', text: 'x', cut: false, stamp: 's' }, DATA.name), /artifact-filter/);
+});
+
+test('the panel sends the typed filter with every list request, the poll and Back included, after a short pause in typing, and the filter outlives the panel', () => {
+  const panel = readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8');
+  assert.equal(panel.match(/api\.artifactsList\(/g)?.length, 1);
+  assert.match(panel, /const listed = await api\.artifactsList\(worktreeId, listFilterFor\(reopen, requestedFilter\.current\)\);/);
+  assert.match(panel, /onFilter\(text\);\n\s+requestedFilter\.current = text;\n\s+clearTimeout\(filterTimer\.current\);\n\s+filterTimer\.current = setTimeout\(\(\) => void refresh\(null\), ARTIFACT_FILTER_DELAY_MS\);/);
+  assert.match(panel, /const timer = setInterval\(\(\) => void refresh\(null\), ARTIFACTS_POLL_MS\);/);
+  assert.match(panel, /const requestedFilter = useRef\(filter\);/);
+  assert.match(panel, /requestedFilter\.current = filter;\n\s+\}, \[worktreeId, openName, filter\]\);/);
+  assert.match(panel, /useEffect\(\(\) => \{\n\s+clearTimeout\(filterTimer\.current\);\n\s+setList\(null\);/);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /const \[artifactFilters, setArtifactFilters\] = useState<ArtifactFilters>\(new Map\(\)\);/);
+  assert.match(app, /<ArtifactsPanel\n[\s\S]*?\n\s+filter=\{filterOf\(artifactFilters, selectedWorktreeId\)\}\n\s+onFilter=\{\(text\) => setArtifactFilters\(\(filters\) => withFilter\(filters, selectedWorktreeId, text\)\)\}/);
+});
+
+test('each worktree keeps its own filter, and an empty filter is forgotten', () => {
+  const typedInB = withFilter(new Map(), 'B', 'img');
+  assert.equal(filterOf(typedInB, 'A'), '');
+  assert.equal(filterOf(typedInB, 'B'), 'img');
+  assert.equal(filterOf(typedInB, null), '');
+  assert.deepEqual([...withFilter(typedInB, 'B', '')], []);
+  assert.equal(withFilter(typedInB, null, 'x'), typedInB);
+});
+
+test('an open file is looked up by its own path, never by the typed filter, so a filter that hides it cannot report it gone', () => {
+  assert.equal(listFilterFor(null, 'img'), 'img');
+  assert.equal(listFilterFor('notes/report.md', 'img'), 'notes/report.md');
+  const long = `${'d/'.repeat(150)}\u{1F600}report.md`;
+  const tail = filterFindingFile(long);
+  assert.ok(tail.length <= MAX_ARTIFACT_FILTER_CHARS);
+  assert.ok(long.endsWith(tail));
+  assert.ok(tail.endsWith('\u{1F600}report.md'));
+  const astralAtTheCut = `${'\u{1F600}'.repeat(150)}`;
+  const astralTail = filterFindingFile(astralAtTheCut);
+  assert.equal(astralTail, '\u{1F600}'.repeat(MAX_ARTIFACT_FILTER_CHARS / 2));
 });

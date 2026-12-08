@@ -1,7 +1,7 @@
 import type { BaseBranchList, BaseBranches, RemoveWorktreeResult } from '../shared/ipc.ts';
 import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts';
 import { isBranchName } from '../shared/refName.ts';
-import { isWorktreeFolder, type GitResult, type GitRunner } from './git.ts';
+import { isFolderGone, isWorktreeFolder, type FolderPresence, type GitResult, type GitRunner } from './git.ts';
 
 const REMOTE_PREFIX = 'refs/remotes/';
 const LOCAL_PREFIX = 'refs/heads/';
@@ -36,12 +36,12 @@ function firstListed(candidates: readonly string[], bases: readonly string[]): s
 
 export async function listBaseBranches(git: GitRunner, root: string): Promise<BaseBranches> {
   const remote = await git('remoteBranches', root);
-  if (!remote.ok) return { ok: false, error: `Git failed: ${gitFailureLine(remote)}` };
+  if (!remote.ok) return { ok: false, error: gitFailureText('Git failed', remote) };
   const remoteBases = refNames(remote.stdout, REMOTE_PREFIX);
   if (remoteBases.length > 0) return { ok: true, source: 'remote', bases: remoteBases };
 
   const local = await git('localBranches', root);
-  if (!local.ok) return { ok: false, error: `Git failed: ${gitFailureLine(local)}` };
+  if (!local.ok) return { ok: false, error: gitFailureText('Git failed', local) };
   return { ok: true, source: 'local', bases: refNames(local.stdout, LOCAL_PREFIX) };
 }
 
@@ -109,11 +109,31 @@ export function parseStatusPaths(porcelainZ: string): string[] {
   return paths;
 }
 
-export async function removeWorktree(git: GitRunner, root: string, worktreePath: string): Promise<RemoveWorktreeResult> {
-  const changed = await countChangedFiles(git, worktreePath);
-  if (changed === null) return { ok: false, error: 'Could not read the worktree status' };
-  if (changed > 0) return { ok: false, error: changedFilesMessage(changed), changedFiles: changed };
-  const removed = await git('worktreeRemove', root, { path: worktreePath });
+export const UNREADABLE_STATUS_ERROR = 'Could not read the worktree status';
+
+export type WorktreeFolderReading = { kind: 'gone' } | { kind: 'unreadable' } | { kind: 'read'; changed: string[] };
+
+export async function readWorktreeFolder(git: GitRunner, presence: (folder: string) => FolderPresence, worktreePath: string): Promise<WorktreeFolderReading> {
+  const found = presence(worktreePath);
+  if (found === 'gone') return { kind: 'gone' };
+  if (found === 'unreadable') return { kind: 'unreadable' };
+  const changed = await listChangedFiles(git, worktreePath);
+  return changed === null ? { kind: 'unreadable' } : { kind: 'read', changed };
+}
+
+export function removalRefusal(folder: WorktreeFolderReading): Extract<RemoveWorktreeResult, { ok: false }> | null {
+  if (folder.kind === 'unreadable') return { ok: false, error: UNREADABLE_STATUS_ERROR };
+  if (folder.kind === 'read' && folder.changed.length > 0) return { ok: false, error: changedFilesMessage(folder.changed.length), changedFiles: folder.changed.length };
+  return null;
+}
+
+export async function removeWorktree(git: GitRunner, root: string, worktreePath: string, folderGone: boolean): Promise<RemoveWorktreeResult> {
+  if (!folderGone) {
+    const changed = await listChangedFiles(git, worktreePath);
+    const refusal = removalRefusal(changed === null ? { kind: 'unreadable' } : { kind: 'read', changed });
+    if (refusal !== null) return refusal;
+  }
+  const removed = await git(folderGone ? 'goneWorktreeRemove' : 'worktreeRemove', root, { path: worktreePath });
   if (!removed.ok) return { ok: false, error: `git worktree remove failed: ${gitFailureLine(removed)}` };
   return { ok: true };
 }
@@ -125,6 +145,10 @@ function refNames(stdout: string, prefix: string): string[] {
     .filter((line) => line.startsWith(prefix))
     .map((line) => line.slice(prefix.length))
     .filter((name, index, names) => names.indexOf(name) === index);
+}
+
+export function gitFailureText(prefix: string, result: Extract<GitResult, { ok: false }>): string {
+  return isFolderGone(result) ? result.stderr : `${prefix}: ${gitFailureLine(result)}`;
 }
 
 export function gitFailureLine(result: Extract<GitResult, { ok: false }>): string {

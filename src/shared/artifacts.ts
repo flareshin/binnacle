@@ -25,6 +25,7 @@ export const ARTIFACT_EXTENSIONS: Readonly<Record<string, ArtifactType>> = {
 };
 
 export const MAX_LISTED_ARTIFACTS = 200;
+export const MAX_ARTIFACT_FILTER_CHARS = 200;
 export const MAX_ARTIFACT_TEXT_BYTES = 1024 * 1024;
 export const MAX_ARTIFACT_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_ARTIFACT_IMAGE_PIXELS = 64_000_000;
@@ -40,7 +41,7 @@ export interface ArtifactMeta {
   modifiedAt: string;
 }
 
-export type ArtifactList = { kind: 'read'; items: ArtifactMeta[]; more: boolean } | { kind: 'failed'; error: string };
+export type ArtifactList = { kind: 'read'; items: ArtifactMeta[]; more: boolean; filter: string } | { kind: 'failed'; error: string };
 
 export type ArtifactContent =
   | { kind: 'text'; format: ArtifactTextFormat; text: string; cut: boolean; stamp: string }
@@ -57,6 +58,14 @@ const ARTIFACT_ID_PATTERN = /^f[0-9a-f]{24}$/;
 
 export function isArtifactId(value: unknown): value is string {
   return typeof value === 'string' && ARTIFACT_ID_PATTERN.test(value);
+}
+
+export function isArtifactFilter(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_ARTIFACT_FILTER_CHARS;
+}
+
+export function artifactFilterText(filter: string): string {
+  return filter.trim();
 }
 
 export function isRenderWidthHint(value: unknown): value is number {

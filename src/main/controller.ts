@@ -15,17 +15,18 @@ import type {
   SessionKind,
   WorktreeOpener,
   WorktreeRemovalPlan,
+  WorktreeView,
 } from '../shared/ipc.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import type { PreferencesPatch } from '../shared/preferences.ts';
-import { changedFilesMessage, REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
+import { REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { readOriginKey } from './gatedRegistry.ts';
-import type { GitRunner } from './git.ts';
+import { folderPresence, type GitRunner } from './git.ts';
 import type { CommandRun, KeelSetup } from './keelSetup.ts';
 import type { SavedSessions } from './chat/sdkHistory.ts';
 import { openWorktreeCommand } from './openWorktree.ts';
@@ -39,13 +40,14 @@ import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
 import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
-import { countChangedFiles, createWorktree, fetchBaseBranches, listChangedFiles, removeWorktree, type PathExists } from './worktreeOps.ts';
+import { createWorktree, fetchBaseBranches, readWorktreeFolder, removalRefusal, removeWorktree, UNREADABLE_STATUS_ERROR, type PathExists } from './worktreeOps.ts';
 
 const CHAT_NOMINAL_COLS = 120;
 const CHAT_NOMINAL_ROWS = 32;
 export const NOTHING_SAVED_ERROR = 'Nothing to resume: claude saved no conversation for this session';
 export const OPEN_FAILED_ERROR = 'macOS could not open the worktree';
 const UNKNOWN_WORKTREE_ERROR = 'Unknown worktree';
+export const PROJECTS_REREAD_MIN_INTERVAL_MS = 5000;
 
 export interface Runtime {
   host: HostIdentity;
@@ -79,6 +81,7 @@ export class AppController {
   readonly #deps: ControllerDeps;
   #ownerDialogOpen = false;
   #projectListRead = false;
+  #projectsRereadAt: number | null = null;
 
   constructor(deps: ControllerDeps) {
     this.#deps = deps;
@@ -101,6 +104,7 @@ export class AppController {
       preferences: this.#deps.appState.state().preferences,
       keelSetup: this.#deps.keelSetup.view(),
       lastSelection: restoredSelection(this.#deps.appState.state().selection, this.#knownWorktrees(), sessions.views()),
+      collapsedProjects: this.#deps.appState.state().collapsedProjects,
     };
   }
 
@@ -153,6 +157,20 @@ export class AppController {
     return worktrees.find((worktree) => worktree.path === worktreePath)?.id ?? null;
   }
 
+  async rereadProjects(reason: string): Promise<boolean> {
+    const { projects, log, now } = this.#deps;
+    const startedAt = now().getTime();
+    if (this.#projectsRereadAt !== null && startedAt - this.#projectsRereadAt < PROJECTS_REREAD_MIN_INTERVAL_MS) return false;
+    this.#projectsRereadAt = startedAt;
+    const before = projects.views();
+    const gone: WorktreeView[] = [];
+    for (const project of before) gone.push(...(await this.#refreshProject(project.id)));
+    const after = projects.views();
+    log('projects.reread', { reason, projects: after.length, gone: gone.map((worktree) => worktree.path), problems: after.filter((project) => project.problem !== null).length });
+    if (JSON.stringify(before) !== JSON.stringify(after)) this.#deps.notifyChanged();
+    return true;
+  }
+
   async addProjectFrom(folder: string): Promise<AddProjectResult> {
     const result = await this.#deps.projects.addFromFolder(folder, this.#deps.git);
     this.#deps.log('project.add', result.ok ? { ok: true, root: result.project.root, worktrees: result.project.worktrees.length } : result);
@@ -170,6 +188,7 @@ export class AppController {
     await this.#closeSessionsIn(project.worktrees.map((worktree) => worktree.id));
     projects.remove(projectId);
     this.#persistProjects();
+    this.#deps.appState.setProjectCollapsed(project.root, false);
     log('project.removed', { root: project.root, running: sessions.runningCount() });
     this.#deps.notifyChanged();
   }
@@ -190,7 +209,7 @@ export class AppController {
     log('worktree.create', { root: project.root, base, branch, ...result });
     if (!result.ok) return result;
     this.#deps.appState.recordWorktreeBase(result.path, result.baseRef);
-    await projects.refresh(projectId, git);
+    await this.#refreshProject(projectId);
     this.#deps.notifyChanged();
     return { ok: true, path: result.path };
   }
@@ -199,13 +218,14 @@ export class AppController {
     const location = this.#deps.projects.locate(worktreeId);
     if (!location) return { ok: false, error: 'Unknown worktree' };
     if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
-    const changed = await listChangedFiles(this.#deps.git, location.worktree.path);
-    if (changed === null) return { ok: false, error: 'Could not read the worktree status' };
+    const folder = await readWorktreeFolder(this.#deps.git, folderPresence, location.worktree.path);
+    if (folder.kind === 'unreadable') return { ok: false, error: UNREADABLE_STATUS_ERROR };
     const runningSessions = this.#deps.sessions
       .sessionsIn([worktreeId])
       .filter((view) => this.#deps.sessions.isRunning(view.id))
       .map((view) => view.label);
-    return { ok: true, changedFiles: changed.length, changedPaths: changed.slice(0, REMOVAL_PATHS_SHOWN), runningSessions };
+    const changed = folder.kind === 'read' ? folder.changed : [];
+    return { ok: true, folderGone: folder.kind === 'gone', changedFiles: changed.length, changedPaths: changed.slice(0, REMOVAL_PATHS_SHOWN), runningSessions };
   }
 
   async removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult> {
@@ -213,15 +233,14 @@ export class AppController {
     const location = projects.locate(worktreeId);
     if (!location) return { ok: false, error: 'Unknown worktree' };
     if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
-    const before = await countChangedFiles(git, location.worktree.path);
-    if (before === null) return { ok: false, error: 'Could not read the worktree status' };
-    if (before > 0) return { ok: false, error: changedFilesMessage(before), changedFiles: before };
+    const folder = await readWorktreeFolder(git, folderPresence, location.worktree.path);
+    const refusal = removalRefusal(folder);
+    if (refusal !== null) return refusal;
 
     await this.#closeSessionsIn([worktreeId]);
-    const result = await removeWorktree(git, location.project.root, location.worktree.path);
+    const result = await removeWorktree(git, location.project.root, location.worktree.path, folder.kind === 'gone');
     log('worktree.remove', { path: location.worktree.path, ...result });
-    if (result.ok) this.#deps.appState.forgetWorktreeBase(location.worktree.path);
-    await projects.refresh(location.project.id, git);
+    await this.#refreshProject(location.project.id);
     this.#deps.notifyChanged();
     return result;
   }
@@ -374,6 +393,13 @@ export class AppController {
     return true;
   }
 
+  setProjectCollapsed(projectId: string, collapsed: boolean): boolean {
+    const project = this.#deps.projects.project(projectId);
+    if (!project) return false;
+    this.#deps.appState.setProjectCollapsed(project.root, collapsed);
+    return true;
+  }
+
   #knownWorktrees(): KnownWorktree[] {
     return this.#deps.projects.views().flatMap((project) => project.worktrees.map((worktree) => ({ id: worktree.id, path: worktree.path })));
   }
@@ -430,6 +456,16 @@ export class AppController {
     return [...new Set([path.join(host.home, '.claude'), claudeUserConfigDir(host.home, spawnEnv)])];
   }
 
+  async #refreshProject(projectId: string): Promise<WorktreeView[]> {
+    const { projects, git, sessions, appState } = this.#deps;
+    const before = projects.project(projectId)?.worktrees ?? [];
+    await projects.refresh(projectId, git, (worktreeId) => sessions.sessionsIn([worktreeId]).some((view) => sessions.isRunning(view.id)));
+    const gone = worktreesGoneFromList(before, projects.project(projectId)?.worktrees ?? before);
+    await this.#closeSessionsIn(gone.map((worktree) => worktree.id));
+    for (const worktree of gone) appState.forgetWorktreeBase(worktree.path);
+    return gone;
+  }
+
   async #closeSessionsIn(worktreeIds: readonly string[]): Promise<void> {
     const { sessions } = this.#deps;
     await Promise.all(sessions.sessionsIn(worktreeIds).map((view) => sessions.close(view.id)));
@@ -440,4 +476,9 @@ export class AppController {
     projectStore.save(projects.roots());
     log('projects.saved', { file: projectStore.file, roots: projects.roots().length });
   }
+}
+
+function worktreesGoneFromList(before: readonly WorktreeView[], after: readonly WorktreeView[]): WorktreeView[] {
+  const listed = new Set(after.map((worktree) => worktree.id));
+  return before.filter((worktree) => !listed.has(worktree.id));
 }

@@ -1,5 +1,5 @@
 import type { GitCommit, GitReading } from '../shared/gate.ts';
-import type { GitRunner } from './git.ts';
+import { isFolderGone, type GitResult, type GitRunner } from './git.ts';
 import { singleLine } from '../shared/singleLine.ts';
 
 export const RECENT_COMMIT_COUNT = 5;
@@ -10,9 +10,14 @@ const UNSTAGED_COLUMN = 1;
 
 export async function readGitStatus(git: GitRunner, worktreePath: string): Promise<GitReading> {
   const status = await git('branchStatus', worktreePath);
-  if (!status.ok) return { kind: 'unknown', detail: status.code === null ? 'git status timed out or was stopped' : `git status failed (${String(status.code)})` };
+  if (!status.ok) return { kind: 'unknown', detail: statusFailure(status) };
   const commits = await git('recentCommits', worktreePath);
   return { kind: 'read', ...branchStatus(status.stdout), commits: commits.ok ? recentCommits(commits.stdout) : [] };
+}
+
+function statusFailure(status: Extract<GitResult, { ok: false }>): string {
+  if (isFolderGone(status)) return status.stderr;
+  return status.code === null ? 'git status timed out or was stopped' : `git status failed (${String(status.code)})`;
 }
 
 type BranchStatus = Omit<Extract<GitReading, { kind: 'read' }>, 'kind' | 'commits'>;

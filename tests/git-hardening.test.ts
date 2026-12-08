@@ -297,7 +297,7 @@ test('real git: a clean filter in the removed worktree\'s own config.worktree do
   t.after(box.cleanup);
   const { root, worktree, marker } = worktreeWithOwnFilter(box);
 
-  assert.deepEqual(await removeWorktree(box.git, root, worktree), { ok: true });
+  assert.deepEqual(await removeWorktree(box.git, root, worktree, false), { ok: true });
   assert.equal(existsSync(worktree), false);
   assert.equal(existsSync(marker), false);
 
@@ -348,6 +348,6 @@ test('real git: with the hardening on, a clone with a submodule still fetches fr
   assert.deepEqual(summary.kind === 'read' && summary.files.map((file) => [file.path, file.added]), [['README.md', 1]]);
 
   writeFileSync(path.join(created.path, 'README.md'), 'readme\n');
-  assert.deepEqual(await removeWorktree(box.git, clone, created.path), { ok: true });
+  assert.deepEqual(await removeWorktree(box.git, clone, created.path, false), { ok: true });
   assert.equal(existsSync(created.path), false);
 });

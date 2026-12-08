@@ -16,7 +16,7 @@ function sceneOrThrow(name: string) {
 }
 
 async function listedItems(): Promise<ArtifactMeta[]> {
-  const list = await api.artifactsList(workspace.worktreeId);
+  const list = await api.artifactsList(workspace.worktreeId, '');
   assert.equal(list.kind, 'read');
   if (list.kind !== 'read') return [];
   assert.equal(list.more, false);
@@ -86,7 +86,7 @@ test('the showcase image is a PNG a decoder accepts: every chunk checksum holds 
 });
 
 test('another worktree lists nothing, and an id that is not listed is refused as the real reader refuses it', async () => {
-  assert.deepEqual(await api.artifactsList(WORKTREE.docsNav), { kind: 'read', items: [], more: false });
+  assert.deepEqual(await api.artifactsList(WORKTREE.docsNav, ''), { kind: 'read', items: [], more: false, filter: '' });
   const [first] = await listedItems();
   assert.ok(first);
   assert.deepEqual(await api.artifactsRead(WORKTREE.docsNav, first.id), { kind: 'refused', reason: 'This file is not in the current list; refresh the list.' });

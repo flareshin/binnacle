@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { AddProjectResult, ProjectView, WorktreeView } from '../shared/ipc.ts';
-import type { GitRunner } from './git.ts';
+import { isFolderGone, type GitRunner } from './git.ts';
 import { parseWorktreePorcelain } from './worktrees.ts';
 
 export type { GitRunner } from './git.ts';
@@ -11,6 +11,8 @@ export interface WorktreeLocation {
   isMain: boolean;
 }
 
+const NOT_A_REPOSITORY = 'Not a git repository';
+
 type ListedWorktrees = { ok: true; worktrees: WorktreeView[] } | { ok: false; error: string };
 
 export class ProjectRegistry {
@@ -19,12 +21,12 @@ export class ProjectRegistry {
 
   async addFromFolder(folder: string, git: GitRunner): Promise<AddProjectResult> {
     const toplevel = await git('showToplevel', folder);
-    if (!toplevel.ok) return { ok: false, error: 'Not a git repository', detail: folder };
+    if (!toplevel.ok) return { ok: false, error: NOT_A_REPOSITORY, detail: folder };
     const root = toplevel.stdout.trim();
     const existing = this.#projects.find((project) => project.root === root);
     if (existing) return { ok: false, error: 'Already added', detail: root, projectId: existing.id };
 
-    const listed = await this.#listWorktrees(root, [], git);
+    const listed = await this.#listWorktrees(root, git);
     if (!listed.ok) return { ok: false, error: 'Git failed', detail: root };
     const project = this.#push(root, listed.worktrees, null);
     return { ok: true, project: structuredClone(project) };
@@ -33,21 +35,21 @@ export class ProjectRegistry {
   async restore(root: string, git: GitRunner): Promise<ProjectView> {
     const existing = this.#projects.find((project) => project.root === root);
     if (existing) return structuredClone(existing);
-    const toplevel = await git('showToplevel', root);
-    if (!toplevel.ok || toplevel.stdout.trim() !== root) return structuredClone(this.#push(root, [], 'Not a git repository'));
-    const listed = await this.#listWorktrees(root, [], git);
+    const listed = await this.#readProject(root, git);
     return structuredClone(this.#push(root, listed.ok ? listed.worktrees : [], listed.ok ? null : listed.error));
   }
 
-  async refresh(projectId: string, git: GitRunner): Promise<boolean> {
+  async refresh(projectId: string, git: GitRunner, keepUnlisted: (worktreeId: string) => boolean = () => false): Promise<boolean> {
     const project = this.#projects.find((candidate) => candidate.id === projectId);
     if (!project) return false;
-    const listed = await this.#listWorktrees(project.root, project.worktrees, git);
+    const listed = await this.#readProject(project.root, git, () => project.worktrees);
     if (!listed.ok) {
       project.problem = listed.error;
       return false;
     }
-    project.worktrees = listed.worktrees;
+    const listedPaths = new Set(listed.worktrees.map((worktree) => worktree.path));
+    const kept = project.worktrees.filter((worktree) => !listedPaths.has(worktree.path) && keepUnlisted(worktree.id)).map((worktree): WorktreeView => ({ ...worktree, unlisted: true }));
+    project.worktrees = [...listed.worktrees, ...kept];
     project.problem = null;
     return true;
   }
@@ -90,9 +92,17 @@ export class ProjectRegistry {
     return project;
   }
 
-  async #listWorktrees(root: string, known: readonly WorktreeView[], git: GitRunner): Promise<ListedWorktrees> {
+  async #readProject(root: string, git: GitRunner, knownAfterRead?: () => readonly WorktreeView[]): Promise<ListedWorktrees> {
+    const toplevel = await git('showToplevel', root);
+    if (!toplevel.ok && isFolderGone(toplevel)) return { ok: false, error: toplevel.stderr };
+    if (!toplevel.ok || toplevel.stdout.trim() !== root) return { ok: false, error: NOT_A_REPOSITORY };
+    return this.#listWorktrees(root, git, knownAfterRead);
+  }
+
+  async #listWorktrees(root: string, git: GitRunner, knownAfterRead: () => readonly WorktreeView[] = () => []): Promise<ListedWorktrees> {
     const listed = await git('worktreeList', root);
-    if (!listed.ok) return { ok: false, error: 'Git failed' };
+    if (!listed.ok) return { ok: false, error: isFolderGone(listed) ? listed.stderr : 'Git failed' };
+    const known = knownAfterRead();
     const worktrees = parseWorktreePorcelain(listed.stdout)
       .filter((entry) => !entry.bare)
       .map((entry) => ({

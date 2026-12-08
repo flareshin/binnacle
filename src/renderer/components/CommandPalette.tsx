@@ -23,7 +23,7 @@ export function CommandPalette({ entries, onRun, onClose }: CommandPaletteProps)
 
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [activeIndex]);
+  }, [active]);
 
   const run = (entry: PaletteEntry | undefined) => {
     if (!entry) return;

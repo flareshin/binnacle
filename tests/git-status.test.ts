@@ -87,6 +87,13 @@ test('real git: a fresh repo with one commit, one staged file and one untracked 
   assert.deepEqual(await readGitStatus(box.git, box.dir), { kind: 'unknown', detail: 'git status failed (128)' });
 });
 
+test('real git: a worktree folder that is gone reads as such, not as a git exit code', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const gone = path.join(box.dir, 'gone');
+  assert.deepEqual(await readGitStatus(box.git, gone), { kind: 'unknown', detail: `The folder ${gone} is not there` });
+});
+
 test('the panel texts: clean, counts in a fixed order, and an upstream that is absent, gone, level, ahead or behind', () => {
   assert.equal(gitChangesText(CLEAN), 'clean');
   assert.equal(gitChangesText({ ...CLEAN, staged: 1, unstaged: 3, untracked: 2, conflicted: 1 }), '1 conflicted · 1 staged · 3 unstaged · 2 untracked');

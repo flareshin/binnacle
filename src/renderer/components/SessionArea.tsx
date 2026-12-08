@@ -26,6 +26,7 @@ interface SessionAreaProps {
   sessionCap: number;
   preferences: Preferences;
   createError: string | null;
+  worktreeNote: string | null;
   pendingConfirmations: PendingConfirmations;
   newSessionSignal: number;
   newChatSignal: number;
@@ -87,6 +88,11 @@ export function SessionArea(props: SessionAreaProps) {
         onOpenWorktree={props.onOpenWorktree}
         onDismissError={props.onDismissError}
       />
+      {props.worktreeNote !== null && (
+        <div className="placeholder-note session-worktree-note" role="status">
+          {props.worktreeNote}
+        </div>
+      )}
       <div className="session-canvas">
         <div className="terminal-frame terminal-measure" aria-hidden="true">
           <div className="terminal-host" ref={measureRef} />
@@ -105,7 +111,7 @@ export function SessionArea(props: SessionAreaProps) {
           if (session.kind === 'chat') {
             return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={session.resumable === true} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
           }
-          return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={session.resumable === true} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} panelId={panelId} tabId={tabId} />;
+          return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={session.resumable === true} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
         })}
       </div>
     </div>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -50,17 +50,72 @@ test('projects survive a restart through the store, and a vanished repo is kept 
   const loaded = new ProjectStore(dir).load();
   assert.ok(loaded.ok);
   const second = new ProjectRegistry();
-  for (const root of [...loaded.roots, path.join(box.dir, 'gone')]) await second.restore(root, box.git);
+  const plain = path.join(box.dir, 'plain');
+  mkdirSync(plain);
+  for (const root of [...loaded.roots, path.join(box.dir, 'gone'), plain]) await second.restore(root, box.git);
   const views = second.views();
   assert.deepEqual(views.map((view) => [view.root, view.problem, view.worktrees.length]), [
     [repo, null, 1],
-    [path.join(box.dir, 'gone'), 'Not a git repository', 0],
+    [path.join(box.dir, 'gone'), `The folder ${path.join(box.dir, 'gone')} is not there`, 0],
+    [plain, 'Not a git repository', 0],
   ]);
+});
+
+test('a re-read of a project whose folder went away keeps its worktrees and says the folder is not there', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  const registry = new ProjectRegistry();
+  const added = await registry.addFromFolder(repo, box.git);
+  assert.ok(added.ok);
+  rmSync(repo, { recursive: true, force: true });
+  assert.equal(await registry.refresh(added.project.id, box.git), false);
+  assert.deepEqual(registry.views().map((view) => [view.problem, view.worktrees.map((worktree) => worktree.id)]), [[`The folder ${repo} is not there`, added.project.worktrees.map((worktree) => worktree.id)]]);
 });
 
 function fakeGit(responses: Partial<Record<GitCommandName, GitResult>>) {
   return async (name: GitCommandName): Promise<GitResult> => responses[name] ?? { ok: false, code: 128, stderr: 'fatal' };
 }
+
+test('a re-read keeps "Not a git repository" for a folder that is no repository, and lists nothing from a repository around it', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const plain = path.join(box.dir, 'plain');
+  mkdirSync(plain);
+  const repo = box.initRepo('outer');
+  const inner = path.join(repo, 'inner');
+  mkdirSync(inner);
+  const registry = new ProjectRegistry();
+  const restoredPlain = await registry.restore(plain, box.git);
+  const restoredInner = await registry.restore(inner, box.git);
+  assert.equal(await registry.refresh(restoredPlain.id, box.git), false);
+  assert.equal(await registry.refresh(restoredInner.id, box.git), false);
+  assert.deepEqual(registry.views().map((view) => [view.problem, view.worktrees.length]), [['Not a git repository', 0], ['Not a git repository', 0]]);
+});
+
+test('two re-reads that overlap give a new worktree one id: ids are matched after the slower read returns', async () => {
+  const registry = new ProjectRegistry();
+  let listing = 'worktree /repos/a\n\n';
+  const pending: Array<() => void> = [];
+  let holdNext = false;
+  const git = async (name: GitCommandName): Promise<GitResult> => {
+    if (name === 'showToplevel') return { ok: true, stdout: '/repos/a\n' };
+    const answer = listing;
+    if (!holdNext) return { ok: true, stdout: answer };
+    holdNext = false;
+    return new Promise((resolve) => pending.push(() => resolve({ ok: true, stdout: answer })));
+  };
+  const added = await registry.addFromFolder('/repos/a', git);
+  assert.ok(added.ok);
+  listing = 'worktree /repos/a\n\nworktree /repos/a-feat\nbranch refs/heads/feat\n\n';
+  holdNext = true;
+  const slow = registry.refresh(added.project.id, git);
+  await registry.refresh(added.project.id, git);
+  const newId = registry.views()[0]!.worktrees[1]!.id;
+  pending.shift()!();
+  await slow;
+  assert.equal(registry.views()[0]!.worktrees[1]!.id, newId);
+});
 
 test('refreshing keeps worktree ids by path and removing a project drops only it', async () => {
   const registry = new ProjectRegistry();

@@ -1,4 +1,4 @@
-import { isArtifactId, isRenderWidthHint, type ArtifactContent, type ArtifactList, type ArtifactPicture } from '../shared/artifacts.ts';
+import { isArtifactFilter, isArtifactId, isRenderWidthHint, type ArtifactContent, type ArtifactList, type ArtifactPicture } from '../shared/artifacts.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice } from '../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../shared/delivery.ts';
@@ -64,6 +64,7 @@ export interface AppServices {
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
   setSelection(worktreeId: string, sessionId: string | null): boolean;
+  setProjectCollapsed(projectId: string, collapsed: boolean): boolean;
   setPreferences(patch: PreferencesPatch): boolean;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
@@ -82,7 +83,7 @@ export interface AppServices {
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
-  artifactsList(worktreeId: string): Promise<ArtifactList>;
+  artifactsList(worktreeId: string, filter: string): Promise<ArtifactList>;
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
   artifactsRender(worktreeId: string, artifactId: string, width: number): Promise<ArtifactPicture>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
@@ -169,6 +170,7 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
   handle(INVOKE_CHANNELS.setPreferences, (patch) => isPreferencesPatch(patch) && services.setPreferences(patch));
   handle(INVOKE_CHANNELS.setSelection, (worktreeId, sessionId) => isWorktreeId(worktreeId) && (sessionId === null || isSessionId(sessionId)) && services.setSelection(worktreeId, sessionId));
+  handle(INVOKE_CHANNELS.setProjectCollapsed, (projectId, collapsed) => isProjectId(projectId) && typeof collapsed === 'boolean' && services.setProjectCollapsed(projectId, collapsed));
   handle(INVOKE_CHANNELS.checkKeel, () => services.checkKeel());
   handle(INVOKE_CHANNELS.installKeel, () => services.installKeel());
   handle(INVOKE_CHANNELS.updateKeel, () => services.updateKeel());
@@ -209,9 +211,9 @@ export function registerIpc(
     if (!isWorktreeId(worktreeId)) return { kind: 'failed', error: INVALID_REQUEST } satisfies WorktreeFiles;
     return services.worktreeFiles(worktreeId);
   });
-  handle(INVOKE_CHANNELS.artifactsList, (worktreeId) => {
-    if (!isWorktreeId(worktreeId)) return { kind: 'failed', error: INVALID_REQUEST } satisfies ArtifactList;
-    return services.artifactsList(worktreeId);
+  handle(INVOKE_CHANNELS.artifactsList, (worktreeId, filter) => {
+    if (!isWorktreeId(worktreeId) || !isArtifactFilter(filter)) return { kind: 'failed', error: INVALID_REQUEST } satisfies ArtifactList;
+    return services.artifactsList(worktreeId, filter);
   });
   handle(INVOKE_CHANNELS.artifactsRead, (worktreeId, artifactId) => {
     if (!isWorktreeId(worktreeId) || !isArtifactId(artifactId)) return { kind: 'failed', error: INVALID_REQUEST } satisfies ArtifactContent;

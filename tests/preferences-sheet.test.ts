@@ -36,7 +36,7 @@ function selectedOptions(html: string): string[] {
 }
 
 test('the sheet shows the stored theme, font, size and scrollback as the current choices', () => {
-  const html = renderSheet({ theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 10_000, checkForUpdates: true });
+  const html = renderSheet({ theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: true });
   assert.deepEqual(selectedOptions(html), ['dark', '16', '10000']);
   assert.match(html, /<input[^>]* value="JetBrains Mono"/);
   assert.match(html, /<h1[^>]*>Settings<\/h1>/);
@@ -47,8 +47,8 @@ test('the fixed values are shown as text with no control: binary paths and the c
   assert.match(html, /claude<\/span><span class="kv-v">\/Users\/owner\/\.local\/bin\/claude</);
   assert.match(html, /keel<\/span><span class="kv-v">not found</);
   assert.match(html, /chat permission mode<\/span><span class="kv-v">default</);
-  assert.equal([...html.matchAll(/<input/g)].length, 2);
-  assert.equal([...html.matchAll(/<input type="checkbox"/g)].length, 1);
+  assert.equal([...html.matchAll(/<input/g)].length, 3);
+  assert.equal([...html.matchAll(/<input type="checkbox"/g)].length, 2);
   assert.equal([...html.matchAll(/<select/g)].length, 3);
 });
 
@@ -89,6 +89,13 @@ function elementsIn(node: unknown): Array<ReactElement<ElementProps>> {
   return [element, ...elementsIn(element.props.children)];
 }
 
+function checkboxLabelled(elements: Array<ReactElement<ElementProps>>, text: string): ReactElement<ElementProps> {
+  const label = elements.find((element) => element.type === 'label' && elementsIn(element.props.children).some((child) => child.type === 'span' && child.props.children === text));
+  const checkbox = elementsIn(label?.props.children).find((element) => element.type === 'input' && element.props.type === 'checkbox');
+  assert.ok(checkbox, text);
+  return checkbox;
+}
+
 function sheetElements(preferences: Preferences, onChange: (patch: PreferencesPatch) => void): Array<ReactElement<ElementProps>> {
   return elementsIn(PreferencesSheet({ preferences, binaries: BINARIES, onChange, onDismiss: () => {}, update: updateView(), runningSessions: 0, onCheckNow: () => {}, onRestartToUpdate: () => {} }));
 }
@@ -111,7 +118,7 @@ test('a committed font name sends only the font, and Reset to defaults sends eve
   (reset!.props.onClick as () => void)();
   assert.deepEqual(sent, [
     { terminalFontFamily: 'JetBrains Mono' },
-    { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, checkForUpdates: true },
+    { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true },
   ]);
 });
 
@@ -185,8 +192,8 @@ test('the checkbox sends only the automatic-check preference, and the buttons as
       onDismissInstallFailure: () => asked.push('dismiss'),
     }),
   );
-  const checkbox = elements.find((element) => element.type === 'input' && element.props.type === 'checkbox');
-  (checkbox!.props.onChange as (event: unknown) => void)({ target: { checked: false } });
+  const checkbox = checkboxLabelled(elements, 'Check for updates automatically');
+  (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: false } });
   assert.deepEqual(sent, [{ checkForUpdates: false }]);
   const section = elements.find((element) => typeof element.type === 'function' && 'onRestartToUpdate' in element.props);
   const rendered = elementsIn((section!.type as (props: unknown) => ReactElement)(section!.props));
@@ -238,4 +245,16 @@ test('the install failure shows in Settings and as a banner where the update-rea
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   assert.match(main, /startUpdateSchedule\(\{ check: \(\) => updates\.automaticCheck\(\),/);
   assert.match(main, /installRequested: \(\) => updates\.installRequested\(\),\n\s+writeFailure: \(reason\) => writeInstallFailure\(failureFile, reason, log\),/);
+});
+
+test('terminal screen reader support is an unchecked box beside the terminal settings that sends only its own field', () => {
+  const html = renderSheet(DEFAULT_PREFERENCES);
+  assert.match(html, /lines<\/option><\/select><\/label><label class="update-toggle"><input type="checkbox"\/><span>Terminal screen reader support<\/span><\/label><p class="sheet-text">Lets VoiceOver read the text of each terminal\. Applies to open terminals at once\.<\/p><\/div>/);
+  assert.match(renderSheet({ ...DEFAULT_PREFERENCES, terminalScreenReader: true }), /<input type="checkbox" checked=""\/><span>Terminal screen reader support/);
+  const sent: PreferencesPatch[] = [];
+  const checkbox = checkboxLabelled(sheetElements(DEFAULT_PREFERENCES, (patch) => sent.push(patch)), 'Terminal screen reader support');
+  (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: true } });
+  assert.deepEqual(sent, [{ terminalScreenReader: true }]);
+  assert.equal(DEFAULT_PREFERENCES.terminalScreenReader, false);
+  assert.equal(isPreferencesPatch({ terminalScreenReader: 'yes' }), false);
 });

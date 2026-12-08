@@ -57,3 +57,16 @@ test('a send locks until the request settles, clears the box at once and puts ba
 test('a chat named as a tab panel carries the panel id and the id of its tab', () => {
   assert.match(render({ phase: 'waiting', estimated: false }, { panelId: 'session-panel-s1', tabId: 'session-tab-s1' }), /^<div class="chat-pane" id="session-panel-s1" role="tabpanel" aria-labelledby="session-tab-s1">/);
 });
+
+test('a find hit opens the tool calls of its row that hold the text, as it opens a folded group', () => {
+  assert.match(SOURCE, /const findHit = useMemo\(\(\): FindHit \| null => \(currentHitRow === undefined \? null : \{ query: findQuery, callIds: new Set\(callsHoldingQuery\(currentHitRow, findQuery\)\) \}\)/);
+  assert.match(SOURCE, /if \(row\?\.kind === 'tool_group'\) setOpenGroups\([^\n]*\n\s+if \(findHit !== null\) setOpenCalls\(\(current\) => withIds\(current, \[\.\.\.findHit\.callIds\]\)\);\n\s+setAtBottom\(false\);\n\s+virtualizer\.scrollToIndex\(currentHit, \{ align: 'center' \}\);/);
+  assert.match(SOURCE, /<ToolGroupCard [^\n]*view=\{cardView\} \/>/);
+  assert.match(SOURCE, /<ChatCard [^\n]*view=\{cardView\} /);
+});
+
+test('typed answers live in the chat, not in the card the list unmounts, and are dropped once their question is settled', () => {
+  assert.match(SOURCE, /const \[answerDrafts, setAnswerDrafts\] = useState<AnswerDrafts>\(new Map\(\)\);/);
+  assert.match(SOURCE, /useEffect\(\(\) => setAnswerDrafts\(\(current\) => draftsOfOpenQuestions\(current, items\)\), \[items\]\);/);
+  assert.match(SOURCE, /setAnswerDraft: \(itemId, index, value\) => setAnswerDrafts\(\(current\) => withAnswerDraft\(current, itemId, index, value\)\),/);
+});

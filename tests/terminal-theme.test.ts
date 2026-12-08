@@ -41,8 +41,8 @@ for (const [name, theme] of [['dark', DARK_TERMINAL_THEME], ['light', LIGHT_TERM
 }
 
 test('a terminal keeps its text at 4.5:1 at least, whatever colours the program asks for', () => {
-  const appearance = { fontFamily: 'SF Mono', fontSize: 13, scrollback: 5000 };
-  assert.deepEqual(terminalOptions(appearance, DARK_TERMINAL_THEME), { ...appearance, theme: DARK_TERMINAL_THEME, minimumContrastRatio: 4.5 });
+  const appearance = { fontFamily: 'SF Mono', fontSize: 13, scrollback: 5000, screenReaderMode: false };
+  assert.deepEqual(terminalOptions(appearance, DARK_TERMINAL_THEME), { ...appearance, theme: DARK_TERMINAL_THEME, minimumContrastRatio: 4.5, allowProposedApi: true });
   assert.match(source('terminal/openTerminal.ts'), /new Terminal\(terminalOptions\(appearance, theme\)\)/);
 });
 
@@ -50,7 +50,7 @@ test('a lost WebGL context drops the WebGL renderer, and measuring a size never 
   const opener = source('terminal/openTerminal.ts');
   assert.match(opener, /const webgl = new WebglAddon\(\);\n\s+webgl\.onContextLoss\(\(\) => webgl\.dispose\(\)\);\n\s+terminal\.loadAddon\(webgl\);/);
   const measure = opener.slice(opener.indexOf('export function measureTerminalSize'), opener.indexOf('\n}\n', opener.indexOf('export function measureTerminalSize')));
-  assert.match(measure, /openFittedTerminal\(host, appearance\)/);
+  assert.match(measure, /openFittedTerminal\(host, \{ \.\.\.appearance, screenReaderMode: false \}\)/);
   assert.doesNotMatch(measure, /Webgl|loadWebglRenderer/);
   const fitted = opener.slice(opener.indexOf('function openFittedTerminal'), opener.indexOf('\n}\n', opener.indexOf('function openFittedTerminal')));
   assert.doesNotMatch(fitted, /Webgl/);

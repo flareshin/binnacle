@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { artifactTypeOf, MAX_LISTED_ARTIFACTS, renderWidth, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactPicture, type ArtifactType } from '../shared/artifacts.ts';
+import { artifactFilterText, artifactTypeOf, MAX_LISTED_ARTIFACTS, renderWidth, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactPicture, type ArtifactType } from '../shared/artifacts.ts';
 import { hasUnseenNameChars } from '../shared/singleLine.ts';
 import { hasDotOrEmptyPart, readArtifactFile, readRenderSource, type ReadRefusal, type RenderSource } from './artifactFile.ts';
 import { RENDER_REFUSALS, renderedKindOf, type ArtifactPainter } from './artifactRender.ts';
 import type { GitRunner } from './git.ts';
-import { gitFailureLine } from './worktreeOps.ts';
+import { gitFailureText } from './worktreeOps.ts';
 
 export const MAX_STATTED_ARTIFACT_CANDIDATES = 2000;
 const NOT_LISTED = 'This file is not in the current list; refresh the list.';
@@ -37,7 +37,7 @@ export class ArtifactReader {
   readonly #readFile: ArtifactFileReader;
   readonly #rendering: ArtifactRendering | null;
   readonly #listed = new Map<string, Listed>();
-  readonly #running = new Map<string, Promise<ArtifactList>>();
+  readonly #newestList = new Map<string, { filter: string; listed: Promise<ArtifactList> }>();
   readonly #reading = new Map<string, Promise<ArtifactContent>>();
   #lastRead: Promise<unknown> = Promise.resolve();
 
@@ -48,12 +48,17 @@ export class ArtifactReader {
     this.#rendering = rendering;
   }
 
-  list(worktreeId: string): Promise<ArtifactList> {
-    const shared = this.#running.get(worktreeId);
-    if (shared) return shared;
-    const started = this.#list(worktreeId).finally(() => this.#running.delete(worktreeId));
-    this.#running.set(worktreeId, started);
-    return started;
+  list(worktreeId: string, filter = ''): Promise<ArtifactList> {
+    const wanted = artifactFilterText(filter);
+    const newest = this.#newestList.get(worktreeId);
+    if (newest?.filter === wanted) return newest.listed;
+    const earlier = newest?.listed.catch(() => undefined) ?? Promise.resolve();
+    const run = () => this.#list(worktreeId, wanted);
+    const listed: Promise<ArtifactList> = earlier.then(run).finally(() => {
+      if (this.#newestList.get(worktreeId)?.listed === listed) this.#newestList.delete(worktreeId);
+    });
+    this.#newestList.set(worktreeId, { filter: wanted, listed });
+    return listed;
   }
 
   read(worktreeId: string, artifactId: string): Promise<ArtifactContent> {
@@ -88,15 +93,16 @@ export class ArtifactReader {
     return this.#readFile(worktreePath, entry.name, entry.type);
   }
 
-  async #list(worktreeId: string): Promise<ArtifactList> {
+  async #list(worktreeId: string, filter: string): Promise<ArtifactList> {
     const worktreePath = this.#worktreePath(worktreeId);
     if (worktreePath === null) {
       this.#listed.delete(worktreeId);
       return { kind: 'failed', error: 'Unknown worktree' };
     }
     const status = await this.#git('changedFiles', worktreePath);
-    if (!status.ok) return { kind: 'failed', error: `git status failed: ${gitFailureLine(status)}` };
-    const candidates = changedPaths(status.stdout).filter(isArtifactName);
+    if (!status.ok) return { kind: 'failed', error: gitFailureText('git status failed', status) };
+    const needle = filter.toLowerCase();
+    const candidates = changedPaths(status.stdout).filter((name) => isArtifactName(name) && name.toLowerCase().includes(needle));
     let statted: (ListedFile | null)[];
     try {
       statted = await Promise.all(candidates.slice(0, MAX_STATTED_ARTIFACT_CANDIDATES).map((name) => regularFile(worktreePath, name)));
@@ -114,7 +120,7 @@ export class ArtifactReader {
       return { id, name: file.name, type: file.type, bytes: file.bytes, modifiedAt: new Date(file.modifiedMs).toISOString() };
     });
     this.#listed.set(worktreeId, listed);
-    return { kind: 'read', items, more: files.length > shown.length || candidates.length > MAX_STATTED_ARTIFACT_CANDIDATES };
+    return { kind: 'read', items, more: files.length > shown.length || candidates.length > MAX_STATTED_ARTIFACT_CANDIDATES, filter };
   }
 }
 

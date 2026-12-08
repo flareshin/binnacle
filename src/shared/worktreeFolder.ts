@@ -14,6 +14,13 @@ export function worktreeFolder(projectRoot: string, branch: string): string {
   return parent === '/' ? `/${leaf}` : `${parent}/${leaf}`;
 }
 
+export function folderGoneText(folder: string): string {
+  return `The folder ${folder} is not there`;
+}
+
+export const UNLISTED_WORKTREE_TEXT = 'git no longer lists this worktree';
+export const UNLISTED_WORKTREE_NOTE = `${UNLISTED_WORKTREE_TEXT}. Its sessions keep running; the row goes away once none is running.`;
+
 export const REMOVAL_PATHS_SHOWN = 5;
 
 export function unlistedChangedFilesText(count: number, shown: number): string | null {

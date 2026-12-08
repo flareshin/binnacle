@@ -1,4 +1,4 @@
-import { artifactTypeOf, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactPicture } from '../../src/shared/artifacts.ts';
+import { artifactFilterText, artifactTypeOf, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactPicture } from '../../src/shared/artifacts.ts';
 import { WORKTREE } from './fixtures.ts';
 import { base64Of, encodePng, RgbCanvas, type Rgb } from './png.ts';
 
@@ -208,9 +208,11 @@ export function artifactPicture(worktreeId: string, artifactId: string, width: n
   return pictures?.[showcasePictureKey(artifactId, width)] ?? NO_PICTURE;
 }
 
-export function artifactList(worktreeId: string): ArtifactList {
-  if (worktreeId !== ARTIFACT_WORKTREE) return { kind: 'read', items: [], more: false };
-  return { kind: 'read', items: FIXTURES.map(metaOf), more: false };
+export function artifactList(worktreeId: string, filter: string): ArtifactList {
+  const wanted = artifactFilterText(filter);
+  if (worktreeId !== ARTIFACT_WORKTREE) return { kind: 'read', items: [], more: false, filter: wanted };
+  const matching = FIXTURES.filter((fixture) => fixture.name.toLowerCase().includes(wanted.toLowerCase()));
+  return { kind: 'read', items: matching.map(metaOf), more: false, filter: wanted };
 }
 
 export function artifactContent(worktreeId: string, artifactId: string): ArtifactContent {
