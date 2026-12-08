@@ -23,7 +23,8 @@ const UNBROKEN_RUN = new RegExp(`\\S{${MAX_UNBROKEN_CHARS + 1}}`);
 const TABLE_DELIMITER_ROW = /^[\s>|:*+\-\d.)]*$/;
 const BLOCK_LEAD = /^(?:[ \t]|>|[*+-](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))*/;
 const BLOCK_MARKER = />|[*+-]|\d{1,9}[.)]/g;
-const DELIMITER_RUN = /[*_~`]+|[[!]/g;
+const DELIMITER_RUN = /[*_~`]+|[[!]|<\?/g;
+const BLANK_LINE = /^ *$/;
 const LINE_BREAKS = /\r\n?/g;
 
 export function markdownTree(source: string): MdNode[] | null {
@@ -58,14 +59,16 @@ function lineNestsTooDeep(line: string): boolean {
 }
 
 function tableIsTooLarge(lines: readonly string[]): boolean {
+  let cells = 0;
   let linesUntilBlank = 0;
   let rowsBelow = 0;
   let belowIsDelimiterRow = false;
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index]!;
     const columns = (line.match(/\|/g)?.length ?? 0) + 1;
-    if (belowIsDelimiterRow && columns > 1 && columns * rowsBelow > MAX_TABLE_CELLS) return true;
-    linesUntilBlank = line.trim() === '' ? 0 : linesUntilBlank + 1;
+    if (belowIsDelimiterRow && columns > 1) cells += columns * rowsBelow;
+    if (cells > MAX_TABLE_CELLS) return true;
+    linesUntilBlank = BLANK_LINE.test(line) ? 0 : linesUntilBlank + 1;
     rowsBelow = linesUntilBlank;
     belowIsDelimiterRow = line.includes('-') && TABLE_DELIMITER_ROW.test(line);
   }

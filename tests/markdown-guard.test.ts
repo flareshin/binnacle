@@ -11,7 +11,7 @@ const { MarkdownView } = await importTsx<{ MarkdownView: FunctionComponent<{ sou
 const KIB = 1024;
 const GENEROUS_MS = 1000;
 const FALLBACK_MS = 200;
-const DELIMITER_RUNS = /[*_~`]+|[[!]/g;
+const DELIMITER_RUNS = /[*_~`]+|[[!]|<\?/g;
 
 function delimiterRuns(text: string): number {
   return (text.match(DELIMITER_RUNS) ?? []).length;
@@ -129,13 +129,24 @@ test('a line break written as a lone carriage return does not hide deep nesting 
   }
 });
 
-test('a table whose header width times its rows passes 16384 cells is not drawn, in or out of a quote or list; a table under it is', () => {
+test('tables whose header widths times their rows pass 16384 cells in all are not drawn, in or out of a quote or list, with rows a tab keeps from being blank, or split over many tables; a table under it is', () => {
   const table = (columns: number, rows: number, lead = '') => `${lead}|${'a|'.repeat(columns)}\n${lead}|${'-|'.repeat(columns)}\n${`${lead}a|\n`.repeat(rows)}`;
   for (const source of [table(4000, 10000), table(2000, 5000), table(200, 100), table(200, 100, '> '), table(200, 100, '- '), `intro\n\n${table(200, 100)}\nafter`]) {
     const { value, ms } = timed(() => markdownTree(source));
     assert.equal(value, null, `${source.length} characters`);
     assert.ok(ms < FALLBACK_MS, `${source.length} characters took ${ms} ms`);
   }
+  const wide = `|${'a |'.repeat(200)}\n|${'- |'.repeat(200)}\n`;
+  for (const almostBlank of ['\t', '   \t', '\u00a0', '\u000b', '\f']) {
+    const refused = timed(() => markdownTree(wide + `${almostBlank}\na\n`.repeat(2000)));
+    assert.equal(refused.value, null, JSON.stringify(almostBlank));
+    assert.ok(refused.ms < FALLBACK_MS, `${JSON.stringify(almostBlank)} took ${refused.ms} ms`);
+  }
+  const underTheCap = `${'|'.repeat(101)}\n|${'-|'.repeat(100)}\n${'a\n'.repeat(159)}\n`;
+  assert.notEqual(markdownTree(underTheCap), null);
+  const manyTables = timed(() => markdownTree(underTheCap.repeat(Math.floor(MAX_MARKDOWN_CHARS / underTheCap.length))));
+  assert.equal(manyTables.value, null);
+  assert.ok(manyTables.ms < FALLBACK_MS, `many tables took ${manyTables.ms} ms`);
   const { value, ms } = timed(() => markdownTree(`${table(12, 400)}\n${ordinaryReport(8 * KIB)}`));
   assert.ok(value !== null);
   assert.ok(ms < GENEROUS_MS, `took ${ms} ms`);
@@ -156,6 +167,15 @@ test('a run of more than 1024 characters without a space is not drawn, so a bare
     assert.equal(markdownTree(`${run}${tail}`), null, tail);
     assert.ok(drawn.ms < GENEROUS_MS, `${tail} at the bound took ${drawn.ms} ms`);
   }
+});
+
+test('a processing-instruction start counts as a delimiter, so a paragraph of them is not scanned to its end from every start', () => {
+  for (const source of [`a ${`${'<?'.repeat(512)} `.repeat(95)}`, `a ${'<? '.repeat(30000)}`]) {
+    const { value, ms } = timed(() => markdownTree(source));
+    assert.equal(value, null, source.slice(0, 12));
+    assert.ok(ms < FALLBACK_MS, `${source.slice(0, 12)} took ${ms} ms`);
+  }
+  assert.notEqual(markdownTree(`a ${'<? '.repeat(MAX_INLINE_DELIMITERS)}`), null);
 });
 
 test('a chat message the guard refuses is shown as plain text, not drawn', () => {
