@@ -343,7 +343,8 @@ button.tb-chip.warn[aria-expanded='true'] {
 .kv-v {
   color: var(--text-primary);
   text-align: right;
-  word-break: break-all;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .kv-lines {
@@ -508,6 +509,10 @@ button.tb-chip.warn[aria-expanded='true'] {
 .row-actions {
   display: flex;
   gap: 2px;
+}
+
+.project-row .row-actions {
+  gap: 12px;
 }
 
 .empty-wt {

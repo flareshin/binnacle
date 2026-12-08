@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { createWorktree, fetchBaseBranches, parseStatusEntries, removeWorktree } from '../src/main/worktreeOps.ts';
+import { createWorktree, fetchBaseBranches, listBaseBranches, parseStatusEntries, preferredBase, removeWorktree } from '../src/main/worktreeOps.ts';
 import { worktreeFolder } from '../src/shared/worktreeFolder.ts';
 import { readOriginKey } from '../src/main/gatedRegistry.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
@@ -12,7 +12,7 @@ test('a repo without a remote offers its local branches as bases', async (t) => 
   t.after(box.cleanup);
   const repo = box.initRepo('solo');
   box.fixtureGit(repo, 'branch', 'develop');
-  assert.deepEqual(await fetchBaseBranches(box.git, repo), { ok: true, source: 'local', bases: ['develop', 'main'], fetchFailed: null });
+  assert.deepEqual(await fetchBaseBranches(box.git, repo), { ok: true, source: 'local', bases: ['develop', 'main'], preferred: 'main', fetchFailed: null });
 });
 
 test('a cloned repo offers fetched remote branches without origin/HEAD', async (t) => {
@@ -22,7 +22,87 @@ test('a cloned repo offers fetched remote branches without origin/HEAD', async (
   box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
   box.fixtureGit(upstream, 'branch', 'release');
   const result = await fetchBaseBranches(box.git, path.join(box.dir, 'clone'));
-  assert.deepEqual(result, { ok: true, source: 'remote', bases: ['origin/main', 'origin/release'], fetchFailed: null });
+  assert.deepEqual(result, { ok: true, source: 'remote', bases: ['origin/main', 'origin/release'], preferred: 'origin/main', fetchFailed: null });
+});
+
+test('the preferred base is the branch origin/HEAD names, else origin main or master, else the remote copy of the checked-out branch, else none', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  box.fixtureGit(upstream, 'branch', 'alpha');
+  box.fixtureGit(upstream, 'branch', 'release');
+  const clone = path.join(box.dir, 'clone');
+  box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
+  const preferred = async () => {
+    const listed = await listBaseBranches(box.git, clone);
+    assert.ok(listed.ok);
+    return preferredBase(box.git, clone, listed);
+  };
+
+  assert.equal(await preferred(), 'origin/main');
+  box.fixtureGit(clone, 'remote', 'set-head', 'origin', 'release');
+  assert.equal(await preferred(), 'origin/release');
+  box.fixtureGit(clone, 'remote', 'set-head', 'origin', '--delete');
+  box.fixtureGit(clone, 'checkout', '-q', '-b', 'alpha', 'origin/alpha');
+  assert.equal(await preferred(), 'origin/main');
+  box.fixtureGit(clone, 'update-ref', '-d', 'refs/remotes/origin/main');
+  assert.equal(await preferred(), 'origin/alpha');
+  box.fixtureGit(clone, 'checkout', '-q', '-b', 'local-only');
+  assert.equal(await preferred(), null);
+});
+
+test('a detached project folder with a remote prefers the branch origin/HEAD names, and never an origin/HEAD that is listed as a branch', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  box.fixtureGit(upstream, 'branch', 'alpha');
+  const clone = path.join(box.dir, 'clone');
+  box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
+  box.fixtureGit(clone, 'checkout', '-q', '--detach');
+  const listed = async () => {
+    const bases = await listBaseBranches(box.git, clone);
+    assert.ok(bases.ok);
+    return bases;
+  };
+
+  assert.equal(await preferredBase(box.git, clone, await listed()), 'origin/main');
+  box.fixtureGit(clone, 'update-ref', '--no-deref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/alpha');
+  box.fixtureGit(clone, 'update-ref', '-d', 'refs/remotes/origin/main');
+  const withPlainHead = await listed();
+  assert.deepEqual(withPlainHead.bases.toSorted(), ['origin/HEAD', 'origin/alpha']);
+  assert.equal(await preferredBase(box.git, clone, withPlainHead), null);
+});
+
+test('listing the bases for a diff or a new worktree asks git nothing about a preferred base', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('solo');
+  const asked: string[] = [];
+  const listed = await listBaseBranches((command, cwd, params) => {
+    asked.push(command);
+    return box.git(command, cwd, params);
+  }, repo);
+  assert.deepEqual(listed, { ok: true, source: 'local', bases: ['main'] });
+  assert.deepEqual(asked, ['remoteBranches', 'localBranches']);
+});
+
+test('without a remote the preferred base is the branch the project folder has checked out, and none when its HEAD is detached', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('solo');
+  box.fixtureGit(repo, 'branch', 'alpha');
+  const preferred = async () => {
+    const listed = await fetchBaseBranches(box.git, repo);
+    assert.ok(listed.ok);
+    assert.deepEqual(listed.bases, ['alpha', 'main']);
+    return listed.preferred;
+  };
+
+  assert.equal(await preferred(), 'main');
+  box.fixtureGit(repo, 'checkout', '-q', 'alpha');
+  assert.equal(await preferred(), 'alpha');
+  box.fixtureGit(repo, 'checkout', '-q', '--detach');
+  assert.equal(await preferred(), null);
 });
 
 test('an unreachable remote still lists the branches already known, labelled not fetched with git\'s reason', async (t) => {

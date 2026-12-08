@@ -81,3 +81,5 @@ const BADGE_STYLES: Record<GateBadge, BadgeStyle> = {
   'ungated (keel not installed)': 'dim',
   'ungated (keel link drift)': 'dim',
 };
+
+export const EMPTY_QUEUE_TEXT = 'Nothing needs your approval. A review that passed and waits for your signature is listed here.';

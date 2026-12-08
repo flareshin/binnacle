@@ -167,7 +167,7 @@ test('the gate panel draws a GIT group with branch, upstream, changes and commit
   assert.match(drawn, /aria-label="Git"/);
   assert.match(drawn, /origin\/main · 2 ahead/);
   assert.match(drawn, /3 unstaged/);
-  assert.match(drawn, /class="gp-group gp-git" aria-label="Git"><div class="gp-section-title"[^>]*>GIT <span class="unverified-tag">unverified<\/span>/);
+  assert.match(drawn, /class="gp-group gp-git" aria-label="Git"><div class="gp-section-title"[^>]*>GIT <span class="unverified-tag">names unverified<\/span>/);
   assert.match(drawn, /<ul class="gp-list gp-commits"[^>]*><li data-tip="verdict PASS · signed approved\n2026-12-07T10:31:00\+09:00" aria-description="2026-12-07T10:31:00\+09:00"><span class="mono">4c1e9ab<\/span> verdict PASS · signed approved<\/li>/);
   assert.doesNotMatch(drawn, /class="signed-approved"/);
   assert.doesNotMatch(drawn, /<button/);

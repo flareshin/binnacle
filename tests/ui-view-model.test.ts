@@ -55,6 +55,10 @@ test('the worktree activity mark follows ● before ▲ before ◌', () => {
   assert.equal(worktreeActivityMark([working, failed, waiting]).mark, '●');
   assert.equal(worktreeActivityMark([working, failed]).mark, '▲');
   assert.equal(worktreeActivityMark([{ phase: 'starting' }]).mark, '◌');
+  const refused = { phase: 'refused', refusal: { kind: 'dev_build', gate: 'gated', detail: 'dev build' } } as const;
+  assert.deepEqual(worktreeActivityMark([working, refused]), { mark: '▲', label: 'a session was refused at start' });
+  assert.deepEqual(worktreeActivityMark([refused, failed]), { mark: '▲', label: 'a session failed' });
+  assert.deepEqual(worktreeActivityMark([{ phase: 'stopped', finding: { kind: 'forbidden_env', file: '/wt/.claude/settings.local.json', variable: 'NODE_OPTIONS' } }]), { mark: '▲', label: 'a session failed' });
   assert.equal(worktreeActivityMark([{ phase: 'ended', exitCode: 0 }]).mark, '');
 });
 

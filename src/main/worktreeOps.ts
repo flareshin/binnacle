@@ -5,14 +5,33 @@ import { isWorktreeFolder, type GitResult, type GitRunner } from './git.ts';
 
 const REMOTE_PREFIX = 'refs/remotes/';
 const LOCAL_PREFIX = 'refs/heads/';
+const ORIGIN_HEAD = 'origin/HEAD';
+
+export const DEFAULT_BRANCHES = ['main', 'master'] as const;
 
 export type PathExists = (file: string) => boolean;
+
+type ListedBases = Extract<BaseBranches, { ok: true }>;
 
 export async function fetchBaseBranches(git: GitRunner, root: string): Promise<BaseBranchList> {
   const fetched = await git('fetchAll', root);
   const listed = await listBaseBranches(git, root);
   if (!listed.ok) return listed;
-  return { ...listed, fetchFailed: fetched.ok ? null : gitFailureLine(fetched) };
+  const preferred = await preferredBase(git, root, listed);
+  return { ...listed, preferred, fetchFailed: fetched.ok ? null : gitFailureLine(fetched) };
+}
+
+export async function preferredBase(git: GitRunner, root: string, listed: ListedBases): Promise<string | null> {
+  const checkedOut = await git('checkedOutBranch', root);
+  const checkedOutBranch = checkedOut.ok ? checkedOut.stdout.trim() : '';
+  if (listed.source === 'local') return firstListed([checkedOutBranch], listed.bases);
+  const originHead = await git('originHead', root);
+  const candidates = [originHead.ok ? originHead.stdout.trim() : '', ...DEFAULT_BRANCHES.map((name) => `origin/${name}`), `origin/${checkedOutBranch}`];
+  return firstListed(candidates.filter((candidate) => candidate !== ORIGIN_HEAD), listed.bases);
+}
+
+function firstListed(candidates: readonly string[], bases: readonly string[]): string | null {
+  return candidates.find((candidate) => bases.includes(candidate)) ?? null;
 }
 
 export async function listBaseBranches(git: GitRunner, root: string): Promise<BaseBranches> {

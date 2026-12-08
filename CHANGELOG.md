@@ -38,6 +38,11 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - A project with only its own folder reads "No other worktrees yet".
 - The gate panel says what ungated means, its rows and the sidebar's gate badges explain themselves on hover, and the data directories sheet says what to check.
 - A session refused over an unconfirmed value has a button that opens the confirmation sheet again.
+- A refused start no longer opens the confirmation sheet over the refusal by itself once you chose Not now; the refusal's button opens it. A value you have not seen yet still opens its sheet.
+- The new worktree sheet starts on the repo's default branch (what `origin/HEAD` names, else `origin/main` or `origin/master`, else the branch the project folder has checked out), not on the first name in the list.
+- A worktree whose only failed session was refused at start says so in the sidebar, in place of "a session failed".
+- The memory chip says on hover what it measures, the empty approval list says what will appear in it, and the gate panel's Git title reads "names unverified".
+- In the project row, Remove project sits further from New worktree.
 - An update is installed by a separate helper after binnacle has exited, not by the running app. The staged bundle is checked again at quit, a failed install is shown at the next start, and a stalled download is stopped.
 - A plain file extension no longer counts as mixing Hangul and Latin letters.
 - A turn you stopped ends with "Stopped." instead of claude's diagnostic.
@@ -64,6 +69,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A long path in a confirmation sheet breaks at a slash or a hyphen before it breaks inside a word.
 - Sheets start on the button they mark: the data directories sheet started on Quit and the keel sheet on its first button, because the mark was applied before the sheet opened.
 - Restoring a saved chat could hang startup on certain command markup; it is now read in one pass.
 - A stopped turn stays marked as stopped when any of its interrupts was accepted.

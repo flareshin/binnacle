@@ -398,4 +398,4 @@ export function fileDiff(path: string): FileDiff {
   return { kind: 'lines', path, lines: [`diff --git a/${path} b/${path}`, '@@ -0,0 +1,2 @@', '+export const WINDOW_MS = 60_000;', '+export const MAX_ATTEMPTS = 5;'], totalLines: 4, limit: null };
 }
 
-export const BASES: BaseBranchList = { ok: true, source: 'remote', bases: ['origin/main', 'origin/develop', 'origin/release-2.4'], fetchFailed: null };
+export const BASES: BaseBranchList = { ok: true, source: 'remote', bases: ['origin/main', 'origin/develop', 'origin/release-2.4'], preferred: 'origin/main', fetchFailed: null };

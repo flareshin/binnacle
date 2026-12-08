@@ -4,7 +4,7 @@ import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 import { BRANCH_NAME_RULE, isBranchName } from '../../shared/refName.ts';
 import { worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { KEEL_DEFAULT } from '../state/dataDirs.ts';
-import { closeTabText, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
+import { closeTabText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
@@ -152,7 +152,7 @@ export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktre
     void api.listBases(project.id).then((listed) => {
       if (!current) return;
       setBases(listed);
-      if (listed.ok) setBase(listed.bases[0] ?? '');
+      if (listed.ok) setBase(startingBase(listed));
     });
     return () => {
       current = false;

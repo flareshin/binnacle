@@ -1,8 +1,7 @@
 import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
 import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
-import { fullBaseRef, gitFailureLine, listBaseBranches } from './worktreeOps.ts';
+import { DEFAULT_BRANCHES, fullBaseRef, gitFailureLine, listBaseBranches } from './worktreeOps.ts';
 
-const DEFAULT_BRANCHES = ['main', 'master'] as const;
 const ORIGIN_PREFIX = 'origin/';
 const NOT_LISTED = 'This file is not in the last diff list; refresh the diff';
 

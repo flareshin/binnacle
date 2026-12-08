@@ -103,6 +103,7 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
               type="button"
               className={`tb-chip ${metrics.level === 'normal' ? '' : 'warn'}`}
               aria-expanded={memoryOpen}
+              {...tip(MEMORY_CHIP_TIP)}
               aria-label={`binnacle memory ${metrics.totalMb} MB${MEMORY_LEVEL_LABEL[metrics.level]}`}
               popoverTarget={memoryId}
             >
@@ -189,4 +190,5 @@ function MemoryRows({ metrics, popoverId }: { metrics: AppMetrics; popoverId: st
   );
 }
 
+const MEMORY_CHIP_TIP = 'Memory used by binnacle and its sessions. Click for each process.';
 const MEMORY_LEVEL_LABEL: Record<MemoryLevel, string> = { normal: '', warning: ', near the budget', over: ', over budget' };

@@ -238,7 +238,7 @@ export type CreateSessionResult = { ok: true; session: SessionView } | { ok: fal
 
 export type BaseBranches = { ok: true; source: 'remote' | 'local'; bases: string[] } | { ok: false; error: string };
 
-export type BaseBranchList = (Extract<BaseBranches, { ok: true }> & { fetchFailed: string | null }) | Extract<BaseBranches, { ok: false }>;
+export type BaseBranchList = (Extract<BaseBranches, { ok: true }> & { preferred: string | null; fetchFailed: string | null }) | Extract<BaseBranches, { ok: false }>;
 
 export type CreateWorktreeResult = { ok: true; path: string } | { ok: false; error: string };
 

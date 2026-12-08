@@ -112,7 +112,7 @@ function GitRows({ git }: { git: GitReading }) {
 function GitTitle() {
   return (
     <div className="gp-section-title" {...describedTip('Read from the repo. Branch names and commit subjects are written by whoever committed, agents included.')}>
-      GIT <span className="unverified-tag">unverified</span>
+      GIT <span className="unverified-tag">names unverified</span>
     </div>
   );
 }

@@ -22,3 +22,7 @@ export function closeTabText(label: string, warning: CloseTabWarning): string {
 export function worktreeRemovalText(branch: string | null): string {
   return branch ? `The folder is removed; the branch ${branch} stays.` : 'The folder is removed. No branch is checked out in it.';
 }
+
+export function startingBase(listed: { bases: readonly string[]; preferred: string | null }): string {
+  return listed.preferred ?? listed.bases[0] ?? '';
+}

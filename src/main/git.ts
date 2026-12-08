@@ -34,6 +34,7 @@ export const GIT_COMMAND_TABLE = {
   changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
   worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
   worktreeRemove: ['worktree', 'remove', '--', '<path>'],
+  checkedOutBranch: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'HEAD'],
   originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
   diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--numstat', '-z', '--merge-base', '<base>', '--'],
   diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--merge-base', '<base>', '--', '<file>'],

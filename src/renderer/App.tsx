@@ -306,11 +306,15 @@ export function App({ api }: { api: BinnacleApi }) {
     }
   };
 
+  const readPendingConfirmations = useCallback(() => {
+    void api.snapshot().then(setSnapshot);
+  }, [api]);
+
   const reopenConfirmSheets = useCallback(() => {
     setPluginDirsDismissed(null);
     setCredentialHelperDismissed(null);
-    void api.snapshot().then(setSnapshot);
-  }, [api]);
+    readPendingConfirmations();
+  }, [readPendingConfirmations]);
 
   const createSession = useCallback(async (kind: SessionKind, size: TerminalSize, focusCreated: boolean) => {
     if (selectedWorktreeId === null) return;
@@ -320,11 +324,11 @@ export function App({ api }: { api: BinnacleApi }) {
       return;
     }
     setCreateError(null);
-    if (result.session.state.phase === 'refused') reopenConfirmSheets();
+    if (result.session.state.phase === 'refused') readPendingConfirmations();
     setSessions((current) => [...current, result.session]);
     setActiveSessionId(result.session.id);
     if (focusCreated) setFocusCreated(result.session.id);
-  }, [api, selectedWorktreeId, reopenConfirmSheets]);
+  }, [api, selectedWorktreeId, readPendingConfirmations]);
 
   useEffect(() => {
     if (!createdSessionToFocus(focusCreated, activeSessionId, sessions.map((session) => session.id))) return;
@@ -337,11 +341,11 @@ export function App({ api }: { api: BinnacleApi }) {
       const result = await api.resumeSession(sessionId, size.cols, size.rows);
       setCreateError(result.ok ? null : result.error);
       if (!result.ok) return;
-      if (result.session.state.phase === 'refused') reopenConfirmSheets();
+      if (result.session.state.phase === 'refused') readPendingConfirmations();
       setSessions((current) => (current.some((session) => session.id === result.session.id) ? current.map((session) => (session.id === result.session.id ? result.session : session)) : [...current, result.session]));
       setActiveSessionId(result.session.id);
     },
-    [api, reopenConfirmSheets],
+    [api, readPendingConfirmations],
   );
 
   const openWorktree = useCallback(

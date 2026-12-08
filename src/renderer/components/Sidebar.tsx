@@ -3,7 +3,7 @@ import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
-import { badgeParts, gateBadgeLabel, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
+import { badgeParts, EMPTY_QUEUE_TEXT, gateBadgeLabel, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
 import { worktreeActivityMark } from '../state/viewModel.ts';
 
@@ -93,7 +93,7 @@ function ApprovalQueue({ queue, unread, error, onOpen }: ApprovalQueueProps) {
         Needs your approval in Terminal.app ({queue.length})
       </h2>
       {queue.length === 0 ? (
-        <div className="placeholder-note">Nothing needs your approval</div>
+        <div className="placeholder-note">{EMPTY_QUEUE_TEXT}</div>
       ) : (
         <ul className="aq-list">
           {queue.map((entry) => (

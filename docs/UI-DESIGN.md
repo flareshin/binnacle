@@ -74,7 +74,7 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
 
 1. **Session activity mark (`8px`).** It sums up the worktree's sessions; the first that applies wins:
    - `●` waiting for your input: solid sky dot.
-   - `▲` a session failed (error, refused at start, stopped by settings watcher, restart limit reached): crimson triangle; its tooltip names the failure.
+   - `▲` a session failed (error, refused at start, stopped by settings watcher, restart limit reached): crimson triangle; its tooltip reads `a session failed`, or `a session was refused at start` when a refusal is the only failure.
    - `◌` working: gray ring, slowly rotating (static when "reduce motion" is on).
    - none: no session is working, waiting or in error. An empty `8px` slot keeps alignment.
 
@@ -194,7 +194,7 @@ The panel has three tabs, `Gate`, `Delivery` and `Artifacts`, in one tab list ab
 | First launch: `keel` or `claude` missing | A full-window setup screen. It names the missing binary and the path searched, and links to the install page through the external link confirm. |
 | First launch: data directories | A one-time sheet listing the three directories with neutral marks; `Use these` / `Quit`. |
 | Add project | macOS folder picker; inline errors `Not a git repository`, `Already added`. |
-| Add worktree | A sheet with base branch (fetched remote branches), new branch name and folder preview. Errors: `Branch exists`, `Folder exists`, `Fetch failed: <reason>`. |
+| Add worktree | A sheet with base branch (fetched remote branches), new branch name and folder preview. The base starts on the branch `origin/HEAD` names, else `origin/main` or `origin/master`, else the remote copy of the branch the project folder has checked out (only the remote named `origin` is considered); without a remote, on that checked-out branch; else on the first one listed. Errors: `Branch exists`, `Folder exists`, `Fetch failed: <reason>`. |
 | Remove project | Leaves binnacle's list only; repository and files stay. Confirmation lists running sessions, which stop first. |
 | Remove worktree | A confirmation listing running sessions, which stop first. With uncommitted changes: `Commit or discard the N changed files first` and only `Close`; binnacle never forces git. |
 | Session lifecycle | `starting…` canvas, then working or waiting, then ended or error with read-only history and a close button on the tab. |
@@ -225,7 +225,7 @@ All 10 states from SCREENS.md, plus the surfaces main draws:
     - No worktrees: `+ New worktree`.
     - No sessions: `Open Agent Terminal or Chat`, with two buttons under it, `New Chat ⇧⌘T` and `New Agent Terminal ⌘T` (labels and shortcuts from the menu table). While a session cannot start, both are disabled and the reason is shown under them.
     - No worktree selected: `Select a worktree`.
-    - Empty queue: `Nothing needs your approval`.
+    - Empty queue: `Nothing needs your approval. A review that passed and waits for your signature is listed here.`
     - Empty diff: `No changes against <base>`.
     - No result files: `No result files yet. New or changed documents and images in this worktree show here until they are committed.`
 

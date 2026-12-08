@@ -21,13 +21,14 @@ export const GATE_BADGE_CODES: Record<GateBadge, string> = {
 };
 
 export type ActivityMark = { mark: '●'; label: 'waiting for your input' }
-  | { mark: '▲'; label: 'a session failed' }
+  | { mark: '▲'; label: 'a session failed' | 'a session was refused at start' }
   | { mark: '◌'; label: 'working' }
   | { mark: ''; label: 'no session activity' };
 
 export function worktreeActivityMark(states: readonly SessionState[]): ActivityMark {
   if (states.some((state) => state.phase === 'waiting')) return { mark: '●', label: 'waiting for your input' };
-  if (states.some(isFailedSession)) return { mark: '▲', label: 'a session failed' };
+  if (states.some((state) => state.phase === 'error' || state.phase === 'stopped')) return { mark: '▲', label: 'a session failed' };
+  if (states.some((state) => state.phase === 'refused')) return { mark: '▲', label: 'a session was refused at start' };
   if (states.some((state) => state.phase === 'working' || state.phase === 'starting')) return { mark: '◌', label: 'working' };
   return { mark: '', label: 'no session activity' };
 }

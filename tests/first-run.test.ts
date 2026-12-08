@@ -238,3 +238,35 @@ test('the new worktree sheet hands the trimmed branch name to onCreated on succe
   assert.match(sheets, /<code className="folder-preview">\{worktreeFolderPreview\(project\.root, branchName\)\}<\/code>/);
   assert.match(app, /const keelSheetOpenedUnasked = keelSheetOpensUnasked\(keelSetup\);/);
 });
+
+test('the new worktree sheet starts on the preferred base, and on the first listed one when none is preferred', async () => {
+  const { startingBase } = await import('../src/renderer/state/sheetText.ts');
+  const sheets = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.equal(startingBase({ bases: ['origin/alpha', 'origin/main'], preferred: 'origin/main' }), 'origin/main');
+  assert.equal(startingBase({ bases: ['origin/alpha', 'origin/main'], preferred: null }), 'origin/alpha');
+  assert.equal(startingBase({ bases: [], preferred: null }), '');
+  assert.match(sheets, /if \(listed\.ok\) setBase\(startingBase\(listed\)\);/);
+});
+
+test('a refused start reads the pending confirmations again and leaves a dismissed sheet closed; only the refusal button clears the dismissal', async () => {
+  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /const readPendingConfirmations = useCallback\(\(\) => \{\n    void api\.snapshot\(\)\.then\(setSnapshot\);\n  \}, \[api\]\);/);
+  assert.match(app, /const reopenConfirmSheets = useCallback\(\(\) => \{\n    setPluginDirsDismissed\(null\);\n    setCredentialHelperDismissed\(null\);\n    readPendingConfirmations\(\);/);
+  assert.equal(app.match(/phase === 'refused'\) readPendingConfirmations\(\);/g)?.length, 2);
+  assert.doesNotMatch(app, /phase === 'refused'\) reopenConfirmSheets\(\)/);
+});
+
+test('the empty approval queue says what will be listed there, the memory chip says what it measures, and the git title says what is unverified', async () => {
+  const { EMPTY_QUEUE_TEXT } = await import('../src/renderer/state/gateText.ts');
+  const { TitleBar } = await importTsx<{ TitleBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/TitleBar.tsx');
+  assert.equal(EMPTY_QUEUE_TEXT, 'Nothing needs your approval. A review that passed and waits for your signature is listed here.');
+  const metrics = { totalMb: 476, budgetMb: 4096, level: 'normal', app: [], agents: { kind: 'read', mb: 0, processes: [] } };
+  const titleBar = renderToStaticMarkup(createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics, auth: null, keelSetup: null, onOpenKeelSetup: () => {} }));
+  assert.match(titleBar, /<button[^>]*data-tip="Memory used by binnacle and its sessions\. Click for each process\."[^>]*>476 MB<\/button>/);
+});
+
+test('the project row keeps Remove project apart from New worktree, and a listed path breaks at its own breaks before it breaks inside a word', async () => {
+  const css = (await import('node:fs')).readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.project-row \.row-actions \{\n  gap: 12px;\n\}/);
+  assert.match(css, /\.kv-v \{[^}]*word-break: normal;\n  overflow-wrap: anywhere;\n\}/);
+});
