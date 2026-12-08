@@ -125,6 +125,30 @@ test('an agent row takes its model from the resolvedModel of its spawn call\'s r
   assert.deepEqual(tracker.view().agents.map((agent) => [agent.taskId, agent.model, agent.status]), [['a1', 'claude-haiku-5-5', 'completed'], ['a2', null, 'running']]);
 });
 
+test('a result from a subagent\'s own thread, a message with two results and a stream event set no model and add no step', () => {
+  const tracker = tracked(
+    agentStarted('a1', { tool_use_id: 'toolu_spawn_1' }),
+    agentStarted('a2', { tool_use_id: 'toolu_spawn_2' }),
+    toolCall('c1', 'TaskCreate', { subject: 'First', description: 'd' }),
+    { ...toolResult('toolu_spawn_1', { resolvedModel: 'claude-haiku-5-5' }), parent_tool_use_id: 'toolu_spawn_2' },
+    { ...toolResult('c1', { task: { id: '1', subject: 'First' } }), parent_tool_use_id: 'toolu_spawn_2' },
+    {
+      type: 'user',
+      parent_tool_use_id: null,
+      tool_use_result: { resolvedModel: 'claude-opus-5-5' },
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_spawn_1', content: 'ok' }, { type: 'tool_result', tool_use_id: 'toolu_spawn_2', content: 'ok' }] },
+    },
+  );
+  assert.equal(tracker.noteMessage({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_stop' } } as unknown as SDKMessage), false);
+  assert.deepEqual(tracker.view(), {
+    plan: [],
+    agents: [
+      { taskId: 'a1', description: 'task a1', agentType: 'Explore', model: null, status: 'running', tokens: null, toolUses: null, durationMs: null, lastTool: null },
+      { taskId: 'a2', description: 'task a2', agentType: 'Explore', model: null, status: 'running', tokens: null, toolUses: null, durationMs: null, lastTool: null },
+    ],
+  });
+});
+
 test('past the agent cap the oldest ended run is dropped before any running one', () => {
   const tracker = tracked(agentStarted('live-oldest'), agentStarted('ended'), { type: 'system', subtype: 'task_updated', task_id: 'ended', patch: { status: 'completed' } });
   for (let index = 0; index < MAX_AGENT_RUNS - 1; index += 1) tracker.noteMessage(agentStarted(`n${index}`) as unknown as SDKMessage);
