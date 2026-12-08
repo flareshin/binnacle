@@ -5,7 +5,7 @@ import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
-import { assistantParts, chatCommands, commandNames, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
+import { assistantParts, chatCommands, commandNames, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import { CHAT_PERMISSION_MODE, type AskOwner, type ChatQuery, type ChatQueryStarter, type OwnerAsk } from './chatQuery.ts';
 import { InputQueue } from './inputQueue.ts';
@@ -88,7 +88,7 @@ export class ChatSession {
   #authFailed = false;
   #turnAuthFailed = false;
   #stoppedByOwner = false;
-  #stopBeingDelivered = false;
+  #stopsSent = 0;
   #notSignedInShown = false;
   #controls: ChatControls = { models: [], commands: [], model: null, effort: null, runningModel: null };
   #listedCommands: unknown = [];
@@ -199,18 +199,17 @@ export class ChatSession {
   }
 
   async stop(): Promise<void> {
-    if (this.#closed || !this.#turnRunning || this.#stopBeingDelivered) return;
+    if (this.#closed || !this.#turnRunning) return;
     this.#cancelPending();
     this.#stoppedByOwner = true;
-    this.#stopBeingDelivered = true;
+    this.#stopsSent += 1;
+    const thisStop = this.#stopsSent;
     this.#deps.log('chat.stop', { sessionId: this.#request.sessionId });
     try {
       await this.#query.interrupt();
     } catch (error) {
-      this.#stoppedByOwner = false;
+      if (thisStop === this.#stopsSent) this.#stoppedByOwner = false;
       this.#deps.log('chat.interrupt_failed', { sessionId: this.#request.sessionId, message: errorText(error) });
-    } finally {
-      this.#stopBeingDelivered = false;
     }
   }
 
@@ -468,7 +467,7 @@ export class ChatSession {
 
   #callKeyedByToolUse(tool: string, input: Record<string, unknown>, toolUseId: string | null): AskedCall | null {
     if (toolUseId === null) return null;
-    const toolAndInput = JSON.stringify([tool, input]);
+    const toolAndInput = identicalCallKey(tool, input);
     const askedBefore = this.#answeredCalls.get(toolUseId)?.toolAndInput ?? this.#pending.get(this.#openCardByToolUse.get(toolUseId) ?? '')?.call?.toolAndInput;
     return askedBefore === undefined || askedBefore === toolAndInput ? { toolUseId, toolAndInput } : null;
   }

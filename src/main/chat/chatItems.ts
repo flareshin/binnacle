@@ -51,7 +51,10 @@ export function permissionInputPreview(input: Record<string, unknown>): string {
 }
 
 export function sessionAllowKey(tool: string, input: Record<string, unknown>): string | null {
-  if (toolTarget(input) === '') return null;
+  return toolTarget(input) === '' ? null : identicalCallKey(tool, input);
+}
+
+export function identicalCallKey(tool: string, input: Record<string, unknown>): string {
   return `${tool}\u0000${canonicalJson(input)}`;
 }
 

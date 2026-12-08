@@ -823,19 +823,16 @@ test('a request claude had already withdrawn when it arrived opens no card that 
   assert.equal(openPermissionCards(items).length, 2);
 });
 
-test('a second Stop while the first is still being delivered is ignored, so a first interrupt that fails late cannot unmark a stop that worked', async () => {
+test('a second Stop sends another interrupt, and a first interrupt that fails late does not unmark the stop that worked', async () => {
   const { session, query, items } = chatHarness();
   session.send('count');
   let failFirst: (error: Error) => void = () => {};
   query.interruptResult = new Promise((_resolve, reject) => (failFirst = reject));
   const first = session.stop();
-  const second = session.stop();
-  await second;
-  assert.equal(query.interrupts, 1);
-  failFirst(new Error('interrupt refused'));
-  await first;
   await session.stop();
   assert.equal(query.interrupts, 2);
+  failFirst(new Error('interrupt refused'));
+  await first;
   query.emit({ type: 'result', subtype: 'error_during_execution', errors: ['ede'] });
   await flush();
   assert.deepEqual(lastNoticeText(items), 'Stopped.');
