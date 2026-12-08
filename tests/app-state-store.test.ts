@@ -261,6 +261,20 @@ test('the same selection again schedules no write', (t) => {
   assert.equal(timer.live().length, 0);
 });
 
+test('a new session in the same worktree schedules a write of that session', (t) => {
+  const dir = tempDir(t);
+  const timer = new FakeSaveTimer();
+  const store = new AppStateStore(dir, { timer, failed: () => assert.fail('no write should fail') });
+  store.load();
+  store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId: null });
+  timer.fire();
+  const sessionId = '0f8c2a52-3b5f-4f53-9d55-3b2a6a3c1e10';
+  store.setSelection({ worktreePath: '/Users/owner/git/app', sessionId });
+  assert.equal(timer.live().length, 1);
+  timer.fire();
+  assert.deepEqual(storedSelection(dir), { worktreePath: '/Users/owner/git/app', sessionId });
+});
+
 test('a waiting selection is written at once by a flush at quit, and by any other change, and not again afterwards', (t) => {
   const dir = tempDir(t);
   const timer = new FakeSaveTimer();

@@ -155,8 +155,8 @@ test('the fetch adapter reads the empty url Electron net.fetch reports as no fin
 test('a tool run gives its exit code and output, a tool that cannot start fails, and no app environment reaches it', async () => {
   assert.deepEqual(await runTool('/bin/sh', ['-c', 'printf hi; exit 3']), { exitCode: 3, stdout: 'hi' });
   assert.deepEqual(await runTool('/bin/sh', ['-c', 'printf "%s|%s" "$HOME" "$PATH"']), { exitCode: 0, stdout: '|/usr/bin:/bin' });
-  const missing = await runTool('/usr/bin/binnacle-no-such-tool', []);
-  assert.notEqual(missing.exitCode, 0);
+  assert.deepEqual(await runTool('/usr/bin/binnacle-no-such-tool', []), { exitCode: null, stdout: '' });
+  assert.deepEqual(await runTool('/bin/sh', ['-c', 'kill -9 $$']), { exitCode: null, stdout: '' });
 });
 
 test('the updater deps carry the fixed feed and keys, the running app and a download folder inside the data folder', async () => {
@@ -227,7 +227,7 @@ function fakeUpdater(initial: UpdateState) {
   const calls: string[] = [];
   const updater: UpdaterLike = {
     state: () => state,
-    check: async () => void calls.push('check'),
+    check: async (trigger) => void calls.push(`check:${trigger}`),
     requestInstallOnQuit: () => state.phase === 'ready',
     installPaths: async () => null,
   };
@@ -261,7 +261,7 @@ test('a manual check runs even with automatic checks off, and install quits only
   const logged: string[] = [];
   const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => false, installFailure: null, clearInstallFailure: async () => undefined, publish: () => undefined, quit: () => quits.push('quit'), log: (event) => logged.push(event) });
   await controls.check();
-  assert.deepEqual(fake.calls, ['check']);
+  assert.deepEqual(fake.calls, ['check:manual']);
   assert.equal(controls.install(), false);
   assert.equal(controls.installRequested(), false);
   assert.deepEqual(quits, []);
@@ -280,12 +280,12 @@ test('the install failure from last time stays in the view and its file through 
   assert.equal(controls.view().installFailure, 'new_not_moved');
   await controls.automaticCheck();
   fake.change({ phase: 'idle', checkedAt: 2, foundNothing: false });
-  assert.deepEqual(fake.calls, ['check']);
+  assert.deepEqual(fake.calls, ['check:automatic']);
   assert.equal(controls.view().installFailure, 'new_not_moved');
   assert.equal(published.at(-1)!.installFailure, 'new_not_moved');
   assert.deepEqual(cleared, []);
   await controls.check();
-  assert.deepEqual(fake.calls, ['check', 'check']);
+  assert.deepEqual(fake.calls, ['check:automatic', 'check:manual']);
   assert.equal(controls.view().installFailure, null);
   assert.equal(published.at(-1)!.installFailure, null);
   assert.deepEqual(cleared, ['cleared']);
@@ -312,6 +312,19 @@ test('a development build or a build with updates off shows no install failure',
   const fake = fakeUpdater({ phase: 'off', reason: 'development_build' });
   const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'still_running', clearInstallFailure: async () => undefined, publish: () => undefined, quit: () => undefined, log: () => undefined });
   assert.equal(controls.view().installFailure, null);
+});
+
+test('a manual check while updates are off keeps the install failure it never showed, in memory and in its file', async () => {
+  const fake = fakeUpdater({ phase: 'off', reason: 'on_a_volume' });
+  const cleared: string[] = [];
+  const published: UpdateView[] = [];
+  const controls = updateControls({ makeUpdater: fake.make, runningVersion: '0.1.0', automatic: () => true, installFailure: 'still_running', clearInstallFailure: async () => void cleared.push('cleared'), publish: (view) => published.push(view), quit: () => undefined, log: () => undefined });
+  await controls.check();
+  assert.deepEqual(cleared, []);
+  assert.deepEqual(published, []);
+  assert.deepEqual(fake.calls, ['check:manual']);
+  fake.change({ phase: 'idle', checkedAt: null, foundNothing: false });
+  assert.equal(controls.view().installFailure, 'still_running');
 });
 
 test('through the adapter, a signed release is fetched as web streams, checked with the real ditto, plutil and codesign, staged, and installed by the detached helper after the app exits', async () => {

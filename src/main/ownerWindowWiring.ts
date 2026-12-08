@@ -21,7 +21,7 @@ export function ownerWindowHandle(window: BrowserWindow, page: OwnerWindowPage):
     onKeyDown: (listener) =>
       contents.on('before-input-event', (event, input) => {
         if (input.type !== 'keyDown') return;
-        if (listener({ key: input.key, control: input.control, meta: input.meta, alt: input.alt }) === 'swallow') event.preventDefault();
+        if (listener({ key: input.key, code: input.code, control: input.control, meta: input.meta, alt: input.alt }) === 'swallow') event.preventDefault();
       }),
     onPress: (listener) =>
       contents.on('input-event', (_event, input) => {

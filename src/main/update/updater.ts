@@ -15,6 +15,8 @@ const MAX_SIGNATURE_BYTES = 1024;
 const HTTP_NOT_FOUND = '404';
 const PROGRESS_STEP_BYTES = 2 * 1024 * 1024;
 
+export type CheckTrigger = 'manual' | 'automatic';
+
 export interface UpdaterDeps {
   releaseKeys: readonly string[];
   feedBase: string;
@@ -52,14 +54,14 @@ export class Updater {
     return this.#state;
   }
 
-  async check(): Promise<void> {
+  async check(trigger: CheckTrigger = 'automatic'): Promise<void> {
     const { place } = this.#deps;
     const busy = this.#state.phase === 'checking' || this.#state.phase === 'downloading' || this.#state.phase === 'ready';
     if (this.#state.phase === 'off' || busy || place.kind !== 'ok') return;
     this.#step = 'check';
     this.#set({ phase: 'checking' });
     try {
-      await this.#checkAndStage(place.parent);
+      await this.#checkAndStage(place.parent, trigger);
     } catch (error) {
       this.#fail(this.#step, error instanceof Error ? error.message : String(error));
     }
@@ -85,7 +87,7 @@ export class Updater {
     return { installed: place.bundle, staged, previous: path.join(place.parent, PREVIOUS_BUNDLE_NAME) };
   }
 
-  async #checkAndStage(parent: string): Promise<void> {
+  async #checkAndStage(parent: string, trigger: CheckTrigger): Promise<void> {
     const { feedBase, fetchUrl, releaseKeys, running, now } = this.#deps;
     const rules = this.#fetchRules();
     const manifestBytes = await fetchSmall(fetchUrl, `${feedBase}/latest/download/${MANIFEST_NAME}`, MAX_MANIFEST_BYTES, rules);
@@ -98,17 +100,20 @@ export class Updater {
       this.#deps.log('update.current', { version: verdict.version });
       return this.#set({ phase: 'idle', checkedAt: now(), foundNothing: false });
     }
-    await this.#fetchAndStage(verdict.manifest, parent);
+    await this.#fetchAndStage(verdict.manifest, parent, trigger);
   }
 
-  async #fetchAndStage(manifest: UpdateManifest, parent: string): Promise<void> {
+  async #fetchAndStage(manifest: UpdateManifest, parent: string, trigger: CheckTrigger): Promise<void> {
     const { run, running, downloadDir, newId, log } = this.#deps;
     const zipFile = path.join(downloadDir, manifest.zipName);
     const expected = { size: manifest.zipSize, sha512: manifest.zipSha512 };
     const kept = await readKeptRecord(downloadDir, log);
     if (kept?.outcome === 'refused' && kept.sha512 === manifest.zipSha512) {
-      log('update.refused_before', { version: manifest.version });
-      return this.#fail('verify', REFUSED_BEFORE);
+      if (trigger === 'automatic') {
+        log('update.refused_before', { version: manifest.version });
+        return this.#fail('verify', REFUSED_BEFORE);
+      }
+      log('update.refused_record_ignored', { version: manifest.version });
     }
     const reusable = kept?.outcome === 'verified' && kept.version === manifest.version && kept.sha512 === manifest.zipSha512 && (await keptZipMatches(zipFile, expected));
     if (reusable) log('update.kept_zip_used', { version: manifest.version });

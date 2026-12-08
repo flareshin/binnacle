@@ -39,10 +39,10 @@ export function updateControls({ makeUpdater, runningVersion, automatic, install
   return {
     view: () => viewOf(updater.state()),
     check: async () => {
-      await forgetInstallFailure();
-      await updater.check();
+      if (updater.state().phase !== 'off') await forgetInstallFailure();
+      await updater.check('manual');
     },
-    automaticCheck: () => updater.check(),
+    automaticCheck: () => updater.check('automatic'),
     dismissInstallFailure: forgetInstallFailure,
     install: () => {
       if (!updater.requestInstallOnQuit()) return false;

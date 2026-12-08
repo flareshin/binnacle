@@ -101,6 +101,25 @@ test('when the installed app cannot be put back because something took its place
   assert.equal(existsSync(opened), false);
 });
 
+const DIRECTORY_INTRUDER = "const fs = require('node:fs'); const at = process.argv[1]; process.stdout.write('watching'); while (fs.existsSync(at)); fs.mkdirSync(at);";
+
+test('when a folder takes the installed app\'s place before the restore, not_restored is written, nothing is moved into that folder and nothing is opened', async () => {
+  const { plan, opened } = scene();
+  const missing = { ...plan, appPid: 2 ** 22 + 1, staged: path.join(path.dirname(plan.staged), 'gone.app') };
+  const intruder = spawn(process.execPath, ['-e', DIRECTORY_INTRUDER, plan.installed], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const intruderExited = new Promise((resolve) => intruder.on('exit', resolve));
+  await new Promise((resolve) => intruder.stdout.once('data', resolve));
+  const helper = spawn(HELPER_SHELL, installHelperArgs(missing), { stdio: 'ignore' });
+  const exitCode = await new Promise((resolve) => helper.on('exit', resolve));
+  await intruderExited;
+  assert.notEqual(exitCode, 0);
+  assert.equal(readFileSync(plan.failureFile, 'utf8').trim(), 'not_restored');
+  assert.equal(statSync(plan.installed).isDirectory(), true);
+  assert.deepEqual(readdirSync(plan.installed), []);
+  assert.match(versionAt(plan.previous), /echo 0\.1\.0/);
+  assert.equal(existsSync(opened), false);
+});
+
 test('an app that does not exit within the wait leaves everything in place and writes still_running', async () => {
   const { plan, opened } = scene();
   const app = spawn('/bin/sleep', ['30'], { stdio: 'ignore' });

@@ -496,3 +496,20 @@ test('Command-W inside the wait is swallowed like any other key and starts the w
   window.navigate(answerUrl(pages[0]!, USE_THIS_VALUE));
   assert.equal(await answer, 0);
 });
+
+test('Command-W under a Korean input source, where the key reads as ㅈ but the physical key is W, is swallowed and does not answer, in a decision window or a refusal', async () => {
+  const decision = ask();
+  assert.equal(decision.window.keyDown('ㅈ', { meta: true, code: 'KeyW' }), 'swallow');
+  assert.equal(decision.window.closes, 0);
+  assert.deepEqual(decision.closedAs(), []);
+  decision.window.navigate(answerUrl(decision.pages[0]!, USE_THIS_VALUE));
+  assert.equal(await decision.answer, 1);
+
+  const refusal = ask({ ...CONFIRM, type: 'refused', buttons: ['Close'] });
+  assert.equal(refusal.window.keyDown('ㅈ', { meta: true, code: 'KeyW' }), 'swallow');
+  assert.equal(refusal.window.keyDown('ㅈ', { code: 'KeyW' }), 'pass');
+  assert.equal(refusal.window.keyDown('ㅂ', { meta: true, code: 'KeyQ' }), 'pass');
+  assert.equal(refusal.window.closes, 0);
+  refusal.window.navigate(answerUrl(refusal.pages[0]!, '0'));
+  assert.equal(await refusal.answer, 0);
+});

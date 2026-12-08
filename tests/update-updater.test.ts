@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -9,9 +9,9 @@ import type { UpdateState } from '../src/shared/update.ts';
 import { installPlace, removeUpdateLeftovers } from '../src/main/update/bundle.ts';
 import type { FetchUrl } from '../src/main/update/download.ts';
 import { HELPER_SHELL, installHelperArgs } from '../src/main/update/installHelper.ts';
-import { KEPT_RECORD_NAME, readKeptRecord, tidyDownloadDir } from '../src/main/update/keptDownload.ts';
+import { KEPT_RECORD_NAME, keptZipMatches, readKeptRecord, tidyDownloadDir } from '../src/main/update/keptDownload.ts';
 import { zipNameFor } from '../src/main/update/manifest.ts';
-import { Updater, type UpdaterDeps } from '../src/main/update/updater.ts';
+import { REFUSED_BEFORE, Updater, type UpdaterDeps } from '../src/main/update/updater.ts';
 import { BUNDLE_ID, makeBundle, runTool, zipOf } from './helpers/fakeBundle.ts';
 
 const FEED = 'https://downloads.example/releases';
@@ -22,9 +22,9 @@ interface Release {
   files: Map<string, Uint8Array>;
 }
 
-function release(dir: string, version: string, options: { bundleVersion?: string; tamperZip?: boolean; signWith?: typeof KEYS.privateKey } = {}): Release {
+function release(dir: string, version: string, options: { bundleVersion?: string; tamperZip?: boolean; signWith?: typeof KEYS.privateKey; zipBytes?: Buffer } = {}): Release {
   const zipName = zipNameFor(version, 'arm64');
-  const zip = readFileSync(zipOf(makeBundle(path.join(dir, `release-${version}`), options.bundleVersion ?? version), path.join(dir, zipName)));
+  const zip = options.zipBytes ?? readFileSync(zipOf(makeBundle(path.join(dir, `release-${version}`), options.bundleVersion ?? version), path.join(dir, zipName)));
   const manifest = Buffer.from(JSON.stringify({ format: 1, bundleId: BUNDLE_ID, version, arch: 'arm64', notes: `What changed in ${version}.`, zip: { name: zipName, size: zip.byteLength, sha512: createHash('sha512').update(zip).digest('hex') } }));
   const served = options.tamperZip ? Buffer.concat([zip.subarray(0, zip.byteLength - 1), Buffer.from([zip.at(-1)! ^ 1])]) : zip;
   return {
@@ -322,4 +322,118 @@ test('a staging step that throws removes its staging folder and fails under veri
   await updater.check();
   assert.deepEqual(updater.state(), { phase: 'failed', step: 'verify', reason: 'ditto could not start' });
   assert.deepEqual(readdirSync(app.applications), ['binnacle.app']);
+});
+
+const PLUTIL = '/usr/bin/plutil';
+
+function plutilNotRunOnce(): UpdaterDeps['run'] {
+  let failed = false;
+  return async (file, args) => {
+    if (file !== PLUTIL || failed) return runTool(file, args);
+    failed = true;
+    return { exitCode: null, stdout: '' };
+  };
+}
+
+test('a tool that could not run fails the check without refusing the release, so the next check stages it', async () => {
+  const app = installed();
+  const asked: string[] = [];
+  const updater = await nextLaunch(app, feed(release(app.root, '0.2.0'), asked), { run: plutilNotRunOnce() });
+  await updater.check();
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'verify', reason: 'tool_failed' });
+  assert.equal((await readKeptRecord(updatesDir(app), () => undefined))?.outcome, 'verified');
+  await updater.check();
+  assert.deepEqual(updater.state(), { phase: 'ready', version: '0.2.0', notes: 'What changed in 0.2.0.' });
+  assert.equal(asked.filter((url) => url === ZIP_0_2_0).length, 1);
+  assert.equal((await readKeptRecord(updatesDir(app), () => undefined))?.outcome, 'verified');
+});
+
+test('a zip that does not extract fails the check without refusing the release, so the next check tries it again', async () => {
+  const app = installed();
+  const asked: string[] = [];
+  const updater = await nextLaunch(app, feed(release(app.root, '0.2.0', { zipBytes: Buffer.from('not a zip') }), asked));
+  await updater.check();
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'verify', reason: 'extract_failed' });
+  assert.equal((await readKeptRecord(updatesDir(app), () => undefined))?.outcome, 'verified');
+  await updater.check();
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'verify', reason: 'extract_failed' });
+  assert.deepEqual(readdirSync(app.applications), ['binnacle.app']);
+});
+
+test('a manual check tries a refused release again once; an automatic check after it stops at the refusal', async () => {
+  const app = installed();
+  const asked: string[] = [];
+  const updater = await nextLaunch(app, feed(release(app.root, '0.2.0', { bundleVersion: '0.3.0' }), asked));
+  await updater.check();
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'verify', reason: 'other_version' });
+  await updater.check('automatic');
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'verify', reason: REFUSED_BEFORE });
+  assert.equal(asked.filter((url) => url === ZIP_0_2_0).length, 1);
+  await updater.check('manual');
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'verify', reason: 'other_version' });
+  assert.equal(asked.filter((url) => url === ZIP_0_2_0).length, 2);
+  assert.ok(app.logged.includes('update.refused_record_ignored'));
+  await updater.check('automatic');
+  assert.deepEqual(updater.state(), { phase: 'failed', step: 'verify', reason: REFUSED_BEFORE });
+  assert.equal(asked.filter((url) => url === ZIP_0_2_0).length, 2);
+});
+
+test('a kept zip of the same size with one byte changed is downloaded again', async () => {
+  const app = installed();
+  const served = release(app.root, '0.2.0');
+  const asked: string[] = [];
+  await (await nextLaunch(app, feed(served, asked))).check();
+  const kept = path.join(updatesDir(app), zipNameFor('0.2.0', 'arm64'));
+  const bytes = readFileSync(kept);
+  const middle = bytes.byteLength >> 1;
+  bytes.writeUInt8(bytes.readUInt8(middle) ^ 1, middle);
+  writeFileSync(kept, bytes);
+  const second = await nextLaunch(app, feed(served, asked));
+  await second.check();
+  assert.deepEqual(second.state(), { phase: 'ready', version: '0.2.0', notes: 'What changed in 0.2.0.' });
+  assert.equal(asked.filter((url) => url === ZIP_0_2_0).length, 2);
+});
+
+test('a kept zip that is a link, even to the right bytes, is not used: the zip is downloaded again and the link target is left alone', async () => {
+  const app = installed();
+  const served = release(app.root, '0.2.0');
+  const asked: string[] = [];
+  await (await nextLaunch(app, feed(served, asked))).check();
+  const kept = path.join(updatesDir(app), zipNameFor('0.2.0', 'arm64'));
+  const elsewhere = path.join(app.root, 'elsewhere.zip');
+  renameSync(kept, elsewhere);
+  symlinkSync(elsewhere, kept);
+  const second = await nextLaunch(app, feed(served, asked));
+  await second.check();
+  assert.deepEqual(second.state(), { phase: 'ready', version: '0.2.0', notes: 'What changed in 0.2.0.' });
+  assert.equal(asked.filter((url) => url === ZIP_0_2_0).length, 2);
+  assert.equal(lstatSync(kept).isFile(), true);
+  assert.deepEqual(readFileSync(elsewhere), served.files.get(ZIP_0_2_0));
+});
+
+test('a kept zip matches only when both its size and its sha512 are the signed ones', async () => {
+  const dir = installed().root;
+  const file = path.join(dir, 'kept.zip');
+  const bytes = Buffer.from('the kept zip');
+  writeFileSync(file, bytes);
+  const sha512 = createHash('sha512').update(bytes).digest('hex');
+  assert.equal(await keptZipMatches(file, { size: bytes.byteLength, sha512 }), true);
+  assert.equal(await keptZipMatches(file, { size: bytes.byteLength + 1, sha512 }), false);
+  assert.equal(await keptZipMatches(file, { size: bytes.byteLength, sha512: createHash('sha512').update('other').digest('hex') }), false);
+});
+
+test('an updates folder that is a link is removed as a link at start; the folder it points to keeps its files', async () => {
+  const app = installed();
+  const target = path.join(app.root, 'precious');
+  mkdirSync(target);
+  writeFileSync(path.join(target, 'sentinel.txt'), 'keep me');
+  mkdirSync(path.join(app.root, 'userData'));
+  symlinkSync(target, updatesDir(app));
+  const logged: string[] = [];
+  await tidyDownloadDir(updatesDir(app), { bundleId: BUNDLE_ID, version: '0.1.0', arch: 'arm64' }, (event) => logged.push(event));
+  assert.equal(existsSync(updatesDir(app)), false);
+  assert.equal(lstatSync(path.join(app.root, 'userData')).isDirectory(), true);
+  assert.deepEqual(readdirSync(path.join(app.root, 'userData')), []);
+  assert.deepEqual(readdirSync(target), ['sentinel.txt']);
+  assert.deepEqual(logged, ['update.downloads_link_removed']);
 });

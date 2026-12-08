@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkStagedBundle, installPlace, removeUpdateLeftovers, stageBundle } from '../src/main/update/bundle.ts';
+import { checkStagedBundle, CONTENT_FAILURES, installPlace, removeUpdateLeftovers, stageBundle, type RunTool } from '../src/main/update/bundle.ts';
 import { BUNDLE_ID, makeBundle, runTool, zipOf } from './helpers/fakeBundle.ts';
 
 const EXPECTED = { bundleId: BUNDLE_ID, version: '0.2.0' };
@@ -119,4 +119,34 @@ test('after an install that could not put the previous app back, the previous bu
   mkdirSync(path.join(applications, '.binnacle-update-a'));
   assert.deepEqual(await removeUpdateLeftovers(applications, { keepPrevious: true }), ['.binnacle-update-a']);
   assert.deepEqual(readdirSync(applications), ['.binnacle-previous.app']);
+});
+
+function oneToolExits(tool: string, exitCode: number | null): RunTool {
+  return async (file, args) => (file === tool ? { exitCode, stdout: '' } : runTool(file, args));
+}
+
+test('only a tool\'s own verdict refuses a bundle: plutil exit 1 and codesign exit 1 or 3 do; a tool that could not run or exited otherwise is tool_failed, which refuses nothing', async () => {
+  const dir = scratch();
+  const staged = makeBundle(path.join(dir, '.binnacle-update-a'), '0.2.0');
+  const cases: Array<[string, number | null, string]> = [
+    ['/usr/bin/plutil', 1, 'other_app'],
+    ['/usr/bin/plutil', 2, 'tool_failed'],
+    ['/usr/bin/plutil', 127, 'tool_failed'],
+    ['/usr/bin/plutil', null, 'tool_failed'],
+    ['/usr/bin/codesign', 1, 'signature_broken'],
+    ['/usr/bin/codesign', 3, 'signature_broken'],
+    ['/usr/bin/codesign', 2, 'tool_failed'],
+    ['/usr/bin/codesign', null, 'tool_failed'],
+  ];
+  for (const [tool, exitCode, reason] of cases) assert.equal(await checkStagedBundle(staged, EXPECTED, oneToolExits(tool, exitCode)), reason, `${tool} ${exitCode}`);
+  assert.equal(CONTENT_FAILURES.includes('tool_failed'), false);
+  assert.equal(CONTENT_FAILURES.includes('extract_failed'), false);
+});
+
+test('ditto that could not run is tool_failed; ditto that ran and refused the archive is extract_failed', async () => {
+  const dir = scratch();
+  const zip = zipOf(makeBundle(path.join(dir, 'src'), '0.2.0'), path.join(dir, 'update.zip'));
+  assert.deepEqual(await stageBundle(zip, path.join(dir, '.binnacle-update-a'), EXPECTED, oneToolExits('/usr/bin/ditto', null)), { kind: 'failed', reason: 'tool_failed' });
+  assert.deepEqual(await stageBundle(zip, path.join(dir, '.binnacle-update-b'), EXPECTED, oneToolExits('/usr/bin/ditto', 1)), { kind: 'failed', reason: 'extract_failed' });
+  assert.equal(existsSync(path.join(dir, '.binnacle-update-a')), false);
 });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { ACTUAL_SIZE_LEVEL, MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, resetZoomOnFirstLoad, zoomLevelAfter, zoomMainWindow, type ZoomableContents } from '../src/main/windowZoom.ts';
 
@@ -70,4 +71,28 @@ test('the main window is set to actual size where it is created, and the zoom it
   assert.match(index, /const window = new BrowserWindow\(\{[\s\S]*?\n  \}\);\n  keepWindowBackgroundInTheme\(window, nativeTheme\);\n  const contents = window\.webContents;\n  resetZoomOnFirstLoad\(contents\);\n/);
   assert.match(index, /zoom: \(step\) => zoomMainWindow\(currentWindow\(\), step, log\),/);
   assert.doesNotMatch(index, /function zoomMainWindow/);
+});
+
+class EmittingContents extends EventEmitter implements ZoomableContents {
+  level: number;
+  constructor(level: number) {
+    super();
+    this.level = level;
+  }
+  getZoomLevel(): number {
+    return this.level;
+  }
+  setZoomLevel(level: number): void {
+    this.level = level;
+  }
+}
+
+test('a reload keeps the level the owner chose: only the first finished load resets it', () => {
+  const contents = new EmittingContents(2);
+  resetZoomOnFirstLoad(contents);
+  contents.emit('did-finish-load');
+  assert.equal(contents.getZoomLevel(), ACTUAL_SIZE_LEVEL);
+  contents.setZoomLevel(1.5);
+  contents.emit('did-finish-load');
+  assert.equal(contents.getZoomLevel(), 1.5);
 });

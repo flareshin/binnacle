@@ -14,12 +14,17 @@ const RM = '/bin/rm';
 const runFile = promisify(execFile);
 const TRANSLOCATED = '/AppTranslocation/';
 const MOUNTED_VOLUMES = '/Volumes/';
+const TOOL_PASSED_EXIT = 0;
+const PLUTIL_REFUSAL_EXITS: readonly number[] = [1];
+const CODESIGN_REFUSAL_EXITS: readonly number[] = [1, 3];
 
-export type RunTool = (file: string, args: readonly string[]) => Promise<{ exitCode: number; stdout: string }>;
+export type ToolRun = { exitCode: number | null; stdout: string };
+
+export type RunTool = (file: string, args: readonly string[]) => Promise<ToolRun>;
 
 export type InstallPlace = { kind: 'ok'; bundle: string; parent: string } | { kind: 'unsupported'; reason: 'not_a_bundle' | 'translocated' | 'on_a_volume' | 'not_writable' };
 
-export type BundleFailure = 'extract_failed' | 'unexpected_contents' | 'not_a_real_bundle' | 'other_app' | 'other_version' | 'signature_broken';
+export type BundleFailure = 'tool_failed' | 'extract_failed' | 'unexpected_contents' | 'not_a_real_bundle' | 'other_app' | 'other_version' | 'signature_broken';
 
 export const CONTENT_FAILURES: readonly BundleFailure[] = ['unexpected_contents', 'not_a_real_bundle', 'other_app', 'other_version', 'signature_broken'];
 
@@ -62,7 +67,9 @@ async function removeTree(target: string): Promise<void> {
 
 async function checkedBundle(zipFile: string, stagingDir: string, expected: ExpectedBundle, run: RunTool): Promise<StagedBundle> {
   await mkdir(stagingDir, { mode: 0o700 });
-  if ((await run(DITTO, ['-x', '-k', zipFile, stagingDir])).exitCode !== 0) return { kind: 'failed', reason: 'extract_failed' };
+  const extracted = await run(DITTO, ['-x', '-k', zipFile, stagingDir]);
+  if (extracted.exitCode === null) return { kind: 'failed', reason: 'tool_failed' };
+  if (extracted.exitCode !== TOOL_PASSED_EXIT) return { kind: 'failed', reason: 'extract_failed' };
   const entries = await readdir(stagingDir);
   if (entries.length !== 1 || entries[0] !== APP_BUNDLE_NAME) return { kind: 'failed', reason: 'unexpected_contents' };
   const bundle = path.join(stagingDir, APP_BUNDLE_NAME);
@@ -74,13 +81,31 @@ export async function checkStagedBundle(bundle: string, expected: ExpectedBundle
   const found = await lstat(bundle).catch(() => null);
   if (found === null || !found.isDirectory()) return 'not_a_real_bundle';
   const plist = path.join(bundle, 'Contents', 'Info.plist');
-  if ((await plistValue(run, plist, 'CFBundleIdentifier')) !== expected.bundleId) return 'other_app';
-  if ((await plistValue(run, plist, 'CFBundleShortVersionString')) !== expected.version) return 'other_version';
-  if ((await run(CODESIGN, ['--verify', '--deep', '--strict', bundle])).exitCode !== 0) return 'signature_broken';
+  const bundleId = await plistValue(run, plist, 'CFBundleIdentifier');
+  if (bundleId.kind === 'tool_failed') return 'tool_failed';
+  if (bundleId.value !== expected.bundleId) return 'other_app';
+  const version = await plistValue(run, plist, 'CFBundleShortVersionString');
+  if (version.kind === 'tool_failed') return 'tool_failed';
+  if (version.value !== expected.version) return 'other_version';
+  const signature = toolVerdict(await run(CODESIGN, ['--verify', '--deep', '--strict', bundle]), CODESIGN_REFUSAL_EXITS);
+  if (signature === 'tool_failed') return 'tool_failed';
+  if (signature === 'refused') return 'signature_broken';
   return null;
 }
 
-async function plistValue(run: RunTool, plist: string, key: string): Promise<string | null> {
+type ToolVerdict = 'passed' | 'refused' | 'tool_failed';
+
+type PlistRead = { kind: 'tool_failed' } | { kind: 'read'; value: string | null };
+
+function toolVerdict(ran: ToolRun, refusalExits: readonly number[]): ToolVerdict {
+  if (ran.exitCode === null) return 'tool_failed';
+  if (ran.exitCode === TOOL_PASSED_EXIT) return 'passed';
+  return refusalExits.includes(ran.exitCode) ? 'refused' : 'tool_failed';
+}
+
+async function plistValue(run: RunTool, plist: string, key: string): Promise<PlistRead> {
   const read = await run(PLUTIL, ['-extract', key, 'raw', '-o', '-', plist]);
-  return read.exitCode === 0 ? read.stdout.trim() : null;
+  const verdict = toolVerdict(read, PLUTIL_REFUSAL_EXITS);
+  if (verdict === 'tool_failed') return { kind: 'tool_failed' };
+  return { kind: 'read', value: verdict === 'passed' ? read.stdout.trim() : null };
 }

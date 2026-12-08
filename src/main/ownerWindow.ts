@@ -5,6 +5,7 @@ import { ownerWindowAnswer, ownerWindowHeight, ownerWindowHtml, OWNER_WINDOW_WID
 export const PRESS_GUARD_MS = 600;
 const CANCEL_KEY = 'Escape';
 const CLOSE_WINDOW_KEY = 'w';
+const CLOSE_WINDOW_CODE = 'KeyW';
 
 export interface OwnerWindowPage {
   html: string;
@@ -14,6 +15,7 @@ export interface OwnerWindowPage {
 
 export interface OwnerWindowKey {
   key: string;
+  code?: string;
   control: boolean;
   meta: boolean;
   alt: boolean;
@@ -103,5 +105,5 @@ function isTypedCharacter(key: OwnerWindowKey): boolean {
 }
 
 function isCloseWindowShortcut(key: OwnerWindowKey): boolean {
-  return key.meta && key.key.toLowerCase() === CLOSE_WINDOW_KEY;
+  return key.meta && (key.key.toLowerCase() === CLOSE_WINDOW_KEY || key.code === CLOSE_WINDOW_CODE);
 }

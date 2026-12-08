@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, readdir, rm } from 'node:fs/promises';
+import { lstat, readdir, rm, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { Logger } from '../log.ts';
 import { readJsonFile, writeJsonFileAtomic } from '../jsonFile.ts';
@@ -54,6 +54,12 @@ export async function keptZipMatches(file: string, expected: ExpectedFile): Prom
 export async function tidyDownloadDir(dir: string, running: RunningApp, log: Logger): Promise<void> {
   let entries: string[];
   try {
+    const found = await lstat(dir);
+    if (found.isSymbolicLink()) {
+      await unlink(dir);
+      log('update.downloads_link_removed', { dir });
+      return;
+    }
     entries = await readdir(dir);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log('update.downloads_not_tidied', { dir, message: messageOf(error) });

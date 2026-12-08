@@ -59,18 +59,18 @@ test('a key going down reaches the listener with its modifiers, is prevented onl
     return answer;
   });
   const swallowed = inputEvent();
-  contents.emit('before-input-event', swallowed, { type: 'keyDown', key: 'Tab', control: false, meta: true, alt: false });
+  contents.emit('before-input-event', swallowed, { type: 'keyDown', key: 'Tab', code: 'Tab', control: false, meta: true, alt: false });
   assert.equal(swallowed.prevented, 1);
   answer = 'pass';
   const passed = inputEvent();
-  contents.emit('before-input-event', passed, { type: 'keyDown', key: 'Enter', control: true, meta: false, alt: true });
+  contents.emit('before-input-event', passed, { type: 'keyDown', key: 'Enter', code: 'Enter', control: true, meta: false, alt: true });
   assert.equal(passed.prevented, 0);
   const keyUp = inputEvent();
   contents.emit('before-input-event', keyUp, { type: 'keyUp', key: 'Enter', control: false, meta: false, alt: false });
   assert.equal(keyUp.prevented, 0);
   assert.deepEqual(seen, [
-    { key: 'Tab', control: false, meta: true, alt: false },
-    { key: 'Enter', control: true, meta: false, alt: true },
+    { key: 'Tab', code: 'Tab', control: false, meta: true, alt: false },
+    { key: 'Enter', code: 'Enter', control: true, meta: false, alt: true },
   ]);
 });
 

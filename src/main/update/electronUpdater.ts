@@ -13,7 +13,6 @@ import type { InstallPaths, UpdaterDeps } from './updater.ts';
 export const APP_BUNDLE_ID = 'io.github.flareshin.binnacle';
 export const UPDATE_DOWNLOAD_DIR = 'updates';
 const TOOL_ENV = { PATH: '/usr/bin:/bin' };
-const TOOL_FAILED_EXIT = 127;
 const NOT_RESTORED: InstallFailureReason = 'not_restored';
 
 export interface WebResponse {
@@ -104,9 +103,9 @@ export const runTool: RunTool = (file, args) =>
     execFile(file, [...args], { env: TOOL_ENV }, (error, stdout) => resolve({ exitCode: exitCodeOf(error), stdout: String(stdout) }));
   });
 
-function exitCodeOf(error: ExecFileException | null): number {
+function exitCodeOf(error: ExecFileException | null): number | null {
   if (error === null) return 0;
-  return typeof error.code === 'number' ? error.code : TOOL_FAILED_EXIT;
+  return typeof error.code === 'number' ? error.code : null;
 }
 
 export async function removeLeftoversBeside(place: UpdaterDeps['place'], remove: (parent: string) => Promise<string[]>, log: Logger): Promise<void> {

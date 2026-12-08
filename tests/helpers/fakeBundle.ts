@@ -9,7 +9,7 @@ export const runTool: RunTool = async (file, args) => {
   try {
     return { exitCode: 0, stdout: execFileSync(file, [...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) };
   } catch (error) {
-    return { exitCode: (error as { status?: number }).status ?? 1, stdout: '' };
+    return { exitCode: (error as { status?: number | null }).status ?? null, stdout: '' };
   }
 };
 
