@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DATA_DIR_NAMES } from '../src/shared/ipc.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { SessionEmptyState } = await importTsx<{ SessionEmptyState: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SessionEmptyState.tsx');
@@ -37,9 +39,9 @@ test('at the session cap both empty-state buttons are disabled and the reason is
 });
 
 test('the empty-state buttons call the same create handler as the New session menu, with the kind, and ask for focus in the new session', async () => {
-  const source = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
   assert.match(source, /<SessionTabBar\n(?:\s+[^\n]*\n)*?\s+refusedReason=\{gate\.allowed \? null : gate\.reason\}\n(?:\s+[^\n]*\n)*?\s+onCreate=\{create\}\n/);
-  const tabBar = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
+  const tabBar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
   assert.match(tabBar, /<NewSessionMenu allowed=\{refusedReason === null\} refusedReason=\{refusedReason \?\? ''\} onCreate=\{onCreate\}/);
   assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{gate\.allowed\} refusedReason=\{refusedReason\} onCreate=\{\(kind\) => create\(kind, FOCUS_CREATED\)\}/);
 });
@@ -111,6 +113,52 @@ test('the refusal panel draws the confirmation button only when it is given a wa
 
   assert.deepEqual(buttons({ onOpenConfirmation: () => {} }), ['Open the confirmation sheet']);
   assert.deepEqual(buttons({}), []);
+  assert.deepEqual(buttons({ onStartAgain: () => {} }), ['Start again']);
+  const startAgain = renderToStaticMarkup(createElement(RefusalPanel, { refusal, visible: true, onStartAgain: () => {} }));
+  assert.ok(startAgain.includes('<p>That value no longer waits for your confirmation. Nothing restarts by itself: Start again closes this tab and opens a new session in its place.</p>'));
+  assert.ok(!startAgain.includes('No Retry'));
+  assert.ok(renderToStaticMarkup(createElement(RefusalPanel, { refusal, visible: true, onOpenConfirmation: () => {} })).includes('No Retry and no automatic restart. Confirm the value'));
+  assert.ok(!renderToStaticMarkup(createElement(RefusalPanel, { refusal, visible: true })).includes('Start again'));
+});
+
+test('a refusal over an unconfirmed value offers Start again once no value of that kind waits; another waiting value of the kind, or any other refusal, offers neither button', async () => {
+  const { refusalNextStep } = await import('../src/renderer/state/viewModel.ts');
+  const file = '/Users/o/.claude/settings.json';
+  const pluginDirs = { kind: 'settings', finding: { kind: 'plugin_dirs_unconfirmed', file, value: '/Users/o/plugins' } } as const;
+  const helper = { kind: 'settings', finding: { kind: 'credential_helper_unconfirmed', file, key: 'apiKeyHelper' } } as const;
+  const nothingPending = { pluginDirs: null, credentialHelper: null };
+
+  assert.equal(refusalNextStep(pluginDirs, { pluginDirs: { file, value: '/Users/o/plugins' }, credentialHelper: null }), 'confirm');
+  assert.equal(refusalNextStep(pluginDirs, nothingPending), 'start-again');
+  assert.equal(refusalNextStep(pluginDirs, { pluginDirs: { file, value: '/Users/o/other' }, credentialHelper: null }), 'fix-first');
+  assert.equal(refusalNextStep(pluginDirs, { pluginDirs: null, credentialHelper: { file, key: 'apiKeyHelper' } }), 'start-again');
+  assert.equal(refusalNextStep(helper, { pluginDirs: null, credentialHelper: { file, key: 'awsAuthRefresh' } }), 'fix-first');
+  assert.equal(refusalNextStep(helper, { pluginDirs: null, credentialHelper: { file, key: 'apiKeyHelper' } }), 'confirm');
+  assert.equal(refusalNextStep(helper, nothingPending), 'start-again');
+  assert.equal(refusalNextStep({ kind: 'settings', finding: { kind: 'forbidden_env', file, variable: 'NODE_OPTIONS' } }, nothingPending), 'fix-first');
+  assert.equal(refusalNextStep({ kind: 'dev_build', gate: 'gated', detail: 'dev build' }, nothingPending), 'fix-first');
+});
+
+test('the data directory popovers say where the values come from in a sentence, not with the word untrusted', async () => {
+  const { TitleBar } = await importTsx<{ TitleBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/TitleBar.tsx');
+  const note = '<p class="popover-note">Read from your login shell&#x27;s startup files, which any program can edit. binnacle shows what it read and cannot check it.</p>';
+  const html = renderToStaticMarkup(
+    createElement(TitleBar, {
+      isDevBuild: false,
+      loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} },
+      dataDirs: [{ name: 'KEEL_DATA_DIR', used: '/Users/o/.claude', dropped: null }, { name: 'CLAUDE_CONFIG_DIR', used: null, dropped: null }],
+      dataDirChanges: [{ name: 'KEEL_DATA_DIR', previous: null, current: '/Users/o/.claude' }, { name: 'CLAUDE_CONFIG_DIR', previous: '/Users/o/alt', current: null }],
+      metrics: null,
+      auth: null,
+      keelSetup: null,
+      onOpenKeelSetup: () => {},
+    }),
+  );
+  assert.equal(html.split(note).length - 1, 2);
+  assert.doesNotMatch(html, /untrusted/);
+  assert.match(html, /CLAUDE_CONFIG_DIR<\/span><span class="kv-v">not set: Claude Code uses ~\/.claude</);
+  assert.match(html, /keel default → \/Users\/o\/.claude/);
+  assert.match(html, /\/Users\/o\/alt → not set: Claude Code uses ~\/.claude/);
 });
 
 test('the data directories sheet starts on Use these and says what to check; the plugin directories sheet marks no button, so it starts on Not now', async () => {
@@ -120,6 +168,22 @@ test('the data directories sheet starts on Use these and says what to check; the
 
   assert.deepEqual(startsOn(dataDirs), ['Use these']);
   assert.match(dataDirs, /check that each one is a folder you expect before you continue/);
+  assert.match(dataDirs, /\/Users\/o\/.claude<\/span><span class="kv-purpose">keel&#x27;s own logs and records<\/span>/);
+  assert.equal((await import('../src/renderer/state/dataDirs.ts')).DATA_DIR_PURPOSE.KEEL_OVERLAY_DIR, "keel's owner overlay, including its registry of gated repos");
+
+  const { DATA_DIR_PURPOSE, unsetDataDirText, KEEL_DEFAULT } = await import('../src/renderer/state/dataDirs.ts');
+  assert.deepEqual(Object.keys(DATA_DIR_PURPOSE).sort(), [...DATA_DIR_NAMES].sort());
+  assert.equal(unsetDataDirText('KEEL_DATA_DIR'), KEEL_DEFAULT);
+  assert.equal(unsetDataDirText('KEEL_OVERLAY_DIR'), KEEL_DEFAULT);
+  assert.equal(unsetDataDirText('KEEL_DATA_DIR', 'relative'), KEEL_DEFAULT);
+  assert.equal(unsetDataDirText('CLAUDE_CONFIG_DIR'), 'not set: Claude Code uses ~/.claude');
+  assert.equal(unsetDataDirText('CLAUDE_CONFIG_DIR', 'relative/dir'), 'not used: Claude Code uses ~/.claude');
+  const dropped = renderToStaticMarkup(createElement(DataDirsSheet, { loginShell: { status: 'read', shell: '/bin/zsh' }, dataDirs: [{ name: 'CLAUDE_CONFIG_DIR', used: null, dropped: 'relative/dir' }], onUse: () => {}, onQuit: () => {} }));
+  assert.match(dropped, /not used: Claude Code uses ~\/.claude/);
+  assert.doesNotMatch(dropped, /not set/);
+  const unset = renderToStaticMarkup(createElement(DataDirsSheet, { loginShell: { status: 'read', shell: '/bin/zsh' }, dataDirs: [{ name: 'CLAUDE_CONFIG_DIR', used: null, dropped: null }], onUse: () => {}, onQuit: () => {} }));
+  assert.match(unset, /not set: Claude Code uses ~\/.claude/);
+  assert.doesNotMatch(unset, /keel default/);
 
   const pluginDirs = renderToStaticMarkup(createElement(PluginDirsSheet, { file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins', onReview: () => {}, onClose: () => {} }));
   assert.deepEqual(startsOn(pluginDirs), []);
@@ -182,7 +246,6 @@ test('a sheet is opened once, and the marked element is focused only after the d
 });
 
 test('the window wires the first-use paths: the sheet effect opens through showSheetOnce, an unasked keel sheet is held until dismissed, a created worktree is selected, and a refusal reaches the confirmation sheets', async () => {
-  const { readFileSync } = await import('node:fs');
   const read = (file: string) => readFileSync(new URL(`../src/renderer/${file}`, import.meta.url), 'utf8');
   const sheet = read('components/Sheet.tsx');
   const app = read('App.tsx');
@@ -194,7 +257,10 @@ test('the window wires the first-use paths: the sheet effect opens through showS
   assert.match(app, /onCreated=\{\(branch\) => \{\n            setSheet\(null\);\n            void selectCreatedWorktree\(sheet\.project\.id, branch\);/);
   assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(created\) selectWorktree\(created\.id\);/);
   assert.match(app, /pendingConfirmations=\{\{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper \}\}\n            onOpenConfirmation=\{reopenConfirmSheets\}/);
-  assert.match(sessionArea, /const awaitsConfirmation = refusalAwaitsConfirmation\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{awaitsConfirmation \? props\.onOpenConfirmation : undefined\}/);
+  assert.match(sessionArea, /const nextStep = refusalNextStep\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{nextStep === 'confirm' \? props\.onOpenConfirmation : undefined\} onStartAgain=\{nextStep === 'start-again' && gate\.allowed \? \(\) => startAgain\(session\) : undefined\}/);
+  assert.match(sessionArea, /props\.onStartAgain\(session\.id, session\.kind, spawnSize\(measured\)\);/);
+  assert.match(app, /const startAgainAfterRefusal = useCallback\(\n    async \(sessionId: string, kind: SessionKind, size: TerminalSize\) => \{\n      await closeSession\(sessionId\);\n      await createSession\(kind, size, true\);/);
+  assert.match(app, /onStartAgain=\{\(sessionId, kind, size\) => void startAgainAfterRefusal\(sessionId, kind, size\)\}/);
 });
 
 test('the branch name field shows the name rule only for a typed name that breaks it', async () => {
@@ -229,8 +295,8 @@ test('the folder preview is the folder the worktree will get, and a dash until t
 });
 
 test('the new worktree sheet hands the trimmed branch name to onCreated on success, clears a stale error while typing and previews the folder from the trimmed name', async () => {
-  const sheets = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
-  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(sheets, /const branchName = branch\.trim\(\);/);
   assert.match(sheets, /const editBranch = \(value: string\) => \{\n    setBranch\(value\);\n    setError\(null\);\n  \};/);
   assert.match(sheets, /const result = await api\.createWorktree\(project\.id, base, branchName\);\n    setBusy\(false\);\n    if \(result\.ok\) onCreated\(branchName\);\n    else setError\(result\.error\);/);
@@ -241,7 +307,7 @@ test('the new worktree sheet hands the trimmed branch name to onCreated on succe
 
 test('the new worktree sheet starts on the preferred base, and on the first listed one when none is preferred', async () => {
   const { startingBase } = await import('../src/renderer/state/sheetText.ts');
-  const sheets = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.equal(startingBase({ bases: ['origin/alpha', 'origin/main'], preferred: 'origin/main' }), 'origin/main');
   assert.equal(startingBase({ bases: ['origin/alpha', 'origin/main'], preferred: null }), 'origin/alpha');
   assert.equal(startingBase({ bases: [], preferred: null }), '');
@@ -249,7 +315,7 @@ test('the new worktree sheet starts on the preferred base, and on the first list
 });
 
 test('a refused start reads the pending confirmations again and leaves a dismissed sheet closed; only the refusal button clears the dismissal', async () => {
-  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /const readPendingConfirmations = useCallback\(\(\) => \{\n    void api\.snapshot\(\)\.then\(setSnapshot\);\n  \}, \[api\]\);/);
   assert.match(app, /const reopenConfirmSheets = useCallback\(\(\) => \{\n    setPluginDirsDismissed\(null\);\n    setCredentialHelperDismissed\(null\);\n    readPendingConfirmations\(\);/);
   assert.equal(app.match(/phase === 'refused'\) readPendingConfirmations\(\);/g)?.length, 2);
@@ -262,11 +328,66 @@ test('the empty approval queue says what will be listed there, the memory chip s
   assert.equal(EMPTY_QUEUE_TEXT, 'Nothing needs your approval. A review that passed and waits for your signature is listed here.');
   const metrics = { totalMb: 476, budgetMb: 4096, level: 'normal', app: [], agents: { kind: 'read', mb: 0, processes: [] } };
   const titleBar = renderToStaticMarkup(createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics, auth: null, keelSetup: null, onOpenKeelSetup: () => {} }));
-  assert.match(titleBar, /<button[^>]*data-tip="Memory used by binnacle and its sessions\. Click for each process\."[^>]*>476 MB<\/button>/);
+  assert.match(titleBar, /<button[^>]*data-tip="Memory used by binnacle&#x27;s own processes\. Click for each one, and for what agent sessions use on top\."[^>]*>476 MB<\/button>/);
 });
 
 test('the project row keeps Remove project apart from New worktree, and a listed path breaks at its own breaks before it breaks inside a word', async () => {
-  const css = (await import('node:fs')).readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\.project-row \.row-actions \{\n  gap: 12px;\n\}/);
   assert.match(css, /\.kv-v \{[^}]*word-break: normal;\n  overflow-wrap: anywhere;\n\}/);
+});
+
+test('the empty session area says what Chat and Agent Terminal each are', () => {
+  const html = emptyState({ hasProjects: true, worktreeSelected: true });
+  assert.match(html, /<dt>Chat: <\/dt><dd>binnacle&#x27;s own view of a claude session\. Permission requests and blocked calls show as cards, and the Delivery tab reads its plan and agents\.<\/dd>/);
+  assert.match(html, /<dt>Agent Terminal: <\/dt><dd>claude&#x27;s own terminal interface in a tab, as it runs in Terminal\.app\. The Delivery tab cannot read its plan or agents\.<\/dd>/);
+  assert.doesNotMatch(emptyState({ hasProjects: true, worktreeSelected: false }), /session-kind-notes/);
+});
+
+test('the removal sheet names the changed files it stops on, and says how many more there are', async () => {
+  const { unlistedChangedFilesText, REMOVAL_PATHS_SHOWN } = await import('../src/shared/worktreeFolder.ts');
+  assert.equal(REMOVAL_PATHS_SHOWN, 5);
+  assert.equal(unlistedChangedFilesText(5, 5), null);
+  assert.equal(unlistedChangedFilesText(6, 5), 'and 1 more');
+  assert.equal(unlistedChangedFilesText(12, 5), 'and 7 more');
+  const source = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.match(source, /plan\.changedPaths\.map\(\(changedPath\) => \(\n\s+<li key=\{changedPath\}>\{singleLine\(changedPath, CHANGED_PATH_CHARS\)\}<\/li>/);
+  assert.match(source, /unlistedChangedFilesText\(plan\.changedFiles, plan\.changedPaths\.length\)/);
+});
+
+test('a failed Add project says which folder on one line, and an already added project is selected only when it has a worktree to select', async () => {
+  const { addProjectErrorText, alreadyAddedWorktreeId } = await import('../src/renderer/state/sheetText.ts');
+  assert.equal(addProjectErrorText({ error: 'Not a git repository', detail: '/tmp/plain' }, false), 'Not a git repository: /tmp/plain');
+  assert.equal(addProjectErrorText({ error: 'Already added', detail: '/repos/web-app' }, true), 'Already added: /repos/web-app. It is selected now.');
+  assert.equal(addProjectErrorText({ error: 'Already added', detail: '/repos/web-app' }, false), 'Already added: /repos/web-app');
+  assert.equal(addProjectErrorText({ error: 'Git failed' }, false), 'Git failed');
+  assert.equal(addProjectErrorText({ error: 'Not a git repository', detail: '/tmp/a\nGit failed\u202e' }, false), 'Not a git repository: /tmp/a Git failed');
+
+  const listed = { id: 'p1', name: 'web-app', root: '/repos/web-app', problem: null, worktrees: [{ id: 'w1', path: '/repos/web-app', branch: 'main', head: null }] };
+  const broken = { id: 'p2', name: 'gone', root: '/repos/gone', problem: 'Not a git repository', worktrees: [] };
+  assert.equal(alreadyAddedWorktreeId([listed, broken], 'p1'), 'w1');
+  assert.equal(alreadyAddedWorktreeId([listed, broken], 'p2'), null);
+  assert.equal(alreadyAddedWorktreeId([listed, broken], 'p9'), null);
+  assert.equal(alreadyAddedWorktreeId([listed, broken], undefined), null);
+
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /\(worktreeId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
+  assert.match(app, /setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(target\.worktreeId\);/);
+  assert.match(app, /setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(action\.worktreeId\);/);
+  assert.match(app, /const existingWorktreeId = alreadyAddedWorktreeId\(projects, result\.projectId\);\n\s+setAddProjectError\(addProjectErrorText\(result, existingWorktreeId !== null\)\);\n\s+if \(existingWorktreeId !== null\) setSelectedWorktreeId\(existingWorktreeId\);/);
+});
+
+test('the setup screen says binnacle looks only at start and offers Quit', async () => {
+  const { SetupScreen } = await importTsx<{ SetupScreen: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SetupScreen.tsx');
+  const html = renderToStaticMarkup(createElement(SetupScreen, { missing: [{ name: 'claude', path: null, searched: ['/opt/homebrew/bin/claude'] }], onQuit: () => {} }));
+  assert.match(html, /then quit and open binnacle again\. binnacle looks for it only when it starts, so this screen does not change while it is open\./);
+  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Quit binnacle']);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /<SetupScreen missing=\{missing\} onQuit=\{\(\) => api\.quit\(\)\} \/>/);
+});
+
+test('the palette opens the new worktree sheet for the named project', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /else if \(action\.kind === 'new-worktree'\) openNewWorktreeSheet\(action\.projectId\);/);
+  assert.match(app, /const project = projects\.find\(\(candidate\) => candidate\.id === projectId\);\n\s+if \(project\) setSheet\(\{ kind: 'newWorktree', project \}\);/);
 });

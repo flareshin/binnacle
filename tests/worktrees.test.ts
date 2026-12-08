@@ -67,14 +67,15 @@ test('adding a folder resolves its toplevel, lists worktrees there and skips bar
 
 test('a folder outside git is refused and a second add of the same root is refused', async () => {
   const registry = new ProjectRegistry();
-  assert.deepEqual(await registry.addFromFolder('/tmp/plain', fakeGit({}).run), { ok: false, error: 'Not a git repository' });
+  assert.deepEqual(await registry.addFromFolder('/tmp/plain', fakeGit({}).run), { ok: false, error: 'Not a git repository', detail: '/tmp/plain' });
 
   const git = fakeGit({
     showToplevel: { ok: true, stdout: '/repos/web-app\n' },
     worktreeList: { ok: true, stdout: PORCELAIN },
   });
-  assert.equal((await registry.addFromFolder('/repos/web-app', git.run)).ok, true);
-  assert.deepEqual(await registry.addFromFolder('/repos/web-app/lib', git.run), { ok: false, error: 'Already added' });
+  const first = await registry.addFromFolder('/repos/web-app', git.run);
+  assert.ok(first.ok);
+  assert.deepEqual(await registry.addFromFolder('/repos/web-app/lib', git.run), { ok: false, error: 'Already added', detail: '/repos/web-app', projectId: first.project.id });
   assert.equal(registry.views().length, 1);
 });
 

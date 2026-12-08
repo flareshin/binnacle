@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { describedTip, tip } from './Tooltip.tsx';
 import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
-import { CHECKING_TEXT, clockTime, commitTip, GATE_TERM_TIPS, gateRowValue, MERGE_READINESS_TOOLTIP, UNGATED_MEANING, UNGATED_NOTE } from '../state/gateText.ts';
+import { CHECKING_TEXT, clockTime, commitTip, GATE_TERM_TIPS, gateRowValue, MERGE_READINESS_TOOLTIP, REGISTRY_NOTE, REGISTRY_NOTE_TIP, UNGATED_MEANING, UNGATED_NOTE } from '../state/gateText.ts';
 
 const Checking = createContext(false);
 
@@ -74,7 +74,7 @@ function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps)
       {view.git && <GitRows git={view.git} />}
       <Denies denies={view.denies} openSessions={openSessions} onJumpToSession={onJumpToSession} />
       <div className="gp-group gp-footer">
-        <div>registry not tracked yet</div>
+        <div {...tip(REGISTRY_NOTE_TIP)}>{REGISTRY_NOTE}</div>
         <div>{view.checking || view.checkedAt === null ? CHECKING_TEXT : `checked ${clockTime(view.checkedAt)}`}</div>
       </div>
     </>

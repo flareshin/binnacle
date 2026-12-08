@@ -1,3 +1,5 @@
+import type { ProjectView } from '../../shared/ipc.ts';
+import { singleLine } from '../../shared/singleLine.ts';
 import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 
 const WORKTREE_ACTION_LABELS = {
@@ -25,4 +27,19 @@ export function worktreeRemovalText(branch: string | null): string {
 
 export function startingBase(listed: { bases: readonly string[]; preferred: string | null }): string {
   return listed.preferred ?? listed.bases[0] ?? '';
+}
+
+const ALREADY_ADDED_NOTE = 'It is selected now.';
+
+const ADD_PROJECT_DETAIL_CHARS = 200;
+
+export function addProjectErrorText(failure: { error: string; detail?: string }, selectedExisting: boolean): string {
+  if (failure.detail === undefined) return failure.error;
+  const located = `${failure.error}: ${singleLine(failure.detail, ADD_PROJECT_DETAIL_CHARS)}`;
+  return selectedExisting ? `${located}. ${ALREADY_ADDED_NOTE}` : located;
+}
+
+export function alreadyAddedWorktreeId(projects: readonly ProjectView[], projectId: string | undefined): string | null {
+  if (projectId === undefined) return null;
+  return projects.find((project) => project.id === projectId)?.worktrees[0]?.id ?? null;
 }

@@ -232,7 +232,7 @@ export interface AppMetrics {
 
 export type AddProjectError = 'Not a git repository' | 'Already added' | 'Cancelled' | 'Git failed';
 
-export type AddProjectResult = { ok: true; project: ProjectView } | { ok: false; error: AddProjectError };
+export type AddProjectResult = { ok: true; project: ProjectView } | { ok: false; error: AddProjectError; detail?: string; projectId?: string };
 
 export type CreateSessionResult = { ok: true; session: SessionView } | { ok: false; error: string };
 
@@ -243,7 +243,7 @@ export type BaseBranchList = (Extract<BaseBranches, { ok: true }> & { preferred:
 export type CreateWorktreeResult = { ok: true; path: string } | { ok: false; error: string };
 
 export type WorktreeRemovalPlan =
-  | { ok: true; changedFiles: number; runningSessions: string[] }
+  | { ok: true; changedFiles: number; changedPaths: string[]; runningSessions: string[] }
   | { ok: false; error: string };
 
 export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number };

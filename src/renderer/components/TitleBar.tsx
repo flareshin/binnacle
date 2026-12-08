@@ -5,7 +5,7 @@ import { keelChipText, type KeelSetupView } from '../../shared/keelSetup.ts';
 import { AuthChip } from './AuthChip.tsx';
 import { tip } from './Tooltip.tsx';
 import { formatGb } from '../state/memory.ts';
-import { dataChipText, KEEL_DEFAULT } from '../state/dataDirs.ts';
+import { dataChipText, unsetDataDirText } from '../state/dataDirs.ts';
 
 const READING_LOGIN_SHELL = 'reading login shell…';
 
@@ -56,8 +56,9 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
             <ChipPopover id={dataId} label="Data directories from the login shell" onOpenChange={setDataOpen}>
               <PopoverTitle popoverId={dataId}>
                 Data directories · login shell {loginShell.shell}
-                {loginShell.status === 'read' ? ` (${loginShell.startupFiles})` : ''} · untrusted
+                {loginShell.status === 'read' ? ` (${loginShell.startupFiles})` : ''}
               </PopoverTitle>
+              <p className="popover-note">{LOGIN_SHELL_NOTE}</p>
               {loginShell.status === 'failed' ? (
                 <div className="kv-row">
                   <span className="kv-k">login shell read failed</span>
@@ -70,7 +71,7 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
                       <span className="neutral-mark" aria-hidden="true">◇</span> {use.name}
                     </span>
                     <span className="kv-v">
-                      {use.used ?? KEEL_DEFAULT}
+                      {use.used ?? unsetDataDirText(use.name, use.dropped)}
                       {use.dropped !== null && <span className="kv-dropped"> (dropped {use.dropped}: not an absolute path)</span>}
                     </span>
                   </div>
@@ -85,12 +86,13 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
               data ! changed
             </button>
             <ChipPopover id={changesId} label="Data directories changed since the last launch" onOpenChange={setChangesOpen}>
-              <PopoverTitle popoverId={changesId}>Changed since the last launch · login shell · untrusted</PopoverTitle>
+              <PopoverTitle popoverId={changesId}>Changed since the last launch · login shell</PopoverTitle>
+              <p className="popover-note">{LOGIN_SHELL_NOTE}</p>
               {dataDirChanges.map((change) => (
                 <div className="kv-row" key={change.name}>
                   <span className="kv-k">{change.name}</span>
                   <span className="kv-v">
-                    {change.previous ?? KEEL_DEFAULT} → {change.current ?? KEEL_DEFAULT}
+                    {change.previous ?? unsetDataDirText(change.name)} → {change.current ?? unsetDataDirText(change.name)}
                   </span>
                 </div>
               ))}
@@ -190,5 +192,6 @@ function MemoryRows({ metrics, popoverId }: { metrics: AppMetrics; popoverId: st
   );
 }
 
-const MEMORY_CHIP_TIP = 'Memory used by binnacle and its sessions. Click for each process.';
+export const LOGIN_SHELL_NOTE = "Read from your login shell's startup files, which any program can edit. binnacle shows what it read and cannot check it.";
+const MEMORY_CHIP_TIP = "Memory used by binnacle's own processes. Click for each one, and for what agent sessions use on top.";
 const MEMORY_LEVEL_LABEL: Record<MemoryLevel, string> = { normal: '', warning: ', near the budget', over: ', over budget' };

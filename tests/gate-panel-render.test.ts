@@ -40,7 +40,9 @@ test('while keel is being read the rendered gate panel shows checking… in plac
 
 test('an ungated repo says what ungated means, and the risk and gated rows carry their glossary meaning', () => {
   const ungated = render({ ...gatedView(false), check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, show: { kind: 'not_read' } } as GateView);
-  assert.match(ungated, /ungated: this repo is not in keel&#x27;s registry<div class="gp-detail">keel does not check its pushes and merges, so no review or approval shows here\.<\/div>/);
+  assert.match(ungated, /ungated: this repo is not in keel&#x27;s registry<div class="gp-detail">keel does not check its pushes and merges, so no review or approval shows here\. Where keel&#x27;s hooks are on, they still run in sessions started here, and what they stop is listed under Recent denies\.<\/div>/);
+  assert.match(ungated, /<div data-tip="An agent can edit a repo&#x27;s row in keel&#x27;s registry\. binnacle is meant to warn when that row changes; that warning is not built yet\.">changes to keel&#x27;s registry are not shown yet<\/div>/);
+  assert.doesNotMatch(ungated, /registry not tracked yet/);
   assert.match(ungated, /data-tip="The registry&#x27;s label for how strict keel&#x27;s gate is for this repo"[^>]*><span class="gp-label">risk</);
   assert.match(ungated, /data-tip="A gated repo is listed in keel&#x27;s registry: keel checks its pushes and merges"[^>]*><span class="gp-label">gated</);
 

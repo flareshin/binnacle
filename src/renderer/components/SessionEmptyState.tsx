@@ -5,6 +5,11 @@ import { describedTip } from './Tooltip.tsx';
 
 const EMPTY_STATE_KINDS: readonly SessionKind[] = ['chat', 'terminal'];
 
+export const SESSION_KIND_NOTES: Record<SessionKind, { name: string; note: string }> = {
+  chat: { name: 'Chat', note: "binnacle's own view of a claude session. Permission requests and blocked calls show as cards, and the Delivery tab reads its plan and agents." },
+  terminal: { name: 'Agent Terminal', note: "claude's own terminal interface in a tab, as it runs in Terminal.app. The Delivery tab cannot read its plan or agents." },
+};
+
 interface SessionEmptyStateProps {
   hasProjects: boolean;
   worktreeSelected: boolean;
@@ -32,6 +37,14 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
             );
           })}
         </div>
+        <dl className="session-kind-notes">
+          {EMPTY_STATE_KINDS.map((kind) => (
+            <div key={kind}>
+              <dt>{SESSION_KIND_NOTES[kind].name}: </dt>
+              <dd>{SESSION_KIND_NOTES[kind].note}</dd>
+            </div>
+          ))}
+        </dl>
         {!canCreate && <p className="placeholder-note">{refusedReason}</p>}
       </div>
     );

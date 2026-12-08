@@ -6,7 +6,9 @@ export function missingRequiredBinaries(binaries: readonly BinaryView[]): Binary
   return binaries.filter((binary) => (REQUIRED_BINARIES as readonly string[]).includes(binary.name) && binary.path === null);
 }
 
-export function SetupScreen({ missing }: { missing: BinaryView[] }) {
+export const SETUP_NEXT_STEP = 'Install it in one of these paths, then quit and open binnacle again. binnacle looks for it only when it starts, so this screen does not change while it is open.';
+
+export function SetupScreen({ missing, onQuit }: { missing: BinaryView[]; onQuit: () => void }) {
   return (
     <main className="setup-screen" aria-labelledby="setup-title">
       <h1 id="setup-title">Setup needed</h1>
@@ -25,7 +27,10 @@ export function SetupScreen({ missing }: { missing: BinaryView[] }) {
           </ul>
         </section>
       ))}
-      <p>Install it in one of these paths, then reopen binnacle.</p>
+      <p>{SETUP_NEXT_STEP}</p>
+      <button type="button" className="btn-ui" onClick={onQuit}>
+        Quit binnacle
+      </button>
     </main>
   );
 }

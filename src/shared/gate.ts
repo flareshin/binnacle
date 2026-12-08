@@ -112,6 +112,13 @@ export function worktreeBadge(view: GateView | null, keelLessBadge: GateBadge | 
   return view === null ? null : gateBadge(view);
 }
 
+export function projectWideBadge(badges: readonly (GateBadge | null)[]): GateBadge | null {
+  const read = badges.filter((badge) => badge !== null);
+  const [first] = read;
+  if (first === undefined || !first.startsWith('ungated')) return null;
+  return read.every((badge) => badge === first) ? first : null;
+}
+
 export function gateBadge(view: GateView): GateBadge | null {
   const check = view.check;
   if (check === null) return null;

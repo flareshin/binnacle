@@ -83,20 +83,30 @@ export async function createWorktree(git: GitRunner, exists: PathExists, request
 }
 
 export async function countChangedFiles(git: GitRunner, worktreePath: string): Promise<number | null> {
+  return (await listChangedFiles(git, worktreePath))?.length ?? null;
+}
+
+export async function listChangedFiles(git: GitRunner, worktreePath: string): Promise<string[] | null> {
   const status = await git('changedFiles', worktreePath);
-  if (!status.ok) return null;
-  return parseStatusEntries(status.stdout);
+  return status.ok ? parseStatusPaths(status.stdout) : null;
 }
 
 export function parseStatusEntries(porcelainZ: string): number {
+  return parseStatusPaths(porcelainZ).length;
+}
+
+const STATUS_CODE_CHARS = 3;
+
+export function parseStatusPaths(porcelainZ: string): string[] {
   const fields = porcelainZ.split('\0').filter((field) => field.length > 0);
-  let count = 0;
+  const paths: string[] = [];
   for (let index = 0; index < fields.length; index++) {
-    const code = fields[index]!.slice(0, 2);
-    count++;
+    const field = fields[index]!;
+    paths.push(field.slice(STATUS_CODE_CHARS));
+    const code = field.slice(0, 2);
     if (code.includes('R') || code.includes('C')) index++;
   }
-  return count;
+  return paths;
 }
 
 export async function removeWorktree(git: GitRunner, root: string, worktreePath: string): Promise<RemoveWorktreeResult> {

@@ -16,7 +16,7 @@ Based on [SCREENS.md](SCREENS.md) and [DESIGN.md](DESIGN.md) v0.5. Rule numbers 
 - **Title bar (`36px` height)**:
   - Left: macOS traffic lights, the `binnacle` wordmark, and a `DEV BUILD` pill shown only in unpackaged dev builds.
   - Right:
-    - Data directory chip `data: <data dir> (login shell)` with a **neutral mark, never a check or a colored dot**, since login-shell rc files are untrusted. Its popover lists `KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR` and `CLAUDE_CONFIG_DIR`. It turns into the `data ! changed` warning when any of them changed since the last launch.
+    - Data directory chip `data: <data dir> (login shell)` with a **neutral mark, never a check or a colored dot**, since login-shell rc files are untrusted. Its popover lists `KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR` and `CLAUDE_CONFIG_DIR`. It turns into the `data ! changed` warning when any of them changed since the last launch. The popover title names the shell and the startup files read; under it one sentence says the values are read from the login shell's startup files, which any program can edit, and that binnacle cannot check them (the word `untrusted` is not shown).
     - Memory chip (`412 MB`), which opens the per-process breakdown.
 - **Three-column split (`height: calc(100vh - 36px)`)**:
   1. **Left sidebar (`248px`, resizable `210–320px`)**: the projects and worktrees tree, with the approval queue pinned at the bottom.
@@ -94,9 +94,11 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
 
 `ungated` and `unknown` share one style; only the text differs.
 
+When every row of a project carries the same `ungated` badge (plain, keel not installed, or link drift), the project row shows that badge once after its name and the rows hide theirs (a row whose gate is not read yet is left out of the comparison and keeps its own `checking…` line, so a new worktree does not bring every badge back); the rows' accessible names keep the gate text. The row whose folder is the project root carries the muted text `project folder` after its branch name, with a tooltip saying its other rows are worktrees made from it.
+
 ### Approval queue (bottom of the sidebar)
 - Header: `Needs your approval in Terminal.app (N)`.
-- Entries are plain text rows (`repo  chain-id`). They have no button styling, no hover lift and no colored hover border; hover only underlines the chain id. A selected entry is never drawn as "done".
+- Entries are plain text rows (`repo  chain-id · branch, branch`; the branches are the listed worktrees that wait on that chain, in the muted text colour). They have no button styling, no hover lift and no colored hover border; hover only underlines the chain id. A selected entry is never drawn as "done".
 - Clicking an entry opens the approval window (§7).
 
 ---
@@ -191,12 +193,12 @@ The panel has three tabs, `Gate`, `Delivery` and `Artifacts`, in one tab list ab
 
 | Flow | Surface |
 |---|---|
-| First launch: `keel` or `claude` missing | A full-window setup screen. It names the missing binary and the path searched, and links to the install page through the external link confirm. |
-| First launch: data directories | A one-time sheet listing the three directories with neutral marks; `Use these` / `Quit`. |
-| Add project | macOS folder picker; inline errors `Not a git repository`, `Already added`. |
+| First launch: `keel` or `claude` missing | A full-window setup screen. It names the missing binary and the path searched, and links to the install page through the external link confirm. It says binnacle looks for the binary only when it starts and has one button, `Quit binnacle`. |
+| First launch: data directories | A one-time sheet listing the three directories with neutral marks, each with a muted line saying what it holds (keel's own logs and records; keel's owner overlay, including its registry of gated repos; Claude Code's settings and saved sessions); an unset `CLAUDE_CONFIG_DIR` reads `not set: Claude Code uses ~/.claude`, a dropped one `not used: Claude Code uses ~/.claude`; `Use these` / `Quit`. |
+| Add project | macOS folder picker; inline errors with the folder: `Not a git repository: <folder>`, `Already added: <root>. It is selected now.` (that project's folder row is selected; without a row to select the last sentence is left out, and the line goes away when another worktree is selected), `Git failed: <root>`. |
 | Add worktree | A sheet with base branch (fetched remote branches), new branch name and folder preview. The base starts on the branch `origin/HEAD` names, else `origin/main` or `origin/master`, else the remote copy of the branch the project folder has checked out (only the remote named `origin` is considered); without a remote, on that checked-out branch; else on the first one listed. Errors: `Branch exists`, `Folder exists`, `Fetch failed: <reason>`. |
 | Remove project | Leaves binnacle's list only; repository and files stay. Confirmation lists running sessions, which stop first. |
-| Remove worktree | A confirmation listing running sessions, which stop first. With uncommitted changes: `Commit or discard the N changed files first` and only `Close`; binnacle never forces git. |
+| Remove worktree | A confirmation listing running sessions, which stop first. With uncommitted changes: `Commit or discard the N changed files first` and only `Close`, with up to five changed paths in mono under it and `and N more` past five; binnacle never forces git. |
 | Session lifecycle | `starting…` canvas, then working or waiting, then ended or error with read-only history and a close button on the tab. |
 
 ---
@@ -209,7 +211,7 @@ All 10 states from SCREENS.md, plus the surfaces main draws:
 
 1. **Session refused at start (forbidden `env`).**
    - A centered crimson-bordered panel replaces the empty canvas. It shows the settings file path (e.g. `.claude/settings.local.json`) and the variable (`NODE_OPTIONS`).
-   - Text: `No Retry and no automatic restart. After fixing the file, open a new session.` When the finding is plugin directories the owner has not confirmed, the fix is a confirmation, so the text is `No Retry and no automatic restart. Confirm the value in the confirmation sheet, or change the file, then open a new session.` While that value still waits for confirmation the panel also has one button, `Open the confirmation sheet`, which shows the sheet again after "Not now"; it confirms nothing by itself.
+   - Text: `No Retry and no automatic restart. After fixing the file, open a new session.` When the finding is plugin directories the owner has not confirmed, the fix is a confirmation, so the text is `No Retry and no automatic restart. Confirm the value in the confirmation sheet, or change the file, then open a new session.` While that value still waits for confirmation the panel also has one button, `Open the confirmation sheet`, which shows the sheet again after "Not now"; it confirms nothing by itself. Once no value of that kind waits (confirmed, or removed from the file) and the session limit allows one more, the card replaces that text with `That value no longer waits for your confirmation. Nothing restarts by itself: Start again closes this tab and opens a new session in its place.` and shows a **Start again** button; it is a click, never automatic.
 2. **Session stopped mid-run (settings watcher).** A sticky banner reads `Session stopped by settings watcher · NODE_OPTIONS in .claude/settings.local.json`. History stays read-only and the input is disabled.
 3. **Session cap reached.** `[+]` is disabled and shows `8/8 running`.
 4. **Memory budget.**
@@ -223,7 +225,7 @@ All 10 states from SCREENS.md, plus the surfaces main draws:
 10. **Empty states.**
     - No projects: `+ Add project`.
     - No worktrees: `+ New worktree`.
-    - No sessions: `Open Agent Terminal or Chat`, with two buttons under it, `New Chat ⇧⌘T` and `New Agent Terminal ⌘T` (labels and shortcuts from the menu table). While a session cannot start, both are disabled and the reason is shown under them.
+    - No sessions: `Open Agent Terminal or Chat`, with two buttons under it, `New Chat ⇧⌘T` and `New Agent Terminal ⌘T` (labels and shortcuts from the menu table). While a session cannot start, both are disabled and the reason is shown under them. Under the buttons two lines say what each is: Chat is binnacle's own view of a claude session (permission requests and blocked calls as cards, plan and agents in the Delivery tab); Agent Terminal is claude's own terminal interface in a tab, whose plan and agents the Delivery tab cannot read.
     - No worktree selected: `Select a worktree`.
     - Empty queue: `Nothing needs your approval. A review that passed and waits for your signature is listed here.`
     - Empty diff: `No changes against <base>`.

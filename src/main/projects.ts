@@ -19,12 +19,13 @@ export class ProjectRegistry {
 
   async addFromFolder(folder: string, git: GitRunner): Promise<AddProjectResult> {
     const toplevel = await git('showToplevel', folder);
-    if (!toplevel.ok) return { ok: false, error: 'Not a git repository' };
+    if (!toplevel.ok) return { ok: false, error: 'Not a git repository', detail: folder };
     const root = toplevel.stdout.trim();
-    if (this.#projects.some((project) => project.root === root)) return { ok: false, error: 'Already added' };
+    const existing = this.#projects.find((project) => project.root === root);
+    if (existing) return { ok: false, error: 'Already added', detail: root, projectId: existing.id };
 
     const listed = await this.#listWorktrees(root, [], git);
-    if (!listed.ok) return { ok: false, error: 'Git failed' };
+    if (!listed.ok) return { ok: false, error: 'Git failed', detail: root };
     const project = this.#push(root, listed.worktrees, null);
     return { ok: true, project: structuredClone(project) };
   }

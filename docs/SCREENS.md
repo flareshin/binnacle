@@ -80,7 +80,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 - **Actions:** add a project; add a worktree from a base branch; remove a worktree; add a session (see Flows).
 - **Approval queue** (bottom):
   - Header: "Needs your approval in Terminal.app (N)".
-  - Each entry is a plain text row: repo and chain id. It is not a button, has no hover lift and no "done" look when selected.
+  - Each entry is a plain text row: repo, chain id, and the branches of the listed worktrees that wait on that chain. It is not a button, has no hover lift and no "done" look when selected.
   - auto_merge repos do not appear here, except as above while the registry row has changed.
   - Clicking an entry opens the approval window (§6). It never starts anything.
 
@@ -150,21 +150,21 @@ Rows use words for state, never `✓` or green, as on the Gate tab.
   1. binnacle looks for `keel` and `claude`. If one is missing, a setup screen names it and the path searched, and links to its install page (through the external link confirm).
   2. It shows the three data directories from the login shell, with a neutral mark, and asks the owner to confirm them once.
   3. Then the empty state "Add a project".
-- **Add a project.** A macOS folder picker. Errors: "Not a git repository", "Already added".
+- **Add a project.** A macOS folder picker. Errors name the folder: "Not a git repository: <folder>", "Already added: <project root>. It is selected now." (the project already in the list is selected; the last sentence is left out when that project has no worktree to select, and the line goes away when another worktree is selected), "Git failed: <project root>".
 - **Add a worktree.** A form: base branch (from fetched remote branches), new branch name, and the folder it will create. Errors: "Branch exists", "Folder exists", "Fetch failed: <reason>".
 - **Remove a project.** It leaves binnacle's list only; the repository, its worktrees and files stay. The confirmation lists running sessions, which stop first.
-- **Remove a worktree.** A confirmation that lists its running sessions; they stop first. A worktree with uncommitted changes cannot be removed: binnacle never forces git. The dialog says "Commit or discard the N changed files first" and offers only Close.
+- **Remove a worktree.** A confirmation that lists its running sessions; they stop first. A worktree with uncommitted changes cannot be removed: binnacle never forces git. The dialog says "Commit or discard the N changed files first" and offers only Close. Under that line the dialog lists up to five of the changed paths, each on one line, and `and N more` when there are more.
 - **Session lifecycle.** starting → working / waiting for input → ended or error. An ended or error tab keeps its history read-only and can be closed.
 
 ## States the design must cover
 
 Each state below needs its own screen or banner, showing the reason in words:
-- **Session refused at start.** A settings file sets a forbidden `env` (such as `NODE_OPTIONS`). Show the file path and the variable name. There is no Retry and no automatic restart; after fixing the file, the owner opens a new session.
+- **Session refused at start.** A settings file sets a forbidden `env` (such as `NODE_OPTIONS`). Show the file path and the variable name. There is no Retry and no automatic restart; after fixing the file, the owner opens a new session. One exception is a click, not a restart: a refusal over a value the owner had not confirmed shows **Start again** once no value of that kind waits and the session limit allows one more; it closes the refused tab and opens a new session in its place.
 - **Session stopped mid-run** by the settings watcher, for the same reason. The tab keeps its history, read-only.
 - **Restored after a relaunch.** Tabs that were open at quit come back ended and read-only; a chat shows its saved history with the footer "Chat ended · read-only". Nothing runs until the owner presses `Resume chat` or `Resume session`. A refused resume opens the usual refused tab and leaves this one.
 - **Composer menus.** `/` as the first character lists claude's slash commands (name, argument hint, description as plain single-line text); `@` at the start of a word lists the worktree's files. Arrows move, Enter or Tab inserts, Escape closes; a command typed in full is the first row, and Enter then sends it instead of inserting it; while a Korean syllable is being composed none of these keys act. The file menu shows "Listing files…", "No file matches", "Files not listed: <reason>", "Only <count> of this worktree's files are searched" (the count searched) or, when the list was cut and nothing matches, "No file matches. Only <count> of this worktree's files are searched". With only a note showing, Escape closes it and Enter sends. A pick only edits the message box. `/clear`, `/reset` and `/new` are not listed and not sent: the box shows "Not sent: /clear, /reset and /new start a new claude conversation inside this tab, which binnacle cannot follow. Open a new chat instead."
 - **Find in chat.** `⌘F` on a chat tab opens a bar above the messages: the query, `2 of 5` or `No results`, previous, next and close. Enter goes to the next match, Shift+Enter to the previous, Escape closes. The current match has a solid sky outline and the others a dashed one; no colour alone carries it. On a terminal tab `⌘F` does nothing.
-- **Command palette.** `⇧⌘P` opens a centred dialog: a text field and a list of menu commands with their shortcuts, Add Project, `Go to worktree: <project> / <branch>` and `Go to tab: <label> in <project> / <branch>`. Enter runs the highlighted row; Escape or a click outside closes. It holds no approve, push, merge, remove or close action.
+- **Command palette.** `⇧⌘P` opens a centred dialog: a text field and a list of menu commands with their shortcuts, Add Project, `Go to worktree: <project> / <branch>` and `Go to tab: <label> in <project> / <branch>`. Enter runs the highlighted row; Escape or a click outside closes. It holds no approve, push, merge, remove or close action. It also lists `New Worktree in <project>…` for each project without a problem, which opens that project's new worktree sheet; in a window narrower than 900px, where the sidebar is a rail, this is the way to it.
 - **Hooks turned off.** A settings file sets `disableAllHooks`: a new session is refused like any start without keel, naming the file; a running one admitted with keel stops with "disableAllHooks in <file> turns every hook off, keel's included".
 - **Session cap reached.** `[+]` is disabled and shows how many run and what the cap is.
 - **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why ("Renderer reloaded: memory exceeded 1.50 GB").

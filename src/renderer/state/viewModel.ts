@@ -133,11 +133,25 @@ export function refusalText(refusal: StartRefusal): { title: string; detail: str
   }
 }
 
+export const START_AGAIN_TEXT = 'That value no longer waits for your confirmation. Nothing restarts by itself: Start again closes this tab and opens a new session in its place.';
 const NO_RETRY_TEXT = 'No Retry and no automatic restart. After fixing the file, open a new session.';
 const CONFIRM_THEN_NEW_SESSION_TEXT = 'No Retry and no automatic restart. Confirm the value in the confirmation sheet, or change the file, then open a new session.';
 
 export function settingsNextStepText(finding: SettingsFinding): string {
-  return finding.kind === 'plugin_dirs_unconfirmed' || finding.kind === 'credential_helper_unconfirmed' ? CONFIRM_THEN_NEW_SESSION_TEXT : NO_RETRY_TEXT;
+  return waitsForOwnerConfirmation(finding) ? CONFIRM_THEN_NEW_SESSION_TEXT : NO_RETRY_TEXT;
+}
+
+function waitsForOwnerConfirmation(finding: SettingsFinding): boolean {
+  return finding.kind === 'plugin_dirs_unconfirmed' || finding.kind === 'credential_helper_unconfirmed';
+}
+
+export type RefusalNextStep = 'confirm' | 'start-again' | 'fix-first';
+
+export function refusalNextStep(refusal: StartRefusal, pending: PendingConfirmations): RefusalNextStep {
+  if (refusalAwaitsConfirmation(refusal, pending)) return 'confirm';
+  if (refusal.kind !== 'settings') return 'fix-first';
+  const sameKindPending = refusal.finding.kind === 'plugin_dirs_unconfirmed' ? pending.pluginDirs : refusal.finding.kind === 'credential_helper_unconfirmed' ? pending.credentialHelper : undefined;
+  return sameKindPending === null ? 'start-again' : 'fix-first';
 }
 
 export interface PendingConfirmations {

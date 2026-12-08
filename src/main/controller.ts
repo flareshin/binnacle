@@ -21,7 +21,7 @@ import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import type { PreferencesPatch } from '../shared/preferences.ts';
-import { changedFilesMessage } from '../shared/worktreeFolder.ts';
+import { changedFilesMessage, REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { readOriginKey } from './gatedRegistry.ts';
@@ -39,7 +39,7 @@ import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
 import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
-import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
+import { countChangedFiles, createWorktree, fetchBaseBranches, listChangedFiles, removeWorktree, type PathExists } from './worktreeOps.ts';
 
 const CHAT_NOMINAL_COLS = 120;
 const CHAT_NOMINAL_ROWS = 32;
@@ -199,13 +199,13 @@ export class AppController {
     const location = this.#deps.projects.locate(worktreeId);
     if (!location) return { ok: false, error: 'Unknown worktree' };
     if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
-    const changedFiles = await countChangedFiles(this.#deps.git, location.worktree.path);
-    if (changedFiles === null) return { ok: false, error: 'Could not read the worktree status' };
+    const changed = await listChangedFiles(this.#deps.git, location.worktree.path);
+    if (changed === null) return { ok: false, error: 'Could not read the worktree status' };
     const runningSessions = this.#deps.sessions
       .sessionsIn([worktreeId])
       .filter((view) => this.#deps.sessions.isRunning(view.id))
       .map((view) => view.label);
-    return { ok: true, changedFiles, runningSessions };
+    return { ok: true, changedFiles: changed.length, changedPaths: changed.slice(0, REMOVAL_PATHS_SHOWN), runningSessions };
   }
 
   async removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult> {

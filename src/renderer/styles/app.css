@@ -305,6 +305,13 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--text-secondary);
 }
 
+.popover-note {
+  margin: 0 0 6px;
+  max-width: 44ch;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .popover-subtitle {
   margin-top: 12px;
 }
@@ -338,6 +345,50 @@ button.tb-chip.warn[aria-expanded='true'] {
 .kv-k {
   color: var(--text-secondary);
   white-space: nowrap;
+}
+
+.kv-row-noted {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.kv-purpose {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.changed-paths {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.changed-paths-more {
+  font-family: var(--font-sans);
+  color: var(--text-muted);
+}
+
+.session-kind-notes {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.session-kind-notes dt {
+  display: inline;
+  font-weight: 600;
+}
+
+.session-kind-notes dd {
+  display: inline;
+  margin: 0;
+}
+
+.aq-branches {
+  color: var(--text-muted);
 }
 
 .kv-v {
@@ -513,6 +564,17 @@ button.tb-chip.warn[aria-expanded='true'] {
 
 .project-row .row-actions {
   gap: 12px;
+}
+
+.project-badge {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+.wt-own-folder {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .empty-wt {

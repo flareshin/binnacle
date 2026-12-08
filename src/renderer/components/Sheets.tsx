@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react';
 import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 import { BRANCH_NAME_RULE, isBranchName } from '../../shared/refName.ts';
-import { worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
-import { KEEL_DEFAULT } from '../state/dataDirs.ts';
+import { singleLine } from '../../shared/singleLine.ts';
+import { unlistedChangedFilesText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
+import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { closeTabText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
+
+const CHANGED_PATH_CHARS = 120;
 
 interface DataDirsSheetProps {
   loginShell: LoginShellView;
@@ -28,14 +31,15 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
         </div>
       )}
       {dataDirs.map((use) => (
-        <div className="kv-row" key={use.name}>
+        <div className="kv-row kv-row-noted" key={use.name}>
           <span className="kv-k">
             <span className="neutral-mark" aria-hidden="true">◇</span> {use.name}
           </span>
           <span className="kv-v">
-            {use.used ?? KEEL_DEFAULT}
+            {use.used ?? unsetDataDirText(use.name, use.dropped)}
             {use.dropped !== null && <span className="kv-dropped"> (dropped {use.dropped}: not an absolute path)</span>}
           </span>
+          <span className="kv-purpose">{DATA_DIR_PURPOSE[use.name]}</span>
         </div>
       ))}
       <div className="sheet-actions">
@@ -275,6 +279,14 @@ export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleAp
         <p className="inline-error" role="alert">
           Commit or discard the {plan.changedFiles} changed {plan.changedFiles === 1 ? 'file' : 'files'} first
         </p>
+      )}
+      {plan?.ok && plan.changedPaths.length > 0 && (
+        <ul className="sheet-text mono changed-paths" aria-label="Changed files">
+          {plan.changedPaths.map((changedPath) => (
+            <li key={changedPath}>{singleLine(changedPath, CHANGED_PATH_CHARS)}</li>
+          ))}
+          {unlistedChangedFilesText(plan.changedFiles, plan.changedPaths.length) !== null && <li className="changed-paths-more">{unlistedChangedFilesText(plan.changedFiles, plan.changedPaths.length)}</li>}
+        </ul>
       )}
       {plan?.ok && plan.changedFiles === 0 && error === null && (
         <>

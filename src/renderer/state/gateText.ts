@@ -13,7 +13,11 @@ export const GATE_TERM_TIPS = {
 } as const;
 
 export const UNGATED_NOTE = "ungated: this repo is not in keel's registry";
-export const UNGATED_MEANING = 'keel does not check its pushes and merges, so no review or approval shows here.';
+export const UNGATED_MEANING = "keel does not check its pushes and merges, so no review or approval shows here. Where keel's hooks are on, they still run in sessions started here, and what they stop is listed under Recent denies.";
+export const REGISTRY_NOTE = "changes to keel's registry are not shown yet";
+export const REGISTRY_NOTE_TIP = "An agent can edit a repo's row in keel's registry. binnacle is meant to warn when that row changes; that warning is not built yet.";
+export const OWN_FOLDER_LABEL = 'project folder';
+export const OWN_FOLDER_TIP = 'The folder you added as the project. Its other rows are worktrees made from it; this one cannot be removed here.';
 
 const BADGE_TIPS: Record<GateBadge, string> = {
   unknown: 'keel could not be read for this worktree',

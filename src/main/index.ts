@@ -12,6 +12,7 @@ import { appMenuTemplate, type FinderPlace } from './appMenu.ts';
 import { aboutPanelOptions } from './aboutPanel.ts';
 import { denyEveryPermission } from './permissions.ts';
 import { dockBadgeRefresher } from './dockBadge.ts';
+import { devDockIconPath } from './devDockIcon.ts';
 import { problemReportUrl } from './problemReport.ts';
 import { resetZoomOnFirstLoad, zoomMainWindow } from './windowZoom.ts';
 import { refusedSwitch } from './startupSwitches.ts';
@@ -96,6 +97,8 @@ else app.quit();
 
 async function main(): Promise<void> {
   await app.whenReady();
+  const devDockIcon = devDockIconPath(app.isPackaged, app.getAppPath());
+  if (devDockIcon !== null) app.dock?.setIcon(devDockIcon);
   const log = createFileLogger(path.join(app.getPath('logs'), MAIN_LOG_NAME));
   const dataDir = app.getPath('userData');
   log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid, dataDir });

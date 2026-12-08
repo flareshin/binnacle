@@ -8,6 +8,7 @@ const MAX_LABEL_CHARS = 120;
 export type PaletteAction =
   | { kind: 'menu'; command: MenuCommand }
   | { kind: 'add-project' }
+  | { kind: 'new-worktree'; projectId: string }
   | { kind: 'worktree'; worktreeId: string }
   | { kind: 'session'; worktreeId: string; sessionId: string };
 
@@ -30,7 +31,8 @@ export function paletteEntries(projects: readonly ProjectView[], sessions: reado
     if (worktreeName === undefined) return [];
     return [{ id: `session:${session.id}`, label: shown(`Go to tab: ${session.label} in ${worktreeName}`), hint: '', action: { kind: 'session', worktreeId: session.worktreeId, sessionId: session.id } }];
   });
-  return [...commands, { id: 'add-project', label: 'Add Project…', hint: '', action: { kind: 'add-project' } }, ...worktrees, ...tabs];
+  const newWorktrees = projects.filter((project) => project.problem === null).map((project): PaletteEntry => ({ id: `new-worktree:${project.id}`, label: shown(`New Worktree in ${project.name}…`), hint: '', action: { kind: 'new-worktree', projectId: project.id } }));
+  return [...commands, { id: 'add-project', label: 'Add Project…', hint: '', action: { kind: 'add-project' } }, ...newWorktrees, ...worktrees, ...tabs];
 }
 
 export function matchingEntries(entries: readonly PaletteEntry[], query: string, limit: number = PALETTE_ROWS): PaletteEntry[] {

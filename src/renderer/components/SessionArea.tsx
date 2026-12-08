@@ -4,7 +4,7 @@ import type { BinnacleApi, SessionKind, SessionView, WorktreeOpener } from '../.
 import type { Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { sessionPanelId, sessionTabId, spawnSize, type TerminalSize } from '../state/sessionList.ts';
-import { canCreateSession, isLiveSession, refusalAwaitsConfirmation, type PendingConfirmations } from '../state/viewModel.ts';
+import { canCreateSession, isLiveSession, refusalNextStep, type PendingConfirmations } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { terminalAppearance } from '../terminal/appearance.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
@@ -38,6 +38,7 @@ interface SessionAreaProps {
   onOpenWorktree: (opener: WorktreeOpener) => void;
   onAddProject: () => void;
   onOpenConfirmation: () => void;
+  onStartAgain: (sessionId: string, kind: SessionKind, size: TerminalSize) => void;
   onDismissError: () => void;
 }
 
@@ -56,6 +57,10 @@ export function SessionArea(props: SessionAreaProps) {
   const resume = (session: SessionView) => {
     const measured = session.kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
     props.onResumeSession(session.id, spawnSize(measured));
+  };
+  const startAgain = (session: SessionView) => {
+    const measured = session.kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
+    props.onStartAgain(session.id, session.kind, spawnSize(measured));
   };
   const createFromShortcut = useEffectEvent((kind: SessionKind) => {
     if (worktreeSelected && gate.allowed) create(kind);
@@ -94,8 +99,8 @@ export function SessionArea(props: SessionAreaProps) {
           const panelId = sessionPanelId(session.id);
           const tabId = sessionTabId(session.id);
           if (session.state.phase === 'refused') {
-            const awaitsConfirmation = refusalAwaitsConfirmation(session.state.refusal, props.pendingConfirmations);
-            return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} panelId={panelId} onOpenConfirmation={awaitsConfirmation ? props.onOpenConfirmation : undefined} />;
+            const nextStep = refusalNextStep(session.state.refusal, props.pendingConfirmations);
+            return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} panelId={panelId} onOpenConfirmation={nextStep === 'confirm' ? props.onOpenConfirmation : undefined} onStartAgain={nextStep === 'start-again' && gate.allowed ? () => startAgain(session) : undefined} />;
           }
           if (session.kind === 'chat') {
             return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={session.resumable === true} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;

@@ -25,7 +25,7 @@ test('the command table is pinned', () => {
     localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
     branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
     changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
-    worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
+    worktreeAdd: ['worktree', 'add', '--no-track', '-b', '<branch>', '--', '<path>', '<base>'],
     worktreeRemove: ['worktree', 'remove', '--', '<path>'],
     checkedOutBranch: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'HEAD'],
     originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
@@ -114,7 +114,7 @@ test('a diff or log entry must turn off external diff and textconv, a diff or st
 
 test('placeholders are filled only after the end of options', () => {
   assert.deepEqual(gitArgv('worktreeAdd', PARAMS), [
-    '-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'worktree', 'add', '-b', 'feat/login', '--', '/repos/web-app-feat-login', 'origin/main',
+    '-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'worktree', 'add', '--no-track', '-b', 'feat/login', '--', '/repos/web-app-feat-login', 'origin/main',
   ]);
   assert.deepEqual(gitArgv('worktreeRemove', PARAMS), ['-c', 'core.fsmonitor=false', 'worktree', 'remove', '--', '/repos/web-app-feat-login']);
   assert.deepEqual(gitArgv('branchExists', PARAMS).slice(2), ['rev-parse', '--verify', '--quiet', 'refs/heads/feat/login']);

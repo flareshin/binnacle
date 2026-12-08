@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { createWorktree, fetchBaseBranches, listBaseBranches, parseStatusEntries, preferredBase, removeWorktree } from '../src/main/worktreeOps.ts';
+import { createWorktree, fetchBaseBranches, listBaseBranches, parseStatusEntries, parseStatusPaths, preferredBase, removeWorktree } from '../src/main/worktreeOps.ts';
 import { worktreeFolder } from '../src/shared/worktreeFolder.ts';
 import { readOriginKey } from '../src/main/gatedRegistry.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
@@ -127,6 +127,18 @@ test('a worktree is created next to the repo on a new branch from the chosen bas
   assert.equal(box.fixtureGit(path.join(box.dir, 'web-app-feat-login'), 'rev-parse', '--abbrev-ref', 'HEAD').trim(), 'feat/login');
 });
 
+test('a branch made from a remote base tracks nothing, so it does not read as pushed and up to date', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  const clone = path.join(box.dir, 'clone');
+  box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
+  const result = await createWorktree(box.git, existsSync, { root: clone, base: 'origin/main', branch: 'feat/login' });
+  assert.deepEqual(result, { ok: true, path: path.join(box.dir, 'clone-feat-login'), baseRef: 'refs/remotes/origin/main' });
+  assert.equal(box.fixtureGit(clone, 'for-each-ref', '--format=%(upstream)', 'refs/heads/feat/login').trim(), '');
+  assert.equal(box.fixtureGit(clone, 'for-each-ref', '--format=%(upstream)', 'refs/heads/main').trim(), 'refs/remotes/origin/main');
+});
+
 test('an existing branch, an existing folder and an unlisted base are refused', async (t) => {
   const box = gitSandbox();
   t.after(box.cleanup);
@@ -170,6 +182,7 @@ test('a clean worktree is removed and its branch stays', async (t) => {
 test('status -z entries count renames once', () => {
   assert.equal(parseStatusEntries(''), 0);
   assert.equal(parseStatusEntries(' M a.txt\0?? b.txt\0'), 2);
+  assert.deepEqual(parseStatusPaths(' M a.txt\0R  new name.txt\0old.txt\0?? dir/b.txt\0'), ['a.txt', 'new name.txt', 'dir/b.txt']);
   assert.equal(parseStatusEntries('R  new.txt\0old.txt\0 M c.txt\0'), 2);
 });
 

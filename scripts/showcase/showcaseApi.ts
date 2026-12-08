@@ -23,7 +23,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     artifactsRender: async (worktreeId, artifactId, width) => artifactPicture(worktreeId, artifactId, width),
     listBases: async () => BASES,
     worktreeTitles: async () => ({}),
-    removalPlan: async () => ({ ok: true, changedFiles: 0, runningSessions: [] }),
+    removalPlan: async () => ({ ok: true, changedFiles: 0, changedPaths: [], runningSessions: [] }),
     onNoticeFocus: (listener) => {
       const timer = setTimeout(() => listener({ kind: 'session', ...focus }), AFTER_FIRST_SNAPSHOT_MS);
       return () => clearTimeout(timer);

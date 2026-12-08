@@ -6,6 +6,7 @@ import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { paletteEntries, type PaletteEntry } from './state/palette.ts';
+import { addProjectErrorText, alreadyAddedWorktreeId } from './state/sheetText.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
@@ -215,13 +216,18 @@ export function App({ api }: { api: BinnacleApi }) {
       setAddProjectError(null);
       setProjects((current) => [...current, result.project]);
       setSelectedWorktreeId(result.project.worktrees[0]?.id ?? null);
+    } else if (result.error === 'Cancelled') {
+      setAddProjectError(null);
     } else {
-      setAddProjectError(result.error === 'Cancelled' ? null : result.error);
+      const existingWorktreeId = alreadyAddedWorktreeId(projects, result.projectId);
+      setAddProjectError(addProjectErrorText(result, existingWorktreeId !== null));
+      if (existingWorktreeId !== null) setSelectedWorktreeId(existingWorktreeId);
     }
-  }, [api]);
+  }, [api, projects]);
 
   const selectWorktree = useCallback(
     (worktreeId: string) => {
+      setAddProjectError(null);
       setSelectedWorktreeId(worktreeId);
       setActiveSessionId(sessions.find((session) => session.worktreeId === worktreeId)?.id ?? null);
     },
@@ -243,6 +249,7 @@ export function App({ api }: { api: BinnacleApi }) {
 
   const focusTarget = useCallback((target: NoticeTarget) => {
     if (target.kind === 'keel_setup') return setKeelSheetRequested(true);
+    setAddProjectError(null);
     setSelectedWorktreeId(target.worktreeId);
     if (target.kind === 'session') setActiveSessionId(target.sessionId);
     else setGateExpanded(true);
@@ -295,12 +302,19 @@ export function App({ api }: { api: BinnacleApi }) {
   };
   useEffect(() => api.onMenuCommand((command) => runMenuCommand.current(command)), [api]);
 
+  const openNewWorktreeSheet = (projectId: string) => {
+    const project = projects.find((candidate) => candidate.id === projectId);
+    if (project) setSheet({ kind: 'newWorktree', project });
+  };
+
   const runPaletteEntry = (entry: PaletteEntry) => {
     const action = entry.action;
     if (action.kind === 'menu') runMenuCommand.current(action.command);
     else if (action.kind === 'add-project') void addProject();
+    else if (action.kind === 'new-worktree') openNewWorktreeSheet(action.projectId);
     else if (action.kind === 'worktree') selectWorktree(action.worktreeId);
     else {
+      setAddProjectError(null);
       setSelectedWorktreeId(action.worktreeId);
       setActiveSessionId(action.sessionId);
     }
@@ -366,6 +380,14 @@ export function App({ api }: { api: BinnacleApi }) {
       await api.closeSession(sessionId);
     },
     [api, router],
+  );
+
+  const startAgainAfterRefusal = useCallback(
+    async (sessionId: string, kind: SessionKind, size: TerminalSize) => {
+      await closeSession(sessionId);
+      await createSession(kind, size, true);
+    },
+    [closeSession, createSession],
   );
 
   const requestCloseTab = (sessionId: string) => {
@@ -510,7 +532,7 @@ export function App({ api }: { api: BinnacleApi }) {
       <div className="app-window">
         {titleBar}
         <TooltipLayer />
-        <SetupScreen missing={missing} />
+        <SetupScreen missing={missing} onQuit={() => api.quit()} />
       </div>
     );
   }
@@ -679,6 +701,7 @@ export function App({ api }: { api: BinnacleApi }) {
             createError={createError}
             pendingConfirmations={{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper }}
             onOpenConfirmation={reopenConfirmSheets}
+            onStartAgain={(sessionId, kind, size) => void startAgainAfterRefusal(sessionId, kind, size)}
             newSessionSignal={newSessionSignal}
             newChatSignal={newChatSignal}
             focusSignal={focusSignal}

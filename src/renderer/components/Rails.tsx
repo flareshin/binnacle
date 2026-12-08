@@ -3,7 +3,7 @@ import { tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
-import { gateBadgeLabel } from '../state/gateText.ts';
+import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
 import { GATE_BADGE_CODES, worktreeActivityMark } from '../state/viewModel.ts';
 
 interface SidebarRailProps {
@@ -30,7 +30,8 @@ export function SidebarRail({ projects, sessions, gates, keelLessBadge, queue, s
             const name = worktreeName(worktree);
             const activity = worktreeActivityMark(sessions.filter((session) => session.worktreeId === worktree.id).map((session) => session.state));
             const badge = worktreeBadge(gates.get(worktree.id) ?? null, keelLessBadge);
-            const label = `${name}, ${activity.label}, ${gateBadgeLabel(badge)}`;
+            const ownFolder = worktree.path === project.root ? `, ${OWN_FOLDER_LABEL}` : '';
+            const label = `${name}${ownFolder}, ${activity.label}, ${gateBadgeLabel(badge)}`;
             return (
               <li key={worktree.id}>
                 <button

@@ -32,7 +32,7 @@ export const GIT_COMMAND_TABLE = {
   localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
   branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
   changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
-  worktreeAdd: ['worktree', 'add', '-b', '<branch>', '--', '<path>', '<base>'],
+  worktreeAdd: ['worktree', 'add', '--no-track', '-b', '<branch>', '--', '<path>', '<base>'],
   worktreeRemove: ['worktree', 'remove', '--', '<path>'],
   checkedOutBranch: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'HEAD'],
   originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
