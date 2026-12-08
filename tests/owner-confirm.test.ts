@@ -135,6 +135,7 @@ test('a value over 1024 characters is refused as too long to review, before any 
   assert.equal(valueLine(textOf(fits)), `value: ${'x'.repeat(1024)}`);
   const long = helperDialog('x'.repeat(1025));
   assert.equal(long.pinnable, false);
+  assert.equal(long.options.type, 'refused');
   assert.deepEqual(long.options.buttons, ['Close']);
   assert.match(textOf(long), /Value too long to review here \(1025 chars\)\. Shorten it in settings\./);
   assert.doesNotMatch(textOf(long), /xxxx/);
@@ -204,6 +205,7 @@ test('the plugin dirs dialog names the file and value, defaults to Not now, and 
   assert.match(textOf(plain), /^value: \/Users\/owner\/plugins$/m);
   const secret = pluginDirsDialog({ file: FILE, value: `/plugins/${fakeJwt()}` });
   assert.equal(secret.pinnable, false);
+  assert.equal(secret.options.type, 'refused');
   assert.deepEqual(secret.options.buttons, ['Close']);
 });
 
