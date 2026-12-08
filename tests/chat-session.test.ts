@@ -617,3 +617,50 @@ test('the command list is cut at 500 rows, and a name with a slash, a zero-width
   assert.equal(shown.at(-1)!.name, 'skill-499');
   assert.equal(shown[0]!.argumentHint.length, 100);
 });
+
+test('a permission request claude raises through its hook reaches the same owner answer as canUseTool, and a failed hook blocks the call', async () => {
+  const asked: Array<{ tool: string; input: unknown }> = [];
+  const options = chatQueryOptions(
+    request({
+      canUseTool: async (tool, input) => {
+        asked.push({ tool, input });
+        return tool === 'Write' ? { behavior: 'allow', updatedInput: { ...input, reviewed: true } } : { behavior: 'deny', message: 'The owner denied this.', interrupt: true };
+      },
+    }),
+  );
+  const matchers = options.hooks?.PermissionRequest ?? [];
+  assert.equal(matchers.length, 1);
+  assert.equal(matchers[0]!.onFailure, 'block');
+  assert.equal(matchers[0]!.timeout, 86400);
+  const hook = matchers[0]!.hooks[0]!;
+  const hookInput = (tool_name: string, tool_input: unknown) => ({ hook_event_name: 'PermissionRequest', tool_name, tool_input, session_id: SESSION_ID, transcript_path: '', cwd: '/repos/scratch' }) as never;
+  const signal = new AbortController().signal;
+
+  assert.deepEqual(await hook(hookInput('Write', { file_path: '/repos/scratch/a.txt' }), 't1', { signal }), {
+    hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', updatedInput: { file_path: '/repos/scratch/a.txt', reviewed: true } } },
+  });
+  assert.deepEqual(await hook(hookInput('Bash', { command: 'rm -rf build' }), 't2', { signal }), {
+    hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: 'The owner denied this.', interrupt: true } },
+  });
+  assert.deepEqual(asked, [
+    { tool: 'Write', input: { file_path: '/repos/scratch/a.txt' } },
+    { tool: 'Bash', input: { command: 'rm -rf build' } },
+  ]);
+  assert.deepEqual(await hook(hookInput('Write', 'not an object'), 't3', { signal }), {
+    hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: 'binnacle could not read this tool call, so it was not shown and not allowed.' } },
+  });
+  assert.equal(asked.length, 2);
+});
+
+test('a turn the owner stopped ends with a plain stopped notice, not claude\'s diagnostic; the next failed turn shows its error again', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('count to 400');
+  await session.stop();
+  query.emit({ type: 'result', subtype: 'error_during_execution', errors: ['[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null'] });
+  await flush();
+  assert.deepEqual(items.at(-1), { kind: 'notice', id: 'n2', text: 'Stopped.' });
+  session.send('again');
+  query.emit({ type: 'result', subtype: 'error_during_execution', errors: ['boom'] });
+  await flush();
+  assert.deepEqual(items.at(-1), { kind: 'notice', id: 'n4', text: 'Turn ended: error_during_execution (boom)' });
+});

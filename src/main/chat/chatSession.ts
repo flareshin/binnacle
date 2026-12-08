@@ -46,6 +46,8 @@ type Pending =
   | { kind: 'permission'; itemId: string; sessionKey: string | null; resolve: (result: PermissionResult) => void }
   | { kind: 'question'; itemId: string; input: Record<string, unknown>; resolve: (result: PermissionResult) => void };
 
+const STOPPED_TEXT = 'Stopped.';
+
 export class ChatSession {
   readonly #deps: ChatSessionDeps;
   readonly #events: ChatSessionEvents;
@@ -70,6 +72,7 @@ export class ChatSession {
   #accountRequested = false;
   #authFailed = false;
   #turnAuthFailed = false;
+  #stoppedByOwner = false;
   #notSignedInShown = false;
   #controls: ChatControls = { models: [], commands: [], model: null, effort: null, runningModel: null };
   #listedCommands: unknown = [];
@@ -182,6 +185,7 @@ export class ChatSession {
   async stop(): Promise<void> {
     if (this.#closed || !this.#turnRunning) return;
     this.#cancelPending();
+    this.#stoppedByOwner = true;
     this.#deps.log('chat.stop', { sessionId: this.#request.sessionId });
     try {
       await this.#query.interrupt();
@@ -410,7 +414,9 @@ export class ChatSession {
     this.#turnRunning = false;
     if (subtype === 'success' && !isError && !this.#turnAuthFailed) this.#onTurnSucceeded();
     this.#turnAuthFailed = false;
-    if (subtype !== 'success') this.#notice(`Turn ended: ${subtype}${errors.length > 0 ? ` (${errors.join('; ')})` : ''}`);
+    const stoppedByOwner = this.#stoppedByOwner;
+    this.#stoppedByOwner = false;
+    if (subtype !== 'success') this.#notice(stoppedByOwner ? STOPPED_TEXT : `Turn ended: ${subtype}${errors.length > 0 ? ` (${errors.join('; ')})` : ''}`);
     this.#refreshState();
   }
 

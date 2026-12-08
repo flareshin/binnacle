@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { app, Menu, type BrowserWindow, type MenuItem } from 'electron';
@@ -12,7 +12,7 @@ import type { SessionManager } from './sessionManager.ts';
 import { scanSettings } from './settingsEnv.ts';
 
 export const SMOKE_PATH_ENABLED = !app.isPackaged || __BINNACLE_SMOKE_BUILD__;
-const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore'] as const;
+const SMOKE_STEPS = ['s2', 'orphan', 'persisted', 's3', 's4', 's5', 's15', 's15-restore', 's15-tools'] as const;
 type SmokeStep = (typeof SMOKE_STEPS)[number];
 
 const OUTPUT_TIMEOUT_MS = 20_000;
@@ -69,6 +69,7 @@ export async function runSmoke(request: SmokeRequest, context: SmokeContext): Pr
     else if (request.step === 's5') await chatEntryScenario(request.repo, context);
     else if (request.step === 's15') await liveChatScenario(request.repo, context);
     else if (request.step === 's15-restore') await restoredChatScenario(context);
+    else if (request.step === 's15-tools') await toolTurnScenario(request.repo, context);
     else await persistedScenario(context);
   } catch (error) {
     log('smoke.failed', { message: error instanceof Error ? error.message : String(error) });
@@ -294,6 +295,49 @@ async function liveChatScenario(repo: string, context: SmokeContext): Promise<vo
   log('smoke.s15_palette', { drawerBefore, drawerAfter: await pageEval(window, `document.querySelector('.diff-drawer')?.className ?? null`), paletteOpen: await pageEval(window, `Boolean(document.querySelector('.palette[open]'))`) });
   await captureWindow(window, 'smoke-s15-end.png', log);
   log('smoke.s15_done', { rows: await pageText(window, '.chat-rows'), usage: chatView(sessions)?.usage ?? null });
+}
+
+async function toolTurnScenario(repo: string, context: SmokeContext): Promise<void> {
+  const { controller, sessions, log, window } = context;
+  confirmPendingPluginDirs(context);
+  controller.dismissKeelSetup();
+  window.focus();
+  const project = await projectFor(repo, context);
+  const worktree = project.worktrees.find((candidate) => candidate.path === project.root);
+  if (!worktree?.branch) throw new Error('main worktree with a branch not listed');
+  await clickByLabelPrefix(window, `${worktree.branch},`);
+  await clickByLabelPrefix(window, 'New session');
+  await clickByLabelPrefix(window, 'New Chat');
+  if (!(await waitForElement(window, CHAT_INPUT))) throw new Error('chat input never became ready');
+  const written = path.join(worktree.path, 'smoke-written.txt');
+  const cardText = () => pageText(window, '.permission-card');
+  const turnEnded = () => waitFor(() => chatView(sessions)?.state.phase === 'waiting', CHAT_TURN_TIMEOUT_MS);
+
+  await typeInChat(window, 'Use the Write tool to create the file smoke-written.txt in this folder containing the single word hello. If the tool is denied, say DENIED and stop; do not try another way.');
+  await pressKey(window, 'Enter');
+  log('smoke.s15_permission_card', { shown: await waitForElement(window, '.permission-card button:not(:disabled)'), text: await cardText(), phase: chatView(sessions)?.state.phase });
+  await captureWindow(window, 'smoke-s15-permission.png', log);
+  await clickButtonByText(window, '.permission-card button', 'Deny');
+  log('smoke.s15_denied', { ended: await turnEnded(), fileExists: existsSync(written), rows: await pageText(window, '.chat-rows') });
+
+  await typeInChat(window, 'Now try the same Write once more.');
+  await pressKey(window, 'Enter');
+  log('smoke.s15_permission_again', { shown: await waitForElement(window, '.permission-card button:not(:disabled)'), text: await cardText() });
+  await clickButtonByText(window, '.permission-card button:not(:disabled)', 'Allow once');
+  log('smoke.s15_allowed', { ended: await turnEnded(), fileExists: existsSync(written), rows: await pageText(window, '.chat-rows') });
+  log('smoke.s15_panels_after_write', { drawerListsFile: await waitForPage(() => pageText(window, '.diff-drawer'), /smoke-written\.txt/), gitCountsFile: await waitForPage(() => pageText(window, '.gp-git'), /2 untracked/), drawer: await pageText(window, '.diff-drawer'), git: await pageText(window, '.gp-git') });
+  await captureWindow(window, 'smoke-s15-allowed.png', log);
+
+  await typeInChat(window, 'Write the numbers from 1 to 400 as words, one per line, with no tools.');
+  await pressKey(window, 'Enter');
+  await waitFor(() => chatView(sessions)?.state.phase === 'working', DRIVER_TIMEOUT_MS);
+  await sleep(4000);
+  await clickButtonByText(window, '.chat-composer-actions .btn-ui', 'Stop');
+  log('smoke.s15_stopped', { ended: await waitFor(() => chatView(sessions)?.state.phase === 'waiting', DRIVER_TIMEOUT_MS), phase: chatView(sessions)?.state.phase, tail: ((await pageText(window, '.chat-rows')) ?? '').slice(-200) });
+  await typeInChat(window, 'Reply with the single word ready.');
+  await pressKey(window, 'Enter');
+  log('smoke.s15_after_stop', { ended: await turnEnded(), tail: ((await pageText(window, '.chat-rows')) ?? '').slice(-120), usage: chatView(sessions)?.usage ?? null });
+  log('smoke.s15-tools_done', {});
 }
 
 async function restoredChatScenario(context: SmokeContext): Promise<void> {
