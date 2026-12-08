@@ -69,7 +69,9 @@ function ordinaryReport(size: number): string {
 
 test(`markdown longer than ${MAX_MARKDOWN_CHARS / KIB} KiB is not drawn, and is refused before any parsing`, () => {
   assert.equal(MAX_MARKDOWN_CHARS, 96 * KIB);
-  assert.notEqual(markdownTree('a'.repeat(MAX_MARKDOWN_CHARS)), null);
+  const atTheBound = 'word '.repeat(MAX_MARKDOWN_CHARS).slice(0, MAX_MARKDOWN_CHARS);
+  assert.notEqual(markdownTree(atTheBound), null);
+  assert.equal(markdownTree(`${atTheBound}a`), null);
   const { value, ms } = timed(() => markdownTree('_a'.repeat(128 * KIB)));
   assert.equal(value, null);
   assert.ok(ms < FALLBACK_MS, `took ${ms} ms`);
@@ -117,6 +119,43 @@ test('an ordinary 64 KiB report with headings, lists, paragraphs and snake_case 
 
 test('nesting deeper than the renderer takes falls back instead of overflowing the stack', () => {
   for (const source of ['>'.repeat(32 * KIB), '- '.repeat(5000) + 'x', `${' '.repeat(4000)}- deep`]) assert.equal(markdownTree(source), null);
+});
+
+test('a line break written as a lone carriage return does not hide deep nesting from the guard', () => {
+  for (const lineBreak of ['\n', '\r\n', '\r']) {
+    const { value, ms } = timed(() => markdownTree(`a${lineBreak}${'- '.repeat(1000)}x`));
+    assert.equal(value, null, JSON.stringify(lineBreak));
+    assert.ok(ms < FALLBACK_MS, `${JSON.stringify(lineBreak)} took ${ms} ms`);
+  }
+});
+
+test('a table whose header width times its rows passes 16384 cells is not drawn, in or out of a quote or list; a table under it is', () => {
+  const table = (columns: number, rows: number, lead = '') => `${lead}|${'a|'.repeat(columns)}\n${lead}|${'-|'.repeat(columns)}\n${`${lead}a|\n`.repeat(rows)}`;
+  for (const source of [table(4000, 10000), table(2000, 5000), table(200, 100), table(200, 100, '> '), table(200, 100, '- '), `intro\n\n${table(200, 100)}\nafter`]) {
+    const { value, ms } = timed(() => markdownTree(source));
+    assert.equal(value, null, `${source.length} characters`);
+    assert.ok(ms < FALLBACK_MS, `${source.length} characters took ${ms} ms`);
+  }
+  const { value, ms } = timed(() => markdownTree(`${table(12, 400)}\n${ordinaryReport(8 * KIB)}`));
+  assert.ok(value !== null);
+  assert.ok(ms < GENEROUS_MS, `took ${ms} ms`);
+  assert.equal(value[0]?.tag, 'pre');
+});
+
+test('a run of more than 1024 characters without a space is not drawn, so a bare link with a long tail cannot stall marked; at the bound it draws quickly', () => {
+  for (const tail of [')', '?', '.']) {
+    for (const head of ['www.example.com', 'http://a.b']) {
+      const { value, ms } = timed(() => markdownTree(head + tail.repeat(MAX_MARKDOWN_CHARS - head.length)));
+      assert.equal(value, null, head + tail);
+      assert.ok(ms < FALLBACK_MS, `${head}${tail} took ${ms} ms`);
+    }
+    const run = `www.example.com${tail.repeat(1024 - 'www.example.com'.length)}`;
+    const atTheBound = Array.from({ length: Math.floor(MAX_MARKDOWN_CHARS / (run.length + 1)) }, () => run).join(' ');
+    const drawn = timed(() => markdownTree(atTheBound));
+    assert.notEqual(drawn.value, null, tail);
+    assert.equal(markdownTree(`${run}${tail}`), null, tail);
+    assert.ok(drawn.ms < GENEROUS_MS, `${tail} at the bound took ${drawn.ms} ms`);
+  }
 });
 
 test('a chat message the guard refuses is shown as plain text, not drawn', () => {

@@ -17,16 +17,23 @@ const MAX_HEADING = 5;
 const MAX_MARKDOWN_NESTING = 32;
 const MAX_MARKDOWN_INDENT_COLUMNS = 128;
 const TAB_COLUMNS = 4;
+const MAX_TABLE_CELLS = 16 * 1024;
+const MAX_UNBROKEN_CHARS = 1024;
+const UNBROKEN_RUN = new RegExp(`\\S{${MAX_UNBROKEN_CHARS + 1}}`);
+const TABLE_DELIMITER_ROW = /^[\s>|:*+\-\d.)]*$/;
 const BLOCK_LEAD = /^(?:[ \t]|>|[*+-](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))*/;
 const BLOCK_MARKER = />|[*+-]|\d{1,9}[.)]/g;
 const DELIMITER_RUN = /[*_~`]+|[[!]/g;
 const LINE_BREAKS = /\r\n?/g;
 
 export function markdownTree(source: string): MdNode[] | null {
-  if (source.length > MAX_MARKDOWN_CHARS || markdownNestsTooDeep(source)) return null;
+  if (source.length > MAX_MARKDOWN_CHARS) return null;
+  const text = source.replace(LINE_BREAKS, '\n');
+  if (UNBROKEN_RUN.test(text)) return null;
+  if (markdownNestsTooDeep(text) || tableIsTooLarge(text.split('\n'))) return null;
   try {
     const lexer = new Lexer({ gfm: true, breaks: false });
-    const tokens = lexer.blockTokens(source.replace(LINE_BREAKS, '\n'), lexer.tokens);
+    const tokens = lexer.blockTokens(text, lexer.tokens);
     if (lexer.inlineQueue.some((run) => delimiterRuns(run.src) > MAX_INLINE_DELIMITERS)) return null;
     for (const run of lexer.inlineQueue) {
       lexer.state.inRawBlock = false;
@@ -40,12 +47,29 @@ export function markdownTree(source: string): MdNode[] | null {
 }
 
 export function markdownNestsTooDeep(text: string): boolean {
-  return text.split('\n').some((line) => {
-    const lead = BLOCK_LEAD.exec(line)?.[0] ?? '';
-    const markers = lead.match(BLOCK_MARKER)?.length ?? 0;
-    const columns = lead.length + (lead.match(/\t/g)?.length ?? 0) * (TAB_COLUMNS - 1);
-    return markers > MAX_MARKDOWN_NESTING || columns > MAX_MARKDOWN_INDENT_COLUMNS;
-  });
+  return text.split('\n').some(lineNestsTooDeep);
+}
+
+function lineNestsTooDeep(line: string): boolean {
+  const lead = BLOCK_LEAD.exec(line)?.[0] ?? '';
+  const markers = lead.match(BLOCK_MARKER)?.length ?? 0;
+  const columns = lead.length + (lead.match(/\t/g)?.length ?? 0) * (TAB_COLUMNS - 1);
+  return markers > MAX_MARKDOWN_NESTING || columns > MAX_MARKDOWN_INDENT_COLUMNS;
+}
+
+function tableIsTooLarge(lines: readonly string[]): boolean {
+  let linesUntilBlank = 0;
+  let rowsBelow = 0;
+  let belowIsDelimiterRow = false;
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index]!;
+    const columns = (line.match(/\|/g)?.length ?? 0) + 1;
+    if (belowIsDelimiterRow && columns > 1 && columns * rowsBelow > MAX_TABLE_CELLS) return true;
+    linesUntilBlank = line.trim() === '' ? 0 : linesUntilBlank + 1;
+    rowsBelow = linesUntilBlank;
+    belowIsDelimiterRow = line.includes('-') && TABLE_DELIMITER_ROW.test(line);
+  }
+  return false;
 }
 
 function delimiterRuns(text: string): number {
