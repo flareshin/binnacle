@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { AccountInfo, ModelInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
-import { COMPACTED_TEXT, effortLevelsFor, isEffortLevel, MAX_QUESTIONS, NEW_CONVERSATION_REFUSED, startsNewConversation, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type ChatUsage, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import { CHAT_PERMISSION_MODE, COMPACTED_TEXT, effortLevelsFor, isEffortLevel, MAX_QUESTIONS, NEW_CONVERSATION_REFUSED, startsNewConversation, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type ChatUsage, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import type { SessionDelivery } from '../../shared/delivery.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
 import { assistantParts, chatCommands, commandNames, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
-import { CHAT_PERMISSION_MODE, type AskOwner, type ChatQuery, type ChatQueryStarter, type OwnerAsk } from './chatQuery.ts';
+import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuery.ts';
+import { DeliveryTracker } from './deliveryTracker.ts';
 import { InputQueue } from './inputQueue.ts';
 
 export { QUESTION_TOOL };
@@ -34,6 +36,7 @@ export interface ChatSessionEvents {
   auth(auth: ChatAuth): void;
   controls?(controls: ChatControls): void;
   usage?(usage: ChatUsage): void;
+  delivery(delivery: SessionDelivery): void;
 }
 
 export interface ChatSessionDeps {
@@ -41,6 +44,7 @@ export interface ChatSessionDeps {
   now: () => number;
   log: (event: string, fields: Record<string, unknown>) => void;
   readDenies: (sessionId: string) => Promise<SessionDeny[]>;
+  permissionPromptsDeniedIn: () => string | null;
   spawnChild?: SpawnChild;
 }
 
@@ -76,6 +80,7 @@ export class ChatSession {
   readonly #allowedThisSession = new Set<string>();
   readonly #shownDenies = new Set<string>();
   readonly #earlierDenies: Promise<void>;
+  readonly #delivery = new DeliveryTracker();
   readonly #query: ChatQuery;
   #state: SessionState = { phase: 'starting' };
   #turnRunning = false;
@@ -86,7 +91,7 @@ export class ChatSession {
   #nextId = 0;
   #auth: ChatAuth | null = null;
   #initKeySource: string | null = null;
-  #accountRequested = false;
+  #initHandled = false;
   #authFailed = false;
   #turnAuthFailed = false;
   #turnsEnded = 0;
@@ -135,6 +140,10 @@ export class ChatSession {
 
   items(): ChatItem[] {
     return [...this.#items.values()];
+  }
+
+  delivery(): SessionDelivery {
+    return this.#delivery.view();
   }
 
   send(text: string, images: readonly ChatImage[] = []): boolean {
@@ -272,6 +281,7 @@ export class ChatSession {
       this.#commandsPushed = true;
       this.#showCommands(message.commands, this.#terminalCommands);
     } else if (message.type === 'system' && message.subtype === 'compact_boundary') this.#notice(COMPACTED_TEXT);
+    if (this.#delivery.noteMessage(message)) this.#events.delivery(this.#delivery.view());
     if (mayFollowKeelDeny(message)) void this.#showNewDenies();
   }
 
@@ -311,8 +321,10 @@ export class ChatSession {
       this.#setControls({ ...this.#controls, runningModel: model });
       void this.#afterPendingControlChange(() => this.#dropUnlistedEffort());
     }
-    if (this.#accountRequested) return;
-    this.#accountRequested = true;
+    if (this.#initHandled) return;
+    this.#initHandled = true;
+    const promptsDeniedIn = this.#deps.permissionPromptsDeniedIn();
+    if (promptsDeniedIn !== null) this.#notice(promptsDeniedNotice(promptsDeniedIn));
     this.#initKeySource = apiKeySource;
     void this.#readAccount(apiKeySource);
   }
@@ -560,6 +572,7 @@ export class ChatSession {
   #finish(error: unknown): void {
     this.#turnRunning = false;
     this.#cancelPending();
+    if (this.#delivery.stopLiveAgents()) this.#events.delivery(this.#delivery.view());
     if (error !== null && !this.#closed) {
       const message = errorText(error);
       this.#deps.log('chat.failed', { sessionId: this.#request.sessionId, message, stderrTail: this.#stderrTail.slice(-400) });
@@ -602,6 +615,10 @@ export class ChatSession {
 }
 
 type UserContent = SDKUserMessage['message']['content'];
+
+function promptsDeniedNotice(settingsFile: string): string {
+  return `${settingsFile} sets permissions.denyInsteadOfPrompting: claude asks for approval only through binnacle's permission card, and offers no questions and no plan mode.`;
+}
 
 function userContent(text: string, images: readonly ChatImage[]): UserContent {
   if (images.length === 0) return text;

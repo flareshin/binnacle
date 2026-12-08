@@ -4,6 +4,7 @@ import type { ChildProcess, SpawnOptions as NodeSpawnOptions } from 'node:child_
 import type { AccountInfo, ModelInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
+import type { SessionDelivery } from '../../src/shared/delivery.ts';
 import type { SessionState } from '../../src/shared/ipc.ts';
 import { chatQueryOptions, type ChatQuery, type ChatQueryRequest } from '../../src/main/chat/chatQuery.ts';
 import { ChatSession, type ChatSessionEvents, type ChatSessionRequest } from '../../src/main/chat/chatSession.ts';
@@ -121,12 +122,13 @@ export class FakeQuery implements ChatQuery {
   }
 }
 
-export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean; models?: ModelInfo[]; commands?: unknown[]; commandsFailure?: Error; commandsAfter?: Promise<unknown> } = {}) {
+export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean; models?: ModelInfo[]; commands?: unknown[]; commandsFailure?: Error; commandsAfter?: Promise<unknown>; permissionPromptsDeniedIn?: string } = {}) {
   let clock = 0;
   const items: ChatItem[] = [];
   const states: SessionState[] = [];
   const auths: ChatAuth[] = [];
   const controls: ChatControls[] = [];
+  const deliveries: SessionDelivery[] = [];
   const logs: Array<[string, Record<string, unknown>]> = [];
   const children: FakeChild[] = [];
   const queries: FakeQuery[] = [];
@@ -146,17 +148,18 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean; 
       now: () => clock,
       log: (event, fields) => logs.push([event, fields]),
       readDenies: () => Promise.resolve(denies),
+      permissionPromptsDeniedIn: () => options.permissionPromptsDeniedIn ?? null,
       spawnChild: (command, args, spawnOptions) => {
         const child = new FakeChild(4242, command, args, spawnOptions);
         children.push(child);
         return child as unknown as ChildProcess;
       },
     },
-    { item: (item) => items.push(item), state: (state) => states.push(state), started: () => undefined, auth: (auth) => auths.push(auth), controls: (value) => controls.push(value) },
+    { item: (item) => items.push(item), state: (state) => states.push(state), started: () => undefined, auth: (auth) => auths.push(auth), controls: (value) => controls.push(value), delivery: (delivery) => deliveries.push(delivery) },
     { sessionId: SESSION_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' } },
   );
   const latest = (id: string) => [...items].reverse().find((item) => item.id === id);
-  return { session, items, states, auths, controls, logs, children, query: queries[0]!, latest, advance: (ms: number) => (clock += ms), denies };
+  return { session, items, states, auths, controls, deliveries, logs, children, query: queries[0]!, latest, advance: (ms: number) => (clock += ms), denies };
 }
 
 export function flush(): Promise<void> {
@@ -177,6 +180,7 @@ export function fakeChatStarter(pid: number) {
         now: () => 0,
         log: () => undefined,
         readDenies: () => Promise.resolve([]),
+        permissionPromptsDeniedIn: () => null,
         spawnChild: (command, args, options) => new FakeChild(pid, command, args, options) as unknown as ChildProcess,
       },
       events,

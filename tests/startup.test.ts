@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { AppSnapshot } from '../src/shared/ipc.ts';
-import { servicesWhileStarting, type StartedApp } from '../src/main/startup.ts';
+import type { ThemeChoice } from '../src/shared/menu.ts';
+import { DEFAULT_PREFERENCES } from '../src/shared/preferences.ts';
+import { loadAppState, servicesWhileStarting, themeChoiceSaver, type StartedApp } from '../src/main/startup.ts';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -91,4 +94,86 @@ test('memory is read with no session roots while starting and with the live sess
   await starting.promise;
   await services.metrics();
   assert.deepEqual(seen, [[], [{ sessionId: 's1', label: 'Agent terminal 1', pid: 4242 }]]);
+});
+
+test('a preferences change is dropped while starting and reaches the controller once ready', async () => {
+  const starting = deferred<StartedApp>();
+  const saved: unknown[] = [];
+  const services = servicesWhileStarting(starting.promise, shell());
+  assert.equal(services.setPreferences({ terminalFontSize: 16 }), false);
+  assert.deepEqual(services.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000 });
+
+  const started = fakeStarted([]);
+  starting.resolve({ ...started, controller: { ...started.controller, setPreferences: (patch: unknown) => saved.push(patch) > 0 } } as StartedApp);
+  await starting.promise;
+  assert.equal(services.setPreferences({ terminalFontSize: 16 }), true);
+  assert.deepEqual(saved, [{ terminalFontSize: 16 }]);
+});
+
+function fakeAppState(loaded: { ok: true } | { ok: false; error: string }, theme: ThemeChoice) {
+  const order: string[] = [];
+  return {
+    order,
+    file: '/data/state.json',
+    load: () => {
+      order.push('load');
+      return loaded;
+    },
+    state: () => {
+      order.push('state');
+      return { preferences: { ...DEFAULT_PREFERENCES, theme } } as ReturnType<Parameters<typeof loadAppState>[0]['state']>;
+    },
+  };
+}
+
+test('at startup the state is loaded first and then its stored theme is applied', () => {
+  const applied: ThemeChoice[] = [];
+  const logged: string[] = [];
+  const appState = fakeAppState({ ok: true }, 'dark');
+  loadAppState(appState, (choice) => void applied.push(choice), (event) => void logged.push(event));
+  assert.deepEqual(appState.order, ['load', 'state']);
+  assert.deepEqual(applied, ['dark']);
+  assert.deepEqual(logged, []);
+});
+
+test('a state file that fails to load is logged and the theme it falls back to is still applied', () => {
+  const applied: ThemeChoice[] = [];
+  const logged: Array<[string, unknown]> = [];
+  loadAppState(fakeAppState({ ok: false, error: 'state.json has version 9' }, 'system'), (choice) => void applied.push(choice), (event, fields) => void logged.push([event, fields]));
+  assert.deepEqual(applied, ['system']);
+  assert.deepEqual(logged, [['state.load_failed', { file: '/data/state.json', error: 'state.json has version 9' }]]);
+});
+
+test('a theme picked in the menu is saved through the controller once the app has started', async () => {
+  const starting = deferred<{ controller: { setTheme(choice: ThemeChoice): void } }>();
+  const saved: ThemeChoice[] = [];
+  const appliedDirectly: ThemeChoice[] = [];
+  const saveThemeChoice = themeChoiceSaver(starting.promise, (choice) => void appliedDirectly.push(choice));
+  saveThemeChoice('dark');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(saved.length, 0);
+
+  starting.resolve({ controller: { setTheme: (choice) => void saved.push(choice) } });
+  await new Promise((resolve) => setImmediate(resolve));
+  saveThemeChoice('light');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(saved, ['dark', 'light']);
+  assert.deepEqual(appliedDirectly, []);
+});
+
+test('when the app failed to start, a theme picked in the menu is applied without being saved', async () => {
+  const appliedDirectly: ThemeChoice[] = [];
+  const saveThemeChoice = themeChoiceSaver(Promise.reject<{ controller: { setTheme(choice: ThemeChoice): void } }>(new Error('no login shell')), (choice) => void appliedDirectly.push(choice));
+  saveThemeChoice('dark');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(appliedDirectly, ['dark']);
+});
+
+test('main applies the stored theme while the state loads and saves a theme picked from the menu', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.ok(main.includes('const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice));'));
+  assert.ok(main.includes('const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme);'));
+  assert.ok(main.includes('const saveThemeChoice = themeChoiceSaver(starting, applyTheme);'));
+  assert.ok(main.includes('  const appState = new AppStateStore(dataDir);\n  loadAppState(appState, applyTheme, log);\n'));
+  assert.ok(main.includes('        setTheme: onThemeChosen,'));
 });

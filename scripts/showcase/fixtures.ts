@@ -1,8 +1,10 @@
 import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
+import type { SessionDelivery } from '../../src/shared/delivery.ts';
 import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
 import type { GateSnapshot, GateView, GitReading } from '../../src/shared/gate.ts';
 import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionView } from '../../src/shared/ipc.ts';
+import { DEFAULT_PREFERENCES } from '../../src/shared/preferences.ts';
 
 const HOME = '/Users/dev';
 const WEB_APP_ROOT = `${HOME}/code/web-app`;
@@ -125,9 +127,11 @@ export const SNAPSHOT: AppSnapshot = {
   sessions: SESSIONS,
   sessionCap: 8,
   paneWidths: { sidebar: null, gate: null },
+  preferences: { ...DEFAULT_PREFERENCES },
   keelSetup: {
     state: 'read',
     checks: [],
+    checkedAt: '2026-12-07T10:43:00.000Z',
     missing: false,
     status: 'installed',
     registry: { kind: 'rows', count: 3 },
@@ -315,6 +319,21 @@ export const CHAT_ITEMS: Readonly<Record<string, ChatItem[]>> = {
   [SESSION.cardsChat]: CARDS_CHAT,
   [SESSION.cartChat]: CART_CHAT,
   [SESSION.docsChat]: DOCS_CHAT,
+};
+
+export const DELIVERIES: Readonly<Record<string, SessionDelivery>> = {
+  [SESSION.loginChat]: {
+    plan: [
+      { id: 'todo-0', text: 'Read the login handler', status: 'completed' },
+      { id: 'todo-1', text: 'Add the rate limiter with tests', status: 'completed' },
+      { id: 'todo-2', text: 'Run the review', status: 'in_progress' },
+      { id: 'todo-3', text: 'Fix what the review finds', status: 'pending' },
+    ],
+    agents: [
+      { taskId: 'a1', description: 'Find every caller of login()', agentType: 'Explore', model: 'claude-haiku-5-5', status: 'completed', tokens: 41200, toolUses: 18, durationMs: 74000, lastTool: 'Grep' },
+      { taskId: 'a2', description: 'Review the rate limiter diff', agentType: 'general-purpose', model: 'claude-opus-5-5', status: 'running', tokens: 128400, toolUses: 9, durationMs: 152000, lastTool: 'Read' },
+    ],
+  },
 };
 
 const TERMINAL_LINES = [

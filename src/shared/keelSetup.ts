@@ -26,6 +26,7 @@ export type KeelSetupView =
   | {
       state: 'read';
       checks: KeelCheckView[];
+      checkedAt: string;
       missing: boolean;
       status: KeelStatus;
       registry: KeelRegistryView;

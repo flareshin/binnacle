@@ -46,7 +46,7 @@ export function execShellRunner(
 ): ShellRunner {
   return (shell, args, timeoutMs) =>
     new Promise((resolve, reject) => {
-      const child = spawn(shell, [...args], { env, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      const child = spawn(shell, [...args], { env: { ...env }, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
       const chunks: Buffer[] = [];
       let size = 0;
       let settled = false;

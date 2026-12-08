@@ -8,22 +8,29 @@ import { CommandPalette } from './components/CommandPalette.tsx';
 import { paletteEntries, type PaletteEntry } from './state/palette.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
+import { DeliveryPanel } from './components/DeliveryPanel.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
+import { PanelTabs, panelTabAfterNotice, type PanelTab } from './components/PanelTabs.tsx';
+import { withFetchedDelivery, withPushedDelivery, type DeliveriesBySession } from './state/deliveryView.ts';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
 import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
+import { PreferencesSheet } from './components/PreferencesSheet.tsx';
 import { keelLessBadge as keelLessBadgeFor } from '../shared/keelSetup.ts';
 import { CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { worktreeName } from '../shared/worktreeName.ts';
 import { TitleBar } from './components/TitleBar.tsx';
+import { TooltipLayer } from './components/Tooltip.tsx';
 import { memoryBannerText } from './state/memory.ts';
 import { DEFAULT_PANE_WIDTHS, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
+import { DEFAULT_PREFERENCES } from '../shared/preferences.ts';
 import { PaneSplitter } from './components/PaneSplitter.tsx';
 import { ElementWidthTracker } from './state/elementWidth.ts';
 import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
 import { paneWidthActions } from './state/paneWidthActions.ts';
+import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { isLiveSession, latestChatAuth } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
@@ -43,6 +50,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const [projects, setProjects] = useState<ProjectView[]>([]);
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [chatItems, setChatItems] = useState<Record<string, ChatItem[]>>({});
+  const [deliveries, setDeliveries] = useState<DeliveriesBySession>({});
+  const [panelTab, setPanelTab] = useState<PanelTab>('gate');
   const [selectedWorktreeId, setSelectedWorktreeId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
@@ -65,6 +74,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [pluginDirsDismissed, setPluginDirsDismissed] = useState<string | null>(null);
   const [credentialHelperDismissed, setCredentialHelperDismissed] = useState<string | null>(null);
   const [keelSheetRequested, setKeelSheetRequested] = useState(false);
+  const [preferencesRequested, setPreferencesRequested] = useState(false);
   const [ownPaneWidths, setOwnPaneWidths] = useState<StoredPaneWidths | null>(null);
   const [workspaceRef, workspaceWidth] = useElementWidth();
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -79,6 +89,7 @@ export function App({ api }: { api: BinnacleApi }) {
           void api.chatItems(session.id).then((fetched) =>
             setChatItems((current) => ({ ...current, [session.id]: (current[session.id] ?? []).reduce(upsertItem, fetched) })),
           );
+          void api.chatDelivery(session.id).then((delivery) => setDeliveries((current) => withFetchedDelivery(current, session.id, delivery)));
         }
       });
     load();
@@ -94,7 +105,9 @@ export function App({ api }: { api: BinnacleApi }) {
     });
     const stopChanged = api.onAppChanged(load);
     const stopChat = api.onChatItem((sessionId, item) => setChatItems((current) => ({ ...current, [sessionId]: upsertItem(current[sessionId] ?? [], item) })));
+    const stopDelivery = api.onChatDelivery((sessionId, delivery) => setDeliveries((current) => withPushedDelivery(current, sessionId, delivery)));
     return () => {
+      stopDelivery();
       stopChat();
       stopData();
       stopState();
@@ -178,6 +191,7 @@ export function App({ api }: { api: BinnacleApi }) {
     setSelectedWorktreeId(target.worktreeId);
     if (target.kind === 'session') setActiveSessionId(target.sessionId);
     else setGateExpanded(true);
+    setPanelTab((shown) => panelTabAfterNotice(shown, target));
   }, []);
 
   useEffect(() => {
@@ -196,7 +210,10 @@ export function App({ api }: { api: BinnacleApi }) {
     const worktreeIds = projects.flatMap((project) => project.worktrees.map((worktree) => worktree.id));
     const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
     const tabIndex = tabIndexOf(command);
-    if (tabIndex !== null) {
+    const requestedSheet = sheetRequestedBy(command);
+    if (requestedSheet === 'keel-setup') setKeelSheetRequested(true);
+    else if (requestedSheet === 'preferences') setPreferencesRequested(true);
+    else if (tabIndex !== null) {
       const tab = tabs[tabIndex];
       if (tab) setActiveSessionId(tab.id);
     } else if (command === 'toggle-diff') setDiffOpen((open) => !open);
@@ -206,7 +223,6 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
     else if (command === 'command-palette') setPaletteOpen(true);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
-    else if (command === 'open-keel-setup') setKeelSheetRequested(true);
     else {
       const next = neighborId(worktreeIds, selectedWorktreeId, command === 'next-worktree' ? 1 : -1);
       if (next !== null) selectWorktree(next);
@@ -269,6 +285,7 @@ export function App({ api }: { api: BinnacleApi }) {
     async (sessionId: string) => {
       setSessions((current) => withoutSession(current, sessionId));
       setChatItems(({ [sessionId]: _closed, ...rest }) => rest);
+      setDeliveries(({ [sessionId]: _closed, ...rest }) => rest);
       router.forget(sessionId);
       await api.closeSession(sessionId);
     },
@@ -300,6 +317,12 @@ export function App({ api }: { api: BinnacleApi }) {
     (keelSheetRequested || (!keelSetup.dismissed && (keelSetup.firstRun || keelSetup.missing)))
       ? keelSetup
       : null;
+  const preferences = snapshot?.preferences ?? DEFAULT_PREFERENCES;
+  const showPreferencesSheet = preferencesSheetOpen({
+    requested: preferencesRequested,
+    dataDirsConfirmed: snapshot?.firstLaunch.dataDirsConfirmed ?? false,
+    anotherSheetOpen: pluginDirsSheetOpen || credentialHelperSheetOpen || Boolean(keelSheetView) || sheet !== null,
+  });
   const dismissKeelSheet = () => {
     setKeelSheetRequested(false);
     void api.dismissKeelSetup();
@@ -340,20 +363,39 @@ export function App({ api }: { api: BinnacleApi }) {
     />
   );
 
-  const gatePanel = (
-    <GatePanel
-      worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
-      view={selectedGate}
-      openSessions={sessions}
-      onJumpToSession={setActiveSessionId}
-      onClose={mode === 'full' ? undefined : () => setGateExpanded(false)}
-    />
-  );
+  const panelTabs = <PanelTabs active={panelTab} onSelect={setPanelTab} />;
+  const closePanel = mode === 'full' ? undefined : () => setGateExpanded(false);
+  const gatePanel =
+    panelTab === 'gate' ? (
+      <GatePanel
+        worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+        view={selectedGate}
+        openSessions={sessions}
+        onJumpToSession={setActiveSessionId}
+        tabs={panelTabs}
+        onClose={closePanel}
+      />
+    ) : (
+      <DeliveryPanel
+        worktreeId={selectedWorktreeId}
+        worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+        view={selectedGate}
+        sessions={sessions.filter((session) => session.worktreeId === selectedWorktreeId)}
+        activeSessionId={activeSessionId}
+        deliveries={deliveries}
+        queue={gate.queue}
+        tabs={panelTabs}
+        onJumpToSession={setActiveSessionId}
+        onOpenApproval={(chainId) => void openApproval(chainId)}
+        onClose={closePanel}
+      />
+    );
 
   if (missing.length > 0) {
     return (
       <div className="app-window">
         {titleBar}
+        <TooltipLayer />
         <SetupScreen missing={missing} />
       </div>
     );
@@ -362,6 +404,7 @@ export function App({ api }: { api: BinnacleApi }) {
   return (
     <div className="app-window">
       {titleBar}
+      <TooltipLayer />
       {snapshot && snapshot.loginShell.status !== 'reading' && !snapshot.firstLaunch.dataDirsConfirmed && (
         <DataDirsSheet loginShell={snapshot.loginShell} dataDirs={snapshot.dataDirs} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
       )}
@@ -381,6 +424,14 @@ export function App({ api }: { api: BinnacleApi }) {
           onCopy={() => api.copyKeelCommands()}
           onCheckAgain={() => api.checkKeel().then((view) => setSnapshot((current) => (current ? { ...current, keelSetup: view } : current)))}
           onDismiss={dismissKeelSheet}
+        />
+      )}
+      {showPreferencesSheet && (
+        <PreferencesSheet
+          preferences={preferences}
+          binaries={snapshot?.binaries ?? []}
+          onChange={(patch) => void api.setPreferences(patch)}
+          onDismiss={() => setPreferencesRequested(false)}
         />
       )}
       {credentialHelperSheetOpen && pendingCredentialHelper && (
@@ -470,6 +521,7 @@ export function App({ api }: { api: BinnacleApi }) {
             chatItems={chatItems}
             activeSessionId={activeSessionId}
             sessionCap={snapshot?.sessionCap ?? 0}
+            preferences={preferences}
             createError={createError}
             newSessionSignal={newSessionSignal}
             newChatSignal={newChatSignal}

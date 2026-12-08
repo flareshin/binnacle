@@ -23,6 +23,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'plugin-dirs:confirm',
     'credential-helper:confirm',
     'ui:pane-width',
+    'ui:preferences',
     'keel-setup:check',
     'keel-setup:install',
     'keel-setup:update',
@@ -37,6 +38,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'worktree:files',
     'chat:create',
     'chat:items',
+    'chat:delivery',
     'chat:send',
     'chat:stop',
     'chat:set-model',
@@ -53,6 +55,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'notice:banner',
     'notice:focus',
     'chat:item',
+    'chat:delivery-changed',
   ]);
   for (const channel of channels) assert.doesNotMatch(channel, /approve|push|merge|exec|shell|spawn|env/);
 });

@@ -9,6 +9,8 @@ export const PERMISSION_RESOLUTION_TEXT: Record<PermissionResolution, string> = 
   cancelled: 'Cancelled: the turn stopped',
 };
 
+export const CHAT_PERMISSION_MODE = 'default';
+
 export const QUESTION_HEADER = 'Question from Claude';
 export const BLOCKED_HEADER = 'BLOCKED BY KEEL · read-only';
 export const TOOL_OUTPUT_PREVIEW_LINES = 200;

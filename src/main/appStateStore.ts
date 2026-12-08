@@ -2,6 +2,7 @@ import path from 'node:path';
 import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type SessionKind } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
 import { isSessionId } from './ipcArgs.ts';
+import { DEFAULT_PREFERENCES, preferencesFromStored, type Preferences } from '../shared/preferences.ts';
 import { readJsonFile, writeJsonFileAtomic } from './jsonFile.ts';
 import type { OpenTabs } from './sessionManager.ts';
 import { isCredentialHelperKey, type PinnedCredentialHelper } from './settingsEnv.ts';
@@ -36,6 +37,7 @@ export interface AppState {
   paneWidths: StoredPaneWidths;
   keelSetupSeen: boolean;
   openSessions: OpenSessionRecord[];
+  preferences: Preferences;
 }
 
 const EMPTY_STATE: AppState = {
@@ -48,6 +50,7 @@ const EMPTY_STATE: AppState = {
   paneWidths: { ...DEFAULT_PANE_WIDTHS },
   keelSetupSeen: false,
   openSessions: [],
+  preferences: { ...DEFAULT_PREFERENCES },
 };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -142,6 +145,11 @@ export class AppStateStore {
     this.#save();
   }
 
+  setPreferences(preferences: Preferences): void {
+    this.#state.preferences = { ...preferences };
+    this.#save();
+  }
+
   markKeelSetupSeen(): void {
     if (this.#state.keelSetupSeen) return;
     this.#state.keelSetupSeen = true;
@@ -200,6 +208,7 @@ function parseState(stored: unknown): AppState {
     paneWidths: parsePaneWidths(raw.paneWidths),
     keelSetupSeen: raw.keelSetupSeen === true,
     openSessions: Array.isArray(raw.openSessions) ? raw.openSessions.filter(isOpenSessionRecord).slice(-MAX_OPEN_SESSION_RECORDS) : [],
+    preferences: preferencesFromStored(raw.preferences),
   };
 }
 

@@ -1,11 +1,13 @@
 import type { ChatAuth } from './auth.ts';
 import type { WorktreeFiles } from './worktreeFiles.ts';
 import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice } from './chat.ts';
+import type { SessionDelivery } from './delivery.ts';
 import type { DiffSummary, FileDiff } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
 import type { MenuCommand } from './menu.ts';
 import type { PaneSide, StoredPaneWidths } from './paneWidths.ts';
+import type { Preferences, PreferencesPatch } from './preferences.ts';
 import type { Notice, NoticeTarget } from './notice.ts';
 
 export const INVOKE_CHANNELS = {
@@ -26,6 +28,7 @@ export const INVOKE_CHANNELS = {
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
   setPaneWidth: 'ui:pane-width',
+  setPreferences: 'ui:preferences',
   checkKeel: 'keel-setup:check',
   installKeel: 'keel-setup:install',
   updateKeel: 'keel-setup:update',
@@ -40,6 +43,7 @@ export const INVOKE_CHANNELS = {
   worktreeFiles: 'worktree:files',
   createChat: 'chat:create',
   chatItems: 'chat:items',
+  chatDelivery: 'chat:delivery',
   chatSend: 'chat:send',
   chatStop: 'chat:stop',
   chatSetModel: 'chat:set-model',
@@ -62,6 +66,7 @@ export const EVENT_CHANNELS = {
   noticeBanner: 'notice:banner',
   noticeFocus: 'notice:focus',
   chatItem: 'chat:item',
+  chatDeliveryChanged: 'chat:delivery-changed',
 } as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
@@ -188,6 +193,7 @@ export interface AppSnapshot {
   sessions: SessionView[];
   sessionCap: number;
   paneWidths: StoredPaneWidths;
+  preferences: Preferences;
   keelSetup: KeelSetupView;
 }
 
@@ -259,6 +265,7 @@ export interface BinnacleApi {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
+  setPreferences(patch: PreferencesPatch): Promise<boolean>;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
   updateKeel(): Promise<KeelInstallResult>;
@@ -273,6 +280,7 @@ export interface BinnacleApi {
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): Promise<ChatItem[]>;
+  chatDelivery(sessionId: string): Promise<SessionDelivery>;
   chatSend(sessionId: string, text: string, images: ChatImage[]): Promise<boolean>;
   chatStop(sessionId: string): Promise<void>;
   chatSetModel(sessionId: string, model: string | null): Promise<boolean>;
@@ -280,6 +288,7 @@ export interface BinnacleApi {
   chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): Promise<boolean>;
   chatAnswer(sessionId: string, itemId: string, answers: string[]): Promise<boolean>;
   onChatItem(listener: (sessionId: string, item: ChatItem) => void): () => void;
+  onChatDelivery(listener: (sessionId: string, delivery: SessionDelivery) => void): () => void;
   sendInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
   onSessionData(listener: (sessionId: string, data: string) => void): () => void;

@@ -10,6 +10,7 @@ export const MENU_ITEMS = {
   'focus-terminal': { label: 'Focus Terminal', accelerator: 'CmdOrCtrl+L' },
   'previous-worktree': { label: 'Previous Worktree', accelerator: 'CmdOrCtrl+Alt+Up' },
   'next-worktree': { label: 'Next Worktree', accelerator: 'CmdOrCtrl+Alt+Down' },
+  'open-preferences': { label: 'Settings…', accelerator: 'CmdOrCtrl+,' },
   'open-keel-setup': { label: 'keel Setup and Updates…', accelerator: null },
 } as const satisfies Record<string, { label: string; accelerator: string | null }>;
 
@@ -43,3 +44,9 @@ export function tabIndexOf(command: MenuCommand): number | null {
 
 export const THEME_CHOICES = ['system', 'light', 'dark'] as const;
 export type ThemeChoice = (typeof THEME_CHOICES)[number];
+
+export const THEME_LABELS: Record<ThemeChoice, string> = { system: 'Follow System', light: 'Light', dark: 'Dark' };
+
+export function isThemeChoice(value: unknown): value is ThemeChoice {
+  return typeof value === 'string' && (THEME_CHOICES as readonly string[]).includes(value);
+}

@@ -18,7 +18,9 @@ import type {
 } from '../shared/ipc.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
+import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
+import type { PreferencesPatch } from '../shared/preferences.ts';
 import { changedFilesMessage } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
@@ -34,7 +36,7 @@ import { NOT_RESUMABLE_ERROR, SESSION_CAP, type SessionManager } from './session
 import { startSession } from './sessionStart.ts';
 import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
-import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
+import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree, type PathExists } from './worktreeOps.ts';
 
@@ -69,6 +71,7 @@ export interface ControllerDeps {
   askOwner: AskOwner;
   savedSessions: SavedSessions | null;
   openInMacOs: (argv: readonly string[]) => Promise<CommandRun>;
+  applyTheme: (choice: ThemeChoice) => void;
 }
 
 export class AppController {
@@ -94,6 +97,7 @@ export class AppController {
       sessions: sessions.views(),
       sessionCap: SESSION_CAP,
       paneWidths: this.#deps.appState.state().paneWidths,
+      preferences: this.#deps.appState.state().preferences,
       keelSetup: this.#deps.keelSetup.view(),
     };
   }
@@ -366,6 +370,20 @@ export class AppController {
     return true;
   }
 
+  setPreferences(patch: PreferencesPatch): boolean {
+    const { appState, applyTheme, log, notifyChanged } = this.#deps;
+    const preferences = { ...appState.state().preferences, ...patch };
+    appState.setPreferences(preferences);
+    applyTheme(preferences.theme);
+    log('ui.preferences', { ...patch });
+    notifyChanged();
+    return true;
+  }
+
+  setTheme(choice: ThemeChoice): void {
+    this.setPreferences({ theme: choice });
+  }
+
   settingsPolicy(): SettingsPolicy {
     const state = this.#deps.appState.state();
     return { userFiles: this.#userSettingsFiles(), confirmedPluginDirs: state.confirmedPluginDirs, confirmedCredentialHelpers: state.confirmedCredentialHelpers };
@@ -379,6 +397,10 @@ export class AppController {
   #pluginDirs(): PluginDirsView {
     const finding = scanSettings(this.#userSettingsFiles(), this.settingsPolicy());
     return { pending: finding?.kind === 'plugin_dirs_unconfirmed' ? { file: finding.file, value: finding.value } : null };
+  }
+
+  permissionPromptsDeniedIn(): string | null {
+    return permissionPromptsDeniedIn(this.#userSettingsFiles());
   }
 
   #userSettingsFiles(): string[] {

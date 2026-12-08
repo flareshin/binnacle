@@ -97,6 +97,16 @@ export function pendingCredentialHelper(userFiles: readonly string[], policy: Se
   return null;
 }
 
+export function permissionPromptsDeniedIn(userFiles: readonly string[], read: ReadSettingsText = readSettingsText): string | null {
+  for (const file of userFiles) {
+    const parsed = parsedSettings(file, read);
+    if (parsed.kind !== 'parsed') continue;
+    const permissions = parsed.settings.permissions;
+    if (isPlainObject(permissions) && permissions.denyInsteadOfPrompting === true) return file;
+  }
+  return null;
+}
+
 export const KEEL_PLUGIN_ID = 'keel@keel';
 
 export function keelPluginEnabled(file: string, read: ReadSettingsText = readSettingsText): boolean {

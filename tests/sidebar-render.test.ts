@@ -44,7 +44,7 @@ function render(worktreeTitles: WorktreeTitles): string {
 
 test('a worktree row shows its Claude session title under the branch name and reads it last, named as a session title', () => {
   const html = render({ w2: 'keel 업데이트 연동' });
-  assert.match(html, /<span class="wt-title" title="keel 업데이트 연동">keel 업데이트 연동<\/span>/);
+  assert.match(html, /<span class="wt-title" data-tip="keel 업데이트 연동">keel 업데이트 연동<\/span>/);
   assert.match(html, /aria-label="claude\/modest-bose-26d946, [^",]+, [^",]+, session title: keel 업데이트 연동"/);
   assert.equal(html.match(/class="wt-title"/g)?.length, 1);
 });

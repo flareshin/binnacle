@@ -1,8 +1,8 @@
 import type { HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
-export const CHAT_PERMISSION_MODE = 'default';
 export const BACKGROUND_WAIT_CEILING_ENV = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS';
 export const UNREADABLE_TOOL_CALL = 'binnacle could not read this tool call, so it was not shown and not allowed.';
 const OWNER_ANSWER_TIMEOUT_SECONDS = 24 * 60 * 60;
@@ -14,6 +14,7 @@ export interface OwnerAsk {
 }
 
 export type AskOwner = (tool: string, input: Record<string, unknown>, ask: OwnerAsk) => Promise<PermissionResult>;
+const TASK_LIST_TOOLS_ENV = 'CLAUDE_CODE_ENABLE_TODO_TOOLS';
 
 export interface ChatQueryRequest {
   sessionId: string;
@@ -34,7 +35,7 @@ export function chatQueryOptions(request: ChatQueryRequest): Options {
     cwd: request.cwd,
     ...(request.resume ? { resume: request.sessionId } : { sessionId: request.sessionId }),
     pathToClaudeCodeExecutable: request.claudePath,
-    env: { ...request.env, [BACKGROUND_WAIT_CEILING_ENV]: '0' },
+    env: { ...request.env, [BACKGROUND_WAIT_CEILING_ENV]: '0', [TASK_LIST_TOOLS_ENV]: '1' },
     systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
     settingSources: [...CHAT_SETTING_SOURCES],
     permissionMode: CHAT_PERMISSION_MODE,

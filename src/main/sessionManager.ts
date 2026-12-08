@@ -1,5 +1,6 @@
 import type { ChatAuth } from '../shared/auth.ts';
 import type { ChatControls, ChatItem, ChatUsage } from '../shared/chat.ts';
+import type { SessionDelivery } from '../shared/delivery.ts';
 import type { CreateSessionResult, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
@@ -61,6 +62,7 @@ export interface SessionEvents {
   chatAuth?(sessionId: string): void;
   chatControls?(sessionId: string): void;
   chatUsage?(sessionId: string): void;
+  chatDelivery?(sessionId: string, delivery: SessionDelivery): void;
   permissionsOrHooksChanged?(sessionId: string, file: string): void;
 }
 
@@ -226,6 +228,7 @@ export class SessionManager {
         auth: (auth) => this.#handleChatAuth(id, auth),
         controls: (controls) => this.#handleChatControls(id, controls),
         usage: (usage) => this.#handleChatUsage(id, usage),
+        delivery: (delivery) => this.#events.chatDelivery?.(id, delivery),
       },
     );
     this.#watchSettings(id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });

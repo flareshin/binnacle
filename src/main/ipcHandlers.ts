@@ -1,9 +1,11 @@
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice } from '../shared/chat.ts';
+import { EMPTY_DELIVERY, type SessionDelivery } from '../shared/delivery.ts';
 import type { DiffSummary, FileDiff } from '../shared/diff.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import { isPaneSide, isStoredPaneWidth, type PaneSide } from '../shared/paneWidths.ts';
+import { isPreferencesPatch, type PreferencesPatch } from '../shared/preferences.ts';
 import {
   INVOKE_CHANNELS,
   SEND_CHANNELS,
@@ -59,6 +61,7 @@ export interface AppServices {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
+  setPreferences(patch: PreferencesPatch): boolean;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
   updateKeel(): Promise<KeelInstallResult>;
@@ -73,6 +76,7 @@ export interface AppServices {
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): ChatItem[];
+  chatDelivery(sessionId: string): SessionDelivery;
   chatSend(sessionId: string, text: string, images: ChatImage[]): boolean;
   chatStop(sessionId: string): Promise<void>;
   chatSetModel(sessionId: string, model: string | null): Promise<boolean>;
@@ -152,6 +156,7 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.confirmPluginDirs, () => services.confirmPluginDirs());
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
+  handle(INVOKE_CHANNELS.setPreferences, (patch) => isPreferencesPatch(patch) && services.setPreferences(patch));
   handle(INVOKE_CHANNELS.checkKeel, () => services.checkKeel());
   handle(INVOKE_CHANNELS.installKeel, () => services.installKeel());
   handle(INVOKE_CHANNELS.updateKeel, () => services.updateKeel());
@@ -189,6 +194,7 @@ export function registerIpc(
     return services.createChat(worktreeId);
   });
   handle(INVOKE_CHANNELS.chatItems, (sessionId) => (isSessionId(sessionId) ? services.chatItems(sessionId) : []));
+  handle(INVOKE_CHANNELS.chatDelivery, (sessionId) => (isSessionId(sessionId) ? services.chatDelivery(sessionId) : EMPTY_DELIVERY));
   handle(INVOKE_CHANNELS.chatSend, (sessionId, text, images = []) => isSessionId(sessionId) && isChatSend(text, images) && services.chatSend(sessionId, text as string, images as ChatImage[]));
   handle(INVOKE_CHANNELS.chatStop, async (sessionId) => {
     if (isSessionId(sessionId)) await services.chatStop(sessionId);

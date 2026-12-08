@@ -1,12 +1,10 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { MENU_ITEMS, TAB_SHORTCUT_COUNT, type MenuCommand, type NamedMenuCommand, type ThemeChoice } from '../shared/menu.ts';
+import { MENU_ITEMS, TAB_SHORTCUT_COUNT, THEME_LABELS, type MenuCommand, type NamedMenuCommand, type ThemeChoice } from '../shared/menu.ts';
 
 export interface AppMenuActions {
   send(command: MenuCommand): void;
   setTheme(choice: ThemeChoice): void;
 }
-
-const THEME_LABELS: Record<ThemeChoice, string> = { system: 'Follow System', light: 'Light', dark: 'Dark' };
 
 export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): MenuItemConstructorOptions[] {
   const command = (name: NamedMenuCommand): MenuItemConstructorOptions => {
@@ -26,6 +24,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): Me
       submenu: [
         { role: 'about' },
         { type: 'separator' },
+        command('open-preferences'),
         command('open-keel-setup'),
         { type: 'separator' },
         { role: 'hide' },

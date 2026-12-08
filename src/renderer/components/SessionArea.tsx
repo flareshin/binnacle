@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react';
+import { tip } from './Tooltip.tsx';
 import type { ChatItem } from '../../shared/chat.ts';
 import { WORKTREE_OPENER_LABELS, WORKTREE_OPENERS, type BinnacleApi, type SessionKind, type SessionView, type StartRefusal, type WorktreeOpener } from '../../shared/ipc.ts';
+import type { Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { spawnSize, type TerminalSize } from '../state/sessionList.ts';
 import { canCreateSession, isLiveSession, sessionTabMark } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
+import { terminalAppearance } from '../terminal/appearance.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
 import { NewSessionMenu } from './NewSessionMenu.tsx';
@@ -20,6 +23,7 @@ interface SessionAreaProps {
   chatItems: Record<string, ChatItem[]>;
   activeSessionId: string | null;
   sessionCap: number;
+  preferences: Preferences;
   createError: string | null;
   newSessionSignal: number;
   newChatSignal: number;
@@ -41,12 +45,12 @@ export function SessionArea(props: SessionAreaProps) {
   const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
   const measureRef = useRef<HTMLDivElement>(null);
   const create = (kind: SessionKind) => {
-    const measured = kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current) : undefined;
+    const measured = kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
     props.onCreateSession(kind, spawnSize(measured));
   };
   const createAtFittedSize = () => create('terminal');
   const resume = (session: SessionView) => {
-    const measured = session.kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current) : undefined;
+    const measured = session.kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
     props.onResumeSession(session.id, spawnSize(measured));
   };
   const createFromShortcut = useRef(createAtFittedSize);
@@ -99,7 +103,7 @@ export function SessionArea(props: SessionAreaProps) {
             return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={session.resumable === true} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} />;
           }
           return (
-            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={session.resumable === true} onResume={() => resume(session)} visible={visible} focusSignal={props.focusSignal} />
+            <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={session.resumable === true} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} />
           );
         })}
       </div>
@@ -120,13 +124,13 @@ function SessionTab({ session, active, onSelect, onClose }: SessionTabProps) {
     <span className={`session-tab ${active ? 'active' : ''} phase-${session.state.phase}`}>
       <button type="button" role="tab" aria-selected={active} aria-label={`${session.label}, ${mark.label}`} onClick={onSelect}>
         <span className={`tab-kind tab-kind-${session.kind}`} aria-hidden="true">{session.kind === 'chat' ? '💬' : '>_'}</span>
-        <span className="tab-mark" title={mark.label} aria-hidden="true">
+        <span className="tab-mark" {...tip(mark.label)} aria-hidden="true">
           {mark.mark || mark.label}
         </span>
         {session.state.phase === 'waiting' && session.state.estimated && <span className="tab-estimated">(estimated)</span>}
         <span>{session.label}</span>
       </button>
-      <button type="button" className="tab-close" aria-label={`Close ${session.label}`} title="Close" onClick={onClose}>
+      <button type="button" className="tab-close" aria-label={`Close ${session.label}`} {...tip('Close')} onClick={onClose}>
         ×
       </button>
     </span>

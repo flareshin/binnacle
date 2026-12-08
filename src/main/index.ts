@@ -15,9 +15,11 @@ import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
 import { KeelUpdateNotices, VerdictNotices, WaitingNotices } from './notices.ts';
-import { openApprovalDialog, type ApprovalDialogOptions } from './approvalDialog.ts';
-import type { AskOwner } from './ownerConfirm.ts';
-import { ownerConfirmWindows } from './ownerConfirmWindow.ts';
+import appCss from '../renderer/styles/app.css?raw';
+import { openApprovalDialog } from './approvalDialog.ts';
+import { askInOwnerWindow } from './ownerWindow.ts';
+import { openOwnerWindow } from './ownerWindowElectron.ts';
+import type { OwnerWindowOptions } from './ownerWindowPage.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
@@ -46,7 +48,7 @@ import { ProjectRegistry } from './projects.ts';
 import { ProjectStore } from './projectStore.ts';
 import { beforeQuitHandler } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
-import { servicesWhileStarting, type StartedApp } from './startup.ts';
+import { loadAppState, servicesWhileStarting, themeChoiceSaver, type StartedApp } from './startup.ts';
 import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, keelPluginEnabled, projectSettingsFiles, watchSettings, type SettingsPolicy } from './settingsEnv.ts';
 import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './smoke.ts';
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
@@ -79,7 +81,7 @@ async function main(): Promise<void> {
   window.on('closed', () => {
     window = null;
   });
-  const setTheme = installAppMenu(() => window, log);
+  const applyTheme = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice));
   const noticeCenter = new NoticeCenter({
     supported: () => Notification.isSupported(),
     create: electronNotice,
@@ -87,13 +89,14 @@ async function main(): Promise<void> {
     focus: (target) => focusNoticeTarget(window, target),
     log,
   });
-  const starting = startServices(dataDir, log, () => window, noticeCenter);
+  const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme);
+  const saveThemeChoice = themeChoiceSaver(starting, applyTheme);
   const services = servicesWhileStarting(starting, {
     isPackaged: app.isPackaged,
     metrics: (roots) => readMetrics(roots),
     pickFolder: () => pickFolder(window),
     quit: () => app.quit(),
-    openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showMessageBox: (options) => showMessageBox(window, options), log }, chainId),
+    openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showOwnerWindow: (options) => askOwner(window, options, log), log }, chainId),
   });
   registerIpc(ipcMain as unknown as IpcMainLike, isAppFrame, services, log);
   app.on('window-all-closed', () => app.quit());
@@ -107,7 +110,7 @@ async function main(): Promise<void> {
     log('app.start_failed', { message: error instanceof Error ? error.message : String(error) });
     return;
   }
-  const { runtime, sessions, gate, controller, smokeOutput, askOwner } = started;
+  const { runtime, sessions, gate, controller, smokeOutput } = started;
   log('app.services_ready', {});
   await controller.checkKeel();
   window?.webContents.send(EVENT_CHANNELS.appChanged);
@@ -120,7 +123,7 @@ async function main(): Promise<void> {
 
   await probeClaude(runtime, log);
   if (smoke && SMOKE_PATH_ENABLED) {
-    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme, askOwner, metrics: () => services.metrics(), quit: () => app.quit() });
+    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme: applyTheme, metrics: () => services.metrics(), quit: () => app.quit() });
   }
   else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
 }
@@ -133,13 +136,17 @@ interface Services extends StartedApp {
   diff: DiffReader;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   smokeOutput: SmokeOutput;
-  askOwner: AskOwner;
 }
 
-async function startServices(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, noticeCenter: NoticeCenter): Promise<Services> {
+async function startServices(
+  dataDir: string,
+  log: Logger,
+  currentWindow: () => BrowserWindow | null,
+  noticeCenter: NoticeCenter,
+  applyTheme: (choice: ThemeChoice) => void,
+): Promise<Services> {
   const appState = new AppStateStore(dataDir);
-  const stateLoad = appState.load();
-  if (!stateLoad.ok) log('state.load_failed', { file: appState.file, error: stateLoad.error });
+  loadAppState(appState, applyTheme, log);
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
   const runtime = await prepareRuntime(log);
@@ -169,10 +176,11 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
       },
       ...(restoresSessions ? { openTabs: openTabsIn(appState) } : {}),
       startChat: (request, events) =>
-        new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId) }, events, request),
+        new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId), permissionPromptsDeniedIn: () => controller.permissionPromptsDeniedIn() }, events, request),
     },
     {
       chatItem: (sessionId, item) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatItem, sessionId, item),
+      chatDelivery: (sessionId, delivery) => currentWindow()?.webContents.send(EVENT_CHANNELS.chatDeliveryChanged, sessionId, delivery),
       chatAuth: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
       chatControls: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
       chatUsage: () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged),
@@ -207,6 +215,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
   const notifyChanged = () => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
   const keelSetup = new KeelSetup({
     isPackaged: app.isPackaged,
+    now: () => new Date(),
     probe: () =>
       detectKeel({
         home: runtime.host.home,
@@ -234,7 +243,6 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     log,
     notifyChanged,
   });
-  const askOwner = ownerConfirmWindows({ parentWindow: currentWindow, log });
   const controller: AppController = new AppController({
     isPackaged: app.isPackaged,
     runtime,
@@ -250,7 +258,8 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     log,
     notifyChanged,
     now: () => new Date(),
-    askOwner,
+    askOwner: (options) => askOwner(currentWindow(), options, log),
+    applyTheme,
     savedSessions: restoresSessions ? sdkSavedSessions : null,
     openInMacOs: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),
   });
@@ -288,7 +297,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     log,
   });
   const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
-  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput, askOwner };
+  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput };
 }
 
 async function readSessionDenies(runtime: Runtime, sessionId: string): Promise<SessionDeny[]> {
@@ -303,26 +312,26 @@ async function readMetrics(roots: SessionRoot[]): Promise<AppMetrics> {
   return memoryReport(metrics, await agentMemoryReader.read(roots));
 }
 
-function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger): (choice: ThemeChoice) => void {
+function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, onThemeChosen: (choice: ThemeChoice) => void): (choice: ThemeChoice) => void {
   let theme: ThemeChoice = 'system';
   const install = () => {
     const template = appMenuTemplate(
       {
         send: (command) => currentWindow()?.webContents.send(EVENT_CHANNELS.menuCommand, command),
-        setTheme,
+        setTheme: onThemeChosen,
       },
       theme,
     );
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   };
-  function setTheme(choice: ThemeChoice): void {
+  function applyTheme(choice: ThemeChoice): void {
     theme = choice;
     nativeTheme.themeSource = choice;
     log('theme.set', { choice, darkColors: nativeTheme.shouldUseDarkColors });
     install();
   }
   install();
-  return setTheme;
+  return applyTheme;
 }
 
 function electronNotice(text: string): NativeNotice {
@@ -344,8 +353,8 @@ function focusNoticeTarget(window: BrowserWindow | null, target: NoticeTarget): 
   window.webContents.send(EVENT_CHANNELS.noticeFocus, target);
 }
 
-function showMessageBox(window: BrowserWindow | null, options: ApprovalDialogOptions): Promise<unknown> {
-  return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
+function askOwner(parent: BrowserWindow | null, options: OwnerWindowOptions, log: Logger): Promise<number> {
+  return askInOwnerWindow({ appCss, open: (page) => openOwnerWindow(parent, page), log }, options);
 }
 
 async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pid: number, sessionId: string, log: Logger): Promise<void> {

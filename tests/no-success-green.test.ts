@@ -23,16 +23,50 @@ function hue(hex: string): { hue: number; saturation: number } {
   return { hue: (sector * 60 + 360) % 360, saturation };
 }
 
-test('no renderer color is a saturated green', () => {
+const GREEN_TOKEN_DECLARATION = /^ {2}--green: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);\n/m;
+const GREEN_TOKEN_USE = 'var(--green)';
+const MEASURED_STATE_RULE = {
+  selectors: [".keel-check[data-state='pass'] .keel-check-mark", ".keel-check[data-state='pass'] .keel-check-state"],
+  declarations: 'color: var(--green);',
+};
+const MEASURED_STATE_COMPONENT = path.join(RENDERER_DIR, 'components/KeelSetupSheet.tsx');
+const MEASURED_STATE_CLASS = /\bkeel-check\b/;
+
+function isSaturatedGreen(color: string): boolean {
+  const { hue: degrees, saturation } = hue(color);
+  return degrees >= 80 && degrees <= 170 && saturation > 0.2;
+}
+
+function rulesUsingGreen(css: string): Array<{ selectors: string[]; declarations: string }> {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , declarations]) => declarations!.includes(GREEN_TOKEN_USE))
+    .map(([, selectors, declarations]) => ({ selectors: selectors!.split(',').map((selector) => selector.trim()), declarations: declarations!.trim() }));
+}
+
+test('the only saturated green in the renderer is the one green token', () => {
   const files = rendererFiles(['.css', '.ts', '.tsx']);
   assert.ok(files.length > 5);
+  let declarations = 0;
   for (const file of files) {
-    for (const [color] of readFileSync(file, 'utf8').matchAll(/#[0-9a-fA-F]{6}\b/g)) {
-      const { hue: degrees, saturation } = hue(color);
-      const green = degrees >= 80 && degrees <= 170 && saturation > 0.2;
-      assert.equal(green, false, `${color} in ${path.relative(RENDERER_DIR, file)}`);
+    const source = readFileSync(file, 'utf8');
+    declarations += source.match(new RegExp(GREEN_TOKEN_DECLARATION, 'gm'))?.length ?? 0;
+    const outsideToken = source.replace(GREEN_TOKEN_DECLARATION, '').replaceAll(GREEN_TOKEN_USE, '');
+    for (const [color] of outsideToken.matchAll(/#[0-9a-fA-F]{6}\b/g)) {
+      assert.equal(isSaturatedGreen(color), false, `${color} in ${path.relative(RENDERER_DIR, file)}`);
     }
-    assert.doesNotMatch(readFileSync(file, 'utf8'), /\b(green|emerald|lime)\b/i, file);
+    assert.doesNotMatch(outsideToken, /\b(green|emerald|lime)\b/i, file);
+  }
+  assert.equal(declarations, 1);
+});
+
+test('green is only the text color of the mark and the word of a passing keel setup check, and only the keel sheet renders those rows', () => {
+  const rules = rendererFiles(['.css']).flatMap((file) => rulesUsingGreen(readFileSync(file, 'utf8')));
+  assert.deepEqual(rules, [MEASURED_STATE_RULE]);
+  assert.match(readFileSync(MEASURED_STATE_COMPONENT, 'utf8'), MEASURED_STATE_CLASS);
+  for (const file of rendererFiles(['.ts', '.tsx'])) {
+    const source = readFileSync(file, 'utf8');
+    assert.doesNotMatch(source, /--green/, file);
+    if (file !== MEASURED_STATE_COMPONENT) assert.doesNotMatch(source, MEASURED_STATE_CLASS, file);
   }
 });
 

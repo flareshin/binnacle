@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { SessionKind } from '../../shared/ipc.ts';
+import { describedTip, tip } from './Tooltip.tsx';
 
 const MENU_NAME = 'New session';
 
@@ -23,7 +24,7 @@ export function NewSessionMenu({ allowed, refusedReason, onCreate, closeSignal }
 
   return (
     <>
-      <button type="button" className="new-tab-btn" disabled={!allowed} title={allowed ? MENU_NAME : refusedReason} aria-label={MENU_NAME} popoverTarget={menuId}>
+      <button type="button" className="new-tab-btn" disabled={!allowed} {...(allowed ? tip(MENU_NAME) : describedTip(refusedReason))} aria-label={MENU_NAME} popoverTarget={menuId}>
         +
       </button>
       <div id={menuId} ref={menuRef} popover="auto" className="new-session-menu" role="menu" aria-label={MENU_NAME}>

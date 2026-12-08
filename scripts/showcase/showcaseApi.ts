@@ -1,6 +1,7 @@
+import { EMPTY_DELIVERY } from '../../src/shared/delivery.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
 import { isMenuCommand } from '../../src/shared/menu.ts';
-import { BASES, CHAT_ITEMS, DIFF_SUMMARY, fileDiff, GATE, METRICS, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
+import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, GATE, METRICS, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 export const SHOWCASE_MENU_EVENT = 'showcase-menu';
 const AFTER_FIRST_SNAPSHOT_MS = 400;
@@ -40,6 +41,8 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     },
     onNoticeBanner: NO_SUBSCRIPTION,
     onChatItem: NO_SUBSCRIPTION,
+    chatDelivery: async (sessionId) => DELIVERIES[sessionId] ?? EMPTY_DELIVERY,
+    onChatDelivery: NO_SUBSCRIPTION,
     addProject: async () => ({ ok: false, error: 'Cancelled' }),
     createSession: async () => REFUSED,
     createChat: async () => REFUSED,
@@ -65,6 +68,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     chatPermission: async () => false,
     chatAnswer: async () => false,
     setPaneWidth: async () => true,
+    setPreferences: async () => true,
     checkKeel: async () => SNAPSHOT.keelSetup,
     quit: () => undefined,
     sendInput: () => undefined,

@@ -40,9 +40,9 @@ test('the new-session menu and its button share one name, and both items are dis
   const { NewSessionMenu } = await importTsx<{ NewSessionMenu: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/NewSessionMenu.tsx');
   const menu = (allowed: boolean) => renderToStaticMarkup(createElement(NewSessionMenu, { allowed, refusedReason: 'session cap reached', onCreate: () => {}, closeSignal: 0 }));
   assert.match(menu(true), /<div[^>]*role="menu"[^>]*aria-label="New session"/);
-  assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*title="New session"[^>]*aria-label="New session"/);
+  assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*data-tip="New session"[^>]*aria-label="New session"/);
   assert.deepEqual([...menu(true).matchAll(/role="menuitem" aria-label="([^"]*)"/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
-  assert.match(menu(false), /class="new-tab-btn" disabled="" title="session cap reached"/);
+  assert.match(menu(false), /class="new-tab-btn" disabled="" data-tip="session cap reached" aria-description="session cap reached"/);
   assert.equal([...menu(false).matchAll(/role="menuitem"[^>]*disabled=""/g)].length, 2);
 });
 

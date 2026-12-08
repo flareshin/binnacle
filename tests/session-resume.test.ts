@@ -214,8 +214,9 @@ test('a chat reports the usage of each finished turn, and the tab view carries t
       now: () => 0,
       log: () => {},
       readDenies: () => Promise.resolve([]),
+      permissionPromptsDeniedIn: () => null,
     },
-    { item: () => {}, state: () => {}, started: () => {}, auth: () => {}, usage: (usage) => usages.push(usage) },
+    { item: () => {}, state: () => {}, started: () => {}, auth: () => {}, delivery: () => {}, usage: (usage) => usages.push(usage) },
     { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' } },
   );
   query!.emit({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.25, modelUsage: { m: { inputTokens: 10, outputTokens: 4 } } });
@@ -359,8 +360,8 @@ test('a resumed chat does not show the earlier run\'s keel denies again, only th
   const items: ChatItem[] = [];
   let query: FakeQuery | null = null;
   const session = new ChatSession(
-    { startQuery: (prompt, request) => (query = new FakeQuery(prompt, request)), now: () => 0, log: () => {}, readDenies: () => Promise.resolve([...denies]) },
-    { item: (item) => items.push(item), state: () => {}, started: () => {}, auth: () => {} },
+    { startQuery: (prompt, request) => (query = new FakeQuery(prompt, request)), now: () => 0, log: () => {}, readDenies: () => Promise.resolve([...denies]), permissionPromptsDeniedIn: () => null },
+    { item: (item) => items.push(item), state: () => {}, started: () => {}, auth: () => {}, delivery: () => {} },
     { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' }, resume: { history: HISTORY } },
   );
   query!.emit({ type: 'result', subtype: 'success', is_error: false });

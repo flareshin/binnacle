@@ -27,7 +27,7 @@ Based on [SCREENS.md](SCREENS.md) and [DESIGN.md](DESIGN.md) v0.5. Rule numbers 
 
 ## 2. Visual System
 
-Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **The app has no success green** (Rule #3): no `✓` or green on gate data, the registry or the data directories. `✓` / `✗` appear only as tool-call results in chat, in neutral text color.
+Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **No claim about work is green** (Rule #3): no `✓` or green on gate data, the registry, the data directories or diffs, because the renderer is untrusted and a green mark there would read as proof that work passed or was approved. Green is allowed for one kind of claim only: a state of this machine that binnacle's main process measured itself. Today that is a passing keel setup check, where the mark and the word `pass` are green; the label stays neutral and the word always accompanies the color. The sheet shows `checked HH:MM` under the checks, since a measurement is true only as of its time. A healthy state adds no green chip or badge anywhere else. `tests/no-success-green.test.ts` lists every selector that may use the `green` token and fails on any other. `✓` / `✗` appear only as tool-call results in chat, in neutral text color.
 
 ### Color tokens (all text tokens ≥ 4.5:1, measured on the base background)
 
@@ -42,12 +42,13 @@ Dark and light themes, macOS native, `SF Pro Text` and `SF Mono`. **The app has 
 | gray | `#9CA3AF` (7.4:1) | `#59636E` (6.1:1) | `ungated`, `unknown` |
 | crimson | `#EF4444` (5.0:1) | `#B42318` (6.6:1) | blocked card, errors |
 | indigo | `#A5B4FC` (9.5:1) | `#4F46E5` (6.3:1) | question card |
+| green | `#3FB950` (7.4:1) | `#116329` (7.4:1) | a passing keel setup check, nothing else (Rule #3) |
 
 Minimum text size is `11px`. Opacity is never used to mute text; muted text uses `text-muted` at full opacity.
 
 ### Trust-tier visual grammar (Rule #4)
 
-None of the three tiers may look like proof, since the renderer is untrusted. None uses green.
+None of the three tiers may look like proof, since the renderer is untrusted. None uses green. The keel setup checks are outside the tiers: they state what binnacle measured on this machine, not what keel says about work.
 
 | Tier | What belongs here | Treatment |
 |---|---|---|
@@ -88,7 +89,7 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
 ### Approval queue (bottom of the sidebar)
 - Header: `Needs your approval in Terminal.app (N)`.
 - Entries are plain text rows (`repo  chain-id`). They have no button styling, no hover lift and no colored hover border; hover only underlines the chain id. A selected entry is never drawn as "done".
-- Clicking an entry opens the native approval dialog (§6).
+- Clicking an entry opens the approval window (§7).
 
 ---
 
@@ -175,9 +176,9 @@ Rows are grouped by trust tier and use words only:
 
 ---
 
-## 7. Required States & Native Dialogs
+## 7. Required States & Owner Windows
 
-All 10 states from SCREENS.md, plus the native surfaces:
+All 10 states from SCREENS.md, plus the surfaces main draws:
 
 1. **Session refused at start (forbidden `env`).**
    - A centered crimson-bordered panel replaces the empty canvas. It shows the settings file path (e.g. `.claude/settings.local.json`) and the variable (`NODE_OPTIONS`).
@@ -200,9 +201,10 @@ All 10 states from SCREENS.md, plus the native surfaces:
     - Empty queue: `Nothing needs your approval`.
     - Empty diff: `No changes against <base>`.
 
-Native surfaces (drawn by the main process, not the renderer):
-- **Confirm window** (plugin directories, credential helpers). A 560 by 520 window of binnacle's own, modal to the main window, with no script. Title, then amber-barred warning lines, a bordered list of File, Key and SHA-256 in mono, the value in a bordered mono box of its own (it wraps after each colon, can be selected, and scrolls inside the box; a field line scrolls inside three lines; a scrollbar is drawn whenever the content does not fit, not only while scrolling). Each space in a field or the value is a muted `␣` mark, a muted note, and the buttons right-aligned below a rule: `Not now` (focused) and `Use this value` (accent border), or `Close` alone when the value cannot be pinned. Same tokens as the app, in both themes.
-- **Approval dialog.** It shows the repos, the head verdict, the evidence id, the check to run first (`keel evidence show --root <id>`), the command to type in Terminal.app (`keel approve <id>`) and the Touch ID prompt text exactly as keel shows it: `approve merging review chain <id> in <repos>` (keel `lib/approver/keel-approve-signer.swift`). Its single button is `Close`; there is no Copy and no Run. Return and Escape both close it (`defaultId` and `cancelId` 0). It is a plain-text `showMessageBox` (message plus detail), so the design is its wording only: no color or monospace; only the system's bold message line.
+Tooltips: no element has a `title` attribute, so the system tooltip never shows. An element carries `data-tip`, and one `popover="hint"` element shows it as plain text below the trigger (above when there is no room) after a 500 ms hover or on keyboard focus. The tip lets clicks through, so one that lies over the next row never takes that row's click. A tip that is not the element's label or text is also its `aria-description`, except on the `*` mark inside an `aria-hidden` badge: the row's label names the badge without the mark, so the mark's caveat reaches pointer users only (as it did with `title`). The terminal's own scrollbar takes the same thumb color through the xterm theme.
+
+Surfaces drawn by the main process, not the renderer:
+- **Approval dialog.** It shows the repos, the head verdict, the evidence id, the check to run first (`keel evidence show --root <id>`), the command to type in Terminal.app (`keel approve <id>`) and the Touch ID prompt text exactly as keel shows it: `approve merging review chain <id> in <repos>` (keel `lib/approver/keel-approve-signer.swift`). Its single button is `Close`; there is no Copy and no Run. Escape closes it, and Return presses the focused button, which is `Close` when it opens (`defaultId` and `cancelId` 0). It opens in an owner window: a frameless modal window centred on the app window, in the app theme, drawn like a sheet: the sheet padding, the message as a sheet title, each fact as a `◇ key value` row (`kv-row`), each note as sheet text, and `btn-ui` buttons. Both buttons of a confirmation keep the neutral style, and the focused one is `Not now`. A value breaks after a space or a hyphen, and inside a longer run only when that run does not fit a line, so an id can break at one of its own hyphens but not between two letters; it keeps the spaces inside it, shows a space at its start or end escaped as `\u{0020}` with a warning, and is never cut; the rows and notes scroll while the buttons stay in view. A key takes at most half the row. The text cannot be selected. A credential or plugin-dirs confirmation uses the same window with an amber `needs your decision` badge beside the title, and the Close-only window for a value binnacle will not pin has an amber `action needed` badge there (the gate badge shape, `1px` amber border); no owner window has a coloured edge, because an edge alone would be state by color alone.
 - **External link confirm.** It shows the full URL before opening.
 - **Notifications.**
   - `feat-login: waiting for your input`
@@ -223,10 +225,11 @@ Native surfaces (drawn by the main process, not the renderer):
   - `⌘L` focus the input;
   - `⌘⇧D` toggle the diff;
   - `⌘⇧G` toggle the gate panel;
-  - `⌘⌥↑/↓` switch worktree.
+  - `⌘⌥↑/↓` switch worktree;
+  - `⌘,` open Settings.
 - **VoiceOver labels:**
   - worktree row: `feat-login, waiting for your input, gate: needs approval`; a session title is read last and named as one, after the real activity and gate state: `feat-login, waiting for your input, gate: needs approval, session title: Fix the login flow`;
   - badge: `gate: needs fixes`;
   - unverified value: `score 91, unverified`.
 - **No state by color alone.** Every badge has text, and every mark has a distinct shape.
-- **Reduce motion:** the working ring and the waiting pulse are static.
+- **Reduce motion:** the working ring, the waiting pulse and the Delivery tab's agent crabs are static.

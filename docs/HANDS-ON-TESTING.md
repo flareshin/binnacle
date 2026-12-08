@@ -1,0 +1,87 @@
+# Hands-on testing of the packaged app over CDP
+
+How to drive the built `binnacle.app` from a script when nobody can click it. Used on 2026-12-07 for a pass over the packaged build (launch, sheets, worktree list, terminal, chat, gate, diff, quit).
+
+All input here is synthetic. It proves what the renderer does with an event, not that a real mouse or keyboard reaches it.
+
+## Launch
+
+Build with `npm run package`, then start the bundle with its own profile and a debugging port bound to loopback:
+
+```bash
+open -g -n out/mac-arm64/binnacle.app --args --user-data-dir="$PROFILE" --remote-debugging-port=9333 --remote-debugging-address=127.0.0.1
+```
+
+- `$PROFILE` is an empty scratch folder outside the repo. A fresh one shows the first-run sheets; reuse it to test what persists.
+- To get a project without the native folder picker, write `projects.json` into the profile before launch: `{ "version": 1, "projects": [{ "root": "<absolute path of a scratch repo>" }] }`.
+- The fuses `RunAsNode` and `EnableNodeCliInspectArguments` are off, so Playwright's `_electron.launch` does not apply. The production bundle still accepts `--remote-debugging-port`; that is a finding, not a feature to rely on.
+
+## Drive
+
+Node's built-in `fetch` and `WebSocket` are enough; no dependency is needed.
+
+```js
+const PORT = 9333;
+const list = () => fetch(`http://127.0.0.1:${PORT}/json/list`).then(r => r.json()).catch(() => []);
+let pages = [];
+// The port answers a few seconds after `open` returns.
+for (let i = 0; i < 60 && pages.length === 0; i++) {
+  pages = (await list()).filter(t => t.type === 'page');
+  if (pages.length === 0) await new Promise(resolve => setTimeout(resolve, 250));
+}
+const ws = new WebSocket(pages.find(t => t.url.includes('index.html')).webSocketDebuggerUrl);
+await new Promise(resolve => (ws.onopen = resolve));
+
+let lastId = 0;
+const waiting = new Map();
+ws.onmessage = m => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d); waiting.delete(d.id); };
+const send = (method, params = {}) => new Promise(resolve => {
+  const id = ++lastId;
+  waiting.set(id, resolve);
+  setTimeout(() => waiting.delete(id) && resolve({ timeout: true }), 4000);
+  ws.send(JSON.stringify({ id, method, params }));
+});
+```
+
+| Need | CDP call |
+|---|---|
+| Read the screen | `Runtime.evaluate` with `document.body.innerText`, or `document.activeElement` for focus |
+| Click | find the element's centre with `getBoundingClientRect()`, then `Input.dispatchMouseEvent` `mouseMoved`, `mousePressed`, `mouseReleased` |
+| Type text | `Input.insertText` |
+| Press a key | `Input.dispatchKeyEvent` `keyDown` then `keyUp`, with `nativeVirtualKeyCode` set to the macOS key code (Escape 53, Tab 48, Enter 36, Space 49) |
+| Screenshot | `Page.captureScreenshot` |
+| Light or dark | `Emulation.setEmulatedMedia` with `prefers-color-scheme` |
+| Narrow window | `Emulation.setDeviceMetricsOverride` (1000 and 850 px cross the rail thresholds in `src/renderer/state/layout.ts`) |
+| Quit | `Browser.close` on the browser socket from `/json/version` |
+
+The owner-confirm sheet is its own page target (its URL contains `owner-confirm`); list the targets again after it opens.
+
+## What this cannot test
+
+- Native modality, the window close control, the native folder picker and the Close-only dialog.
+- Real window resize: Electron does not implement `Browser.getWindowForTarget`.
+- Menu shortcuts, so far. Key events for cmd+F, shift+cmd+P, cmd+comma, cmd+R, cmd+W, cmd+A and cmd+C had no visible effect in this pass; the cause is not established. Palette, find and preferences stayed untested, and cmd+Q was not sent.
+- IME input, VoiceOver, Gatekeeper and signing.
+
+## Traps
+
+- A call whose action closes the target window never gets a reply. Keep the per-call timeout.
+- Set `nativeVirtualKeyCode` to the macOS code. A batch sent with Windows codes did not behave as intended.
+- `~/Library/Logs/binnacle/main.log` is shared by every running instance and its lines carry no pid. Attribute lines by time, and close other instances first if you can.
+- Wait for one step to settle before the next. Overlapping steps made the early-press and typed-character checks inconclusive.
+- A macOS permission dialog is not part of the page. List on-screen windows owned by `UserNotificationCenter` (`CGWindowListCopyWindowInfo`) to see one. Only the person at the computer answers it.
+
+## When chat sits in "working"
+
+The tab shows no cause while its `claude` is blocked (before the first reply it also says "claude: sign-in not read yet"), so look outside the app.
+
+1. Read the session transcript in `~/.claude/projects/<project-slug>/<sessionId>.jsonl`. The gaps between `queue-operation`, `user`, the `UserPromptSubmit` attachment, `api-request` and `assistant` say which stage is slow. No file at all means `claude` stalled before the first prompt.
+2. Check for a pending macOS dialog. On 2026-12-07 the first chat message hung for over three minutes. The cause was reproduced after `tccutil reset SystemPolicyDocumentsFolder <bundle id>`: the chat stalled again behind "binnacle would like to access files in your Documents folder", and `sample <pid> 3` showed one thread of `claude` in `openat` for the whole sample. The user's settings added a folder under `~/Documents` and a prompt hook read notes there. After Allow the same message answered in 9 s.
+3. macOS asked again once, on the first launch after a rebuild changed the signature form (`linker-signed` with identifier `Electron` to a sealed ad-hoc signature with the bundle id). Later rebuilds and new paths did not ask. The mechanism is not established.
+4. Replay the same start outside the app: call the SDK's `query()` with the options from `src/main/chat/chatQuery.ts` plus `extraArgs: { 'debug-file': <path> }`. The debug log times each hooks module and the API's first byte. If the replay is as slow as the app, the cause is not binnacle. A 104 s answer on 2026-12-07 replayed the same way while the load average was above 250.
+
+## Cost and care
+
+- Every chat prompt is a paid turn. Use one short prompt per run and count them in the report.
+- Use a scratch project folder, deny any tool permission card, and never run a command the approval queue shows.
+- Quit with `Browser.close`, then check that no `binnacle` or session `claude` process is left.

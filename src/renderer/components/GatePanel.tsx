@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import { describedTip, tip } from './Tooltip.tsx';
 import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
 import { CHECKING_TEXT, clockTime, gateRowValue, MERGE_READINESS_TOOLTIP } from '../state/gateText.ts';
@@ -10,12 +11,14 @@ interface GatePanelProps {
   view: GateView | null;
   openSessions: SessionView[];
   onJumpToSession: (sessionId: string) => void;
+  tabs?: ReactNode;
   onClose?: () => void;
 }
 
-export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, onClose }: GatePanelProps) {
+export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, tabs, onClose }: GatePanelProps) {
   return (
     <aside className="gate-panel" aria-label="Gate" aria-busy={view?.checking ?? false}>
+      {tabs}
       <div className="gp-title-row">
         <div className="gp-section-title">{worktreeName ? `GATE · ${worktreeName}` : 'GATE'}</div>
         {onClose && (
@@ -93,7 +96,7 @@ function GitRows({ git }: { git: GitReading }) {
       {git.commits.length > 0 && (
         <ul className="gp-list gp-commits" aria-label="Recent commits">
           {git.commits.map((commit) => (
-            <li key={commit.hash} title={commit.committedAt}>
+            <li key={commit.hash} {...tip(commit.committedAt)}>
               <span className="mono">{commit.hash}</span> {commit.subject}
             </li>
           ))}
@@ -105,7 +108,7 @@ function GitRows({ git }: { git: GitReading }) {
 
 function GitTitle() {
   return (
-    <div className="gp-section-title" title="Read from the repo. Branch names and commit subjects are written by whoever committed, agents included.">
+    <div className="gp-section-title" {...describedTip('Read from the repo. Branch names and commit subjects are written by whoever committed, agents included.')}>
       GIT <span className="unverified-tag">unverified</span>
     </div>
   );
@@ -133,7 +136,7 @@ function EvidenceRows({ view }: { view: GateView }) {
         <Row
           label="tests"
           value={show.testsRecorded ? 'recorded' : 'none'}
-          title="Repo-level: keel evidence show lists tests evidence for this repo, not for this worktree's HEAD"
+          tip="Repo-level: keel evidence show lists tests evidence for this repo, not for this worktree's HEAD"
         />
       </div>
       {view.score !== null && (
@@ -167,7 +170,7 @@ function WhyNotReady({ reasons }: { reasons: ReadinessReason[] }) {
         {reasons.map((reason, index) => (
           <li key={index}>
             · {reason.ruleId} {reason.text}
-            <sup className="star" title={MERGE_READINESS_TOOLTIP}>
+            <sup className="star" {...describedTip(MERGE_READINESS_TOOLTIP)}>
               *
             </sup>
           </li>
@@ -182,7 +185,7 @@ function Denies({ denies, openSessions, onJumpToSession }: { denies: DenyReading
     <div className="gp-group">
       <div className="gp-section-title">RECENT DENIES</div>
       {denies.kind === 'unavailable' ? (
-        <div className="gp-detail" title={denies.reason}>
+        <div className="gp-detail" {...describedTip(denies.reason)}>
           denies not available yet
         </div>
       ) : denies.rows.length === 0 ? (
@@ -210,10 +213,10 @@ function Denies({ denies, openSessions, onJumpToSession }: { denies: DenyReading
   );
 }
 
-function Row({ label, value, title, mono, tone }: { label: string; value: ReactNode; title?: string; mono?: boolean; tone?: 'rose' }) {
+function Row({ label, value, tip, mono, tone }: { label: string; value: ReactNode; tip?: string; mono?: boolean; tone?: 'rose' }) {
   const checking = useContext(Checking);
   return (
-    <div className="gp-row" title={title}>
+    <div className="gp-row" {...(tip === undefined ? {} : describedTip(tip))}>
       <span className="gp-label">{label}</span>
       <span className={`gp-value${mono && !checking ? ' mono' : ''}${tone && !checking ? ` tone-${tone}` : ''}`}>{gateRowValue(value, checking)}</span>
     </div>

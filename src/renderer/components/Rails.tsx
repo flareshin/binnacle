@@ -1,4 +1,5 @@
 import { worktreeBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
+import { tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
@@ -20,7 +21,7 @@ export function SidebarRail({ projects, sessions, gates, keelLessBadge, queue, s
   const queueText = `Needs your approval in Terminal.app (${queue.length})`;
   return (
     <aside className="sidebar-rail" aria-label="Projects">
-      <button type="button" className="icon-btn" title="Add project" aria-label="Add project" onClick={onAddProject}>
+      <button type="button" className="icon-btn" {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
         +
       </button>
       <ul className="rail-list">
@@ -37,7 +38,7 @@ export function SidebarRail({ projects, sessions, gates, keelLessBadge, queue, s
                   className={`rail-row ${worktree.id === selectedWorktreeId ? 'selected' : ''}`}
                   aria-current={worktree.id === selectedWorktreeId}
                   aria-label={label}
-                  title={label}
+                  {...tip(label)}
                   onClick={() => onSelectWorktree(worktree.id)}
                 >
                   <span className={`act-mark act-${activityClass(activity.mark)}`} aria-hidden="true">
@@ -52,7 +53,7 @@ export function SidebarRail({ projects, sessions, gates, keelLessBadge, queue, s
           }),
         )}
       </ul>
-      <p className="rail-queue" title={queueText}>
+      <p className="rail-queue" {...tip(queueText)}>
         <span aria-hidden="true">NA {queue.length}</span>
         <span className="visually-hidden">{queueText}</span>
       </p>
@@ -72,7 +73,7 @@ export function GateRail({ view, keelLessBadge, expanded, onToggle }: GateRailPr
   const label = gateBadgeLabel(badge);
   return (
     <aside className="gate-rail" aria-label="Gate">
-      <button type="button" className="rail-toggle" aria-expanded={expanded} aria-label={`Gate panel, ${label}`} title={label} onClick={onToggle}>
+      <button type="button" className="rail-toggle" aria-expanded={expanded} aria-label={`Gate panel, ${label}`} {...tip(label)} onClick={onToggle}>
         <span aria-hidden="true">{expanded ? '›' : '‹'}</span>
         <span className="rail-code" aria-hidden="true">
           {badge === null ? '…' : GATE_BADGE_CODES[badge]}

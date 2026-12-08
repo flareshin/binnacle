@@ -82,7 +82,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
   - Header: "Needs your approval in Terminal.app (N)".
   - Each entry is a plain text row: repo and chain id. It is not a button, has no hover lift and no "done" look when selected.
   - auto_merge repos do not appear here, except as above while the registry row has changed.
-  - Clicking an entry opens the native approval dialog (§6). It never starts anything.
+  - Clicking an entry opens the approval window (§6). It never starts anything.
 
 ### 3. Session area (center)
 - **Tabs.** The tab bar shows the sessions of the selected worktree. `[+]` asks which kind to open: Agent terminal or Chat. At the right end, `Open in Terminal` and `Show in Finder` open the selected worktree's folder in macOS Terminal or Finder, outside the app.
@@ -105,6 +105,8 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 - Read-only.
 
 ### 5. Gate panel (right): the selected worktree
+The right panel has two tabs above its title, **Gate** and **Delivery** (§5a). A notice that points at the gate switches back to Gate.
+
 Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **Header:** the risk class, and whether the repo is gated (`gated yes`). An unregistered repo shows "ungated: this repo is not in keel's registry" and no evidence rows.
 - **Signed:** `signed approved` (key glyph), from `show`. Without it the row reads `signed not approved` in plain text, with no glyph.
@@ -116,8 +118,20 @@ Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **Registry:** `registry unchanged`, or a warning when the repo's registry row changed.
 - **Last read:** when keel was last read ("checked 10:43"). While reading, rows show "checking…".
 
+### 5a. Delivery tab (right): the selected worktree
+Rows use words for state, never `✓` or green, as on the Gate tab.
+- **Stages** (keel's judgment): one row each for Tests, Review, Approval and Push check, with a state word (`done`, `next`, `to do`, `failed`) and a detail (`recorded`, `PASS`, `waits for you`, `not ready`). Push check is keel's `check`, not a push: when it passes its detail is `push-ready*`, with the readiness star and tooltip. The first stage that is not done is bold. While keel is read the section shows "checking…"; an ungated repo and an unreadable `check` or `show` say so and draw no stages. A line under the rows says tests are repo-level.
+- **Needs you:** this worktree's sessions that wait for input or failed (clicking jumps to the tab), and its chains in the approval queue (clicking opens the approval window, §6). Empty: "nothing waits for you here".
+- **Sessions (N):** each session's mark, label and state; clicking jumps to its tab. A chat adds `plan 2/4 · <step>` and `agents 1 running of 3` in the unverified look.
+- **Plan** and **Agents (N)** of the active tab, each headed with the "unverified" mark because an agent wrote the text:
+  - Plan: one row per step with `done`, `now` or `to do`; the step in progress is bold.
+  - Agents: a pixel crab, the task description, then a muted line with the agent type, the model (`opus 5.5`) once the subagent has answered, state (`running`, `paused`, `ended`, `failed`, `stopped`), last tool while live, tool uses, tokens and elapsed time. Live rows first, newest first.
+  - The crab is decoration and repeats what the line says: it works its prop while running, sleeps while paused, dances under fireworks once the task ended, stands still when it failed and sits under a rain cloud when it was stopped. Its costume follows the agent type or the model family. With "reduce motion" on it is static and the fireworks are not drawn.
+  - An agent terminal shows "Plan and agents are read from chat sessions only."
+- There is no approve button and no copy button anywhere on the tab.
+
 ### 6. Outside the app window
-- **Approval dialog.** A native macOS dialog, not drawn by the app. It shows:
+- **Approval dialog.** A window the main process owns and draws in the app theme; the app's renderer cannot draw into it. It shows:
   - the repos, the head verdict and the evidence id;
   - the check to run first in Terminal.app, `keel evidence show --root <id>`;
   - the command to type in Terminal.app, `keel approve <id>`;
@@ -193,13 +207,14 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 - recent denies jumping to their tab, and "(session closed)";
 - notification wording and that a click only focuses;
 - the approval dialog showing `keel evidence show --root <id>` and only a Close button;
-- auto_merge chains staying in the queue while the registry row has changed.
+- auto_merge chains staying in the queue while the registry row has changed;
+- the Settings sheet (`⌘,`): theme, terminal font, font size and scrollback, with the binary paths and the chat permission mode shown read-only (DESIGN §10).
 
 ## Rules the visual design must keep
 
-1. **No action anywhere runs approve, push or merge.** The approval queue opens only the native dialog.
+1. **No action anywhere runs approve, push or merge.** The approval queue opens only the approval window.
 2. **There is no owner terminal in the app.** Every terminal tab is an agent terminal running `claude` directly, and it never shows a shell prompt, even after it ends. `Open in Terminal` opens macOS Terminal, a separate app; no shell runs inside binnacle.
-3. **Badges, the approval queue and the panel are display-only.** Nothing may look like a basis for approving. The app uses no `✓` and no success green on gate data, the registry or the data directories.
+3. **Badges, the approval queue and the panel are display-only.** Nothing may look like a basis for approving. The app uses no `✓` and no success green on gate data, the registry, the data directories or diffs. Green marks only a state of this machine that binnacle measured itself (a passing keel setup check), never a claim about work.
 4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted. None uses success green.
    - keel reports signed: only `approved` from `show`. A neutral outline, a key glyph and the words "signed approved". Its absence is plain text, "signed not approved", with no glyph.
    - keel's judgment: the verdict, readiness, `ungated`, `unknown` and denies. Plain text; color only for problems and owner action (`NEEDS_FIXES` rose, `needs approval` amber, `unknown` and `ungated` gray).

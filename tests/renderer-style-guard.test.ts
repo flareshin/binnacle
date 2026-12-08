@@ -6,7 +6,7 @@ const CSS = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.u
 const MIN_TEXT_CONTRAST = 4.5;
 const MIN_FONT_PX = 11;
 const SURFACE_PREFIX = 'bg-';
-const TEXT_TOKENS = ['text-primary', 'text-secondary', 'text-muted', 'rose', 'amber', 'sky', 'gray', 'crimson', 'indigo'];
+const TEXT_TOKENS = ['text-primary', 'text-secondary', 'text-muted', 'rose', 'amber', 'sky', 'gray', 'crimson', 'indigo', 'green'];
 const THEMES = ['light', 'dark'] as const;
 
 type ThemedHex = Record<(typeof THEMES)[number], string>;
@@ -101,7 +101,7 @@ test('no text is set smaller than 11px', () => {
   assert.deepEqual([...new Set(shorthands)], ['inherit']);
 });
 
-test('text is never muted by opacity, a filter or a translucent color; opacity appears only in the waiting pulse', () => {
+test('text is never muted by opacity, a filter or a translucent color; opacity appears only inside keyframes', () => {
   const withoutKeyframes = CSS.replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   assert.match(CSS, /@keyframes waiting-pulse/);
   assert.doesNotMatch(withoutKeyframes, /\bopacity:/);

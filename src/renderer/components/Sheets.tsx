@@ -79,7 +79,7 @@ export function PluginDirsSheet({ file, value, onReview, onClose }: { file: stri
           Not now
         </button>
         <button type="button" className="btn-ui primary" onClick={onReview}>
-          Review and confirm…
+          Review in confirmation window…
         </button>
       </div>
     </Sheet>
@@ -118,7 +118,7 @@ export function CredentialHelperSheet({ file, settingKey, digestPrefix, onReview
           Not now
         </button>
         <button type="button" className="btn-ui primary" onClick={onReview}>
-          Review and confirm…
+          Review in confirmation window…
         </button>
       </div>
     </Sheet>

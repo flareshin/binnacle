@@ -9,12 +9,15 @@ import { fakeAnthropicKey, fakeJwt } from './helpers/fakeSecrets.ts';
 import { registerIpc, type AppServices, type IpcSender } from '../src/main/ipcHandlers.ts';
 import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
+import type { ThemeChoice } from '../src/shared/menu.ts';
+import type { Preferences } from '../src/shared/preferences.ts';
 import { AppController, NOTHING_SAVED_ERROR, OPEN_FAILED_ERROR } from '../src/main/controller.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
 import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keelSetup.ts';
 import { KEEL_UPDATE_RECHECK_MS } from '../src/main/keelUpdate.ts';
 import { installKeelFixture, type KeelInstall } from './helpers/keelFixture.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
+import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
 import { AppStateStore, openTabsIn } from '../src/main/appStateStore.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
@@ -37,6 +40,7 @@ interface SavedWorld {
 
 interface KeelWorld {
   missing: boolean;
+  clock: Date;
   isPackaged: boolean;
   script: string | null;
   updateScript: string | null;
@@ -49,6 +53,8 @@ interface KeelWorld {
   logged: string[];
 }
 
+const KEEL_FIRST_CHECK = '2026-12-07T10:43:00.000Z';
+const KEEL_SECOND_CHECK = '2026-12-07T11:05:00.000Z';
 const KEEL_CHECKOUT_FOUND: KeelCheckView = { id: 'checkout', label: 'keel checkout at ~/git/keel', ok: true, detail: '/Users/owner/git/keel' };
 const KEEL_PRESENT: KeelDetection = { checks: [KEEL_CHECKOUT_FOUND], missing: false, status: 'installed', cliPath: '/Users/owner/.claude/bin/keel' };
 const KEEL_UPDATE_AVAILABLE: KeelUpdateResult = { kind: 'available', head: 'a'.repeat(40), latest: 'b'.repeat(40) };
@@ -64,6 +70,8 @@ function controllerFor(
   const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false };
   const openedInMacOs: Array<readonly string[]> = [];
   const macOsOpen = { exitCode: 0 as number | null };
+  const appliedThemes: ThemeChoice[] = [];
+  const changeNotices = { count: 0 };
   const box = gitSandbox();
   t.after(box.cleanup);
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
@@ -89,6 +97,7 @@ function controllerFor(
   const spawnEnv = buildSpawnEnv(host, dataDirs, []);
   const keel: KeelWorld = {
     missing: false,
+    clock: new Date(KEEL_FIRST_CHECK),
     isPackaged,
     script: '/Applications/binnacle.app/Contents/Resources/keel-install.command',
     updateScript: '/Applications/binnacle.app/Contents/Resources/keel-update.command',
@@ -103,6 +112,7 @@ function controllerFor(
   const install: KeelInstall | null = options.realKeel ? installKeelFixture(host.home) : null;
   const keelSetup = new KeelSetup({
     isPackaged,
+    now: () => keel.clock,
     probe: install?.probe(spawnEnv) ?? (async () => ({ ...KEEL_PRESENT, missing: keel.missing, status: keel.missing ? 'not_installed' : 'installed' })),
     projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
     hooksDisabled: (cwd) => hooksDisabledIn([path.join(claudeUserConfigDir(host.home, spawnEnv), 'settings.json'), ...projectSettingsFiles(cwd)]),
@@ -142,7 +152,7 @@ function controllerFor(
     detectGate: async () => ({ kind: 'ungated' }),
     keelSetup,
     log: () => {},
-    notifyChanged: () => {},
+    notifyChanged: () => void changeNotices.count++,
     now: () => new Date('2026-12-07T00:00:00Z'),
     askOwner: (options) => {
       dialog.shown.push(options);
@@ -161,8 +171,9 @@ function controllerFor(
       openedInMacOs.push(argv);
       return { exitCode: macOsOpen.exitCode, stdout: '' };
     },
+    applyTheme: (choice) => void appliedThemes.push(choice),
   });
-  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen };
+  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -245,7 +256,20 @@ test('the settings sources include CLAUDE_CONFIG_DIR when the spawn env sets it'
   ]);
 });
 
-test('the user plugin dirs refuse a session until the owner presses Use this value in the native dialog, which then persists', async (t) => {
+test('the controller reports the user settings file that turns permission prompts off, and none when no user file does', (t) => {
+  const { box, controller } = controllerFor(t);
+  const userSettings = path.join(box.dir, 'home', '.claude', 'settings.json');
+  assert.equal(controller.permissionPromptsDeniedIn(), null);
+
+  mkdirSync(path.dirname(userSettings), { recursive: true });
+  writeFileSync(userSettings, '{"permissions":{"denyInsteadOfPrompting":true}}');
+  assert.equal(controller.permissionPromptsDeniedIn(), userSettings);
+
+  writeFileSync(userSettings, '{"permissions":{"denyInsteadOfPrompting":false}}');
+  assert.equal(controller.permissionPromptsDeniedIn(), null);
+});
+
+test('the user plugin dirs refuse a session until the owner presses Use this value in the owner window, which then persists', async (t) => {
   const { box, dataDir, controller, dialog } = controllerFor(t);
   const repo = box.initRepo('web-app');
   const added = await controller.addProjectFrom(repo);
@@ -264,7 +288,7 @@ test('the user plugin dirs refuse a session until the owner presses Use this val
 
   assert.equal(await controller.confirmPluginDirs(), false);
   assert.equal(dialog.shown.length, 1);
-  assert.deepEqual(dialog.shown[0]!.lines.find((line) => line.kind === 'value'), { kind: 'value', label: 'Value', value: '/Users/owner/plugins' });
+  assert.match(ownerWindowText(dialog.shown[0]!.blocks), /value: \/Users\/owner\/plugins/);
   assert.deepEqual(controller.snapshot().pluginDirs, { pending: { file: userSettings, value: '/Users/owner/plugins' } });
 
   dialog.answer = () => Promise.resolve(CONFIRM_BUTTON);
@@ -279,7 +303,7 @@ test('the user plugin dirs refuse a session until the owner presses Use this val
   assert.equal(reloaded.state().confirmedPluginDirs, '/Users/owner/plugins');
 });
 
-test('a user apiKeyHelper is pinned only when the native dialog returns the confirm button; the renderer sees no value and state.json keeps only the digest', async (t) => {
+test('a user apiKeyHelper is pinned only when the owner window returns the confirm button; the renderer sees no value and state.json keeps only the digest', async (t) => {
   const { box, dataDir, controller, appState, dialog } = controllerFor(t);
   const repo = box.initRepo('web-app');
   const added = await controller.addProjectFrom(repo);
@@ -303,7 +327,7 @@ test('a user apiKeyHelper is pinned only when the native dialog returns the conf
   assert.equal(dialog.shown.length, 0);
   assert.equal(await controller.confirmCredentialHelper('apiKeyHelper'), false);
   assert.equal(dialog.shown.length, 1);
-  assert.deepEqual(dialog.shown[0]!.lines.find((line) => line.kind === 'value'), { kind: 'value', label: 'Value', value: '/Users/owner/bin/OWNERHELPER --profile work' });
+  assert.match(ownerWindowText(dialog.shown[0]!.blocks), /^value: \/Users\/owner\/bin\/OWNERHELPER --profile work$/m);
   assert.equal(appState.state().confirmedCredentialHelpers.length, 0);
   assert.notEqual(controller.snapshot().credentialHelpers.pending, null);
 
@@ -425,6 +449,7 @@ test('keel missing: a repo whose real origin is listed in the overlay registry i
   const { box, controller, sessions, keel } = controllerFor(t, { KEEL_OVERLAY_DIR: overlay });
   t.after(() => sessions.closeAll());
   keel.missing = true;
+  keel.clock = new Date(KEEL_SECOND_CHECK);
   const listed = box.initRepo('app');
   box.fixtureGit(listed, 'remote', 'add', 'origin', 'git@github.com:Acme/App.git');
   const unlisted = box.initRepo('tool');
@@ -447,6 +472,7 @@ test('keel missing: a repo whose real origin is listed in the overlay registry i
   assert.deepEqual(controller.snapshot().keelSetup, {
     state: 'read',
     checks: [KEEL_CHECKOUT_FOUND],
+    checkedAt: KEEL_SECOND_CHECK,
     missing: true,
     status: 'not_installed',
     registry: { kind: 'rows', count: 1 },
@@ -583,6 +609,16 @@ test('install opens only the bundled script with a fixed open -a Terminal argv, 
   assert.deepEqual(dev.keel.opened, []);
   const devView = await dev.controller.checkKeel();
   assert.equal(devView.state === 'read' && devView.installAvailable, false);
+});
+
+const checkedAtOf = (view: KeelSetupView) => (view.state === 'read' ? view.checkedAt : null);
+
+test('the keel view carries the time of the latest check, which only another check moves', async (t) => {
+  const { controller, keel } = controllerFor(t);
+  assert.equal(checkedAtOf(await controller.checkKeel()), KEEL_FIRST_CHECK);
+  keel.clock = new Date(KEEL_SECOND_CHECK);
+  assert.equal(checkedAtOf(controller.snapshot().keelSetup), KEEL_FIRST_CHECK);
+  assert.equal(checkedAtOf(await controller.checkKeel()), KEEL_SECOND_CHECK);
 });
 
 const updateOf = (view: KeelSetupView) => (view.state === 'read' ? view.update : null);
@@ -810,4 +846,24 @@ test('opening a worktree runs the fixed open command on the path main holds, and
   assert.equal(openedInMacOs.length, 2);
   macOsOpen.exitCode = 1;
   assert.deepEqual(await controller.openWorktree(worktree.id, 'finder'), { ok: false, error: OPEN_FAILED_ERROR });
+});
+
+test('saved preferences persist, apply the theme and tell the renderer; a change to one field keeps the others', (t) => {
+  const { controller, dataDir, appliedThemes, changeNotices } = controllerFor(t);
+  assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000 });
+  const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000 };
+  const noticesBefore = changeNotices.count;
+  assert.equal(controller.setPreferences(chosen), true);
+  assert.deepEqual(controller.snapshot().preferences, chosen);
+  assert.deepEqual(appliedThemes, ['dark']);
+  assert.equal(changeNotices.count, noticesBefore + 1);
+
+  controller.setTheme('light');
+  assert.deepEqual(appliedThemes, ['dark', 'light']);
+  controller.setPreferences({ terminalFontFamily: 'Monaco' });
+  controller.setPreferences({ terminalFontSize: 18 });
+  assert.deepEqual(appliedThemes, ['dark', 'light', 'light', 'light']);
+  const reloaded = new AppStateStore(dataDir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000 });
 });

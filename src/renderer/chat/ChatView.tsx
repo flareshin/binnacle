@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { ChatAuth } from '../../shared/auth.ts';
 import { NEW_CONVERSATION_REFUSED, startsNewConversation, USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
+import { describedTip } from '../components/Tooltip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
 import { ChatCard, ToolGroupCard, type ChatCardActions } from './ChatCards.tsx';
 import { ChatControlsBar } from './ChatControlsBar.tsx';
@@ -295,7 +296,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
               <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />
               <div className="chat-composer-actions">
                 {usage && (
-                  <span className="chat-box-note" title={USAGE_TOOLTIP}>
+                  <span className="chat-box-note" {...describedTip(USAGE_TOOLTIP)}>
                     {usageText(usage)}
                   </span>
                 )}

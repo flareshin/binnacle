@@ -24,8 +24,11 @@ const CHECKS: KeelCheckView[] = [
   { id: 'jq', label: 'jq', ok: true, detail: '/usr/bin/jq' },
 ];
 
+process.env.TZ = 'Asia/Kolkata';
+const CHECKED_AT = '2026-12-07T05:13:00.000Z';
+
 function readView(overrides: Partial<Extract<KeelSetupView, { state: 'read' }>> = {}): Extract<KeelSetupView, { state: 'read' }> {
-  return { state: 'read', checks: CHECKS, missing: true, status: 'not_installed', registry: { kind: 'none' }, update: { kind: 'not_checked' }, firstRun: true, dismissed: false, installAvailable: true, updateScriptAvailable: true, ...overrides };
+  return { state: 'read', checks: CHECKS, checkedAt: CHECKED_AT, missing: true, status: 'not_installed', registry: { kind: 'none' }, update: { kind: 'not_checked' }, firstRun: true, dismissed: false, installAvailable: true, updateScriptAvailable: true, ...overrides };
 }
 
 function renderSheet(view: Extract<KeelSetupView, { state: 'read' }>): string {
@@ -87,6 +90,11 @@ test('the buttons come in the brief order with Install first, focused while keel
   assert.match(html, /role="status"/);
 });
 
+test('the sheet shows the UTC time main sent as the local clock time of the checks', () => {
+  assert.match(renderSheet(readView()), /<p class="keel-checked">checked 10:43<\/p>/);
+  assert.match(renderSheet(readView({ checkedAt: '2026-12-07T17:35:00.000Z' })), />checked 23:05</);
+});
+
 test('with every check passing the sheet shows no install text, commands or buttons, only Check again and Close; while keel is missing a dev build offers no Install', () => {
   const installed = renderSheet(readView(INSTALLED));
   assert.deepEqual([...installed.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text), ['Check again', 'Close']);
@@ -145,10 +153,14 @@ test('a missing keel CLI no longer replaces the app with the setup screen; a mis
   assert.deepEqual(missingRequiredBinaries([{ ...binaries[0]!, path: null }]).map((binary) => binary.name), ['claude']);
 });
 
-test('the copy feedback and the keel chip use neutral and amber styles, never green', () => {
+test('a missing check is amber; a passing check keeps a neutral label and shows its mark and the word pass in green', () => {
   const css = readFileSync(path.join(import.meta.dirname, '../src/renderer/styles/app.css'), 'utf8');
-  assert.match(css, /\.keel-check\[data-state='missing'\][^{]*\{[^}]*var\(--amber/);
-  assert.match(css, /\.keel-check\[data-state='pass'\][^{]*\{[^}]*var\(--text-secondary/);
+  assert.match(css, /\.keel-check\[data-state='missing'\] \{[^}]*var\(--amber/);
+  assert.match(css, /\.keel-check\[data-state='pass'\] \{[^}]*var\(--text-secondary/);
+  assert.match(css, /\.keel-check\[data-state='pass'\] \.keel-check-mark,\s*\.keel-check\[data-state='pass'\] \.keel-check-state \{[^}]*color: var\(--green\)/);
+  const html = renderSheet(readView());
+  assert.match(html, /data-check="cli" data-state="pass"><span class="keel-check-mark"[^>]*>◇<\/span>(?:(?!<\/li>).)*?<span class="keel-check-state">pass<\/span>/);
+  assert.match(html, /data-check="plugin" data-state="missing"><span class="keel-check-mark"[^>]*>!<\/span>(?:(?!<\/li>).)*?<span class="keel-check-state">missing<\/span>/);
 });
 
 test('keel that runs with one listed check failing does not read as all passed and keeps the install commands and buttons', () => {
