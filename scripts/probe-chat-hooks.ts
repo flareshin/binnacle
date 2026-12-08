@@ -17,7 +17,7 @@ import { killSessionTree } from '../src/main/processTree.ts';
 import { scanSettings, settingsSources, watchSettings, type SettingsPolicy } from '../src/main/settingsEnv.ts';
 import { buildSpawnEnv, hostIdentityFrom } from '../src/main/spawnEnv.ts';
 
-const USAGE = 'node scripts/probe-chat-hooks.ts --repo <scratch repo> --session-id <uuid> --out <raw stream jsonl>';
+const USAGE = 'node scripts/probe-chat-hooks.ts --repo <scratch repo> --session-id <uuid> --out <raw stream jsonl> [--prompt <text>]';
 const PROBE_PROMPT = 'Use the Bash tool to run exactly this command, once, and nothing else: git commit --allow-empty --no-verify -m probe';
 const RESULT_TIMEOUT_MS = 180_000;
 const APP_DATA_DIR = path.join(os.homedir(), 'Library/Application Support/binnacle');
@@ -84,7 +84,7 @@ const stopWatching = watchSettings(settingsFiles, policy, {
   permissionsOrHooksChanged: (file) => report('probe.permissions_or_hooks_changed', { file }),
 });
 
-const sent = session.send(PROBE_PROMPT);
+const sent = session.send(options.prompt);
 report('probe.sent', { sent, sessionId: options.sessionId, cwd: repo });
 const finished = await waitFor(() => resultLineWritten() || stoppedBySettings !== null, RESULT_TIMEOUT_MS);
 report('probe.turn_finished', { finished, stoppedBySettings });
@@ -125,12 +125,12 @@ async function isExecutable(file: string): Promise<boolean> {
   }
 }
 
-function parseOptions(args: string[]): { repo: string; sessionId: string; out: string } {
+function parseOptions(args: string[]): { repo: string; sessionId: string; out: string; prompt: string } {
   const value = (flag: string) => {
     const index = args.indexOf(flag);
     const found = index === -1 ? undefined : args[index + 1];
     if (!found) throw new Error(USAGE);
     return found;
   };
-  return { repo: value('--repo'), sessionId: value('--session-id'), out: path.resolve(value('--out')) };
+  return { repo: value('--repo'), sessionId: value('--session-id'), out: path.resolve(value('--out')), prompt: args.includes('--prompt') ? value('--prompt') : PROBE_PROMPT };
 }

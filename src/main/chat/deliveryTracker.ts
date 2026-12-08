@@ -28,7 +28,7 @@ export class DeliveryTracker {
     const before = JSON.stringify(this.view());
     if (message.type === 'assistant' && message.parent_tool_use_id === null) this.#notePlanCalls(message.message.content);
     else if (message.type === 'assistant') this.#noteAgentModel(message.parent_tool_use_id, message.message.model);
-    else if (message.type === 'user' && message.parent_tool_use_id === null) this.#notePlanResults(message.message.content, message.tool_use_result);
+    else if (message.type === 'user' && message.parent_tool_use_id === null) this.#noteToolResults(message.message.content, message.tool_use_result);
     else if (message.type === 'system') this.#noteAgentEvent(message);
     return JSON.stringify(this.view()) !== before;
   }
@@ -48,9 +48,10 @@ export class DeliveryTracker {
     }
   }
 
-  #notePlanResults(content: unknown, structuredResult: unknown): void {
+  #noteToolResults(content: unknown, structuredResult: unknown): void {
     const toolResultBlocks = toolResults(content);
     for (const toolResult of toolResultBlocks) {
+      if (toolResultBlocks.length === 1 && isRecord(structuredResult)) this.#noteAgentModel(toolResult.toolUseId, structuredResult.resolvedModel);
       const call = this.#pendingPlanCalls.get(toolResult.toolUseId);
       if (call === undefined) continue;
       this.#pendingPlanCalls.delete(toolResult.toolUseId);

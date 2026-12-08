@@ -113,6 +113,18 @@ test('an agent row takes its model from a message of its own subagent thread, an
   assert.deepEqual(tracker.view().agents.map((agent) => [agent.taskId, agent.model]), [['a1', 'claude-opus-5-5 signed approved'], ['a2', null], ['a3', null]]);
 });
 
+test('an agent row takes its model from the resolvedModel of its spawn call\'s result, as a live session reports it', () => {
+  const tracker = tracked(
+    agentStarted('a1', { tool_use_id: 'toolu_spawn_1' }),
+    agentStarted('a2', { tool_use_id: 'toolu_spawn_2' }),
+    { type: 'system', subtype: 'task_notification', task_id: 'a1', tool_use_id: 'toolu_spawn_1', status: 'completed', output_file: '', summary: 'hello', usage: { total_tokens: 32_253, tool_uses: 0, duration_ms: 1795 } },
+    toolResult('toolu_spawn_1', { status: 'completed', agentId: 'a1', agentType: 'Explore', resolvedModel: 'claude-haiku-5-5', totalTokens: 32_253 }),
+    toolResult('toolu_spawn_2', { status: 'completed', agentId: 'a2', resolvedModel: 7 }),
+    toolResult('toolu_other', { resolvedModel: 'claude-opus-5-5' }),
+  );
+  assert.deepEqual(tracker.view().agents.map((agent) => [agent.taskId, agent.model, agent.status]), [['a1', 'claude-haiku-5-5', 'completed'], ['a2', null, 'running']]);
+});
+
 test('past the agent cap the oldest ended run is dropped before any running one', () => {
   const tracker = tracked(agentStarted('live-oldest'), agentStarted('ended'), { type: 'system', subtype: 'task_updated', task_id: 'ended', patch: { status: 'completed' } });
   for (let index = 0; index < MAX_AGENT_RUNS - 1; index += 1) tracker.noteMessage(agentStarted(`n${index}`) as unknown as SDKMessage);
