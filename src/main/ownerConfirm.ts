@@ -68,7 +68,7 @@ export function pluginDirsDialog(pending: { file: string; value: string }): Owne
 }
 
 function ownerDialog(name: string, file: string, value: string, extraRows: OwnerWindowRow[], confirmText: string): OwnerDialog {
-  const shownFile = escapedForReview(file, HANGUL_SYLLABLES);
+  const shownFile = escapedForReview(file);
   const fileWarnings = shownFile.escaped || shownFile.edgeSpace ? [FILE_WARNING] : [];
   const fileRows: OwnerWindowRow[] = [{ key: 'file', value: shownFile.text, underReview: true }, ...extraRows];
   const assessed = assessValue(value);
@@ -169,9 +169,9 @@ function reviewWarnings(shown: ReviewText): string[] {
   return [...(shown.escaped ? [NON_ASCII_WARNING] : []), ...(shown.edgeSpace ? [EDGE_SPACE_WARNING] : [])];
 }
 
-function escapedForReview(text: string, shownAsItIs: RegExp | null = null): ReviewText {
+function escapedForReview(text: string): ReviewText {
   const kept = new Set<number>();
-  for (const run of shownAsItIs ? text.matchAll(shownAsItIs) : []) {
+  for (const run of text.matchAll(HANGUL_SYLLABLES)) {
     for (let index = run.index; index < run.index + run[0].length; index++) kept.add(index);
   }
   const innerStart = text.length - text.replace(/^ +/, '').length;

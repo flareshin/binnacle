@@ -299,7 +299,7 @@ test('a file path with a tab, a line break, a lookalike letter, a direction mark
   assert.equal(textOf(refused).split('\n')[0], fileWarning);
 });
 
-test('a file path with Hangul syllables, composed or as the jamo that compose one, is shown as it is with no warning; a lone jamo that can pass for a Latin letter or a sign, a Hangul filler, another script and Hangul in the value are still escaped', () => {
+test('a file path with Hangul syllables, composed or as the jamo that compose one, is shown as it is with no warning; a lone jamo that can pass for a Latin letter or a sign, a Hangul filler and another script are still escaped; the value follows the same rule', () => {
   const fileWarning = 'The file path contains unusual characters (shown escaped).';
   const fileLine = (dialog: OwnerDialog) => textOf(dialog).split('\n').find((line) => line.startsWith('file: '));
   const withFile = (file: string) => credentialHelperDialog({ file, key: 'apiKeyHelper', value: '/bin/helper' });
@@ -316,6 +316,12 @@ test('a file path with Hangul syllables, composed or as the jamo that compose on
     assert.equal(textOf(shown).split('\n')[0], fileWarning, escape);
   }
   const inValue = credentialHelperDialog({ file: '/Users/owner/settings.json', key: 'apiKeyHelper', value: '/bin/\ud55c\uae00' });
-  assert.ok(textOf(inValue).includes('value: /bin/\\u{D55C}\\u{AE00}'));
-  assert.equal(textOf(inValue).split('\n')[0], 'Contains non-ASCII characters (shown escaped). Check the path carefully.');
+  assert.ok(textOf(inValue).includes('value: /bin/\ud55c\uae00'));
+  assert.ok(!textOf(inValue).includes('Contains non-ASCII characters'));
+  const lookalikeInValue = credentialHelperDialog({ file: '/Users/owner/settings.json', key: 'apiKeyHelper', value: '/b\u3163n/\ud55c\uae00 \u0456' });
+  assert.ok(textOf(lookalikeInValue).includes('value: /b\\u{3163}n/\ud55c\uae00 \\u{0456}'));
+  assert.equal(textOf(lookalikeInValue).split('\n')[0], 'Contains non-ASCII characters (shown escaped). Check the path carefully.');
+  const dirs = pluginDirsDialog({ file: '/Users/\uc0ac\uc6a9\uc790/.claude/settings.json', value: '/Users/\uc0ac\uc6a9\uc790/\ud50c\ub7ec\uadf8\uc778:/Users/\uc0ac\uc6a9\uc790/mods' });
+  assert.ok(textOf(dirs).includes('/Users/\uc0ac\uc6a9\uc790/\ud50c\ub7ec\uadf8\uc778'));
+  assert.ok(!textOf(dirs).includes('\\u{') && !textOf(dirs).includes('shown escaped'));
 });
