@@ -7,6 +7,10 @@ const REFUSED_BUTTONS = ['Close'];
 const TOKEN_CHARS = '[A-Za-z0-9._~+/=-]';
 const ENCODED_WARNING = 'Contains a long encoded string that may be a secret.';
 const NON_ASCII_WARNING = 'Contains non-ASCII characters (shown escaped). Check the path carefully.';
+const SPACE_WARNING = 'Contains leading, trailing or repeated spaces (shown as \\u{0020}).';
+const FILE_WARNING = 'The file path contains unusual characters (shown escaped).';
+const PLUGIN_DIRS_SEPARATOR = ':';
+const SPACE = ' ';
 const MAX_REVIEWABLE_CHARS = 1024;
 const FIRST_PRINTABLE = 0x20;
 const LAST_PRINTABLE = 0x7e;
@@ -30,7 +34,11 @@ const SECRET_SHAPES: readonly SecretShape[] = [
 const LONG_HEX_RUN = /[A-Fa-f0-9]{32,}/;
 const LONG_ENCODED_RUN = /[A-Za-z0-9+/=_-]{32,}/g;
 
-export type ReviewLine = { kind: 'field'; label: string; value: string } | { kind: 'warning'; text: string } | { kind: 'note'; text: string };
+export type ReviewLine =
+  | { kind: 'field'; label: string; value: string }
+  | { kind: 'value'; label: string; value: string }
+  | { kind: 'warning'; text: string }
+  | { kind: 'note'; text: string };
 
 export interface OwnerDialogOptions {
   message: string;
@@ -64,41 +72,52 @@ export function assessValue(value: string): ValueAssessment {
 }
 
 export function credentialHelperDialog(pending: PendingCredentialHelper): OwnerDialog {
-  return ownerDialog(pending.key, pending.file, pending.value, [field('Key', pending.key)], 'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.');
+  return ownerDialog(pending.key, pending.file, pending.value, null, [field('Key', pending.key)], 'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.');
 }
 
 export function pluginDirsDialog(pending: { file: string; value: string }): OwnerDialog {
-  return ownerDialog('CLAUDE_CODE_PLUGIN_DIRS', pending.file, pending.value, [], 'Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is yours.');
+  return ownerDialog('CLAUDE_CODE_PLUGIN_DIRS', pending.file, pending.value, PLUGIN_DIRS_SEPARATOR, [], 'Sessions stay refused until you confirm this value. An agent can edit settings files, so check it is yours.');
 }
 
-function ownerDialog(name: string, file: string, value: string, extraLines: ReviewLine[], confirmText: string): OwnerDialog {
+function ownerDialog(name: string, file: string, value: string, entrySeparator: string | null, extraLines: ReviewLine[], confirmText: string): OwnerDialog {
   const assessed = assessValue(value);
+  const fileLines = fileReviewLines(file);
   if (assessed.kind === 'too_long') {
-    return refusedDialog(name, [field('File', file), ...extraLines, note(`Value too long to review here (${assessed.length} chars). Shorten it in settings.`)]);
+    return refusedDialog(name, [...fileLines, ...extraLines, note(`Value too long to review here (${assessed.length} chars). Shorten it in settings.`)]);
   }
   if (assessed.kind === 'refuse') {
-    const shown = escapedForReview(assessed.shown);
     return refusedDialog(name, [
-      field('File', file),
+      ...fileLines,
       ...extraLines,
-      field('Value', shown.text),
-      ...(shown.escaped ? [warning(NON_ASCII_WARNING)] : []),
+      ...valueReviewLines(assessed.shown, entrySeparator),
       note(`This value appears to contain a credential (${assessed.kinds.join(', ')}). binnacle will not pin it. Move the secret out of settings (for example into a file or Keychain the helper reads), then reopen binnacle.`),
     ]);
   }
-  const shown = escapedForReview(value);
   return {
     pinnable: true,
     options: dialogOptions(`Confirm ${name}`, CONFIRM_BUTTONS, [
-      field('File', file),
+      ...fileLines,
       ...extraLines,
-      field('Value', shown.text),
-      ...(shown.escaped ? [warning(NON_ASCII_WARNING)] : []),
+      ...valueReviewLines(value, entrySeparator),
       ...(assessed.mayBeEncodedSecret ? [warning(ENCODED_WARNING)] : []),
       field('SHA-256', `${digestPrefix(value)}…`),
       note(confirmText),
     ]),
   };
+}
+
+function fileReviewLines(file: string): ReviewLine[] {
+  const shown = escapedForReview(file, null);
+  return [field('File', shown.text), ...(shown.escaped || shown.oddSpaces ? [warning(FILE_WARNING)] : [])];
+}
+
+function valueReviewLines(value: string, entrySeparator: string | null): ReviewLine[] {
+  const shown = escapedForReview(value, entrySeparator);
+  return [
+    { kind: 'value', label: 'Value', value: shown.text },
+    ...(shown.escaped ? [warning(NON_ASCII_WARNING)] : []),
+    ...(shown.oddSpaces ? [warning(SPACE_WARNING)] : []),
+  ];
 }
 
 function refusedDialog(name: string, lines: ReviewLine[]): OwnerDialog {
@@ -160,17 +179,28 @@ function hasLongEncodedRun(value: string): boolean {
   return [...value.matchAll(LONG_ENCODED_RUN)].some(([run]) => /[0-9]/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run));
 }
 
-function escapedForReview(text: string): { text: string; escaped: boolean } {
+interface ReviewText {
+  text: string;
+  escaped: boolean;
+  oddSpaces: boolean;
+}
+
+function escapedForReview(text: string, entrySeparator: string | null): ReviewText {
+  const chars = [...text];
+  const endsAnEntry = (char: string | undefined) => char === undefined || char === SPACE || char === entrySeparator;
   let shown = '';
   let escaped = false;
-  for (const char of text) {
+  let oddSpaces = false;
+  chars.forEach((char, index) => {
     const codePoint = char.codePointAt(0)!;
-    if (codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE && char !== '\\') {
+    const oddSpace = char === SPACE && (endsAnEntry(chars[index - 1]) || endsAnEntry(chars[index + 1]));
+    if (codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE && char !== '\\' && !oddSpace) {
       shown += char;
-      continue;
+      return;
     }
-    escaped = true;
+    if (oddSpace) oddSpaces = true;
+    else escaped = true;
     shown += `\\u{${codePoint.toString(16).toUpperCase().padStart(4, '0')}}`;
-  }
-  return { text: shown, escaped };
+  });
+  return { text: shown, escaped, oddSpaces };
 }

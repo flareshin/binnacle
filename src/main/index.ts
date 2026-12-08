@@ -16,6 +16,7 @@ import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
 import { KeelUpdateNotices, VerdictNotices, WaitingNotices } from './notices.ts';
 import { openApprovalDialog, type ApprovalDialogOptions } from './approvalDialog.ts';
+import type { AskOwner } from './ownerConfirm.ts';
 import { ownerConfirmWindows } from './ownerConfirmWindow.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
@@ -106,7 +107,7 @@ async function main(): Promise<void> {
     log('app.start_failed', { message: error instanceof Error ? error.message : String(error) });
     return;
   }
-  const { runtime, sessions, gate, controller, smokeOutput } = started;
+  const { runtime, sessions, gate, controller, smokeOutput, askOwner } = started;
   log('app.services_ready', {});
   await controller.checkKeel();
   window?.webContents.send(EVENT_CHANNELS.appChanged);
@@ -119,7 +120,7 @@ async function main(): Promise<void> {
 
   await probeClaude(runtime, log);
   if (smoke && SMOKE_PATH_ENABLED) {
-    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme, metrics: () => services.metrics(), quit: () => app.quit() });
+    await runSmoke(smoke, { controller, sessions, gate, log, window, smokeOutput, noticeCenter, setTheme, askOwner, metrics: () => services.metrics(), quit: () => app.quit() });
   }
   else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
 }
@@ -132,6 +133,7 @@ interface Services extends StartedApp {
   diff: DiffReader;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   smokeOutput: SmokeOutput;
+  askOwner: AskOwner;
 }
 
 async function startServices(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, noticeCenter: NoticeCenter): Promise<Services> {
@@ -232,6 +234,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     log,
     notifyChanged,
   });
+  const askOwner = ownerConfirmWindows({ parentWindow: currentWindow, log });
   const controller: AppController = new AppController({
     isPackaged: app.isPackaged,
     runtime,
@@ -247,7 +250,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     log,
     notifyChanged,
     now: () => new Date(),
-    askOwner: ownerConfirmWindows({ parentWindow: currentWindow, log }),
+    askOwner,
     savedSessions: restoresSessions ? sdkSavedSessions : null,
     openInMacOs: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),
   });
@@ -285,7 +288,7 @@ async function startServices(dataDir: string, log: Logger, currentWindow: () => 
     log,
   });
   const worktreeFiles = oneReadAtATime((worktreeId) => readWorktreeFiles(git, projects.worktreePath(worktreeId)));
-  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput };
+  return { runtime, controller, sessions, gate, diff, worktreeFiles, titles, smokeOutput, askOwner };
 }
 
 async function readSessionDenies(runtime: Runtime, sessionId: string): Promise<SessionDeny[]> {
