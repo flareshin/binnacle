@@ -25,6 +25,12 @@ export function worktreeRemovalText(branch: string | null): string {
   return branch ? `The folder is removed; the branch ${branch} stays.` : 'The folder is removed. No branch is checked out in it.';
 }
 
+const PROJECT_REMOVAL_TEXT = "It leaves binnacle's list only. The repository, its worktrees and files stay.";
+
+export function projectRemovalText(archivedCount: number): string {
+  return archivedCount > 0 ? `${PROJECT_REMOVAL_TEXT} Archive marks of its worktrees are forgotten.` : PROJECT_REMOVAL_TEXT;
+}
+
 export function goneWorktreeRemovalText(branch: string | null): string {
   const record = "The folder is not there. Removing drops git's record of this worktree";
   return branch ? `${record}; the branch ${branch} stays.` : `${record}.`;

@@ -4,7 +4,7 @@ import { singleLine } from '../../shared/singleLine.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { withStatusMarksEscaped } from '../../shared/statusMarks.ts';
 import { needText, type SessionNeedingYou } from './attention.ts';
-import { NO_OVERLAYS, tabCommandRuns, type OpenOverlays } from './tabCommands.ts';
+import { NO_OVERLAYS, overlayOpen, tabCommandRuns, type OpenOverlays } from './tabCommands.ts';
 import { ARCHIVED_ROW_TEXT, isArchivedWorktree, NO_ARCHIVED_PATHS } from './viewModel.ts';
 
 const MAX_LABEL_CHARS = 120;
@@ -26,8 +26,8 @@ export interface PaletteEntry {
 
 const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
 
-export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[] = NO_ARCHIVED_PATHS, overlays: OpenOverlays = NO_OVERLAYS): PaletteEntry[] {
-  const commands = PALETTE_COMMANDS.filter((command) => tabCommandRuns(command, overlays, true)).map((command): PaletteEntry => ({ ...textEntry(MENU_ITEMS[command].label), id: `menu:${command}`, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));
+export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[] = NO_ARCHIVED_PATHS, overlays: OpenOverlays = NO_OVERLAYS, notReady: readonly NamedMenuCommand[] = ALL_READY): PaletteEntry[] {
+  const commands = PALETTE_COMMANDS.filter((command) => tabCommandRuns(command, overlays, true) && !opensNoSheetNow(command, overlays) && !notReady.includes(command)).map((command): PaletteEntry => ({ ...textEntry(MENU_ITEMS[command].label), id: `menu:${command}`, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));
   const worktreeNames = worktreeNamesOf(projects);
   const worktreePaths = new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, worktree.path] as const)));
   const archivedIds = new Set(projects.flatMap((project) => project.worktrees.filter((worktree) => isArchivedWorktree(worktree, project.root, archivedPaths)).map((worktree) => worktree.id)));
@@ -39,6 +39,18 @@ export function paletteEntries(projects: readonly ProjectView[], sessions: reado
   });
   const newWorktrees = projects.filter((project) => project.problem === null).map((project): PaletteEntry => ({ ...textEntry(`New Worktree in ${project.name}…`), id: `new-worktree:${project.id}`, hint: '', action: { kind: 'new-worktree', projectId: project.id } }));
   return [...commands, { ...textEntry('Add Project…'), id: 'add-project', hint: '', action: { kind: 'add-project' } }, ...newWorktrees, ...worktrees, ...tabs];
+}
+
+const ALL_READY: readonly NamedMenuCommand[] = [];
+
+export function sheetCommandsNotReady(dataDirsConfirmed: boolean, keelSetupRead: boolean): readonly NamedMenuCommand[] {
+  if (!dataDirsConfirmed) return ['open-preferences', 'open-keel-setup'];
+  return keelSetupRead ? ALL_READY : ['open-keel-setup'];
+}
+
+function opensNoSheetNow(command: NamedMenuCommand, overlays: OpenOverlays): boolean {
+  if (command === 'open-preferences') return overlayOpen(overlays, true);
+  return command === 'open-keel-setup' && (overlays.keelSetup || overlays.dataDirs || overlays.pluginDirs || overlays.credentialHelper);
 }
 
 export function needingYouEntries(projects: readonly ProjectView[], needing: readonly SessionNeedingYou[]): PaletteEntry[] {

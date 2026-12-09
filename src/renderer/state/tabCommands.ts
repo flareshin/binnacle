@@ -18,7 +18,11 @@ export const NO_OVERLAYS: OpenOverlays = { appSheet: false, palette: false, pref
 
 export function tabCommandRuns(command: MenuCommand, open: OpenOverlays, fromPalette = false): boolean {
   if (!GUARDED_COMMANDS.has(command)) return true;
-  return !Object.entries(open).some(([overlay, isOpen]) => isOpen && !(fromPalette && overlay === 'palette'));
+  return !overlayOpen(open, fromPalette);
+}
+
+export function overlayOpen(open: OpenOverlays, besidesPalette: boolean): boolean {
+  return Object.entries(open).some(([overlay, isOpen]) => isOpen && !(besidesPalette && overlay === 'palette'));
 }
 
 export function modalDialogOpen(page: Pick<Document, 'querySelector'>): boolean {

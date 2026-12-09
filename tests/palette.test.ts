@@ -59,10 +59,40 @@ test('while Settings or another overlay is open beneath the palette, it leaves o
   const everyCommand = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
   const withoutTabAndWorktreeSteps = ['find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true }), everyCommand);
-  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), withoutTabAndWorktreeSteps);
-  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, appSheet: true }), withoutTabAndWorktreeSteps);
+  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), withoutTabAndWorktreeSteps.filter((command) => command !== 'open-preferences'));
+  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, appSheet: true }), withoutTabAndWorktreeSteps.filter((command) => command !== 'open-preferences'));
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes('      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false })} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}\n'));
+  assert.ok(app.includes("      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'))} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}\n"));
+});
+
+test('the palette offers Settings… only over nothing but itself and keel Setup only where its sheet would be drawn now, so neither entry does nothing or opens later by itself', async () => {
+  const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
+  const sheetCommandsUnder = (overlays: typeof NO_OVERLAYS) => paletteEntries(PROJECTS, SESSIONS, [], overlays).flatMap((entry) => (entry.action.kind === 'menu' && entry.action.command.startsWith('open-') ? [entry.action.command] : []));
+  assert.deepEqual(sheetCommandsUnder({ ...NO_OVERLAYS, palette: true }), ['open-preferences', 'open-keel-setup']);
+  assert.deepEqual(sheetCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), ['open-keel-setup']);
+  assert.deepEqual(sheetCommandsUnder({ ...NO_OVERLAYS, palette: true, appSheet: true }), ['open-keel-setup']);
+  assert.deepEqual(sheetCommandsUnder({ ...NO_OVERLAYS, palette: true, modalDialog: true }), ['open-keel-setup']);
+  assert.deepEqual(sheetCommandsUnder({ ...NO_OVERLAYS, palette: true, keelSetup: true }), []);
+  assert.deepEqual(sheetCommandsUnder({ ...NO_OVERLAYS, palette: true, dataDirs: true }), []);
+  assert.deepEqual(sheetCommandsUnder({ ...NO_OVERLAYS, palette: true, pluginDirs: true }), []);
+  assert.deepEqual(sheetCommandsUnder({ ...NO_OVERLAYS, palette: true, credentialHelper: true }), []);
+  const labelsUnder = (overlays: typeof NO_OVERLAYS) => paletteEntries(PROJECTS, SESSIONS, [], overlays).map((entry) => entry.label);
+  for (const overlay of ['keelSetup', 'dataDirs', 'pluginDirs', 'credentialHelper'] as const) {
+    assert.ok(labelsUnder({ ...NO_OVERLAYS, palette: true, [overlay]: true }).includes('Toggle Diff'), overlay);
+  }
+});
+
+test('until the data folders are confirmed and keel has been read, the palette leaves out the sheet entries that could only open later', async () => {
+  const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
+  const { sheetCommandsNotReady } = await import('../src/renderer/state/palette.ts');
+  assert.deepEqual(sheetCommandsNotReady(false, false), ['open-preferences', 'open-keel-setup']);
+  assert.deepEqual(sheetCommandsNotReady(false, true), ['open-preferences', 'open-keel-setup']);
+  assert.deepEqual(sheetCommandsNotReady(true, false), ['open-keel-setup']);
+  assert.deepEqual(sheetCommandsNotReady(true, true), []);
+  const labels = (notReady: Parameters<typeof paletteEntries>[4]) => paletteEntries(PROJECTS, SESSIONS, [], { ...NO_OVERLAYS, palette: true }, notReady).map((entry) => entry.label);
+  const all = labels([]);
+  assert.deepEqual(all.filter((label) => !labels(['open-keel-setup']).includes(label)), [MENU_ITEMS['open-keel-setup'].label]);
+  assert.deepEqual(all.filter((label) => !labels(['open-preferences', 'open-keel-setup']).includes(label)), [MENU_ITEMS['open-preferences'].label, MENU_ITEMS['open-keel-setup'].label]);
 });
 
 test('every typed word must appear in the label, in any order and case', () => {

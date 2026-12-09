@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { KeyboardEvent } from 'react';
-import { focusAfterTabsChanged, observeStripAndTabs } from '../src/renderer/state/tabFocus.ts';
+import { focusAfterTabsChanged, focusPlace, observeStripAndTabs } from '../src/renderer/state/tabFocus.ts';
 import { menuKeyAction, moveRovingFocus } from '../src/renderer/state/rovingFocus.ts';
 import { createdSessionToFocus } from '../src/renderer/state/sessionList.ts';
 import { startTicking, type TickTimer } from '../src/renderer/chat/chatView.ts';
@@ -67,12 +67,53 @@ test('a key that is not a step, or a key on something that is not one of the ite
 });
 
 test('closing the tab that held focus moves focus to the tab that becomes selected, or to the first empty-state button when none is left', () => {
-  assert.equal(focusAfterTabsChanged(['s1', 's2'], ['s2'], true), 'selected-tab');
-  assert.equal(focusAfterTabsChanged(['s1'], [], true), 'empty-state-action');
-  assert.equal(focusAfterTabsChanged(['s1', 's2'], ['s2'], false), null);
-  assert.equal(focusAfterTabsChanged(['s1'], ['s1', 's2'], true), null);
-  assert.equal(focusAfterTabsChanged(['s1', 's2'], ['s3'], true), null);
-  assert.equal(focusAfterTabsChanged(['s1'], ['s1'], true), null);
+  assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2'], selectedId: 's1' }, { ids: ['s2'], selectedId: 's1' }, 'lost'), 'selected-tab');
+  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: [], selectedId: 's1' }, 'lost'), 'empty-state-action');
+  assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2'], selectedId: 's1' }, { ids: ['s2'], selectedId: 's1' }, 'elsewhere'), null);
+  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: ['s1', 's2'], selectedId: 's2' }, 'lost'), null);
+  assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2'], selectedId: 's1' }, { ids: ['s3'], selectedId: 's3' }, 'lost'), null);
+  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: ['s1'], selectedId: 's1' }, 'lost'), null);
+});
+
+test('when the selected tab closes while focus sits on another, now stale, tab button, focus moves to the tab that becomes selected', () => {
+  assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2', 's3'], selectedId: 's2' }, { ids: ['s1', 's3'], selectedId: 's2' }, 'tab'), 'selected-tab');
+});
+
+test('a tab selected by Select Tab N, Next Tab or Previous Tab takes focus when focus was on a tab button or was lost, and never when it was elsewhere', () => {
+  const before = { ids: ['s1', 's2', 's3'], selectedId: 's1' };
+  const after = { ids: ['s1', 's2', 's3'], selectedId: 's3' };
+  assert.equal(focusAfterTabsChanged(before, after, 'tab'), 'selected-tab');
+  assert.equal(focusAfterTabsChanged(before, after, 'lost'), 'selected-tab');
+  assert.equal(focusAfterTabsChanged(before, after, 'elsewhere'), null);
+  assert.equal(focusAfterTabsChanged(before, before, 'tab'), null);
+});
+
+test('a selection that does not move from one listed tab to another moves no focus: the first selection at launch, a selected id not listed yet, a new tab', () => {
+  assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2'], selectedId: null }, { ids: ['s1', 's2'], selectedId: 's2' }, 'lost'), null);
+  assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2'], selectedId: 's1' }, { ids: ['s1', 's2'], selectedId: 's9' }, 'lost'), null);
+  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: ['s1', 's2'], selectedId: 's2' }, 'tab'), null);
+});
+
+test('focus is on a tab when it is on a tab button or its close button, lost when on nothing, the body or inside a hidden panel, and elsewhere otherwise', () => {
+  const body = { closest: () => null };
+  const asked: string[] = [];
+  const element = (matching: string[]) => ({ closest: (selector: string) => (asked.push(selector), matching.includes(selector) ? ({} as Element) : null) });
+  assert.equal(focusPlace(null, body), 'lost');
+  assert.equal(focusPlace(body, body), 'lost');
+  assert.equal(focusPlace(element(['[hidden]']), body), 'lost');
+  assert.equal(focusPlace(element(['.session-tab']), body), 'tab');
+  assert.equal(focusPlace(element([]), body), 'elsewhere');
+  assert.deepEqual(asked, ['[hidden]', '[hidden]', '.session-tab', '[hidden]', '.session-tab']);
+});
+
+test('the tab bar decides focus on each change of its tabs or of the selected tab, from where focus is now', () => {
+  const bar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
+  assert.ok(bar.includes('  const previous = useRef<TabsSeen>(NO_TABS_SEEN);\n'));
+  assert.ok(bar.includes('    const current: TabsSeen = { ids, selectedId: activeSessionId };\n'));
+  assert.ok(bar.includes('    const target = focusAfterTabsChanged(previous.current, current, focusPlace(document.activeElement, document.body));\n'));
+  assert.ok(bar.includes('    const selectedId = selectedTabAfter(previous.current.ids, ids, activeSessionId);\n'));
+  assert.ok(bar.includes('    previous.current = current;\n'));
+  assert.ok(bar.includes('  }, [idsKey, activeSessionId]);\n'));
 });
 
 test('the tab strip watches its own box and each tab, so a tab whose label grows refreshes the edge fade', () => {

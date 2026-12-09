@@ -103,6 +103,14 @@ test('a modal sheet is centred: the global margin reset would pin it to the top-
   assert.match(sheetRule, /\n  margin: auto;/);
 });
 
+test('a sheet taller than the window keeps its action row in view at the bottom while the rest scrolls, over the sheet background and its bottom padding', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('  box-shadow: var(--shadow-overlay);\n  scroll-padding-bottom: 64px;\n}\n\ndialog.sheet:modal {'));
+  assert.ok(css.includes('\ndialog.sheet > .sheet-actions {\n  position: sticky;\n  bottom: -18px;\n  margin-bottom: -18px;\n  padding-bottom: 18px;\n  background: var(--bg-panel);\n}\n'));
+  assert.ok(css.includes('\ndialog.sheet {\n  margin: auto;\n  width: min(520px, 90vw);\n  padding: 20px 22px 18px;\n  border: 1px solid var(--border-strong);\n  border-radius: 10px;\n  background: var(--bg-panel);\n'));
+});
+
 test('a sheet select opts its button and its option list out of the system menu, so the list is drawn in the app theme', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');

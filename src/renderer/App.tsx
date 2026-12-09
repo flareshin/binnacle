@@ -5,7 +5,7 @@ import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, Se
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
-import { needingYouEntries, paletteEntries, type PaletteEntry } from './state/palette.ts';
+import { needingYouEntries, paletteEntries, sheetCommandsNotReady, type PaletteEntry } from './state/palette.ts';
 import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
 import { addProjectErrorText, alreadyAddedWorktreeId } from './state/sheetText.ts';
@@ -44,7 +44,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, selectedTabAfter, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { archiveRefusal, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
+import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -708,6 +708,7 @@ export function App({ api }: { api: BinnacleApi }) {
           runningSessions={sessions
             .filter((session) => sheet.project.worktrees.some((worktree) => worktree.id === session.worktreeId) && isLiveSession(session.state))
             .map((session) => session.label)}
+          archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}
           onRemove={() => void removeProject(sheet.project)}
           onDone={closeSheet}
         />
@@ -723,7 +724,7 @@ export function App({ api }: { api: BinnacleApi }) {
           onDone={closeSheet}
         />
       )}
-      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false })} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
+      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'))} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div className="banners" role="status">
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {installFailure !== null && <InstallFailureBanner reason={installFailure} onDismiss={dismissInstallFailure} />}

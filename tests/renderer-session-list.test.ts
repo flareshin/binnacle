@@ -91,6 +91,6 @@ test('the window selects that tab whichever way a tab went away, and the tab bar
   assert.ok(app.includes('  const previousTabIds = useRef<readonly string[]>([]);\n'));
   assert.ok(app.includes("    const tabIds = sessions.filter((session) => session.worktreeId === selected).map((session) => session.id);\n    setActiveSessionId(selectedTabAfter(previousTabIds.current, tabIds, activeSessionId));\n    previousTabIds.current = tabIds;\n"));
   const bar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
-  assert.ok(bar.includes('  useFocusAfterTabClosed(tabs, activeSessionId, barRef);\n'));
-  assert.ok(bar.includes("    const selectedId = selectedTabAfter(previousIds.current, ids, activeSessionId);\n    previousIds.current = ids;\n    if (target === 'selected-tab' && selectedId !== null) document.getElementById(sessionTabId(selectedId))?.focus();\n"));
+  assert.ok(bar.includes('  useFocusAfterTabsChanged(tabs, activeSessionId, barRef);\n'));
+  assert.ok(bar.includes("    const selectedId = selectedTabAfter(previous.current.ids, ids, activeSessionId);\n    previous.current = current;\n    if (target === 'selected-tab' && selectedId !== null) document.getElementById(sessionTabId(selectedId))?.focus();\n"));
 });

@@ -8,7 +8,7 @@ import { singleLine } from '../../shared/singleLine.ts';
 import { unlistedChangedFilesText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
-import { closeTabText, goneWorktreeRemovalText, NO_BASE_TEXT, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
+import { closeTabText, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
@@ -381,10 +381,10 @@ export function RemovalPlanText({ worktree, plan, error }: { worktree: WorktreeV
   );
 }
 
-export function RemoveProjectSheet({ project, runningSessions, onRemove, onDone }: { project: ProjectView; runningSessions: string[]; onRemove: () => void; onDone: () => void }) {
+export function RemoveProjectSheet({ project, runningSessions, archivedCount, onRemove, onDone }: { project: ProjectView; runningSessions: string[]; archivedCount: number; onRemove: () => void; onDone: () => void }) {
   return (
     <Sheet title={`Remove project · ${project.name}`} onDismiss={onDone}>
-      <p className="sheet-text">It leaves binnacle's list only. The repository, its worktrees and files stay.</p>
+      <p className="sheet-text">{projectRemovalText(archivedCount)}</p>
       <p className="sheet-text mono">{project.root}</p>
       {runningSessions.length > 0 && (
         <div className="sheet-text">

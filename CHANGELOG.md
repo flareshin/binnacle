@@ -141,6 +141,10 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Select Tab 1 to 9, Show Next Tab and Show Previous Tab move keyboard focus to the tab they select when focus was on a tab button or lost with the terminal or chat box of the tab they hide. Before, focus stayed on the tab button that was no longer selected, so the next arrow key selected that tab's neighbour instead, or was left on nothing after a terminal, so typing went nowhere until `⌘L` or a click. Close Tab does the same when focus is on a tab that is not the one closed. Focus in the sidebar, a text field, the side panel or a sheet stays where it is.
+- The Settings sheet's `Reset to defaults` and `Close` stay in view at the bottom of a window shorter than the sheet while its body scrolls; before, `Close` was reached only by scrolling.
+- The Remove project sheet says `Archive marks of its worktrees are forgotten.` when the project has an archived worktree.
+- The command palette leaves out `Settings…` while any sheet is open beneath it and `keel Setup and Updates…` while keel Setup or a first-launch confirmation sheet is. Chosen there, either did nothing, or opened only after that sheet closed.
 - The diff drawer no longer says "Diff could not be read: git diff failed: git parameter refused: base" when the branch it diffs against has a name binnacle does not pass to git, such as `release,1` (a repository with no remote whose only branch is that one, or an origin/HEAD naming it). It says which branch and why, in the words of the New worktree sheet's not-listed line, and lists nothing; it does not diff against another branch instead.
 - A file left unmerged by a merge is marked `conflicted` in its diff row, under Unstaged, and a screen reader reads the mark with the path; before, it read as an ordinary changed file while the Gate panel counted it as conflicted.
 - `Show in Finder` in the diff names its file for a screen reader (`Show in Finder: src/a.ts`), so the buttons in All files are told apart, and a file the list read as not on disk has no `Show in Finder`.

@@ -109,7 +109,7 @@ test('the cap refusal line goes once a tab closes and a start is possible again,
 });
 
 test('when the last tab closes, focus goes to the first enabled empty-state button, found next to the tab bar', () => {
-  assert.equal(focusAfterTabsChanged(['s1'], [], true), 'empty-state-action');
+  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: [], selectedId: 's1' }, 'lost'), 'empty-state-action');
   const focus = readFileSync(new URL('../src/renderer/state/tabFocus.ts', import.meta.url), 'utf8');
   assert.match(focus, /EMPTY_STATE_ACTION_SELECTOR = '\.empty-actions \.btn-ui:not\(:disabled\)'/);
   assert.match(emptyState({}), /<div class="empty-actions"><button type="button" class="btn-ui"/);

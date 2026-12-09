@@ -2764,6 +2764,7 @@ dialog.sheet {
   background: var(--bg-panel);
   color: var(--text-primary);
   box-shadow: var(--shadow-overlay);
+  scroll-padding-bottom: 64px;
 }
 
 dialog.sheet:modal {
@@ -2900,6 +2901,14 @@ dialog.sheet .inline-error {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+
+dialog.sheet > .sheet-actions {
+  position: sticky;
+  bottom: -18px;
+  margin-bottom: -18px;
+  padding-bottom: 18px;
+  background: var(--bg-panel);
 }
 
 .keel-checks {

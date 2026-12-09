@@ -201,10 +201,25 @@ test('the sheets that remove or stop something start on the button that does not
   const startsOn = (html: string) => [...html.matchAll(/<button[^>]*data-initial-focus=""[^>]*>([^<]*)</g)].map((match) => match[1]);
   const ignore = () => {};
 
-  assert.deepEqual(startsOn(renderToStaticMarkup(createElement(RemoveProjectSheet!, { project: { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] }, runningSessions: [], onRemove: ignore, onDone: ignore }))), ['Cancel']);
+  assert.deepEqual(startsOn(renderToStaticMarkup(createElement(RemoveProjectSheet!, { project: { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] }, runningSessions: [], archivedCount: 0, onRemove: ignore, onDone: ignore }))), ['Cancel']);
   assert.deepEqual(startsOn(renderToStaticMarkup(createElement(CloseTabSheet!, { session: { label: 'Chat 1' }, warning: 'working', onClose: ignore, onDone: ignore }))), ['Cancel']);
   const removeWorktree = renderToStaticMarkup(createElement(RemoveWorktreeSheet!, { api: { removalPlan: () => new Promise(ignore) }, worktree: { id: 'w2', path: '/repo-feat', branch: 'feat', head: null }, onDone: ignore }));
   assert.deepEqual(startsOn(removeWorktree), ['Close']);
+});
+
+test('the Remove project sheet says the archive marks of its worktrees are forgotten only when the project has an archived worktree', async () => {
+  const { RemoveProjectSheet } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
+  const { projectRemovalText } = await import('../src/renderer/state/sheetText.ts');
+  assert.equal(projectRemovalText(0), "It leaves binnacle's list only. The repository, its worktrees and files stay.");
+  assert.equal(projectRemovalText(1), "It leaves binnacle's list only. The repository, its worktrees and files stay. Archive marks of its worktrees are forgotten.");
+  const ignore = () => {};
+  const project = { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] };
+  const sheet = (archivedCount: number) => renderToStaticMarkup(createElement(RemoveProjectSheet!, { project, runningSessions: [], archivedCount, onRemove: ignore, onDone: ignore }));
+  assert.ok(sheet(2).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay. Archive marks of its worktrees are forgotten.</p>'));
+  assert.ok(sheet(0).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay.</p>'));
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('            .map((session) => session.label)}\n          archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}\n          onRemove={() => void removeProject(sheet.project)}\n'));
+  assert.ok(app.includes("      {sheet?.kind === 'removeProject' && (\n        <RemoveProjectSheet\n          project={sheet.project}\n"));
 });
 
 test('the removal sheet of a worktree whose folder is gone says so, says the branch stays and offers the removal; a status it cannot read still only closes', async () => {
