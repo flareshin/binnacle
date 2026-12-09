@@ -103,7 +103,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
       const folder = await window.pickFolder();
       return folder === null ? { ok: false, error: 'Cancelled' } : controller.addProjectFrom(folder);
     },
-    createSession: async (worktreeId, cols, rows) => (await ready()).controller.createSession(worktreeId, cols, rows),
+    createSession: async (worktreeId, cols, rows, kind) => (await ready()).controller.createSession(worktreeId, cols, rows, kind),
     closeSession: async (sessionId) => (await ready()).controller.closeSession(sessionId),
     resumeSession: async (sessionId, cols, rows) => (await ready()).controller.resumeSession(sessionId, cols, rows),
     openWorktree: async (worktreeId, opener) => (await ready()).controller.openWorktree(worktreeId, opener),

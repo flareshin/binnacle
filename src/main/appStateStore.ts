@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type SessionKind } from '../shared/ipc.ts';
+import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type RestorableSessionKind } from '../shared/ipc.ts';
 import { storedDrawerHeight } from '../shared/drawerHeight.ts';
 import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
 import { isMacText, PROCESS_ONLY_CONFIRMATION_KEY, type ConfirmationKey, type ConfirmationKind } from './confirmationKey.ts';
@@ -45,7 +45,7 @@ export const MAX_COLLAPSED_PROJECTS = 256;
 export interface OpenSessionRecord {
   sessionId: string;
   worktreePath: string;
-  kind: SessionKind;
+  kind: RestorableSessionKind;
   label: string;
 }
 

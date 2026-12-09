@@ -334,3 +334,124 @@ test('a chat\'s claude process group is killed when the tab closes, when the app
   assert.deepEqual(ended.killed, [7103]);
   assert.equal(ended.manager.views()[0]!.state.phase, 'ended');
 });
+
+function shellHarness() {
+  const base = harness();
+  const createShell = (worktreeId = 'w1') => base.manager.createShell({ worktreeId, cwd: '/repos/scratch', shellPath: '/bin/zsh', env: ENV, cols: 100, rows: 30 });
+  return { ...base, createShell };
+}
+
+test('a shell tab runs the login shell in the worktree with the allowlisted env, is open at once and is named Shell', () => {
+  const { ptys, createShell } = shellHarness();
+  const result = createShell();
+  assert.ok(result.ok);
+  const [pty] = ptys;
+  assert.equal(pty?.file, '/bin/zsh');
+  assert.deepEqual(pty?.args, ['-l']);
+  assert.equal(pty?.options.cwd, '/repos/scratch');
+  assert.equal(pty?.options.env, ENV);
+  assert.deepEqual([pty?.options.cols, pty?.options.rows], [100, 30]);
+  assert.equal(result.session.kind, 'shell');
+  assert.equal(result.session.label, 'Shell 1');
+  assert.deepEqual(result.session.state, { phase: 'open' });
+  assert.equal(createShell().ok && createShell('w2').ok, true);
+});
+
+test('a shell tab never reads as working or waiting: its output and keys leave it open, and its exit ends it with nothing to resume', () => {
+  const { manager, ptys, states, data, createShell, advance } = shellHarness();
+  const result = createShell();
+  assert.ok(result.ok);
+  const id = result.session.id;
+  ptys[0]!.emit('owner@host scratch % ');
+  advance(60_000);
+  manager.refreshEstimates();
+  manager.write(id, 'ls\r');
+  ptys[0]!.emit('README.md\r\n');
+  assert.deepEqual(ptys[0]!.written, ['ls\r']);
+  assert.deepEqual(data.map(([, chunk]) => chunk), ['owner@host scratch % ', 'README.md\r\n']);
+  assert.deepEqual(states, []);
+  assert.deepEqual(manager.views()[0]!.state, { phase: 'open' });
+  ptys[0]!.exit(0);
+  assert.deepEqual(states, [[id, { phase: 'ended', exitCode: 0 }]]);
+  assert.equal(manager.views()[0]!.resumable, undefined);
+  assert.deepEqual(manager.resume({ sessionId: id, worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/c', env: ENV, cols: 1, rows: 1 }), { ok: false, error: 'This session cannot be resumed' });
+});
+
+test('a shell tab counts toward the session cap, its close kills its process tree, and none starts while quitting', async () => {
+  const { manager, killed, ptys, create, createShell } = shellHarness();
+  for (let index = 0; index < SESSION_CAP - 1; index++) assert.equal(create().ok, true);
+  const shell = createShell();
+  assert.ok(shell.ok);
+  assert.deepEqual(createShell(), { ok: false, error: 'Session cap reached (8/8 running)' });
+  await manager.close(shell.session.id);
+  assert.deepEqual(killed, [ptys.at(-1)!.pid]);
+  await manager.closeAll();
+  assert.deepEqual(createShell(), { ok: false, error: 'binnacle is quitting' });
+});
+
+test('a shell tab is not written to the open tabs record, so a relaunch brings none back', () => {
+  const opened: string[] = [];
+  const manager = new SessionManager(
+    {
+      spawnPty: (file, args, options) => new FakePty(1, file, args, options),
+      killTree: (pid): Promise<KillReport> => Promise.resolve({ targets: [pid], escalated: false, survivors: [] }),
+      now: () => 0,
+      newSessionId: () => '00000000-0000-4000-8000-000000000000',
+      log: () => {},
+      openTabs: { opened: (record) => opened.push(record.kind), closed: () => {} },
+    },
+    { data: () => {}, state: () => {} },
+  );
+  assert.equal(manager.createShell({ worktreeId: 'w1', cwd: '/repos/scratch', shellPath: '/bin/zsh', env: ENV, cols: 100, rows: 30 }).ok, true);
+  assert.deepEqual(opened, []);
+});
+
+test('the shell tabs of one worktree are read with their output and exit code; agent terminals and other worktrees are left out', () => {
+  const { manager, ptys } = shellHarness();
+  const shell = manager.createShell({ worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repo', env: ENV, cols: 80, rows: 24 });
+  manager.createShell({ worktreeId: 'w2', shellPath: '/bin/zsh', cwd: '/other', env: ENV, cols: 80, rows: 24 });
+  assert.ok(shell.ok);
+  ptys[0]!.emit('$ echo hi\r\nhi\r\n');
+  ptys[1]!.emit('other worktree\r\n');
+  assert.deepEqual(manager.shellTabs('w1', 10), [{ label: 'Shell 1', exitCode: null, text: '$ echo hi\nhi' }]);
+  assert.deepEqual(manager.shellTabs('w1', 1), [{ label: 'Shell 1', exitCode: null, text: 'hi' }]);
+  ptys[0]!.exit(3);
+  assert.deepEqual(manager.shellTabs('w1', 10), [{ label: 'Shell 1', exitCode: 3, text: '$ echo hi\nhi' }]);
+  assert.deepEqual(manager.shellTabs('w3', 10), []);
+});
+
+test('a chat is handed a reader for the shell tabs of its own worktree only, and a shell that failed to start is not listed', () => {
+  const chats = fakeChatStarter(7300);
+  const readers: Array<(lines: number) => unknown> = [];
+  const ptys: FakePty[] = [];
+  let nextId = 0;
+  let spawnFails = false;
+  const manager = new SessionManager(
+    {
+      spawnPty: (file, args, options) => {
+        if (spawnFails) throw new Error('no pty');
+        const pty = new FakePty(7400 + ptys.length, file, args, options);
+        ptys.push(pty);
+        return pty;
+      },
+      killTree: (target): Promise<KillReport> => Promise.resolve({ targets: [target], escalated: false, survivors: [] }),
+      now: () => 0,
+      newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
+      log: () => undefined,
+      startChat: (request, events) => {
+        readers.push(request.readShellTabs);
+        return chats.starter(request, events);
+      },
+    },
+    { data: () => undefined, state: () => undefined },
+  );
+  const shellIn = (worktreeId: string) => manager.createShell({ worktreeId, shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 });
+  shellIn('w1');
+  shellIn('w2');
+  ptys[0]!.emit('in w1\r\n');
+  ptys[1]!.emit('in w2\r\n');
+  spawnFails = true;
+  shellIn('w2');
+  for (const worktreeId of ['w1', 'w2']) manager.createChat({ worktreeId, cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
+  assert.deepEqual(readers.map((read) => read(10)), [[{ label: 'Shell 1', exitCode: null, text: 'in w1' }], [{ label: 'Shell 1', exitCode: null, text: 'in w2' }]]);
+});

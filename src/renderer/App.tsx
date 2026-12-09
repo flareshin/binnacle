@@ -79,6 +79,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [focusSignal, setFocusSignal] = useState(0);
   const [focusCreated, setFocusCreated] = useState<string | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
+  const [newShellSignal, setNewShellSignal] = useState(0);
   const [findSignal, setFindSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [noticeBanners, setNoticeBanners] = useState<Notice[]>([]);
@@ -311,6 +312,7 @@ export function App({ api }: { api: BinnacleApi }) {
       setGateExpanded(true);
     } else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
     else if (command === 'new-chat') setNewChatSignal((count) => count + 1);
+    else if (command === 'new-shell') setNewShellSignal((count) => count + 1);
     else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
     else if (command === 'command-palette') setPaletteOpen(true);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
@@ -356,7 +358,7 @@ export function App({ api }: { api: BinnacleApi }) {
 
   const createSession = useCallback(async (kind: SessionKind, size: TerminalSize, focusCreated: boolean) => {
     if (selectedWorktreeId === null) return;
-    const result = kind === 'chat' ? await api.createChat(selectedWorktreeId) : await api.createSession(selectedWorktreeId, size.cols, size.rows);
+    const result = kind === 'chat' ? await api.createChat(selectedWorktreeId) : await api.createSession(selectedWorktreeId, size.cols, size.rows, kind);
     if (!result.ok) {
       setCreateError(result.error);
       return;
@@ -760,6 +762,7 @@ export function App({ api }: { api: BinnacleApi }) {
             onStartAgain={(sessionId, kind, size) => void startAgainAfterRefusal(sessionId, kind, size)}
             newSessionSignal={newSessionSignal}
             newChatSignal={newChatSignal}
+            newShellSignal={newShellSignal}
             focusSignal={focusSignal}
             findSignal={findSignal}
             onSelectSession={setActiveSessionId}

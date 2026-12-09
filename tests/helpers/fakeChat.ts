@@ -156,7 +156,7 @@ export function chatHarness(options: { denies?: SessionDeny[]; spawn?: boolean; 
       },
     },
     { item: (item) => items.push(item), state: (state) => states.push(state), started: () => undefined, auth: (auth) => auths.push(auth), controls: (value) => controls.push(value), delivery: (delivery) => deliveries.push(delivery) },
-    { sessionId: SESSION_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' } },
+    { sessionId: SESSION_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' }, readShellTabs: () => [] },
   );
   const latest = (id: string) => [...items].reverse().find((item) => item.id === id);
   return { session, items, states, auths, controls, deliveries, logs, children, query: queries[0]!, latest, advance: (ms: number) => (clock += ms), denies };

@@ -41,7 +41,7 @@ Other agent workspaces show what an agent is doing. binnacle also shows what it 
 | | |
 |---|---|
 | **A worktree per task** | Projects hold worktrees, and worktrees hold sessions. Create a worktree from a base branch in a form; it goes in a sibling folder `<repo>-<branch>`. A worktree with uncommitted changes cannot be removed, because binnacle never forces git. |
-| **Terminal and chat, side by side** | A session is either an agent terminal (a real PTY running `claude` directly, never a shell) or a chat built on the Claude Agent SDK. Several run at once, each with its own state: working, waiting for input, ended or error. |
+| **Terminal and chat, side by side** | A session is an agent terminal (a real PTY running `claude` directly), a chat built on the Claude Agent SDK, or a shell tab (your login shell in the worktree folder, for your own commands). Several run at once, each with its own state: working, waiting for input, ended or error (a shell tab is just open or ended). A chat can read the recent output of the shell tabs in its worktree, with your permission each time; it cannot type into them. |
 | **The gate where you work** | A gate panel per worktree, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies. When a keel hook denies a tool call, the chat shows a blocked card with the guard, the rule and the command, and no buttons. |
 | **Approval an agent cannot press** | The approval queue lists passed review chains that wait for you. Picking one opens an owner window that binnacle's main process draws and the app page cannot reach; it shows the `keel approve <id>` command and the Touch ID prompt to expect, with only a Close button. You type the command yourself in Terminal.app. |
 | **Delivery and diff** | The Delivery tab shows where the worktree's work stands (Tests, Review, Approval, Push check), what needs you, its sessions, and the active chat's plan and subagents. A read-only diff drawer against the integration base sits under the session that produced it. |
@@ -139,6 +139,7 @@ From the app menu (`src/shared/menu.ts`, and `src/main/appMenu.ts` for tab selec
 |---|---|
 | `⌘T` | New Agent Terminal |
 | `⇧⌘T` | New Chat |
+| `⌥⌘T` | New Shell |
 | `⌘L` | Focus Input |
 | `⌘1` … `⌘9` | Select Tab 1 to 9 |
 | `⌃⇥` or `⇧⌘]` | Show Next Tab |
@@ -203,7 +204,7 @@ Known limits and how to report a vulnerability: [SECURITY.md](SECURITY.md). Full
 
 What binnacle does not do, by design:
 
-- **No shell in the app.** Every terminal tab runs `claude` directly and never shows a prompt. `Open in Terminal` opens macOS Terminal, outside binnacle.
+- **A shell tab is yours, and keel does not check it.** An agent terminal runs `claude` directly and never shows a prompt. A shell tab (`⌥⌘T`) runs your login shell in the worktree folder; keel's hooks run inside claude, so nothing typed in a shell tab passes them. Type `keel approve` in macOS Terminal, not in a shell tab: the window that draws the tab also draws agent content and can send keys to it.
 - **No permanent "Always allow".** Allow for this session lives in memory and is never written to settings.
 - **No push, merge, approve, pull request or GitHub API call.**
 - **No code editing.** No LSP, debugger or extensions; use your editor.

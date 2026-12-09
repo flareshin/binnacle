@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { WORKTREE_OPENER_LABELS, WORKTREE_OPENERS, type SessionKind, type SessionView, type WorktreeOpener } from '../../shared/ipc.ts';
 import { scrollEdges, type ScrollEdges } from '../state/layout.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
+import { SESSION_KIND_GLYPHS, SHELL_UNCHECKED_TIP } from '../state/shortcuts.ts';
 import { sessionPanelId, sessionTabId } from '../state/sessionList.ts';
 import { emptyStateFocusTarget, focusAfterTabsChanged, observeStripAndTabs } from '../state/tabFocus.ts';
 import { sessionTabMark } from '../state/viewModel.ts';
@@ -148,7 +149,7 @@ function SessionTab({ session, unseen, active, focusable, onSelect, onClose }: S
         aria-label={`${session.label}, ${mark.label}${unseen ? `, ${UNSEEN_TEXT}` : ''}`}
         onClick={onSelect}
       >
-        <span className={`tab-kind tab-kind-${session.kind}`} aria-hidden="true">{session.kind === 'chat' ? '💬' : '>_'}</span>
+        <span className={`tab-kind tab-kind-${session.kind}`} {...(session.kind === 'shell' ? tip(SHELL_UNCHECKED_TIP) : {})} aria-hidden="true">{SESSION_KIND_GLYPHS[session.kind]}</span>
         <span className="row-marks">
           <span className="tab-mark" {...tip(mark.label)} aria-hidden="true">
             {mark.mark || mark.label}

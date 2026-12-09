@@ -77,7 +77,7 @@ const session = new ChatSession(
     auth: (auth) => report('probe.auth', authLogFields(auth)),
     delivery: (delivery) => report('probe.delivery', { delivery }),
   },
-  { sessionId: options.sessionId, cwd: repo, claudePath: claude, env },
+  { sessionId: options.sessionId, cwd: repo, claudePath: claude, env, readShellTabs: () => [] },
 );
 const stopWatching = watchSettings(settingsFiles, policy, {
   finding: (found) => {

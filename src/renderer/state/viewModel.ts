@@ -6,7 +6,7 @@ import type {
   GateBadge,
   TrustTier,
 } from '../../shared/types.ts';
-import { ENDED_MARK, FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
+import { ENDED_MARK, FAILED_MARK, OPEN_SHELL_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, ESTIMATED_WAITING_TEXT } from './attention.ts';
 
@@ -46,6 +46,8 @@ export function sessionTabMark(state: SessionState): { mark: string; label: stri
       return { mark: '', label: 'starting…' };
     case 'working':
       return { mark: WORKING_MARK, label: 'working' };
+    case 'open':
+      return { mark: OPEN_SHELL_MARK, label: 'open' };
     case 'waiting':
       return { mark: WAITING_MARK, label: state.estimated ? ESTIMATED_WAITING_TEXT : 'waiting for input' };
     case 'ended':
@@ -64,7 +66,7 @@ export function isFailedSession(state: SessionState): boolean {
 }
 
 export function isLiveSession(state: SessionState): boolean {
-  return state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
+  return state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting' || state.phase === 'open';
 }
 
 export function settingsFindingText(finding: SettingsFinding): string {
@@ -164,7 +166,7 @@ export interface PendingConfirmations {
 
 export function pendingConfirmationNote(pending: PendingConfirmations): string | null {
   const waiting = pending.pluginDirs !== null ? 'CLAUDE_CODE_PLUGIN_DIRS' : (pending.credentialHelper?.key ?? null);
-  return waiting === null ? null : `A new session is refused until you confirm ${waiting}.`;
+  return waiting === null ? null : `A new Agent Terminal or Chat is refused until you confirm ${waiting}.`;
 }
 
 export function refusalAwaitsConfirmation(refusal: StartRefusal, pending: PendingConfirmations): boolean {

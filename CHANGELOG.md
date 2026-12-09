@@ -8,6 +8,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Added
 
+- Shell tab: Window → New Shell (`⌥⌘T`), the `[+]` menu and the empty session area open the owner's login shell in the worktree folder as a third kind of tab. keel's hooks do not see what is typed there; the kind note, the `[+]` menu item's tooltip and the tab's `$` tooltip say so. A chat in the same worktree can read the shell tabs' recent output with one read-only tool, `read_shell_tabs`, behind a permission card; it has no tool that types into a tab. It counts toward the session cap, stops with its tab and is not reopened at the next launch.
 - A session whose turn finished, that raised a permission card or question, or that ended, failed or was refused while its tab was not on screen is marked unseen with `◆` (a sky diamond, beside the state mark) on its tab, its worktree row, a collapsed project row and the narrow rail, and its accessible name says "unseen". Every row keeps the mark's slot, so a row is as tall seen as unseen. Looking at the tab in the focused window clears it; the mark is not kept across a relaunch.
 - Window → Next Session Needing You (`⌘J`) goes to the next session with an open card, then the next unseen one, then the next refused one, across projects. With none it says so in a status line.
 - The command palette, opened with nothing typed, lists the sessions that need you first, in the same order, each row saying why; an agent terminal, whose waiting is estimated, says `Waiting for input (estimated), unseen`, not that a turn finished.

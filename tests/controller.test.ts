@@ -66,7 +66,7 @@ function controllerFor(
   dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {},
   dataDirsConfirmed = true,
   isPackaged = true,
-  options: { realKeel?: boolean; savedSessionsOff?: boolean } = {},
+  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string } = {},
 ) {
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
   const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false };
@@ -101,7 +101,7 @@ function controllerFor(
     },
     { data: () => {}, state: () => {} },
   );
-  const host = { home: path.join(box.dir, 'home'), user: 'owner', shell: '/bin/zsh', tmpdir: os.tmpdir() };
+  const host = { home: path.join(box.dir, 'home'), user: 'owner', shell: options.loginShell ?? '/bin/zsh', tmpdir: os.tmpdir() };
   const spawnEnv = buildSpawnEnv(host, dataDirs, []);
   const keel: KeelWorld = {
     missing: false,
@@ -1207,4 +1207,33 @@ test('a selection is stored by worktree path and comes back in the snapshot, and
   const reloaded = new AppStateStore(path.dirname(appState.file));
   reloaded.load();
   assert.deepEqual(reloaded.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
+});
+
+test('a shell tab starts the login shell in the worktree after the data directories are confirmed, with no claude or keel check, and is refused for a folder that is gone', async (t) => {
+  const { box, controller, sessions, ptys, keel } = controllerFor(t, {}, false);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  assert.deepEqual(await controller.createSession(worktree.id, 80, 24, 'shell'), { ok: false, error: 'Confirm the data directories first' });
+  controller.confirmDataDirs();
+  keel.missing = true;
+
+  const started = await controller.createSession(worktree.id, 80, 24, 'shell');
+  assert.ok(started.ok);
+  assert.deepEqual([started.session.kind, started.session.label, started.session.state.phase], ['shell', 'Shell 1', 'open']);
+  assert.deepEqual([ptys[0]!.file, ptys[0]!.args, ptys[0]!.options.cwd], ['/bin/zsh', ['-l'], worktree.path]);
+  assert.deepEqual(await controller.resumeSession(started.session.id, 80, 24), { ok: false, error: 'This session cannot be resumed' });
+
+  rmSync(worktree.path, { recursive: true, force: true });
+  assert.deepEqual(await controller.createSession(worktree.id, 80, 24, 'shell'), { ok: false, error: 'The folder is not there' });
+  assert.equal(sessions.views().length, 1);
+});
+
+test('a shell tab is refused for a worktree binnacle does not know and for a login shell outside the supported list, and nothing is spawned', async (t) => {
+  const { box, controller, ptys } = controllerFor(t, {}, true, true, { loginShell: '/tmp/planted-sh' });
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  assert.deepEqual(await controller.createSession('w404', 80, 24, 'shell'), { ok: false, error: 'Unknown worktree' });
+  assert.deepEqual(await controller.createSession(added.project.worktrees[0]!.id, 80, 24, 'shell'), { ok: false, error: 'unsupported login shell /tmp/planted-sh' });
+  assert.deepEqual(ptys, []);
 });

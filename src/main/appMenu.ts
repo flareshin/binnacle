@@ -107,6 +107,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): Me
         { type: 'separator' },
         command('new-session'),
         command('new-chat'),
+        command('new-shell'),
         command('focus-terminal'),
         { type: 'separator' },
         command('previous-worktree'),

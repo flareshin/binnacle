@@ -21,20 +21,21 @@ test('with no project the centre says what a project is and offers the one next 
   assert.equal(emptyState({ hasProjects: true, worktreeSelected: false }), '<div class="empty-state">Select a worktree</div>');
 });
 
-test('a worktree with no session offers New Agent Terminal and New Chat as buttons with their menu shortcuts', () => {
+test('a worktree with no session offers New Agent Terminal, New Chat and New Shell as buttons with their menu shortcuts', () => {
   const html = emptyState({ hasProjects: true, worktreeSelected: true });
-  assert.match(html, /<p>Open Agent Terminal or Chat<\/p>/);
+  assert.match(html, /<p>Open Agent Terminal, Chat or Shell<\/p>/);
   const buttons = [...html.matchAll(/<button type="button" class="btn-ui"([^>]*)>([^<]*)<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd><\/button>/g)].map((match) => [match[2], match[3], /aria-keyshortcuts="([^"]*)"/.exec(match[1]!)?.[1]]);
   assert.deepEqual(buttons, [
     ['New Agent Terminal', '⌘T', 'Meta+T'],
     ['New Chat', '⇧⌘T', 'Meta+Shift+T'],
+    ['New Shell', '⌥⌘T', 'Meta+Alt+T'],
   ]);
   assert.doesNotMatch(html, /disabled/);
 });
 
-test('at the session cap both empty-state buttons are disabled and the reason is shown under them', () => {
+test('at the session cap every empty-state button is disabled and the reason is shown under them', () => {
   const html = emptyState({ hasProjects: true, worktreeSelected: true, canCreate: false });
-  assert.equal([...html.matchAll(/<button type="button" class="btn-ui" disabled="" data-tip="8\/8 running" aria-description="8\/8 running"/g)].length, 2);
+  assert.equal([...html.matchAll(/<button type="button" class="btn-ui" disabled="" data-tip="8\/8 running" aria-description="8\/8 running"/g)].length, 3);
   assert.match(html, /<p class="placeholder-note">8\/8 running<\/p>/);
 });
 
@@ -65,17 +66,17 @@ test('an empty or blank entry in the plugin directories is shown as such, not as
   );
 });
 
-test('the new-session menu and its button share one name, and both items are disabled with the reason on the button when no session may start', async () => {
+test('the new-session menu and its button share one name, and every item is disabled with the reason on the button when no session may start', async () => {
   const { NewSessionMenu } = await importTsx<{ NewSessionMenu: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/NewSessionMenu.tsx');
   const menu = (allowed: boolean) => renderToStaticMarkup(createElement(NewSessionMenu, { allowed, refusedReason: 'session cap reached', pendingNote: null, onCreate: () => {}, closeSignal: 0 }));
   assert.match(menu(true), /<div[^>]*role="menu"[^>]*aria-label="New session"/);
   assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*data-tip="New session"[^>]*aria-label="New session"/);
-  assert.deepEqual([...menu(true).matchAll(/role="menuitem" aria-label="([^"]*)"/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
-  assert.deepEqual([...menu(true).matchAll(/aria-keyshortcuts="([^"]*)" tabindex="-1"/g)].map((match) => match[1]), ['Meta+T', 'Meta+Shift+T']);
-  assert.deepEqual([...menu(true).matchAll(/<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd>/g)].map((match) => match[1]), ['⌘T', '⇧⌘T']);
+  assert.deepEqual([...menu(true).matchAll(/role="menuitem" aria-label="([^"]*)"/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell']);
+  assert.deepEqual([...menu(true).matchAll(/aria-keyshortcuts="([^"]*)" tabindex="-1"/g)].map((match) => match[1]), ['Meta+T', 'Meta+Shift+T', 'Meta+Alt+T']);
+  assert.deepEqual([...menu(true).matchAll(/<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd>/g)].map((match) => match[1]), ['⌘T', '⇧⌘T', '⌥⌘T']);
   assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*aria-haspopup="menu"/);
   assert.match(menu(false), /class="new-tab-btn" disabled="" data-tip="session cap reached" aria-description="session cap reached"/);
-  assert.equal([...menu(false).matchAll(/role="menuitem"[^>]*disabled=""/g)].length, 2);
+  assert.equal([...menu(false).matchAll(/role="menuitem"[^>]*disabled=""/g)].length, 3);
 });
 
 test('a refusal over a value the owner has not confirmed tells them to confirm it; any other settings refusal tells them to fix the file', async () => {
@@ -371,7 +372,7 @@ test('the empty session area says what Chat and Agent Terminal each are', () => 
 
 test('the empty session area keeps its heading, warning, buttons and session-cap line outside the room a short strip drops', () => {
   const html = emptyState({ hasProjects: true, worktreeSelected: true, canCreate: false });
-  assert.match(html, /^<div class="empty-state session-start"><p>Open Agent Terminal or Chat<\/p><div class="empty-actions">(?:(?!<\/div>)[\s\S])*<\/div><p class="placeholder-note">8\/8 running<\/p><div class="session-start-notes"><dl class="session-kind-notes">[\s\S]*<\/dl><\/div><\/div>$/);
+  assert.match(html, /^<div class="empty-state session-start"><p>Open Agent Terminal, Chat or Shell<\/p><div class="empty-actions">(?:(?!<\/div>)[\s\S])*<\/div><p class="placeholder-note">8\/8 running<\/p><div class="session-start-notes"><dl class="session-kind-notes">[\s\S]*<\/dl><\/div><\/div>$/);
 });
 
 test('the removal sheet names the changed files it stops on, and says how many more there are', async () => {
@@ -428,13 +429,13 @@ test('the empty session area says beforehand that a waiting confirmation refuses
   const pluginDirs = { file: '/Users/o/.claude/settings.json', value: '/Users/o/plugins' };
   const credentialHelper = { file: '/Users/o/.claude/settings.json', key: 'apiKeyHelper' };
   assert.equal(pendingConfirmationNote({ pluginDirs: null, credentialHelper: null }), null);
-  assert.equal(pendingConfirmationNote({ pluginDirs, credentialHelper: null }), 'A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.');
-  assert.equal(pendingConfirmationNote({ pluginDirs: null, credentialHelper }), 'A new session is refused until you confirm apiKeyHelper.');
-  assert.equal(pendingConfirmationNote({ pluginDirs, credentialHelper }), 'A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.');
+  assert.equal(pendingConfirmationNote({ pluginDirs, credentialHelper: null }), 'A new Agent Terminal or Chat is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.');
+  assert.equal(pendingConfirmationNote({ pluginDirs: null, credentialHelper }), 'A new Agent Terminal or Chat is refused until you confirm apiKeyHelper.');
+  assert.equal(pendingConfirmationNote({ pluginDirs, credentialHelper }), 'A new Agent Terminal or Chat is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.');
 
   const render = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(SessionEmptyState, { hasProjects: true, worktreeSelected: true, canCreate: true, refusedReason: '', onCreate: () => {}, onAddProject: () => {}, ...props }));
-  const waiting = render({ pendingNote: 'A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.', onOpenConfirmation: () => {} });
-  assert.match(waiting, /<p class="pending-note" role="status"><span>A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS\.<\/span> <button type="button" class="link-btn">Open the confirmation sheet<\/button><\/p>/);
+  const waiting = render({ pendingNote: 'A new Agent Terminal or Chat is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.', onOpenConfirmation: () => {} });
+  assert.match(waiting, /<p class="pending-note" role="status"><span>A new Agent Terminal or Chat is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS\.<\/span> <button type="button" class="link-btn">Open the confirmation sheet<\/button><\/p>/);
   assert.doesNotMatch(render({ pendingNote: null, onOpenConfirmation: () => {} }), /pending-note/);
   assert.doesNotMatch(render({}), /pending-note/);
 

@@ -13,6 +13,7 @@ import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuery.ts';
 import { DeliveryTracker } from './deliveryTracker.ts';
 import { InputQueue } from './inputQueue.ts';
+import type { ShellTabsReader } from '../shellOutput.ts';
 
 export { QUESTION_TOOL };
 export const DENIED_BY_OWNER = 'The owner denied this in binnacle.';
@@ -33,6 +34,7 @@ export interface ChatSessionRequest {
   claudePath: string;
   env: SpawnEnv;
   resume?: { history: readonly ChatItem[] };
+  readShellTabs: ShellTabsReader;
 }
 
 export interface ChatSessionEvents {
@@ -135,8 +137,8 @@ export class ChatSession {
       deps.spawnChild,
     );
     const askOwner: AskOwner = (tool, input, ask) => this.#askOwner(tool, input, ask);
-    const { sessionId, cwd, claudePath, env } = request;
-    this.#query = deps.startQuery(this.#inputs, { sessionId, cwd, claudePath, env, resume: request.resume !== undefined, askOwner, spawn });
+    const { sessionId, cwd, claudePath, env, readShellTabs } = request;
+    this.#query = deps.startQuery(this.#inputs, { sessionId, cwd, claudePath, env, resume: request.resume !== undefined, askOwner, spawn, readShellTabs });
     void this.#consume();
     void this.#readModels();
     void this.#readCommands();

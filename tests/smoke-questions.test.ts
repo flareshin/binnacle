@@ -46,11 +46,12 @@ function request(cwd: string, env: SpawnEnv): ChatQueryRequest {
     spawn: () => {
       throw new Error('not spawned in this test');
     },
+    readShellTabs: () => [],
   };
 }
 
 function withoutCallbacks(options: Options): Record<string, unknown> {
-  const { canUseTool: _canUseTool, hooks, ...rest } = options;
+  const { canUseTool: _canUseTool, mcpServers: _mcpServers, hooks, ...rest } = options;
   return { ...rest, hookEvents: Object.keys(hooks ?? {}) };
 }
 

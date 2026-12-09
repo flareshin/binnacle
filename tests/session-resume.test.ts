@@ -92,7 +92,7 @@ test('resuming a restored chat starts claude with resume for the same id and kee
 });
 
 test('a resumed query passes resume and no session id of its own; a new one passes its session id', () => {
-  const base = { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: ENV, askOwner: async () => ({ behavior: 'deny' as const, message: 'test' }), spawn: () => { throw new Error('not spawned'); } };
+  const base = { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: ENV, readShellTabs: () => [], askOwner: async () => ({ behavior: 'deny' as const, message: 'test' }), spawn: () => { throw new Error('not spawned'); } };
   const resumed = chatQueryOptions({ ...base, resume: true });
   assert.equal(resumed.resume, RESTORED_ID);
   assert.equal(resumed.sessionId, undefined);
@@ -217,7 +217,7 @@ test('a chat reports the usage of each finished turn, and the tab view carries t
       permissionPromptsDeniedIn: () => null,
     },
     { item: () => {}, state: () => {}, started: () => {}, auth: () => {}, delivery: () => {}, usage: (usage) => usages.push(usage) },
-    { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' } },
+    { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' }, readShellTabs: () => [] },
   );
   query!.emit({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.25, modelUsage: { m: { inputTokens: 10, outputTokens: 4 } } });
   query!.emit({ type: 'result', subtype: 'success', is_error: false });
@@ -362,7 +362,7 @@ test('a resumed chat does not show the earlier run\'s keel denies again, only th
   const session = new ChatSession(
     { startQuery: (prompt, request) => (query = new FakeQuery(prompt, request)), now: () => 0, log: () => {}, readDenies: () => Promise.resolve([...denies]), permissionPromptsDeniedIn: () => null },
     { item: (item) => items.push(item), state: () => {}, started: () => {}, auth: () => {}, delivery: () => {} },
-    { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' }, resume: { history: HISTORY } },
+    { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' }, resume: { history: HISTORY }, readShellTabs: () => [] },
   );
   query!.emit({ type: 'result', subtype: 'success', is_error: false });
   await flush();

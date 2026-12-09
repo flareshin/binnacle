@@ -157,6 +157,7 @@ export type KeelAbsenceCause = 'not_installed' | 'link_drift' | 'project_disable
 export type SessionState =
   | { phase: 'starting' }
   | { phase: 'working' }
+  | { phase: 'open' }
   | { phase: 'waiting'; estimated: boolean }
   | { phase: 'ended'; exitCode: number }
   | { phase: 'error'; message: string }
@@ -165,7 +166,15 @@ export type SessionState =
 
 export type SessionPhase = SessionState['phase'];
 
-export type SessionKind = 'terminal' | 'chat';
+export type SessionKind = 'terminal' | 'chat' | 'shell';
+
+export type RestorableSessionKind = Exclude<SessionKind, 'shell'>;
+
+export type PtySessionKind = Exclude<SessionKind, 'chat'>;
+
+export function isPtySessionKind(value: unknown): value is PtySessionKind {
+  return value === 'terminal' || value === 'shell';
+}
 
 export interface SessionView {
   id: string;
@@ -273,7 +282,7 @@ export interface BinnacleApi {
   snapshot(): Promise<AppSnapshot>;
   metrics(): Promise<AppMetrics>;
   addProject(): Promise<AddProjectResult>;
-  createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult>;
+  createSession(worktreeId: string, cols: number, rows: number, kind?: PtySessionKind): Promise<CreateSessionResult>;
   closeSession(sessionId: string): Promise<void>;
   resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   removeProject(projectId: string): Promise<void>;

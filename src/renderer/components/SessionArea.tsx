@@ -32,6 +32,7 @@ interface SessionAreaProps {
   pendingConfirmations: PendingConfirmations;
   newSessionSignal: number;
   newChatSignal: number;
+  newShellSignal: number;
   focusSignal: number;
   findSignal: number;
   onSelectSession: (sessionId: string) => void;
@@ -55,7 +56,7 @@ export function SessionArea(props: SessionAreaProps) {
   const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
   const measureRef = useRef<HTMLDivElement>(null);
   const create = (kind: SessionKind, focusCreated = false) => {
-    const measured = kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
+    const measured = kind !== 'chat' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
     props.onCreateSession(kind, spawnSize(measured), focusCreated);
   };
   const resume = (session: SessionView) => {
@@ -75,6 +76,9 @@ export function SessionArea(props: SessionAreaProps) {
   useEffect(() => {
     if (props.newChatSignal > 0) createFromShortcut('chat');
   }, [props.newChatSignal]);
+  useEffect(() => {
+    if (props.newShellSignal > 0) createFromShortcut('shell');
+  }, [props.newShellSignal]);
 
   return (
     <div className="center-session">
@@ -87,7 +91,7 @@ export function SessionArea(props: SessionAreaProps) {
         refusedReason={refusal}
         pendingNote={pendingNote}
         createError={props.createError}
-        menuCloseSignal={props.newSessionSignal + props.newChatSignal}
+        menuCloseSignal={props.newSessionSignal + props.newChatSignal + props.newShellSignal}
         onCreate={create}
         onSelectSession={props.onSelectSession}
         onCloseSession={props.onCloseSession}

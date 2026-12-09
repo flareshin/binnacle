@@ -1231,12 +1231,17 @@ button.tb-chip.warn[aria-expanded='true'] {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .empty-actions .btn-ui {
   display: inline-flex;
   align-items: center;
+  padding-inline: 8px;
+}
+
+.empty-actions .shortcut-hint {
+  padding-left: 8px;
 }
 
 .window-error {

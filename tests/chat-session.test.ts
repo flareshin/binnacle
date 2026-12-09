@@ -27,6 +27,7 @@ function request(overrides: Partial<ChatQueryRequest> = {}): ChatQueryRequest {
     spawn: () => {
       throw new Error('not spawned in this test');
     },
+    readShellTabs: () => [],
     ...overrides,
   };
 }

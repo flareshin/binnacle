@@ -12,6 +12,8 @@ import type {
   LoginShellView,
   PluginDirsView,
   RemoveWorktreeResult,
+  PtySessionKind,
+  RestorableSessionKind,
   SessionKind,
   WorktreeOpener,
   WorktreeRemovalPlan,
@@ -24,6 +26,7 @@ import type { PaneSide } from '../shared/paneWidths.ts';
 import type { PreferencesPatch } from '../shared/preferences.ts';
 import { FOLDER_GONE_TEXT, REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
+import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { readOriginKey } from './gatedRegistry.ts';
 import { folderPresence, type GitRunner } from './git.ts';
@@ -47,6 +50,7 @@ const CHAT_NOMINAL_ROWS = 32;
 export const NOTHING_SAVED_ERROR = 'Nothing to resume: claude saved no conversation for this session';
 export const OPEN_FAILED_ERROR = 'macOS could not open the worktree';
 const UNKNOWN_WORKTREE_ERROR = 'Unknown worktree';
+const DATA_DIRS_UNCONFIRMED_ERROR = 'Confirm the data directories first';
 export const PROJECTS_REREAD_MIN_INTERVAL_MS = 5000;
 
 export interface Runtime {
@@ -246,8 +250,8 @@ export class AppController {
     return result;
   }
 
-  createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult> {
-    return this.#startSession(worktreeId, 'terminal', cols, rows);
+  createSession(worktreeId: string, cols: number, rows: number, kind: PtySessionKind = 'terminal'): Promise<CreateSessionResult> {
+    return kind === 'shell' ? this.#startShell(worktreeId, cols, rows) : this.#startSession(worktreeId, 'terminal', cols, rows);
   }
 
   createChat(worktreeId: string): Promise<CreateSessionResult> {
@@ -257,7 +261,7 @@ export class AppController {
   async resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult> {
     const { sessions, projects, savedSessions } = this.#deps;
     const view = sessions.views().find((candidate) => candidate.id === sessionId);
-    if (!view?.resumable) return { ok: false, error: NOT_RESUMABLE_ERROR };
+    if (!view?.resumable || view.kind === 'shell') return { ok: false, error: NOT_RESUMABLE_ERROR };
     const location = projects.locate(view.worktreeId);
     if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
     if (savedSessions !== null) {
@@ -277,11 +281,30 @@ export class AppController {
     return { ok: false, error: folderPresence(location.worktree.path) === 'gone' ? FOLDER_GONE_TEXT : OPEN_FAILED_ERROR };
   }
 
-  async #startSession(worktreeId: string, kind: SessionKind, cols: number, rows: number, resumeSessionId?: string): Promise<CreateSessionResult> {
+  async #startShell(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult> {
+    const { runtime, projects, sessions, log, firstLaunch } = this.#deps;
+    if (!firstLaunch.dataDirsConfirmed) {
+      log('session.refused_data_dirs_unconfirmed', { worktreeId, kind: 'shell' });
+      return { ok: false, error: DATA_DIRS_UNCONFIRMED_ERROR };
+    }
+    const location = projects.locate(worktreeId);
+    if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    if (folderPresence(location.worktree.path) === 'gone') {
+      log('session.refused_folder_gone', { worktreeId, kind: 'shell', resume: false });
+      return { ok: false, error: FOLDER_GONE_TEXT };
+    }
+    const shellPath = runtime.host.shell;
+    if (!(SUPPORTED_LOGIN_SHELLS as readonly string[]).includes(shellPath)) return { ok: false, error: `unsupported login shell ${shellPath}` };
+    const result = sessions.createShell({ worktreeId, shellPath, cwd: location.worktree.path, env: runtime.spawnEnv, cols, rows });
+    if (result.ok) this.#deps.notifyChanged();
+    return result;
+  }
+
+  async #startSession(worktreeId: string, kind: RestorableSessionKind, cols: number, rows: number, resumeSessionId?: string): Promise<CreateSessionResult> {
     const { runtime, projects, sessions, isPackaged, detectGate, keelSetup, git, log, firstLaunch } = this.#deps;
     if (!firstLaunch.dataDirsConfirmed) {
       log('session.refused_data_dirs_unconfirmed', { worktreeId, kind });
-      return { ok: false, error: 'Confirm the data directories first' };
+      return { ok: false, error: DATA_DIRS_UNCONFIRMED_ERROR };
     }
     const location = projects.locate(worktreeId);
     if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };

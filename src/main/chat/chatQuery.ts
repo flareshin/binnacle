@@ -2,7 +2,9 @@ import type { HookCallback, Options, PermissionResult, Query, SDKMessage, SDKUse
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
 import type { GitRunner } from '../git.ts';
 import { SCRATCH_ROOTS, scratchGitRepoRefusal } from '../smokeScratch.ts';
+import type { ShellTabsReader } from '../shellOutput.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
+import { SHELL_TOOL_SERVER, shellReadServer } from './shellTool.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
 export const SETTING_SOURCES_WITHOUT_USER = ['project', 'local'] as const;
@@ -28,6 +30,7 @@ export interface ChatQueryRequest {
   env: SpawnEnv;
   askOwner: AskOwner;
   spawn: (options: SpawnOptions) => SpawnedProcess;
+  readShellTabs: ShellTabsReader;
 }
 
 export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'close' | 'accountInfo' | 'supportedModels' | 'supportedCommands' | 'setModel' | 'applyFlagSettings'>;
@@ -70,6 +73,7 @@ export function chatQueryOptions(request: ChatQueryRequest): Options {
     canUseTool: (tool, input, { signal, toolUseID, title }) => request.askOwner(tool, input, { signal, toolUseId: keyedToolUseId(toolUseID), title: title ?? null }),
     hooks: { PermissionRequest: [{ timeout: OWNER_ANSWER_TIMEOUT_SECONDS, onFailure: 'block', hooks: [ownerAnswerHook(request.askOwner)] }] },
     includeHookEvents: true,
+    mcpServers: { [SHELL_TOOL_SERVER]: shellReadServer(request.readShellTabs) },
     spawnClaudeCodeProcess: request.spawn,
   };
 }

@@ -47,6 +47,7 @@ test('bad arguments are rejected without reaching the services', async () => {
   const { handlers, listeners, calls } = wired();
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
   assert.deepEqual(await invoke(INVOKE_CHANNELS.createSession, '/Users/owner/git/keel', 80, 24), { ok: false, error: 'Invalid session request' });
+  for (const kind of ['chat', 'zsh -c id', 7, null]) assert.deepEqual(await invoke(INVOKE_CHANNELS.createSession, 'w1', 80, 24, kind), { ok: false, error: 'Invalid session request' }, String(kind));
   assert.deepEqual(await invoke(INVOKE_CHANNELS.createWorktree, 'p1', 'main', 'x'.repeat(201)), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.createWorktree, '../p1', 'main', 'feat'), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.removeWorktree, 'w1; rm -rf /'), { ok: false, error: 'Invalid request' });

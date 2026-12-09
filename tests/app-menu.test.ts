@@ -67,7 +67,7 @@ test('Window has Show Previous Tab and Show Next Tab on Control-Tab, with Shift-
   const window = submenuOf('Window');
   assert.deepEqual(labelsOf(window), [
     'role:minimize', 'role:zoom', 'separator',
-    'New Agent Terminal', 'New Chat', 'Focus Input', 'separator',
+    'New Agent Terminal', 'New Chat', 'New Shell', 'Focus Input', 'separator',
     'Previous Worktree', 'Next Worktree', 'Next Session Needing You', 'separator',
     'Show Previous Tab', 'Show Next Tab', 'Show Previous Tab', 'Show Next Tab', 'Select Tab', 'separator',
     'role:front',
@@ -189,6 +189,7 @@ test('the shortcuts follow UI-DESIGN §8', () => {
     'Find…': 'CmdOrCtrl+F',
     'New Agent Terminal': 'CmdOrCtrl+T',
     'New Chat': 'CmdOrCtrl+Shift+T',
+    'New Shell': 'CmdOrCtrl+Alt+T',
     'Focus Input': 'CmdOrCtrl+L',
     'Previous Worktree': 'CmdOrCtrl+Alt+Up',
     'Next Worktree': 'CmdOrCtrl+Alt+Down',

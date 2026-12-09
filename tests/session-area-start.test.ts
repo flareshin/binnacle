@@ -16,7 +16,7 @@ const { goneFolderOf, newSessionRefusal } = await import('../src/renderer/state/
 const { focusAfterTabsChanged } = await import('../src/renderer/state/tabFocus.ts');
 
 const ignore = () => {};
-const PENDING = 'A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.';
+const PENDING = 'A new Agent Terminal or Chat is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.';
 const TAB = { id: 's1', worktreeId: 'w2', kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } };
 const GONE_PATH = '/Users/owner/git/web-app-feat';
 
@@ -25,12 +25,12 @@ const tabBar = (props: Record<string, unknown>) =>
 const emptyState = (props: Record<string, unknown>) =>
   renderToStaticMarkup(createElement(SessionEmptyState, { hasProjects: true, worktreeSelected: true, canCreate: true, refusedReason: '', onCreate: ignore, onAddProject: ignore, ...props }));
 
-test('the empty state, the New session menu and the kind notes list Agent Terminal first, then Chat', () => {
+test('the empty state, the New session menu and the kind notes list Agent Terminal first, then Chat, then Shell', () => {
   const empty = emptyState({});
-  assert.deepEqual([...empty.matchAll(/<button type="button" class="btn-ui"[^>]*>([^<]*)<kbd/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
-  assert.deepEqual([...empty.matchAll(/<dt>([^<]*): <\/dt>/g)].map((match) => match[1]), ['Agent Terminal', 'Chat']);
+  assert.deepEqual([...empty.matchAll(/<button type="button" class="btn-ui"[^>]*>([^<]*)<kbd/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell']);
+  assert.deepEqual([...empty.matchAll(/<dt>([^<]*): <\/dt>/g)].map((match) => match[1]), ['Agent Terminal', 'Chat', 'Shell']);
   const menu = renderToStaticMarkup(createElement(NewSessionMenu, { allowed: true, refusedReason: '', pendingNote: null, onCreate: ignore, closeSignal: 0 }));
-  assert.deepEqual([...menu.matchAll(/<span class="menu-item-label">([^<]*)<\/span>/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
+  assert.deepEqual([...menu.matchAll(/<span class="menu-item-label">([^<]*)<\/span>/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell']);
 });
 
 test('with no tab open the tab bar draws no + and no cap tag; with a tab open it draws both', () => {
@@ -44,7 +44,7 @@ test('with no tab open the tab bar draws no + and no cap tag; with a tab open it
 
 test('the New session menu carries the pending-confirmation warning outside its items and points the menu at it', () => {
   const html = tabBar({ tabs: [TAB], activeSessionId: 's1', pendingNote: PENDING });
-  assert.match(html, /<p id="([^"]+)" class="menu-note">A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS\.<\/p><div class="new-session-items" role="menu" aria-label="New session" aria-describedby="\1">/);
+  assert.match(html, /<p id="([^"]+)" class="menu-note">A new Agent Terminal or Chat is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS\.<\/p><div class="new-session-items" role="menu" aria-label="New session" aria-describedby="\1">/);
   const quiet = tabBar({ tabs: [TAB], activeSessionId: 's1' });
   assert.doesNotMatch(quiet, /menu-note|aria-describedby/);
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
@@ -148,4 +148,12 @@ test('the gate, delivery and artifacts panels of a gone folder say so in one sho
   }
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.equal(app.match(/folderGone=\{goneFolder !== null\}/g)?.length, 5);
+});
+
+test('the New Shell menu item and a shell tab say that keel does not check what is typed there; the other kinds carry no such line', () => {
+  const menu = renderToStaticMarkup(createElement(NewSessionMenu, { allowed: true, refusedReason: '', pendingNote: null, onCreate: ignore, closeSignal: 0 }));
+  assert.deepEqual([...menu.matchAll(/role="menuitem" aria-label="([^"]*)"[^>]*aria-description="([^"]*)"/g)].map((match) => [match[1], match[2]]), [['New Shell', 'Your shell: keel does not check what is typed here']]);
+  const shellTab = tabBar({ tabs: [{ ...TAB, kind: 'shell', label: 'Shell 1', state: { phase: 'open' } }], activeSessionId: 's1' });
+  assert.match(shellTab, /<span class="tab-kind tab-kind-shell" data-tip="Your shell: keel does not check what is typed here" aria-hidden="true">\$<\/span>/);
+  assert.match(tabBar({ tabs: [TAB], activeSessionId: 's1' }), /<span class="tab-kind tab-kind-terminal" aria-hidden="true">/);
 });

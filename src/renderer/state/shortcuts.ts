@@ -11,6 +11,10 @@ export function ariaKeyShortcuts(accelerator: string | null): string | undefined
     .join('+');
 }
 
-export const NEW_SESSION_KINDS: readonly SessionKind[] = ['terminal', 'chat'];
+export const NEW_SESSION_KINDS: readonly SessionKind[] = ['terminal', 'chat', 'shell'];
 
-export const NEW_SESSION_COMMANDS = {terminal: 'new-session', chat: 'new-chat' } as const satisfies Record<SessionKind, NamedMenuCommand>;
+export const NEW_SESSION_COMMANDS = { terminal: 'new-session', chat: 'new-chat', shell: 'new-shell' } as const satisfies Record<SessionKind, NamedMenuCommand>;
+
+export const SESSION_KIND_GLYPHS: Record<SessionKind, string> = { terminal: '>_', chat: '💬', shell: '$' };
+
+export const SHELL_UNCHECKED_TIP = 'Your shell: keel does not check what is typed here';

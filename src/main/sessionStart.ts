@@ -1,4 +1,4 @@
-import type { CreateSessionResult, SessionKind, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
+import type { CreateSessionResult, RestorableSessionKind, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { keelLessDecision, type GatedRegistry } from './gatedRegistry.ts';
 import type { KeelAbsence } from './keelSetup.ts';
@@ -20,7 +20,7 @@ export interface SessionStartDeps {
   log: (event: string, fields: Record<string, unknown>) => void;
 }
 
-export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles' | 'keelPluginFiles' | 'keelUserSettingsFile'> & { kind: SessionKind; resumeSessionId?: string };
+export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles' | 'keelPluginFiles' | 'keelUserSettingsFile'> & { kind: RestorableSessionKind; resumeSessionId?: string };
 
 export async function startSession(deps: SessionStartDeps, request: SessionStartRequest): Promise<CreateSessionResult> {
   const { worktreeId, cwd, kind } = request;

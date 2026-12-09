@@ -1,12 +1,13 @@
 import type { ChatAuth } from '../shared/auth.ts';
 import type { ChatControls, ChatItem, ChatUsage } from '../shared/chat.ts';
 import type { SessionDelivery } from '../shared/delivery.ts';
-import type { CreateSessionResult, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
+import type { CreateSessionResult, RestorableSessionKind, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
 import type { KillReport } from './processTree.ts';
 import type { PtyProcess, PtySpawner } from './pty.ts';
 import type { SettingsWatchHandlers } from './settingsEnv.ts';
+import { ShellOutput, type ShellTabReading } from './shellOutput.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const SESSION_CAP = 8;
@@ -15,7 +16,8 @@ export const NOT_RESUMABLE_ERROR = 'This session cannot be resumed';
 const RESTORED_STATE: SessionState = { phase: 'ended', exitCode: 0 };
 const RESUMABLE_PHASES: ReadonlySet<SessionState['phase']> = new Set(['ended', 'error']);
 const LABEL_NUMBER = /(\d{1,6})$/;
-const KIND_LABELS: Record<SessionKind, string> = { terminal: 'Agent terminal', chat: 'Chat' };
+const KIND_LABELS: Record<SessionKind, string> = { terminal: 'Agent terminal', chat: 'Chat', shell: 'Shell' };
+const LOGIN_SHELL_ARGS = ['-l'];
 
 export interface SessionManagerDeps {
   spawnPty: PtySpawner;
@@ -32,7 +34,7 @@ export interface SessionManagerDeps {
 export interface OpenTab {
   sessionId: string;
   cwd: string;
-  kind: SessionKind;
+  kind: RestorableSessionKind;
   label: string;
 }
 
@@ -78,6 +80,13 @@ export interface CreateSessionRequest {
   keelUserSettingsFile?: string | null;
 }
 
+type PtyPlace = Pick<CreateSessionRequest, 'cwd' | 'env' | 'cols' | 'rows'>;
+
+export interface CreateShellRequest extends PtyPlace {
+  worktreeId: string;
+  shellPath: string;
+}
+
 export type CreateChatRequest = Omit<CreateSessionRequest, 'cols' | 'rows'>;
 export type ResumeSessionRequest = CreateSessionRequest & { sessionId: string };
 export type ResumeChatRequest = CreateChatRequest & { sessionId: string };
@@ -100,6 +109,7 @@ interface Session {
   size: [number, number] | null;
   activity: ActivityEstimate;
   stopWatching: (() => void) | null;
+  shellOutput: ShellOutput | null;
 }
 
 const TERMINAL_PHASES: ReadonlySet<SessionState['phase']> = new Set(['ended', 'error', 'refused', 'stopped']);
@@ -127,6 +137,16 @@ export class SessionManager {
     const session = this.#addSession(request.worktreeId, 'terminal', { phase: 'starting' });
     this.#spawnTerminal(session, request, ['--session-id', session.view.id]);
     this.#recordOpenTab(session, request.cwd);
+    return { ok: true, session: { ...session.view } };
+  }
+
+  createShell(request: CreateShellRequest): CreateSessionResult {
+    if (this.#closing) return { ok: false, error: QUITTING_ERROR };
+    const running = this.runningCount();
+    if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
+
+    const session = this.#addSession(request.worktreeId, 'shell', { phase: 'open' });
+    this.#spawnInPty(session, request.shellPath, LOGIN_SHELL_ARGS, request);
     return { ok: true, session: { ...session.view } };
   }
 
@@ -179,8 +199,9 @@ export class SessionManager {
   }
 
   #recordOpenTab(session: Session, cwd: string): void {
-    if (!isLive(session)) return;
-    this.#deps.openTabs?.opened({ sessionId: session.view.id, cwd, kind: session.view.kind, label: session.view.label });
+    const kind = session.view.kind;
+    if (!isLive(session) || kind === 'shell') return;
+    this.#deps.openTabs?.opened({ sessionId: session.view.id, cwd, kind, label: session.view.label });
   }
 
   #resumableSession(sessionId: string, kind: SessionKind): Session | string {
@@ -192,9 +213,14 @@ export class SessionManager {
   }
 
   #spawnTerminal(session: Session, request: CreateSessionRequest, claudeArgs: string[]): void {
+    if (!this.#spawnInPty(session, request.claudePath, claudeArgs, request)) return;
+    this.#watchSettings(session.view.id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });
+  }
+
+  #spawnInPty(session: Session, file: string, args: readonly string[], request: PtyPlace): boolean {
     const id = session.view.id;
     try {
-      session.pty = this.#deps.spawnPty(request.claudePath, claudeArgs, {
+      session.pty = this.#deps.spawnPty(file, args, {
         cwd: request.cwd,
         env: request.env,
         cols: request.cols,
@@ -205,7 +231,7 @@ export class SessionManager {
       session.view.state = { phase: 'error', message };
       session.mayHaveConversation = false;
       this.#deps.log('session.spawn_failed', { sessionId: id, message });
-      return;
+      return false;
     }
 
     const pid = session.pty.pid;
@@ -214,13 +240,13 @@ export class SessionManager {
     this.#deps.records?.spawned(pid, id);
     session.pty.onData((data) => this.#handleOutput(id, data));
     session.pty.onExit(({ exitCode, signal }) => this.#handleExit(id, pid, exitCode, signal));
-    this.#watchSettings(id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });
+    return true;
   }
 
   #startChat(session: Session, request: CreateChatRequest, startChat: ChatStarter, resume: { history: readonly ChatItem[] } | null): void {
     const id = session.view.id;
     session.chat = session.transcript = startChat(
-      { sessionId: id, cwd: request.cwd, claudePath: request.claudePath, env: request.env, ...(resume ? { resume } : {}) },
+      { sessionId: id, cwd: request.cwd, claudePath: request.claudePath, env: request.env, ...(resume ? { resume } : {}), readShellTabs: (lines) => this.shellTabs(session.view.worktreeId, lines) },
       {
         item: (item) => this.#events.chatItem?.(id, item),
         state: (state) => this.#handleChatState(id, state),
@@ -318,6 +344,15 @@ export class SessionManager {
     return [...this.#sessions.values()].filter(isLive).length;
   }
 
+  shellTabs(worktreeId: string, lines: number): ShellTabReading[] {
+    const tabs: ShellTabReading[] = [];
+    for (const { view, shellOutput } of this.#sessions.values()) {
+      if (shellOutput === null || view.worktreeId !== worktreeId || view.state.phase === 'error') continue;
+      tabs.push({ label: view.label, exitCode: view.state.phase === 'ended' ? view.state.exitCode : null, text: shellOutput.lastLines(lines) });
+    }
+    return tabs;
+  }
+
   views(): SessionView[] {
     return [...this.#sessions.values()].map((session) => (isResumable(session) ? { ...session.view, resumable: true } : { ...session.view }));
   }
@@ -354,6 +389,7 @@ export class SessionManager {
       size: null,
       activity: new ActivityEstimate(),
       stopWatching: null,
+      shellOutput: kind === 'shell' ? new ShellOutput() : null,
     };
     this.#sessions.set(id, session);
     this.#worktreeOfSession.set(id, worktreeId);
@@ -440,6 +476,7 @@ export class SessionManager {
     const session = this.#sessions.get(sessionId);
     if (!session) return;
     session.activity.noteOutput(this.#deps.now());
+    session.shellOutput?.append(data);
     this.#events.data(sessionId, data);
     this.#refreshLivePhase(sessionId);
   }
@@ -454,7 +491,7 @@ export class SessionManager {
 
   #refreshLivePhase(sessionId: string): void {
     const session = this.#sessions.get(sessionId);
-    if (!session?.pty) return;
+    if (!session?.pty || session.view.kind === 'shell') return;
     const phase = session.activity.phaseAt(this.#deps.now());
     if (phase === session.view.state.phase) return;
     this.#setState(sessionId, session, phase === 'waiting' ? { phase, estimated: true } : { phase });

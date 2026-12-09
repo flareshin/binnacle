@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { SessionKind } from '../../shared/ipc.ts';
 import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
 import { menuKeyAction, moveRovingFocus } from '../state/rovingFocus.ts';
-import { ariaKeyShortcuts, NEW_SESSION_COMMANDS, NEW_SESSION_KINDS } from '../state/shortcuts.ts';
+import { ariaKeyShortcuts, NEW_SESSION_COMMANDS, NEW_SESSION_KINDS, SESSION_KIND_GLYPHS, SHELL_UNCHECKED_TIP } from '../state/shortcuts.ts';
 import { describedTip, tip } from './Tooltip.tsx';
 
 const MENU_NAME = 'New session';
@@ -85,8 +85,8 @@ export function NewSessionMenu({ allowed, refusedReason, pendingNote, onCreate, 
           {NEW_SESSION_KINDS.map((kind) => {
             const item = MENU_ITEMS[NEW_SESSION_COMMANDS[kind]];
             return (
-              <button key={kind} type="button" role="menuitem" aria-label={item.label} aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)} tabIndex={-1} disabled={!allowed} onClick={() => createFromMenu(kind)}>
-                {kind === 'chat' ? <span className="tab-kind tab-kind-chat" aria-hidden="true">💬</span> : <span className="tab-kind" aria-hidden="true">&gt;_</span>}
+              <button key={kind} type="button" role="menuitem" aria-label={item.label} aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)} tabIndex={-1} disabled={!allowed} {...(kind === 'shell' ? describedTip(SHELL_UNCHECKED_TIP) : {})} onClick={() => createFromMenu(kind)}>
+                <span className={kind === 'chat' ? 'tab-kind tab-kind-chat' : 'tab-kind'} aria-hidden="true">{SESSION_KIND_GLYPHS[kind]}</span>
                 <span className="menu-item-label">{item.label}</span>
                 <kbd className="shortcut-hint" aria-hidden="true">
                   {shortcutText(item.accelerator)}

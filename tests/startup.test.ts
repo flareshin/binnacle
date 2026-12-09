@@ -76,7 +76,7 @@ test('before the runtime is ready the window gets a reading-login-shell snapshot
   services.confirmDataDirs();
 
   let settled = false;
-  const created = services.createSession('w1', 80, 24).then((result) => {
+  const created = services.createSession('w1', 80, 24, 'terminal').then((result) => {
     settled = true;
     return result;
   });

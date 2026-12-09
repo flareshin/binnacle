@@ -12,12 +12,14 @@ import type { UpdateView } from '../shared/update.ts';
 import {
   INVOKE_CHANNELS,
   SEND_CHANNELS,
+  isPtySessionKind,
   isWorktreeOpener,
   type AddProjectResult,
   type AppMetrics,
   type AppSnapshot,
   type BaseBranchList,
   type CreateSessionResult,
+  type PtySessionKind,
   type CreateWorktreeResult,
   type OpenApprovalResult,
   type OpenWorktreeResult,
@@ -50,7 +52,7 @@ export interface AppServices {
   snapshot(): AppSnapshot;
   metrics(): Promise<AppMetrics>;
   addProject(): Promise<AddProjectResult>;
-  createSession(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult>;
+  createSession(worktreeId: string, cols: number, rows: number, kind: PtySessionKind): Promise<CreateSessionResult>;
   closeSession(sessionId: string): Promise<void>;
   resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult>;
@@ -126,11 +128,11 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.snapshot, () => services.snapshot());
   handle(INVOKE_CHANNELS.metrics, () => services.metrics());
   handle(INVOKE_CHANNELS.addProject, () => services.addProject());
-  handle(INVOKE_CHANNELS.createSession, (worktreeId, cols, rows) => {
-    if (!isWorktreeId(worktreeId) || !isTerminalDimension(cols) || !isTerminalDimension(rows)) {
+  handle(INVOKE_CHANNELS.createSession, (worktreeId, cols, rows, kind = 'terminal') => {
+    if (!isWorktreeId(worktreeId) || !isTerminalDimension(cols) || !isTerminalDimension(rows) || !isPtySessionKind(kind)) {
       return { ok: false, error: 'Invalid session request' } satisfies CreateSessionResult;
     }
-    return services.createSession(worktreeId, cols, rows);
+    return services.createSession(worktreeId, cols, rows, kind);
   });
   handle(INVOKE_CHANNELS.closeSession, async (sessionId) => {
     if (isSessionId(sessionId)) await services.closeSession(sessionId);
