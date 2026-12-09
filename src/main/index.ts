@@ -607,7 +607,7 @@ function quitAfterClosingSessions(started: Services, currentWindow: () => Browse
   const unattended = smoke !== null && SMOKE_PATH_ENABLED;
   const guard = quitGuard({
     sessionsToEnd: () => sessionsToAskAbout({ liveSessions: sessions.liveCount(), installRequested: updates.installRequested(), unattended }),
-    askToQuit: (count) => askToQuit(currentWindow(), count),
+    askToQuit: (count) => askToQuit(currentWindow(), count, sessions.liveShellCount()),
     requestQuit: () => app.quit(),
     whenQuitting: () => {
       gate.stop();
@@ -639,8 +639,8 @@ function quitAfterClosingSessions(started: Services, currentWindow: () => Browse
   currentWindow()?.on('close', guard.windowClose);
 }
 
-async function askToQuit(window: BrowserWindow | null, sessions: number): Promise<boolean> {
-  const prompt = quitPrompt(sessions);
+async function askToQuit(window: BrowserWindow | null, sessions: number, shells: number): Promise<boolean> {
+  const prompt = quitPrompt(sessions, shells);
   if (window === null) return (await dialog.showMessageBox(prompt)).response === QUIT_RESPONSE;
   bringToFront(window);
   return (await dialog.showMessageBox(window, prompt)).response === QUIT_RESPONSE;

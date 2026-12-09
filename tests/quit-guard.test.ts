@@ -238,15 +238,24 @@ test('Restart to Update and an unattended smoke run are not asked; otherwise the
 });
 
 test('the question says how many running sessions stop, with Quit and Cancel', () => {
-  assert.deepEqual(quitPrompt(1), {
+  assert.deepEqual(quitPrompt(1, 0), {
     type: 'warning',
     buttons: ['Quit', 'Cancel'],
     defaultId: 0,
     cancelId: 1,
     message: 'Quit binnacle?',
-    detail: '1 running session will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.',
+    detail: '1 running session will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch.',
   });
-  assert.equal(quitPrompt(3).detail, '3 running sessions will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.');
+  assert.equal(quitPrompt(3, 1).detail, '3 running sessions will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.');
+});
+
+test('the question names only the kinds of tab that run: only Shell tabs, none, or both', () => {
+  assert.equal(quitPrompt(2, 2).detail, '2 running sessions will stop. A Shell tab does not come back.');
+  assert.equal(quitPrompt(2, 0).detail, '2 running sessions will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch.');
+  assert.equal(quitPrompt(2, 1).detail, '2 running sessions will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.');
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.ok(main.includes('    askToQuit: (count) => askToQuit(currentWindow(), count, sessions.liveShellCount()),\n'));
+  assert.ok(main.includes('async function askToQuit(window: BrowserWindow | null, sessions: number, shells: number): Promise<boolean> {\n  const prompt = quitPrompt(sessions, shells);\n'));
 });
 
 test('main routes every quit and the window close through one guard and stops the gate poll and the painter only when the quit goes ahead', () => {

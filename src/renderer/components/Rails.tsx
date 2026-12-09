@@ -6,7 +6,7 @@ import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMark
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
 import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
-import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, worktreeActivityMark } from '../state/viewModel.ts';
+import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, worktreeActionName, worktreeActivityMark } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -43,7 +43,7 @@ export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates,
               {!collapsed && (
                 <ul className="rail-worktrees">
                   {drawnWorktrees(project, archivedPaths, false, selectedWorktreeId).map((worktree) => (
-                    <RailWorktreeRow key={worktree.id} worktree={worktree} railName={railNames.get(worktree.id)!} isMain={worktree.path === project.root} archived={isArchivedWorktree(worktree, project.root, archivedPaths)} sessions={sessions} unseen={unseen} gate={gates.get(worktree.id) ?? null} keelLessBadge={keelLessBadge} selected={worktree.id === selectedWorktreeId} onSelect={() => onSelectWorktree(worktree.id)} />
+                    <RailWorktreeRow key={worktree.id} worktree={worktree} railName={railNames.get(worktree.id)!} actionName={worktreeActionName(projects, project, worktree)} isMain={worktree.path === project.root} archived={isArchivedWorktree(worktree, project.root, archivedPaths)} sessions={sessions} unseen={unseen} gate={gates.get(worktree.id) ?? null} keelLessBadge={keelLessBadge} selected={worktree.id === selectedWorktreeId} onSelect={() => onSelectWorktree(worktree.id)} />
                   ))}
                 </ul>
               )}
@@ -100,6 +100,7 @@ function RailProjectToggle({ project, sessions, unseen, selectedWorktreeId, coll
 interface RailWorktreeRowProps {
   worktree: WorktreeView;
   railName: string;
+  actionName: string;
   isMain: boolean;
   archived: boolean;
   sessions: SessionView[];
@@ -110,14 +111,13 @@ interface RailWorktreeRowProps {
   onSelect: () => void;
 }
 
-function RailWorktreeRow({ worktree, railName, isMain, archived, sessions, unseen, gate, keelLessBadge, selected, onSelect }: RailWorktreeRowProps) {
-  const name = shownWorktreeName(worktree);
+function RailWorktreeRow({ worktree, railName, actionName, isMain, archived, sessions, unseen, gate, keelLessBadge, selected, onSelect }: RailWorktreeRowProps) {
   const inWorktree = sessions.filter((session) => session.worktreeId === worktree.id);
   const activity = worktreeActivityMark(inWorktree.map((session) => session.state));
   const hasUnseen = anyUnseen(inWorktree, unseen);
   const showsGate = rowShowsGate(worktree);
   const badge = worktreeBadge(gate, keelLessBadge);
-  const label = `${name}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${archived ? `, ${ARCHIVED_ROW_TEXT}` : ''}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}`;
+  const label = `${actionName}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${archived ? `, ${ARCHIVED_ROW_TEXT}` : ''}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}`;
   return (
     <li>
       <button type="button" className={`rail-row ${selected ? 'selected' : ''}`} aria-current={selected} aria-label={label} {...tip(label)} onClick={onSelect}>

@@ -66,6 +66,15 @@ test('every scrolling region draws the themed thin scrollbar, except the session
   for (const edge of ['start', 'end', 'both']) assert.match(rule(`.tab-strip[data-overflow='${edge}']`), /mask-image: linear-gradient\(/);
 });
 
+test('the selected tab is scrolled into view with its close button, clear of the edge fade, and the running count never wraps', () => {
+  const fade = /var\(--bg-sidebar\) (\d+px)\)/.exec(rule(".tab-strip[data-overflow='start']"))?.[1];
+  assert.equal(fade, '28px');
+  assert.match(rule('.tab-strip'), new RegExp(`scroll-padding-inline: ${fade};`));
+  assert.match(rule('.cap-tag'), /white-space: nowrap;/);
+  const bar = readFileSync(path.join(RENDERER, 'components/SessionTabBar.tsx'), 'utf8');
+  assert.ok(bar.includes("    if (activeSessionId !== null) document.getElementById(sessionTabId(activeSessionId))?.closest('.session-tab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });\n"));
+});
+
 test('the message box grows with its text between three lines and 40% of the window, with no system resize grip', () => {
   assert.match(rule('.chat-input'), /min-height: calc\(3lh \+ 13px\);\n  max-height: 40vh;\n  field-sizing: content;\n  resize: none;/);
 });

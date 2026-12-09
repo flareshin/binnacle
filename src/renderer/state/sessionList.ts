@@ -68,6 +68,15 @@ export function withoutSession(sessions: readonly SessionView[], sessionId: stri
   return sessions.some((session) => session.id === sessionId) ? sessions.filter((session) => session.id !== sessionId) : [...sessions];
 }
 
+export function selectedTabAfter(previousIds: readonly string[], currentIds: readonly string[], selectedId: string | null): string | null {
+  if (selectedId === null) return currentIds[0] ?? null;
+  if (currentIds.includes(selectedId)) return selectedId;
+  const goneAt = previousIds.indexOf(selectedId);
+  if (goneAt === -1) return currentIds[0] ?? null;
+  const listed = (id: string) => currentIds.includes(id);
+  return previousIds.slice(goneAt + 1).find(listed) ?? previousIds.slice(0, goneAt).findLast(listed) ?? currentIds[0] ?? null;
+}
+
 export function createdSessionToFocus(createdId: string | null, activeSessionId: string | null, renderedIds: readonly string[]): boolean {
   return createdId !== null && createdId === activeSessionId && renderedIds.includes(createdId);
 }

@@ -644,6 +644,42 @@ test('at launch archived paths are kept when the project list could not be read'
   assert.deepEqual(appState.state().archivedWorktrees, [gone]);
 });
 
+test('removing a project drops archived paths no remaining project lists, and keeps one a remaining project lists', async (t) => {
+  const { box, dataDir, controller, appState } = controllerFor(t);
+  const kept = box.initRepo('web-app');
+  const removed = box.initRepo('api');
+  const listed = path.join(box.dir, 'web-app-feat');
+  box.fixtureGit(kept, 'worktree', 'add', '-q', '-b', 'feat', listed);
+  new ProjectStore(dataDir).save([kept, removed]);
+  await controller.restoreProjects();
+  const gone = path.join(box.dir, 'web-app-gone');
+  appState.setWorktreeArchived(listed, true);
+  appState.setWorktreeArchived(gone, true);
+
+  await controller.removeProject(controller.snapshot().projects.find((project) => project.root === removed)!.id);
+  assert.deepEqual(appState.state().archivedWorktrees, [listed]);
+});
+
+test('removing a project keeps archived paths no project lists while a remaining listing has a problem or the project list was never read', async (t) => {
+  const { box, dataDir, controller, appState } = controllerFor(t);
+  const plain = path.join(box.dir, 'plain');
+  mkdirSync(plain);
+  const removed = box.initRepo('api');
+  new ProjectStore(dataDir).save([plain, removed]);
+  await controller.restoreProjects();
+  const gone = path.join(box.dir, 'web-app-gone');
+  appState.setWorktreeArchived(gone, true);
+  await controller.removeProject(controller.snapshot().projects.find((project) => project.root === removed)!.id);
+  assert.deepEqual(appState.state().archivedWorktrees, [gone]);
+
+  const unread = controllerFor(t);
+  const added = await unread.controller.addProjectFrom(unread.box.initRepo('web-app'));
+  assert.ok(added.ok);
+  unread.appState.setWorktreeArchived(gone, true);
+  await unread.controller.removeProject(added.project.id);
+  assert.deepEqual(unread.appState.state().archivedWorktrees, [gone]);
+});
+
 async function archivedFeatWorktree(controller: ReturnType<typeof controllerFor>['controller'], box: ReturnType<typeof controllerFor>['box'], branch = 'feat') {
   const added = await controller.addProjectFrom(box.initRepo('web-app'));
   assert.ok(added.ok);

@@ -4,7 +4,7 @@ import type { EditorChoice } from '../../shared/preferences.ts';
 import { scrollEdges, type ScrollEdges } from '../state/layout.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 import { SESSION_KIND_GLYPHS, SHELL_UNCHECKED_TIP } from '../state/shortcuts.ts';
-import { sessionPanelId, sessionTabId } from '../state/sessionList.ts';
+import { selectedTabAfter, sessionPanelId, sessionTabId } from '../state/sessionList.ts';
 import { emptyStateFocusTarget, focusAfterTabsChanged, observeStripAndTabs } from '../state/tabFocus.ts';
 import { sessionTabMark } from '../state/viewModel.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
@@ -40,9 +40,9 @@ export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, w
   const startsFromTabBar = worktreeSelected && tabs.length > 0;
   const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\n'));
   const barRef = useRef<HTMLDivElement>(null);
-  useFocusAfterTabClosed(tabs, focusableTabId, barRef);
+  useFocusAfterTabClosed(tabs, activeSessionId, barRef);
   useEffect(() => {
-    if (activeSessionId !== null) document.getElementById(sessionTabId(activeSessionId))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (activeSessionId !== null) document.getElementById(sessionTabId(activeSessionId))?.closest('.session-tab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeSessionId]);
 
   return (
@@ -120,15 +120,16 @@ function useScrollEdges<T extends HTMLElement>(contentKey: unknown): [RefObject<
   return [ref, edges];
 }
 
-function useFocusAfterTabClosed(tabs: readonly SessionView[], focusableTabId: string | null, barRef: RefObject<HTMLDivElement | null>): void {
+function useFocusAfterTabClosed(tabs: readonly SessionView[], activeSessionId: string | null, barRef: RefObject<HTMLDivElement | null>): void {
   const previousIds = useRef<readonly string[]>([]);
   const ids = tabs.map((session) => session.id);
   const idsKey = ids.join('\n');
   useEffect(() => {
     const focusLost = document.activeElement === null || document.activeElement === document.body;
     const target = focusAfterTabsChanged(previousIds.current, ids, focusLost);
+    const selectedId = selectedTabAfter(previousIds.current, ids, activeSessionId);
     previousIds.current = ids;
-    if (target === 'selected-tab' && focusableTabId !== null) document.getElementById(sessionTabId(focusableTabId))?.focus();
+    if (target === 'selected-tab' && selectedId !== null) document.getElementById(sessionTabId(selectedId))?.focus();
     else if (target === 'empty-state-action') emptyStateFocusTarget(barRef.current?.parentElement)?.focus();
   }, [idsKey]);
 }

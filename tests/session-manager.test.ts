@@ -392,6 +392,16 @@ test('a shell tab counts toward the session cap, its close kills its process tre
   assert.deepEqual(createShell(), { ok: false, error: 'binnacle is quitting' });
 });
 
+test('the running Shell tabs are counted apart, so the quit question can name them; an ended one is not counted', () => {
+  const { manager, ptys, create, createShell } = shellHarness();
+  assert.equal(manager.liveShellCount(), 0);
+  assert.equal(create().ok && createShell().ok && createShell('w2').ok, true);
+  assert.equal(manager.liveShellCount(), 2);
+  assert.equal(manager.liveCount(), 3);
+  ptys[1]!.exit(0);
+  assert.equal(manager.liveShellCount(), 1);
+});
+
 test('a shell tab is not written to the open tabs record, so a relaunch brings none back', () => {
   const opened: string[] = [];
   const manager = new SessionManager(

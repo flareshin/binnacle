@@ -8,7 +8,7 @@ import { SIGNED_MARK, WAITING_MARK } from '../../shared/statusMarks.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
-import { archivedCountText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusTargets, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
+import { archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusTargets, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -273,7 +273,7 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
       ))}
       {!collapsed && archivedCount > 0 && (
         <div className="archived-line">
-          <span aria-live="polite">{archivedCountText(archivedCount)}</span>
+          <span aria-live="polite">{archivedLineText(archivedCount, hiddenArchivedCount(project, archivedPaths, selectedWorktreeId), showArchived)}</span>
           <button type="button" className="link-btn" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'archived-toggle', projectId: project.id }), element)} aria-expanded={showArchived} aria-label={`${showArchived ? 'Hide' : 'Show'} archived worktrees of ${project.name}`} onClick={onToggleArchivedShown}>
             {showArchived ? 'Hide' : 'Show'}
           </button>
@@ -324,7 +324,7 @@ function WorktreeRow({ worktree, actionName, rowRef, isMain, archived, sessionTi
         ref={rowRef}
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
-        aria-label={`${name}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${worktree.unlisted ? `, ${UNLISTED_WORKTREE_TEXT}` : ''}${archived ? `, ${ARCHIVED_ROW_TEXT}` : ''}${worktree.containedIn === undefined ? '' : `, ${containedText(worktree.containedIn)}`}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
+        aria-label={`${actionName}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${worktree.unlisted ? `, ${UNLISTED_WORKTREE_TEXT}` : ''}${archived ? `, ${ARCHIVED_ROW_TEXT}` : ''}${worktree.containedIn === undefined ? '' : `, ${containedText(worktree.containedIn)}`}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
         {...tip(worktreeRowTip(name, worktree.path))}
         aria-description={worktree.path}
         onClick={onSelect}
@@ -380,7 +380,7 @@ function WorktreeRow({ worktree, actionName, rowRef, isMain, archived, sessionTi
           </span>
         )}
       </button>
-      {!isMain && !worktree.unlisted && !archived && (
+      {!isMain && !worktree.unlisted && !archived && sessions.length === 0 && (
         <button type="button" className="icon-btn wt-remove" {...tip('Archive worktree')} aria-label={`Archive worktree ${actionName}`} onClick={() => onArchive(true)}>
           ↓
         </button>

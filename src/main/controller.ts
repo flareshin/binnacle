@@ -223,6 +223,7 @@ export class AppController {
     this.#persistProjects();
     this.#deps.appState.setProjectCollapsed(project.root, false);
     for (const worktree of project.worktrees) this.#deps.appState.setWorktreeArchived(worktree.path, false);
+    this.#dropUnlistedArchivedPaths();
     log('project.removed', { root: project.root, running: sessions.runningCount() });
     this.#deps.notifyChanged();
   }

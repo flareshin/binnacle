@@ -290,8 +290,9 @@ export const ARCHIVED_ROW_TEXT = 'archived';
 export const ARCHIVED_ROW_TIP = 'Archived: hidden from the sidebar only. The folder, the branch and the approval queue are untouched.';
 export const NO_ARCHIVED_PATHS: readonly string[] = [];
 
-export function archivedCountText(count: number): string {
-  return `${count} archived`;
+export function archivedLineText(archived: number, hidden: number, showArchived: boolean): string {
+  const shownBySelection = showArchived ? 0 : archived - hidden;
+  return shownBySelection === 0 ? `${archived} archived` : `${archived} archived, ${shownBySelection} shown`;
 }
 
 export function isArchivedWorktree(worktree: WorktreeView, projectRoot: string, archivedPaths: readonly string[]): boolean {
@@ -334,6 +335,28 @@ export function worktreeActionName(projects: readonly ProjectView[], project: Pr
   const name = shownWorktreeName(worktree);
   const sharedWithAnotherProject = projects.some((other) => other.id !== project.id && other.worktrees.some((candidate) => shownWorktreeName(candidate) === name));
   return sharedWithAnotherProject ? `${name} in ${project.name}` : name;
+}
+
+export interface ArchiveError {
+  worktreeId: string;
+  text: string;
+  tabsKey: string;
+}
+
+export function archiveRefusal(worktreeId: string, text: string, sessions: readonly SessionView[]): ArchiveError {
+  return { worktreeId, text, tabsKey: tabsKeyOf(sessions, worktreeId) };
+}
+
+export function shownArchiveError(error: ArchiveError | null, sessions: readonly SessionView[]): string | null {
+  return withoutStaleArchiveError(error, sessions)?.text ?? null;
+}
+
+export function withoutStaleArchiveError(error: ArchiveError | null, sessions: readonly SessionView[]): ArchiveError | null {
+  return error !== null && tabsKeyOf(sessions, error.worktreeId) === error.tabsKey ? error : null;
+}
+
+function tabsKeyOf(sessions: readonly SessionView[], worktreeId: string): string {
+  return sessions.filter((session) => session.worktreeId === worktreeId).map((session) => session.id).join('\n');
 }
 
 export interface SidebarFocusRequest {

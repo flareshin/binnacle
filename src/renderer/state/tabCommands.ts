@@ -1,6 +1,6 @@
 import type { MenuCommand } from '../../shared/menu.ts';
 
-const GUARDED_COMMANDS: ReadonlySet<MenuCommand> = new Set<MenuCommand>(['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell']);
+const GUARDED_COMMANDS: ReadonlySet<MenuCommand> = new Set<MenuCommand>(['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree']);
 const MODAL_DIALOG_SELECTOR = 'dialog:modal';
 
 export interface OpenOverlays {
@@ -13,6 +13,8 @@ export interface OpenOverlays {
   credentialHelper: boolean;
   modalDialog: boolean;
 }
+
+export const NO_OVERLAYS: OpenOverlays = { appSheet: false, palette: false, preferences: false, keelSetup: false, dataDirs: false, pluginDirs: false, credentialHelper: false, modalDialog: false };
 
 export function tabCommandRuns(command: MenuCommand, open: OpenOverlays, fromPalette = false): boolean {
   if (!GUARDED_COMMANDS.has(command)) return true;

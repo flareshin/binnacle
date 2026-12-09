@@ -350,6 +350,10 @@ export class SessionManager {
     return [...this.#sessions.values()].filter(isLive).length;
   }
 
+  liveShellCount(): number {
+    return [...this.#sessions.values()].filter((session) => isLive(session) && session.view.kind === 'shell').length;
+  }
+
   shellTabs(worktreeId: string, lines: number): ShellTabReading[] {
     const tabs: ShellTabReading[] = [];
     for (const { view, shellOutput } of this.#sessions.values()) {

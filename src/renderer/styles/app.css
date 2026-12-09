@@ -1073,6 +1073,7 @@ button.tb-chip.warn[aria-expanded='true'] {
   gap: 4px;
   overflow-x: auto;
   scrollbar-width: none;
+  scroll-padding-inline: 28px;
 }
 
 .tab-strip[data-overflow='start'] {
@@ -1219,6 +1220,7 @@ button.tb-chip.warn[aria-expanded='true'] {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .session-error {

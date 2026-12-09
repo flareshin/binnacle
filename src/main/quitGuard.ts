@@ -43,10 +43,11 @@ export interface QuitPrompt {
   detail: string;
 }
 
-export const TABS_AFTER_QUIT_TEXT = 'A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.';
+const AGENT_TABS_AFTER_QUIT_TEXT = 'A Chat or Agent Terminal tab comes back ended and read-only at the next launch';
+const SHELL_TABS_AFTER_QUIT_TEXT = 'a Shell tab does not come back';
 
-export function quitPrompt(sessions: number): QuitPrompt {
-  const detail = `${sessions === 1 ? '1 running session' : `${sessions} running sessions`} will stop. ${TABS_AFTER_QUIT_TEXT}`;
+export function quitPrompt(sessions: number, shells: number): QuitPrompt {
+  const detail = `${sessions === 1 ? '1 running session' : `${sessions} running sessions`} will stop. ${tabsAfterQuitText(sessions, shells)}`;
   return { type: 'warning', buttons: ['Quit', 'Cancel'], defaultId: QUIT_RESPONSE, cancelId: CANCEL_RESPONSE, message: 'Quit binnacle?', detail };
 }
 
@@ -107,6 +108,12 @@ export function quitGuard({ sessionsToEnd, askToQuit, requestQuit, whenQuitting,
       requestQuit();
     },
   };
+}
+
+function tabsAfterQuitText(sessions: number, shells: number): string {
+  if (shells === 0) return `${AGENT_TABS_AFTER_QUIT_TEXT}.`;
+  if (shells === sessions) return 'A Shell tab does not come back.';
+  return `${AGENT_TABS_AFTER_QUIT_TEXT}; ${SHELL_TABS_AFTER_QUIT_TEXT}.`;
 }
 
 function messageOf(error: unknown): string {

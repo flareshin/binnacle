@@ -53,6 +53,18 @@ test('no palette entry approves, pushes, merges, removes or closes anything: eve
   assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup']);
 });
 
+test('while Settings or another overlay is open beneath the palette, it leaves out the commands that would not run there, and lists them again over nothing but itself', async () => {
+  const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
+  const menuCommandsUnder = (overlays: typeof NO_OVERLAYS) => paletteEntries(PROJECTS, SESSIONS, [], overlays).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
+  const everyCommand = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
+  const withoutTabAndWorktreeSteps = ['find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
+  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true }), everyCommand);
+  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), withoutTabAndWorktreeSteps);
+  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, appSheet: true }), withoutTabAndWorktreeSteps);
+  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false })} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}\n'));
+});
+
 test('every typed word must appear in the label, in any order and case', () => {
   const entries = paletteEntries(PROJECTS, SESSIONS);
   assert.deepEqual(matchingEntries(entries, 'main WEB').map((entry) => entry.label), ['Go to worktree: web-app / main', 'Go to tab: Chat 1 in web-app / main']);
@@ -106,5 +118,5 @@ test('the Go to worktree entry of an archived worktree says archived, a project 
 
 test('the window gives the palette the archived list', async () => {
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /\{paletteOpen && <CommandPalette entries=\{paletteEntries\(projects, sessions, archivedPaths\)\}/);
+  assert.match(app, /\{paletteOpen && <CommandPalette entries=\{paletteEntries\(projects, sessions, archivedPaths, /);
 });

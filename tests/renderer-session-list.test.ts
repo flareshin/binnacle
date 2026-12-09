@@ -69,3 +69,28 @@ test('a session spawns at the fitted size, or at the fallback when the pane coul
   }
   assert.deepEqual(FALLBACK_TERMINAL_SIZE, { cols: 120, rows: 32 });
 });
+
+test('when the selected tab goes away, the tab that took its place is selected, or the one now last when it was last; a tab still listed stays selected', async () => {
+  const { selectedTabAfter } = await import('../src/renderer/state/sessionList.ts');
+  assert.equal(selectedTabAfter(['s1', 's2', 's3'], ['s1', 's3'], 's2'), 's3');
+  assert.equal(selectedTabAfter(['s1', 's2', 's3'], ['s1', 's2'], 's3'), 's2');
+  assert.equal(selectedTabAfter(['s1', 's2', 's3'], ['s2', 's3'], 's1'), 's2');
+  assert.equal(selectedTabAfter(['s1'], [], 's1'), null);
+  assert.equal(selectedTabAfter(['s1', 's2', 's3', 's4'], ['s1', 's4'], 's2'), 's4');
+  assert.equal(selectedTabAfter(['s1', 's2', 's3', 's4'], ['s1', 's2'], 's3'), 's2');
+  assert.equal(selectedTabAfter(['s1', 's2', 's3'], ['s1', 's3'], 's3'), 's3');
+  assert.equal(selectedTabAfter(['o1', 'o2'], ['s1', 's2'], 'o2'), 's1');
+  assert.equal(selectedTabAfter(['s1', 's2'], ['s3', 's1'], 'gone-before'), 's3');
+  assert.equal(selectedTabAfter(['s1', 's2'], ['s1', 's2'], null), 's1');
+  assert.equal(selectedTabAfter([], [], null), null);
+});
+
+test('the window selects that tab whichever way a tab went away, and the tab bar moves the focus to the same tab', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('  const previousTabIds = useRef<readonly string[]>([]);\n'));
+  assert.ok(app.includes("    const tabIds = sessions.filter((session) => session.worktreeId === selected).map((session) => session.id);\n    setActiveSessionId(selectedTabAfter(previousTabIds.current, tabIds, activeSessionId));\n    previousTabIds.current = tabIds;\n"));
+  const bar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
+  assert.ok(bar.includes('  useFocusAfterTabClosed(tabs, activeSessionId, barRef);\n'));
+  assert.ok(bar.includes("    const selectedId = selectedTabAfter(previousIds.current, ids, activeSessionId);\n    previousIds.current = ids;\n    if (target === 'selected-tab' && selectedId !== null) document.getElementById(sessionTabId(selectedId))?.focus();\n"));
+});

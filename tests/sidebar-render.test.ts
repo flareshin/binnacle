@@ -526,12 +526,54 @@ test('a selected archived worktree is drawn even while the archived rows are hid
   assert.match(html, /aria-current="true" aria-label="old, [^"]*archived/);
   assert.doesNotMatch(html, /aria-label="older/);
   assert.match(html, /aria-label="Unarchive worktree old"/);
-  assert.match(html, /<span aria-live="polite">2 archived<\/span>/);
+  assert.match(html, /<span aria-live="polite">2 archived, 1 shown<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle">Show<\/button>/);
+  assert.match(renderArchive({ selectedWorktreeId: 'w2', archivedShownProjectIds: ['p1'] }), /<span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="true" aria-label="Hide archived worktrees of binnacle">Hide<\/button>/);
+});
+
+test('the archived line counts the archived rows and says how many are drawn only because one is selected; with Show on it needs no such count', async () => {
+  const { archivedLineText } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(archivedLineText(2, 2, false), '2 archived');
+  assert.equal(archivedLineText(2, 1, false), '2 archived, 1 shown');
+  assert.equal(archivedLineText(1, 0, false), '1 archived, 1 shown');
+  assert.equal(archivedLineText(2, 1, true), '2 archived');
+  assert.equal(archivedLineText(2, 2, true), '2 archived');
 });
 
 test('an archived worktree of a collapsed project is not drawn and the archived line goes with the rows', () => {
   const html = renderArchive({ collapsedRoots: ['/repo'] });
   assert.doesNotMatch(html, /archived-line|Archive worktree/);
+});
+
+test('a worktree holding a tab offers no Archive button but keeps Remove; once its tabs are gone Archive is offered again', () => {
+  const tab = (state: object) => ({ id: 's1', worktreeId: 'w3', kind: 'shell', label: 'Shell 1', state });
+  for (const state of [{ phase: 'open' }, { phase: 'ended', exitCode: 0 }]) {
+    const html = renderArchive({ sessions: [tab(state)] });
+    assert.doesNotMatch(html, /aria-label="Archive worktree /);
+    assert.match(html, /aria-label="Remove worktree live"/);
+  }
+  assert.match(renderArchive({ sessions: [{ ...tab({ phase: 'open' }), worktreeId: 'w1' }] }), /aria-label="Archive worktree live"/);
+});
+
+test('a refused archive is shown until the tabs of that worktree change, and a tab opening or closing elsewhere leaves it', async () => {
+  const { archiveRefusal, shownArchiveError } = await import('../src/renderer/state/viewModel.ts');
+  const tab = (id: string, worktreeId: string) => ({ id, worktreeId, kind: 'chat' as const, label: id, state: { phase: 'waiting' as const, estimated: false } });
+  const open = [tab('s1', 'w3'), tab('s2', 'w3'), tab('s3', 'w1')];
+  const refused = archiveRefusal('w3', "Close this worktree's tabs before archiving it", open);
+  assert.equal(shownArchiveError(refused, open), "Close this worktree's tabs before archiving it");
+  assert.equal(shownArchiveError(refused, [tab('s1', 'w3'), tab('s2', 'w3')]), "Close this worktree's tabs before archiving it");
+  assert.equal(shownArchiveError(refused, [tab('s1', 'w3'), tab('s3', 'w1')]), null);
+  assert.equal(shownArchiveError(refused, [...open, tab('s4', 'w3')]), null);
+  assert.equal(shownArchiveError(refused, [tab('s3', 'w1')]), null);
+  assert.equal(shownArchiveError(null, open), null);
+  const { withoutStaleArchiveError } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(withoutStaleArchiveError(refused, [tab('s3', 'w1'), ...open.slice(0, 2)]), refused);
+  assert.equal(withoutStaleArchiveError(refused, [tab('s1', 'w3')]), null);
+  assert.equal(withoutStaleArchiveError(null, open), null);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('  const [archiveError, setArchiveError] = useState<ArchiveError | null>(null);\n'));
+  assert.ok(app.includes('    setArchiveError(result.ok ? null : archiveRefusal(worktree.id, result.error, sessions));\n'));
+  assert.ok(app.includes('            archiveError={shownArchiveError(archiveError, sessions)}\n'));
+  assert.ok(app.includes('  useEffect(() => setArchiveError((current) => withoutStaleArchiveError(current, sessions)), [sessions]);\n'));
 });
 
 test('a worktree git no longer lists has no Archive button', () => {
@@ -565,7 +607,7 @@ test('App passes the snapshot archived list to both sidebars and moves the selec
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /const archivedPaths = snapshot\?\.archivedWorktrees \?\? NO_ARCHIVED_PATHS;/);
   assert.equal(app.match(/archivedPaths=\{archivedPaths\}/g)?.length, 2);
-  assert.match(app, /await api\.setWorktreeArchived\(worktree\.id, archived\);\n\s+setArchiveError\(result\.ok \? null : result\.error\);\n\s+if \(result\.ok && archived && worktree\.id === selectedWorktreeId\) setSelectedWorktreeId\(ownFolderIdOfProjectWith\(projects, worktree\.id\)\);/);
+  assert.match(app, /await api\.setWorktreeArchived\(worktree\.id, archived\);\n\s+setArchiveError\(result\.ok \? null : archiveRefusal\(worktree\.id, result\.error, sessions\)\);\n\s+if \(result\.ok && archived && worktree\.id === selectedWorktreeId\) setSelectedWorktreeId\(ownFolderIdOfProjectWith\(projects, worktree\.id\)\);/);
   assert.match(app, /useEffect\(\(\) => setArchiveError\(null\), \[selectedWorktreeId\]\);/);
   assert.match(app, /onArchiveWorktree=\{\(worktree, archived\) => void setWorktreeArchivedFromRow\(worktree, archived\)\}/);
 });
@@ -628,7 +670,7 @@ test('a worktree action name adds the project only when another project has a wo
   assert.equal(worktreeActionName([alpha], alpha, alpha.worktrees[1]!), 'same');
 });
 
-test('the Archive, Unarchive and Remove buttons of same-named worktrees in two projects name their project, and unique names keep their labels', () => {
+test('the rows and the Archive, Unarchive and Remove buttons of same-named worktrees in two projects name their project, in the sidebar and the rail, and unique names keep their labels', async () => {
   const html = renderArchive({ projects: SAME_BRANCH_PROJECTS, selectedWorktreeId: 'a1', archivedPaths: ['/beta-same'], archivedShownProjectIds: ['pb'] });
   assert.match(html, /aria-label="Archive worktree same in alpha"/);
   assert.match(html, /aria-label="Remove worktree same in alpha"/);
@@ -637,7 +679,15 @@ test('the Archive, Unarchive and Remove buttons of same-named worktrees in two p
   assert.match(html, /aria-label="Archive worktree mine"/);
   assert.match(html, /aria-label="Remove worktree mine"/);
   assert.doesNotMatch(html, /aria-label="(Archive|Unarchive|Remove) worktree same"/);
-  assert.match(html, /aria-label="same, [^"]*"/);
+  assert.match(html, /aria-label="same in alpha, no session activity[,"]/);
+  assert.match(html, /aria-label="same in beta, archived, no session activity[,"]/);
+  assert.match(html, /aria-label="mine, no session activity[,"]/);
+  assert.doesNotMatch(html, /aria-label="same, /);
+  const { SidebarRail } = await importTsx<{ SidebarRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const rail = renderToStaticMarkup(createElement(SidebarRail, { projects: SAME_BRANCH_PROJECTS, sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'b2', collapsedRoots: [], archivedPaths: ['/beta-same'], onSelectWorktree: () => {}, onToggleProject: () => {}, onAddProject: () => {} }));
+  assert.match(rail, /aria-label="same in alpha, no session activity[,"]/);
+  assert.match(rail, /aria-label="same in beta, archived, no session activity[,"]/);
+  assert.match(rail, /aria-label="mine, no session activity[,"]/);
 });
 
 test('the archived count is a polite live region', () => {
