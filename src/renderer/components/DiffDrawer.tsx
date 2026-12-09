@@ -3,12 +3,13 @@ import { diffHeaderText, emptyDiffText, type DiffFile, type DiffSummary } from '
 import { DRAWER_MIN_PX } from '../../shared/drawerHeight.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
+import { foldsOf, withFolds, withShownFolds, type SectionFolds, type WorktreeFolds } from '../state/diffFolds.ts';
 import { filterShown, noMatchText, shownFiles } from '../state/diffList.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
 import { openFileOnRefresh, type FileStep } from '../state/diffSections.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, neighborId, shownDrawerHeight } from '../state/layout.ts';
 import { KEY_COMMIT_DELAY_MS } from '../state/paneSplitterControl.ts';
-import { DiffAllFiles, type AllFilesView } from './DiffAllFiles.tsx';
+import { DiffAllFiles, FoldAllControl, type AllFilesView } from './DiffAllFiles.tsx';
 import { READING_TEXT } from './DiffFileLines.tsx';
 import { DiffFileFilter, DiffFileList, type ExpandedFile, type FinderNote } from './DiffFileList.tsx';
 import { describedTip } from './Tooltip.tsx';
@@ -73,9 +74,11 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const [listedFilesBefore, setListedFilesBefore] = useState(false);
   const [finderNote, setFinderNote] = useState<FinderNote | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ path: string } | null>(null);
+  const [folds, setFolds] = useState<WorktreeFolds>(() => new Map());
   const latestRequest = useRef(0);
   const expandedRef = useRef<ExpandedFile | null>(null);
   const summaryRef = useRef<DiffSummary | null>(null);
+  const summaryWorktree = useRef<string | null>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const allFilesView = useRef<AllFilesView>(null);
@@ -124,6 +127,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     const read = await api.diffSummary(worktreeId);
     if (latestRequest.current !== request) return;
     const previous = summaryRef.current;
+    summaryWorktree.current = worktreeId;
     setSummary(read);
     setListedFilesBefore(listsFiles(read));
     const current = expandedRef.current;
@@ -141,6 +145,26 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   }, [worktreeId]);
 
   const shown = useMemo(() => (summary?.kind === 'read' ? shownFiles(summary.files, query) : []), [summary, query]);
+  const shownFolds = foldsOf(folds, worktreeId);
+
+  useEffect(() => {
+    if (!allFiles || worktreeId === null || summaryWorktree.current !== worktreeId || summary?.kind !== 'read') return;
+    setFolds((current) => withShownFolds(current, worktreeId, summary.files, shown));
+  }, [allFiles, worktreeId, summary, shown]);
+
+  const fold = useCallback(
+    (path: string, folded: boolean) => {
+      if (worktreeId !== null) setFolds((current) => withFolds(current, worktreeId, [path], folded));
+    },
+    [worktreeId],
+  );
+
+  const foldAll = (folded: boolean) => {
+    if (worktreeId === null) return;
+    allFilesView.current?.keepPlace();
+    const paths = shown.map((file) => file.path);
+    setFolds((current) => withFolds(current, worktreeId, paths, folded));
+  };
 
   useEffect(() => {
     if (!drawerReadsDiff(open, worktreeId, folderGone)) return;
@@ -257,6 +281,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
             <button type="button" className="diff-control" aria-pressed={allFiles} {...describedTip('Show every listed file one under another, to read the whole change by scrolling; press again to open one file at a time.')} onClick={() => setAllFiles((current) => !current)}>
               All files
             </button>
+            {allFiles && shown.length > 0 && <FoldAllControl files={shown} folds={shownFolds} onFoldAll={foldAll} />}
             <button type="button" className="diff-control" aria-keyshortcuts="[" {...describedTip(stepTip(allFiles, 'previous'))} onClick={() => stepFile(-1)}>
               Prev file
             </button>
@@ -283,10 +308,12 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
           query={query}
           allFiles={allFiles}
           allFilesView={allFilesView}
+          folds={shownFolds}
           expanded={expanded}
           wrapped={wrapped}
           finderNote={finderNote}
           rowRefs={rowRefs.current}
+          onFold={fold}
           onToggleFile={toggleFile}
           onShowFull={showFull}
           onShowInFinder={(path) => void showInFinder(path)}
@@ -311,16 +338,18 @@ interface DiffBodyProps {
   query: string;
   allFiles: boolean;
   allFilesView: RefObject<AllFilesView | null>;
+  folds: SectionFolds;
   expanded: ExpandedFile | null;
   wrapped: boolean;
   finderNote: FinderNote | null;
   rowRefs: Map<string, HTMLButtonElement>;
+  onFold: (path: string, folded: boolean) => void;
   onToggleFile: (file: DiffFile) => void;
   onShowFull: (path: string) => void;
   onShowInFinder: (path: string) => void;
 }
 
-function DiffBody({ api, worktreeId, folderGone, summary, shown, query, allFiles, allFilesView, expanded, wrapped, finderNote, rowRefs, onToggleFile, onShowFull, onShowInFinder }: DiffBodyProps) {
+function DiffBody({ api, worktreeId, folderGone, summary, shown, query, allFiles, allFilesView, folds, expanded, wrapped, finderNote, rowRefs, onFold, onToggleFile, onShowFull, onShowInFinder }: DiffBodyProps) {
   if (worktreeId === null) return null;
   if (folderGone) return <div className="diff-body placeholder-note">{FOLDER_GONE_TEXT}</div>;
   if (summary === null) return <div className="diff-body placeholder-note">{READING_TEXT}</div>;
@@ -334,7 +363,7 @@ function DiffBody({ api, worktreeId, folderGone, summary, shown, query, allFiles
   if (summary.files.length === 0) return <div className="diff-body placeholder-note">{emptyDiffText(summary.base)}</div>;
   if (shown.length === 0) return <div className="diff-body placeholder-note">{noMatchText(query)}</div>;
   if (allFiles) {
-    return <DiffAllFiles key={worktreeId} ref={allFilesView} api={api} worktreeId={worktreeId} summary={summary} files={shown} wrapped={wrapped} finderNote={finderNote} onShowInFinder={onShowInFinder} />;
+    return <DiffAllFiles key={worktreeId} ref={allFilesView} api={api} worktreeId={worktreeId} summary={summary} files={shown} folds={folds} wrapped={wrapped} finderNote={finderNote} onFold={onFold} onShowInFinder={onShowInFinder} />;
   }
   return <DiffFileList files={shown} expanded={expanded} wrapped={wrapped} finderNote={finderNote} rowRefs={rowRefs} onToggleFile={onToggleFile} onShowFull={onShowFull} onShowInFinder={onShowInFinder} />;
 }

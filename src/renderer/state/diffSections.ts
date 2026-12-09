@@ -35,11 +35,14 @@ function listedFile(summary: DiffSummary | null, path: string): DiffFile | undef
   return summary?.kind === 'read' ? summary.files.find((file) => file.path === path) : undefined;
 }
 
-export function wantedSections(order: readonly string[], near: ReadonlySet<string>, limit = ALL_FILES_MOUNTED_LIMIT): string[] {
-  const nearInOrder = order.filter((path) => near.has(path));
+const NONE_FOLDED: ReadonlySet<string> = new Set();
+
+export function wantedSections(order: readonly string[], near: ReadonlySet<string>, folded = NONE_FOLDED, limit = ALL_FILES_MOUNTED_LIMIT): string[] {
+  const open = order.filter((path) => !folded.has(path));
+  const nearInOrder = open.filter((path) => near.has(path));
   if (nearInOrder.length <= limit) return nearInOrder;
-  if (nearInOrder[0] === order[0]) return nearInOrder.slice(0, limit);
-  if (nearInOrder.at(-1) === order.at(-1)) return nearInOrder.slice(-limit);
+  if (nearInOrder[0] === open[0]) return nearInOrder.slice(0, limit);
+  if (nearInOrder.at(-1) === open.at(-1)) return nearInOrder.slice(-limit);
   const start = Math.floor((nearInOrder.length - limit) / 2);
   return nearInOrder.slice(start, start + limit);
 }
@@ -176,6 +179,33 @@ function scrollFollows({ top, before, filled }: SectionResize, viewTop: number):
   if (top >= viewTop) return false;
   const whollyAbove = top + before <= viewTop;
   return whollyAbove || filled;
+}
+
+export interface SectionBox {
+  path: string;
+  top: number;
+  height: number;
+  folded: boolean;
+}
+
+export interface ViewAnchor {
+  path: string;
+  offset: number;
+  folded: boolean;
+}
+
+export function viewAnchor(sections: readonly SectionBox[], scrollTop: number): ViewAnchor | null {
+  const atTop = sections.find((section) => section.top + section.height > scrollTop);
+  return atTop === undefined ? null : { path: atTop.path, offset: scrollTop - atTop.top, folded: atTop.folded };
+}
+
+export function anchoredScrollTop(anchor: ViewAnchor, section: { top: number; folded: boolean }): number {
+  const foldedUnderReader = section.folded && !anchor.folded && anchor.offset > 0;
+  return foldedUnderReader ? section.top : section.top + anchor.offset;
+}
+
+export function sectionMinHeight(drawn: { folded: boolean; loaded: boolean }, remembered: number | undefined): number | undefined {
+  return drawn.folded || drawn.loaded ? undefined : remembered;
 }
 
 const HIDDEN_FILE_HEADER_LINES = 4;

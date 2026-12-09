@@ -18,7 +18,7 @@
 Any visual change **must** pass these invariants:
 
 1. **No claim about work is green (Rule #3)**
-   - Never use green or `✓` on gate data, the registry or data directory chips, and never a green verdict on a diff. Diff lines are coloured as in other diff views: an added line has a solid green bar, a green band and a `+` prefix, a deleted line a dotted crimson bar, a red band and a `-` prefix, in the diff drawer and in Chat's file edits; the band says only what git lists as added or deleted (`docs/UI-DESIGN.md`, Diff drawer).
+   - Never use green or `✓` on gate data, the registry or data directory chips, and never a green verdict on a diff. Diff lines are coloured as in other diff views: an added line has a solid green bar, a green band and a `+` prefix, a deleted line a solid crimson bar, a red band and a `-` prefix, in the diff drawer and in Chat's file edits; the band says only what git lists as added or deleted (`docs/UI-DESIGN.md`, Diff drawer).
    - Green marks only a state of this machine that binnacle measured itself: the mark and the word `pass` of a passing keel setup check. `tests/no-success-green.test.ts` holds the list of selectors.
    - `✓` / `✗` appear **only** on tool-call results inside chat, rendered in neutral text color.
 2. **Trust-tier visual grammar (Rule #4)**

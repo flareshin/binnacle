@@ -42,6 +42,7 @@ export interface SceneFocus {
   sessionId: string;
   collapsedProjects?: readonly string[];
   stateEvents?: readonly SceneStateEvent[];
+  bigFileFirst?: boolean;
 }
 
 const UNSEEN_STATE_EVENTS: readonly SceneStateEvent[] = [
@@ -60,6 +61,7 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   edits: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.editsChat },
   restored: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsChat },
   unseen: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, collapsedProjects: [DOCS_ROOT], stateEvents: UNSEEN_STATE_EVENTS },
+  bigDiff: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal, bigFileFirst: true },
 };
 
 const AUTH: ChatAuth = {
@@ -421,6 +423,13 @@ export const DIFF_SUMMARY: DiffSummary = {
   added: 108,
   deleted: 1,
 };
+
+const BIG_FILE = { path: 'big.txt', change: 'diffed', stage: 'unstaged', added: 2999, deleted: 2999, binary: false, bodyStamp: '61000:1' } as const;
+
+export function sceneDiffSummary(focus: SceneFocus): DiffSummary {
+  if (!focus.bigFileFirst || DIFF_SUMMARY.kind !== 'read') return DIFF_SUMMARY;
+  return { ...DIFF_SUMMARY, files: [BIG_FILE, ...DIFF_SUMMARY.files], added: DIFF_SUMMARY.added + BIG_FILE.added, deleted: DIFF_SUMMARY.deleted + BIG_FILE.deleted };
+}
 
 const LOGIN_PATCH = [
   'diff --git a/src/auth/login.ts b/src/auth/login.ts',

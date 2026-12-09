@@ -36,7 +36,7 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
   }
   if (worktreeSelected) {
     return (
-      <div className="empty-state">
+      <div className="empty-state session-start">
         <p>Open Agent Terminal or Chat</p>
         {pendingNote !== null && (
           <p className="pending-note" role="status">
@@ -61,15 +61,17 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
             );
           })}
         </div>
-        <dl className="session-kind-notes">
-          {NEW_SESSION_KINDS.map((kind) => (
-            <div key={kind}>
-              <dt>{SESSION_KIND_NOTES[kind].name}: </dt>
-              <dd>{SESSION_KIND_NOTES[kind].note}</dd>
-            </div>
-          ))}
-        </dl>
         {!canCreate && <p className="placeholder-note">{refusedReason}</p>}
+        <div className="session-start-notes">
+          <dl className="session-kind-notes">
+            {NEW_SESSION_KINDS.map((kind) => (
+              <div key={kind}>
+                <dt>{SESSION_KIND_NOTES[kind].name}: </dt>
+                <dd>{SESSION_KIND_NOTES[kind].note}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </div>
     );
   }

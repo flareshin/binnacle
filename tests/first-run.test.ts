@@ -369,6 +369,11 @@ test('the empty session area says what Chat and Agent Terminal each are', () => 
   assert.doesNotMatch(emptyState({ hasProjects: true, worktreeSelected: false }), /session-kind-notes/);
 });
 
+test('the empty session area keeps its heading, warning, buttons and session-cap line outside the room a short strip drops', () => {
+  const html = emptyState({ hasProjects: true, worktreeSelected: true, canCreate: false });
+  assert.match(html, /^<div class="empty-state session-start"><p>Open Agent Terminal or Chat<\/p><div class="empty-actions">(?:(?!<\/div>)[\s\S])*<\/div><p class="placeholder-note">8\/8 running<\/p><div class="session-start-notes"><dl class="session-kind-notes">[\s\S]*<\/dl><\/div><\/div>$/);
+});
+
 test('the removal sheet names the changed files it stops on, and says how many more there are', async () => {
   const { unlistedChangedFilesText, REMOVAL_PATHS_SHOWN } = await import('../src/shared/worktreeFolder.ts');
   assert.equal(REMOVAL_PATHS_SHOWN, 5);

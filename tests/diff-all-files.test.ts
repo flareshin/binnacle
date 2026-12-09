@@ -249,7 +249,8 @@ test('Show full file diff in All files leaves the reader at the button, where th
 test('a cut file and a binary file draw the placeholder shapes of their cut note and their one note', async () => {
   const { DiffAllFiles } = await importTsx<{ DiffAllFiles: Component }>('src/renderer/components/DiffAllFiles.tsx');
   const files = [file('big.ts', { added: 30_000, deleted: 0 }), file('logo.png', { binary: true, added: 0, deleted: 0 })];
-  const html = renderToStaticMarkup(createElement(DiffAllFiles, { api: { diffFile: async () => null }, worktreeId: 'w1', summary: summaryOf(files), files, wrapped: false, finderNote: null, onShowInFinder: () => {} }));
+  const unfolded = new Map([['big.ts', false]]);
+  const html = renderToStaticMarkup(createElement(DiffAllFiles, { api: { diffFile: async () => null }, worktreeId: 'w1', summary: summaryOf(files), files, folds: unfolded, wrapped: false, finderNote: null, onFold: () => {}, onShowInFinder: () => {} }));
   assert.match(html, new RegExp(`<div class="diff-section-placeholder cut" style="--estimated-rows:${DIFF_LINE_CAP - 4}"></div>`));
   assert.match(html, /<div class="diff-section-placeholder note"><\/div>/);
 });
@@ -274,11 +275,11 @@ test('All files draws every listed file under a sticky header with its path, cou
   let reads = 0;
   const api = { diffFile: async () => (reads++, null) };
   const files = [file('src/a.ts', { stage: 'staged' }), file('src/b.ts', { stage: 'partly-staged' }), file('new.txt', { change: 'untracked', stage: 'untracked', added: 0, deleted: 0 })];
-  const html = renderToStaticMarkup(createElement(DiffAllFiles, { api, worktreeId: 'w1', summary: summaryOf(files), files, wrapped: false, finderNote: null, onShowInFinder: () => {} }));
+  const html = renderToStaticMarkup(createElement(DiffAllFiles, { api, worktreeId: 'w1', summary: summaryOf(files), files, folds: new Map(), wrapped: false, finderNote: null, onFold: () => {}, onShowInFinder: () => {} }));
   assert.equal(reads, 0);
   assert.deepEqual([...html.matchAll(/<h3 class="diff-group-heading">(.*?)<\/h3>/g)].map(([, heading]) => heading!.replace(/<[^>]+>/g, '')), ['Staged 1', 'Unstaged 1 · 1 partly staged', 'Untracked 1']);
   assert.deepEqual([...html.matchAll(/<section class="diff-section" data-path="([^"]+)"/g)].map(([, path]) => path), ['src/a.ts', 'src/b.ts', 'new.txt']);
-  assert.match(html, /<header class="diff-section-header" tabindex="-1"><span class="diff-file-path">src\/b\.ts<\/span><span class="diff-file-mark">partly staged<\/span><span class="diff-file-count">\+3 −1<\/span><button type="button" class="link-btn">Show in Finder<\/button><\/header>/);
+  assert.match(html, /<header class="diff-section-header"><button type="button" class="diff-section-toggle" aria-expanded="true"><span aria-hidden="true">▾<\/span><span class="diff-file-path">src\/b\.ts<\/span><span class="diff-file-mark">partly staged<\/span><span class="diff-file-count">\+3 −1<\/span><\/button><button type="button" class="link-btn">Show in Finder<\/button><\/header>/);
   assert.match(html, /<div class="diff-section-placeholder" style="--estimated-rows:11"><\/div>/);
   assert.match(html, /<section class="diff-section" data-path="new\.txt"[^>]*><header[\s\S]*?<\/header><div class="diff-section-placeholder" style="--estimated-rows:2"><\/div><\/section>/);
   assert.doesNotMatch(html, /diff-lines/);
@@ -290,7 +291,7 @@ test('the Unstaged heading says how many of its files are partly staged, in the 
   const files = [file('s.ts', { stage: 'staged' }), file('p1.ts', { stage: 'partly-staged' }), file('u.ts', { stage: 'unstaged' }), file('p2.ts', { stage: 'partly-staged' })];
   const headings = (html: string) => [...html.matchAll(/<h3 class="diff-group-heading">(.*?)<\/h3>/g)].map(([, heading]) => heading!.replace(/<[^>]+>/g, ''));
   const list = renderToStaticMarkup(createElement(DiffFileList, { files, expanded: null, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: () => {}, onShowFull: () => {}, onShowInFinder: () => {} }));
-  const allFiles = renderToStaticMarkup(createElement(DiffAllFiles, { api: { diffFile: async () => null }, worktreeId: 'w1', summary: summaryOf(files), files, wrapped: false, finderNote: null, onShowInFinder: () => {} }));
+  const allFiles = renderToStaticMarkup(createElement(DiffAllFiles, { api: { diffFile: async () => null }, worktreeId: 'w1', summary: summaryOf(files), files, folds: new Map(), wrapped: false, finderNote: null, onFold: () => {}, onShowInFinder: () => {} }));
   for (const html of [list, allFiles]) assert.deepEqual(headings(html), ['Staged 1', 'Unstaged 3 · 2 partly staged']);
   assert.match(cssRule('.diff-group-count'), /\n  text-transform: none;/, 'the count keeps its lower case under the upper-case heading');
 });
@@ -312,4 +313,11 @@ test('All files reads bodies through one planned call, watches sections with one
 test('the All files toggle announces its state, and [ and ] scroll between file headers in that view', () => {
   assert.match(DRAWER, /aria-pressed=\{allFiles\}[^>]*onClick=\{\(\) => setAllFiles\(\(current\) => !current\)\}>\n\s+All files\n/);
   assert.match(DRAWER, /if \(allFiles\) \{\n\s+allFilesView\.current\?\.step\(step\);\n\s+return;\n\s+\}/);
+});
+
+test('a deleted line has a solid bar like an added line, in its own colour, so a run of deleted lines reads as one unbroken bar', () => {
+  assert.match(cssRule('.diff-line'), /\n  border-left: 4px solid transparent;/);
+  assert.match(cssRule('.line-added'), /\n  border-left-color: var\(--diff-added-bar\);/);
+  assert.match(cssRule('.line-deleted'), /\n  border-left-color: var\(--crimson\);/);
+  assert.doesNotMatch(cssRule('.line-deleted'), /dotted|background-image/, 'a dotted bar breaks at each line edge and looks unlike the added bar');
 });

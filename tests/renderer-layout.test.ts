@@ -32,20 +32,36 @@ test('the tallest toggle shows the largest height and leaves the dragged one to 
   assert.equal(shownDrawerHeight(300, true, 0), 220);
 });
 
-test('under the tallest drawer the session strip holds the empty state heading, a two-line warning and the start buttons, measured from the stylesheet', () => {
+test('under the tallest drawer the session strip holds the empty state top padding, heading, a two-line warning, the start buttons as drawn and the session-cap line under them, measured from the stylesheet', () => {
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   const px = (pattern: RegExp) => Number(pattern.exec(css)?.[1]);
   const lineHeight = px(/#root \{[^}]*line-height: ([\d.]+);/);
   const bodyFont = px(/#root \{[^}]*font-size: (\d+)px;/);
-  const padding = px(/\n\.empty-state \{[^}]*padding: (\d+)px;/);
+  const padding = px(/\n\.empty-state\.session-start \{[^}]*padding-top: (\d+)px;/);
+  const capLineFont = px(/\n\.placeholder-note \{[^}]*font-size: (\d+)px;/);
   const gap = px(/\n\.empty-state \{[^}]*gap: (\d+)px;/);
   const warningFont = px(/\n\.pending-note \{[^}]*font-size: (\d+)px;/);
-  const button = px(/\n\.btn-ui \{[^}]*min-height: (\d+)px;/);
+  const buttonMin = px(/\n\.btn-ui \{[^}]*min-height: (\d+)px;/);
+  const buttonPadding = px(/\n\.btn-ui \{[^}]*padding: (\d+)px \d+px;/);
+  const buttonBorder = px(/\n\.btn-ui \{[^}]*border: (\d+)px solid/);
+  const button = Math.max(buttonMin, bodyFont * lineHeight + 2 * buttonPadding + 2 * buttonBorder);
   const warningLines = 2;
-  const needed = padding + bodyFont * lineHeight + gap + warningLines * warningFont * lineHeight + gap + button + padding;
+  const needed = padding + bodyFont * lineHeight + gap + warningLines * warningFont * lineHeight + gap + button + gap + capLineFont * lineHeight;
   assert.ok(Number.isFinite(needed), 'every measure was read from the stylesheet');
   assert.ok(SESSION_STRIP_PX >= Math.ceil(needed), `${SESSION_STRIP_PX} px strip, ${needed} px needed`);
   assert.equal(px(/--tabbar-height: (\d+)px;/), SESSION_TAB_BAR_PX);
+});
+
+test('guard: in a short session strip the empty session area drops the descriptions of the two kinds whole, never drawing part of a line', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  const rule = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {\n`);
+    assert.notEqual(start, -1, selector);
+    return css.slice(start, css.indexOf('}', start));
+  };
+  assert.match(rule('.empty-state.session-start'), /\n  flex: 1;\n  min-height: 0;\n  justify-content: flex-start;/, 'it fills the canvas and keeps heading, warning, buttons and the session-cap line at the top');
+  assert.match(rule('.session-start-notes'), /\n  flex: 1 1 0;\n  min-height: 0;\n  display: flex;\n  flex-flow: column wrap;\n  align-content: flex-start;\n  align-items: center;\n  overflow: hidden;/, 'the room left under the buttons wraps what does not fit into a second column, outside the room');
+  assert.match(rule('.session-start-notes::before'), /\n  content: '';\n  width: 100%;/, 'an empty first item a room wide, so the descriptions can wrap away too and the second column starts past the right edge');
 });
 
 test('worktree navigation wraps and starts from an end when nothing is selected', () => {

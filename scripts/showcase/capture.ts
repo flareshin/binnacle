@@ -27,6 +27,10 @@ const RENDERED_REPORT_ROW = artifactRow('out/test-report.html');
 const RENDERED_SVG_ROW = artifactRow('docs/rate-limit-flow.svg');
 const SOURCE_TOGGLE = '.artifact-view-toggle .view-toggle-btn:last-child';
 const LARGER_VIEW = '.artifact-view-row .link-btn';
+const ALL_FILES_CONTROL = '.diff-controls .diff-control:first-child';
+const FOLD_ALL_CONTROL = '.diff-controls .diff-control:nth-child(2)';
+const TALLEST_CONTROL = '.diff-controls .diff-control:last-child';
+const CHORE_DEPS_ROW = '.worktree-row[aria-label^="chore-deps, "]';
 const ONE_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 type Theme = (typeof THEMES)[number];
@@ -96,6 +100,10 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'pasted-image', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], pasteImageInto: '.chat-pane:not([hidden]) .chat-input' },
   { name: 'unseen', scene: 'unseen', width: 1440, height: 900, expectText: { selector: '.session-tab:has(.tab-estimated) .unseen-mark', text: '◆' } },
   { name: 'unseen-rail-850', scene: 'unseen', width: 850, height: 760, expectText: { selector: '.sidebar-rail .rail-project-toggle .unseen-mark', text: '◆' } },
+  { name: 'all-files-folded', scene: 'bigDiff', width: 1440, height: 900, clicks: [ALL_FILES_CONTROL], expectText: { selector: '.diff-section.folded .diff-file-mark', text: 'folded · 1996-line preview' } },
+  { name: 'all-files-fold-all', scene: 'bigDiff', width: 1440, height: 900, clicks: [ALL_FILES_CONTROL, FOLD_ALL_CONTROL], expectText: { selector: '.diff-section.folded[data-path="src/auth/login.ts"] .diff-file-mark', text: 'folded · 12 lines' } },
+  { name: 'empty-session', scene: 'workspace', width: 1100, height: 700, clicks: [CHORE_DEPS_ROW], clip: ['.center-session'] },
+  { name: 'empty-session-tallest-strip', scene: 'workspace', width: 1100, height: 700, clicks: [CHORE_DEPS_ROW, TALLEST_CONTROL], clip: ['.center-session'] },
 ];
 
 const SHOT_SETS: Readonly<Record<string, Shot[]>> = { readme: README_SHOTS, audit: [...README_SHOTS, ...AUDIT_SHOTS] };
