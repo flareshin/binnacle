@@ -50,7 +50,7 @@ export function sheetCommandsNotReady(dataDirsConfirmed: boolean, keelSetupRead:
 
 function opensNoSheetNow(command: NamedMenuCommand, overlays: OpenOverlays): boolean {
   if (command === 'open-preferences') return overlayOpen(overlays, true);
-  return command === 'open-keel-setup' && (overlays.keelSetup || overlays.dataDirs || overlays.pluginDirs || overlays.credentialHelper);
+  return command === 'open-keel-setup' && (overlays.appSheet || overlays.keelSetup || overlays.dataDirs || overlays.pluginDirs || overlays.credentialHelper);
 }
 
 export function needingYouEntries(projects: readonly ProjectView[], needing: readonly SessionNeedingYou[]): PaletteEntry[] {

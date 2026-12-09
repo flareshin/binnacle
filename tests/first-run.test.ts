@@ -343,7 +343,8 @@ test('the base branch field draws an invisible character in a name as its code p
   const someLeftOut = field({ bases: ['origin/main'], notListed: 3 });
   assert.ok(someLeftOut.includes(`<span class="field-note">${notListedBasesText(3, 'remote').replaceAll('"', '&quot;')}</span>`));
 
-  assert.equal(NO_BASE_TEXT, 'No branch to start from. Create or rename a branch, on the remote when the list is of fetched remote branches, so its name is one binnacle starts from; then open this sheet again.');
+  assert.equal(NO_BASE_TEXT, 'No branch to start from. Create or rename a branch in the place named beside Base branch, so its name is one binnacle starts from; then open this sheet again.');
+  assert.doesNotMatch(NO_BASE_TEXT, /remote/, 'true in a repository with no remote, where the list reads local branches');
   const noneLeft = field({ bases: [], notListed: 2 });
   assert.doesNotMatch(noneLeft, /<select/);
   assert.ok(noneLeft.includes(`<span class="inline-error">${NO_BASE_TEXT}</span>`));
@@ -463,6 +464,7 @@ test('the palette opens the new worktree sheet for the named project', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /else if \(action\.kind === 'new-worktree'\) openNewWorktreeSheet\(action\.projectId\);/);
   assert.match(app, /const project = projects\.find\(\(candidate\) => candidate\.id === projectId\);\n\s+if \(project\) setSheet\(\{ kind: 'newWorktree', project \}\);/);
+  assert.ok(app.includes("      {sheet?.kind === 'newWorktree' && <NewWorktreeSheet\n          key={sheet.project.id}\n          api={api}\n"), 'another project starts a fresh sheet, without the branch name and first message typed for the first');
 });
 
 test('the empty session area says beforehand that a waiting confirmation refuses a new session, with the way to the sheet', async () => {

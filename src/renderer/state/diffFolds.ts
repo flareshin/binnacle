@@ -16,8 +16,8 @@ export function startsFolded(file: DiffFile): boolean {
 
 export function foldedText(file: DiffFile): string {
   const estimate = estimatedBody(file);
-  if (estimate.kind === 'note' || file.change === 'untracked') return 'folded';
-  return estimate.cut ? `folded · ${estimate.rows}-line preview` : `folded · ${estimate.rows} lines`;
+  if (estimate.kind === 'note') return 'folded';
+  return estimate.cut ? `folded · ${estimate.rows}-line preview` : 'folded';
 }
 
 export function foldsOf(all: WorktreeFolds, worktreeId: string | null): SectionFolds {

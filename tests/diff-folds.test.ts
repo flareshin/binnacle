@@ -35,9 +35,10 @@ test('a file whose drawn body would pass 400 rows starts folded; an untracked fi
   assert.equal(startsFolded(file('logo.png', { binary: true, added: 0, deleted: 0 })), false);
 });
 
-test('a folded header says in words that the file is folded and how many lines it holds back', () => {
+test('a folded header says in words that the file is folded, and names a line count only for the preview of a cut file, whose rows the cut fixes', () => {
   assert.equal(foldedText(BIG), 'folded · 1996-line preview');
-  assert.equal(foldedText(file('a', { added: 493, deleted: 0 })), 'folded · 500 lines');
+  assert.equal(foldedText(file('a', { added: 1, deleted: 0 })), 'folded', 'a one-line change draws 3 rows with git’s default context, not the 8 an estimate would claim');
+  assert.equal(foldedText(file('a', { added: 493, deleted: 0 })), 'folded');
   assert.equal(foldedText(file('new.log', { change: 'untracked', stage: 'untracked', added: 0, deleted: 0 })), 'folded');
   assert.equal(foldedText(file('logo.png', { binary: true, added: 0, deleted: 0 })), 'folded');
 });
@@ -175,7 +176,7 @@ test('All files draws a large file folded to its header, says so, reads nothing 
   assert.match(html, /<section class="diff-section" data-path="src\/a\.ts" aria-label="src\/a\.ts"><header class="diff-section-header"><button type="button" class="diff-section-toggle" aria-expanded="true"><span aria-hidden="true">▾<\/span><span class="diff-file-path">src\/a\.ts<\/span><span class="diff-file-count">\+3 −1<\/span><\/button><button type="button" class="link-btn" aria-label="Show in Finder: src\/a\.ts">Show in Finder<\/button><\/header><div class="diff-section-placeholder" style="--estimated-rows:11"><\/div><\/section>/);
   const flipped = render(new Map([['big.txt', false], ['src/a.ts', true]]));
   assert.match(flipped, /<section class="diff-section" data-path="big\.txt"[^>]*><header[\s\S]*?aria-expanded="true"[\s\S]*?<\/header><div class="diff-section-placeholder cut"/);
-  assert.match(flipped, /<section class="diff-section folded" data-path="src\/a\.ts"[^>]*><header[\s\S]*?aria-expanded="false"[\s\S]*?<span class="diff-file-mark">folded · 11 lines<\/span><\/button>[\s\S]*?<\/header><\/section>/);
+  assert.match(flipped, /<section class="diff-section folded" data-path="src\/a\.ts"[^>]*><header[\s\S]*?aria-expanded="false"[\s\S]*?<span class="diff-file-mark">folded<\/span><\/button>[\s\S]*?<\/header><\/section>/);
 });
 
 test('the drawer header offers Fold all or Unfold all in All files only, saying what it will do', async () => {

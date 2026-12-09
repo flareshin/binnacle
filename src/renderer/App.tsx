@@ -497,6 +497,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const keelLessBadge = keelLessBadgeFor(keelSetup ?? undefined);
   const keelSheetView =
     snapshot?.firstLaunch.dataDirsConfirmed &&
+    sheet === null &&
     !pluginDirsSheetOpen &&
     !credentialHelperSheetOpen &&
     keelSetup?.state === 'read' &&
@@ -679,6 +680,7 @@ export function App({ api }: { api: BinnacleApi }) {
         />
       )}
       {sheet?.kind === 'newWorktree' && <NewWorktreeSheet
+          key={sheet.project.id}
           api={api}
           project={sheet.project}
           firstMessageRefusal={(message) => firstMessageRefusal(message, runningSessions, snapshot?.sessionCap ?? 0, { pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper })}
