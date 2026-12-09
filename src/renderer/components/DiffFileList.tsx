@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
-import type { DiffFile, FileDiff } from '../../shared/diff.ts';
+import { isMissingOnDisk, type DiffFile, type FileDiff } from '../../shared/diff.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
-import { fileCountText, fileGroups, filterCountText, groupCountText, stageMarkText, type FileGroupView } from '../state/diffList.ts';
+import { fileCountText, fileGroups, filterCountText, groupCountText, showInFinderLabel, stageMarkText, type FileGroupView } from '../state/diffList.ts';
 import { FileLines } from './DiffFileLines.tsx';
 
 export interface FinderNote {
@@ -47,7 +47,7 @@ export function DiffFileList({ files, expanded, wrapped, finderNote, rowRefs, on
                   </button>
                   {isOpen && (
                     <>
-                      <FileActions path={file.path} finderError={finderErrorFor(finderNote, file.path)} onShowInFinder={onShowInFinder} />
+                      <FileActions file={file} finderError={finderErrorFor(finderNote, file.path)} onShowInFinder={onShowInFinder} />
                       <FileLines diff={expanded.diff} wrapped={wrapped} onShowFull={onShowFull} />
                     </>
                   )}
@@ -84,9 +84,9 @@ export function finderErrorFor(note: FinderNote | null, path: string): string | 
   return note?.path === path ? note.error : null;
 }
 
-export function ShowInFinderButton({ path, onShowInFinder }: { path: string; onShowInFinder: (path: string) => void }) {
-  return (
-    <button type="button" className="link-btn" onClick={() => onShowInFinder(path)}>
+export function ShowInFinderButton({ file, onShowInFinder }: { file: DiffFile; onShowInFinder: (path: string) => void }) {
+  return isMissingOnDisk(file) ? null : (
+    <button type="button" className="link-btn" aria-label={showInFinderLabel(file.path)} onClick={() => onShowInFinder(file.path)}>
       Show in Finder
     </button>
   );
@@ -101,10 +101,10 @@ export function FinderError({ error }: { error: string | null }) {
   );
 }
 
-function FileActions({ path, finderError, onShowInFinder }: { path: string; finderError: string | null; onShowInFinder: (path: string) => void }) {
+function FileActions({ file, finderError, onShowInFinder }: { file: DiffFile; finderError: string | null; onShowInFinder: (path: string) => void }) {
   return (
     <div className="diff-file-actions">
-      <ShowInFinderButton path={path} onShowInFinder={onShowInFinder} />
+      <ShowInFinderButton file={file} onShowInFinder={onShowInFinder} />
       <FinderError error={finderError} />
     </div>
   );

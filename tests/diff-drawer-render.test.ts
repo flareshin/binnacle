@@ -16,6 +16,7 @@ const { FileLines } = await importTsx<{ FileLines: Component }>('src/renderer/co
 
 const SOURCE = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
 const LIST = readFileSync(new URL('../src/renderer/components/DiffFileList.tsx', import.meta.url), 'utf8');
+const ALL_FILES = readFileSync(new URL('../src/renderer/components/DiffAllFiles.tsx', import.meta.url), 'utf8');
 const APP = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
 
@@ -120,7 +121,9 @@ test('the header is a row of buttons: each keeps the inset focus ring, and the s
 
 test('Show in Finder sends the worktree id and the listed path, and its refusal is shown under the file', () => {
   assert.match(SOURCE, /const result = await api\.diffShowInFinder\(worktreeId, path\);\n\s+setFinderNote\(result\.ok \? null : \{ path, error: result\.error \}\);/);
-  assert.match(LIST, /<FileActions path=\{file\.path\} finderError=\{finderErrorFor\(finderNote, file\.path\)\}/);
+  assert.match(LIST, /<FileActions file=\{file\} finderError=\{finderErrorFor\(finderNote, file\.path\)\} onShowInFinder=\{onShowInFinder\} \/>/);
+  assert.match(LIST, /<ShowInFinderButton file=\{file\} onShowInFinder=\{onShowInFinder\} \/>/);
+  assert.match(ALL_FILES, /<ShowInFinderButton file=\{file\} onShowInFinder=\{onShowInFinder\} \/>/);
 });
 
 test('on a worktree whose folder is gone the drawer says so in one plain line like the other panels, takes no height and never reads or polls', async () => {
@@ -137,4 +140,29 @@ test('on a worktree whose folder is gone the drawer says so in one plain line li
   assert.equal(drawerReadsDiff(true, null, false), false);
   assert.match(SOURCE, /useEffect\(\(\) => \{\n\s+if \(!drawerReadsDiff\(open, worktreeId, folderGone\)\) return;\n\s+void refresh\(\);\n\s+const timer = setInterval\(\(\) => void refresh\(\), DIFF_POLL_MS\);/);
   assert.match(APP, /<DiffDrawer[^>]*folderGone=\{goneFolder !== null\}/);
+});
+
+const listedFile = (path: string, overrides: Partial<DiffFile> = {}): DiffFile => ({ path, change: 'diffed', stage: 'unstaged', added: 5, deleted: 1, binary: false, bodyStamp: '1:2:3', ...overrides });
+
+test('Show in Finder names its file in the accessible name with the visible text kept whole, and is not drawn for a file no longer on disk', async () => {
+  const { ShowInFinderButton } = await importTsx<{ ShowInFinderButton: Component }>('src/renderer/components/DiffFileList.tsx');
+  const button = (file: DiffFile) => renderToStaticMarkup(createElement(ShowInFinderButton, { file, onShowInFinder: () => {} }));
+  assert.equal(button(listedFile('src/a.ts')), '<button type="button" class="link-btn" aria-label="Show in Finder: src/a.ts">Show in Finder</button>');
+  assert.equal(button(listedFile('src/‮b.ts')), '<button type="button" class="link-btn" aria-label="Show in Finder: src/[U+202E]b.ts">Show in Finder</button>');
+  assert.equal(button(listedFile('gone.txt', { bodyStamp: 'no stat: ENOENT' })), '');
+  assert.equal(button(listedFile('was/a/file', { bodyStamp: 'no stat: ENOTDIR' })), '');
+  assert.equal(button(listedFile('locked.txt', { bodyStamp: 'no stat: EACCES' })), '<button type="button" class="link-btn" aria-label="Show in Finder: locked.txt">Show in Finder</button>');
+  assert.equal(button(listedFile('logo.bin', { binary: true, bodyStamp: null })), '<button type="button" class="link-btn" aria-label="Show in Finder: logo.bin">Show in Finder</button>');
+  assert.match(LIST, /\n {4}<button type="button" className="link-btn" aria-label=\{showInFinderLabel\(file\.path\)\} onClick=\{\(\) => onShowInFinder\(file\.path\)\}>\n/);
+});
+
+test('a conflicted file says conflicted inside its row button, so a screen reader reads it with the path, and sits under Unstaged', async () => {
+  const { DiffFileList } = await importTsx<{ DiffFileList: Component }>('src/renderer/components/DiffFileList.tsx');
+  const html = renderToStaticMarkup(createElement(DiffFileList, { files: [listedFile('keep.txt', { stage: 'conflicted' })], expanded: null, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: () => {}, onShowFull: () => {}, onShowInFinder: () => {} }));
+  assert.match(html, /<h3 class="diff-group-heading">Unstaged <span class="diff-group-count">1<\/span><\/h3>/);
+  assert.match(html, /<button type="button" class="diff-file-row" aria-expanded="false"><span aria-hidden="true">▸<\/span><span class="diff-file-path">keep\.txt<\/span><span class="diff-file-mark">conflicted<\/span><span class="diff-file-count">\+5 −1<\/span><\/button>/);
+});
+
+test('a summary that could not be read is drawn with its invisible characters as code points', () => {
+  assert.match(SOURCE, /\n {8}Diff could not be read: \{withUnseenEscaped\(summary\.error\)\}\n/);
 });

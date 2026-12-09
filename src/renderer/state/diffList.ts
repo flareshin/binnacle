@@ -1,4 +1,4 @@
-import { FILE_GROUP_HEADINGS, fileGroup, type DiffFile, type FileGroup } from '../../shared/diff.ts';
+import { FILE_GROUP_HEADINGS, fileGroup, type DiffFile, type FileGroup, type FileStage } from '../../shared/diff.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 
 export const DIFF_FILTER_MIN_FILES = 12;
@@ -39,12 +39,21 @@ export function noMatchText(query: string): string {
   return `No listed file path contains “${query}”`;
 }
 
+const STAGE_MARKS: ReadonlyMap<FileStage, string> = new Map([
+  ['partly-staged', 'partly staged'],
+  ['conflicted', 'conflicted'],
+]);
+
 export function stageMarkText(file: DiffFile): string | null {
-  return file.stage === 'partly-staged' ? 'partly staged' : null;
+  return STAGE_MARKS.get(file.stage) ?? null;
 }
 
 export function fileCountText(file: DiffFile): string {
   if (file.change === 'untracked') return 'untracked';
   if (file.binary) return 'binary';
   return `+${file.added} −${file.deleted}`;
+}
+
+export function showInFinderLabel(path: string): string {
+  return `Show in Finder: ${withUnseenEscaped(path)}`;
 }

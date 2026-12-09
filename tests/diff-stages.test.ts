@@ -50,8 +50,24 @@ test('each listed file carries the stage git status gives it, and main lists sta
   );
 });
 
-test('status codes: the index column alone is staged, the worktree column alone unstaged, both partly staged, a conflict unstaged, and a staged rename stages its source too', () => {
-  const stages = statusStages('M  a.ts\0 M b.ts\0MM c.ts\0AM d.ts\0 D e.ts\0D  f.ts\0UU g.ts\0AA h.ts\0RM new.ts\0old.ts\0C  copy.ts\0origin.ts\0?? fresh.txt\0');
+test('a file left conflicted by a merge is listed as conflicted, under Unstaged', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('merging');
+  box.commitFile(repo, 'keep.txt', 'one\n');
+  box.fixtureGit(repo, 'checkout', '-q', '-b', 'other');
+  box.commitFile(repo, 'keep.txt', 'other\n');
+  box.fixtureGit(repo, 'checkout', '-q', 'main');
+  box.commitFile(repo, 'keep.txt', 'mine\n');
+  assert.throws(() => box.fixtureGit(repo, 'merge', '-q', 'other'));
+  const summary = await readerFor(box.git, repo).summary('w1');
+  assert.ok(summary.kind === 'read', JSON.stringify(summary));
+  assert.deepEqual(summary.files.map((file) => `${file.stage} ${file.path}`), ['conflicted keep.txt']);
+  assert.deepEqual(fileGroups(summary.files).map((group) => group.heading), ['Unstaged']);
+});
+
+test('status codes: the index column alone is staged, the worktree column alone unstaged, both partly staged, each unmerged code conflicted, and a staged rename stages its source too', () => {
+  const stages = statusStages('M  a.ts\0 M b.ts\0MM c.ts\0AM d.ts\0 D e.ts\0D  f.ts\0UU g.ts\0AA h.ts\0DD i.ts\0AU j.ts\0UA k.ts\0DU l.ts\0UD m.ts\0RM new.ts\0old.ts\0C  copy.ts\0origin.ts\0?? fresh.txt\0');
   assert.deepEqual(Object.fromEntries(stages), {
     'a.ts': 'staged',
     'b.ts': 'unstaged',
@@ -59,8 +75,13 @@ test('status codes: the index column alone is staged, the worktree column alone 
     'd.ts': 'partly-staged',
     'e.ts': 'unstaged',
     'f.ts': 'staged',
-    'g.ts': 'unstaged',
-    'h.ts': 'unstaged',
+    'g.ts': 'conflicted',
+    'h.ts': 'conflicted',
+    'i.ts': 'conflicted',
+    'j.ts': 'conflicted',
+    'k.ts': 'conflicted',
+    'l.ts': 'conflicted',
+    'm.ts': 'conflicted',
     'new.ts': 'partly-staged',
     'old.ts': 'staged',
     'copy.ts': 'staged',

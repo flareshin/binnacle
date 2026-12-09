@@ -328,6 +328,7 @@ test('the base branch field draws an invisible character in a name as its code p
   const someLeftOut = field({ bases: ['origin/main'], notListed: 3 });
   assert.ok(someLeftOut.includes(`<span class="field-note">${notListedBasesText(3, 'remote').replaceAll('"', '&quot;')}</span>`));
 
+  assert.equal(NO_BASE_TEXT, 'No branch to start from. Create or rename a branch, on the remote when the list is of fetched remote branches, so its name is one binnacle starts from; then open this sheet again.');
   const noneLeft = field({ bases: [], notListed: 2 });
   assert.doesNotMatch(noneLeft, /<select/);
   assert.ok(noneLeft.includes(`<span class="inline-error">${NO_BASE_TEXT}</span>`));

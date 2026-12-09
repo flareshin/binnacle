@@ -141,6 +141,13 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The diff drawer no longer says "Diff could not be read: git diff failed: git parameter refused: base" when the branch it diffs against has a name binnacle does not pass to git, such as `release,1` (a repository with no remote whose only branch is that one, or an origin/HEAD naming it). It says which branch and why, in the words of the New worktree sheet's not-listed line, and lists nothing; it does not diff against another branch instead.
+- A file left unmerged by a merge is marked `conflicted` in its diff row, under Unstaged, and a screen reader reads the mark with the path; before, it read as an ordinary changed file while the Gate panel counted it as conflicted.
+- `Show in Finder` in the diff names its file for a screen reader (`Show in Finder: src/a.ts`), so the buttons in All files are told apart, and a file the list read as not on disk has no `Show in Finder`.
+- A cut file diff says "Showing the first 1996 of 2502 diff lines": the counts include the hunk header rows and, for a new or deleted file, its mode line, so they did not match the row's `+2500`.
+- The New worktree sheet with no branch to start from says what to do next: create or rename a branch (on the remote when the list is of fetched remote branches) to a name binnacle starts from, then open the sheet again.
+- Add project on a folder inside a repository's `.git` folder, such as `.git/refs`, adds that repository, as picking `.git` itself does; before, it said "Not a git repository". A folder inside a bare repository still gets the bare-repository text.
+
 - Closing a tab selects the tab that took its place, or the one now last when it was the last, and keyboard focus goes to that tab; before, the first tab was selected. This holds for `×`, `⌘W` and a tab main removes.
 - With many tabs, the selected tab is scrolled fully into view with its `×`, clear of the edge fade, and the `8/8 running` note beside `[+]` stays on one line.
 - A worktree row that holds a tab no longer offers Archive, which main refused with "Close this worktree's tabs before archiving it"; `×` stays. A refused archive alert goes once a tab of that worktree opens or closes.

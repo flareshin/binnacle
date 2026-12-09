@@ -176,7 +176,7 @@ async function checkoutOf(folder: string, git: GitRunner): Promise<Checkout> {
 async function checkoutOwningGitDir(folder: string, git: GitRunner): Promise<string | null> {
   const pickedGitDir = await git('commonGitDir', folder);
   if (!pickedGitDir.ok) return null;
-  const owner = await git('showToplevel', path.dirname(folder));
+  const owner = await git('showToplevel', path.dirname(pickedGitDir.stdout.trim()));
   if (!owner.ok) return null;
   const ownersGitDir = await git('commonGitDir', owner.stdout.trim());
   return ownersGitDir.ok && ownersGitDir.stdout.trim() === pickedGitDir.stdout.trim() ? owner.stdout.trim() : null;

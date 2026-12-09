@@ -14,12 +14,13 @@ import {
   type ShowInFinderResult,
   type TrackedStage,
 } from '../shared/diff.ts';
+import { unusableDiffBaseText, type BaseSource } from '../shared/refName.ts';
 import { hasDotOrEmptyPart, readWholeText } from './artifactFile.ts';
 import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
 import type { CommandRun } from './keelSetup.ts';
 import type { Logger } from './log.ts';
 import { openWorktreeCommand } from './openWorktree.ts';
-import { DEFAULT_BRANCHES, fullBaseRef, gitFailureText, readBaseBranches } from './worktreeOps.ts';
+import { DEFAULT_BRANCHES, fullBaseRef, gitFailureText, isStartableBase, readBaseBranches } from './worktreeOps.ts';
 
 const ORIGIN_PREFIX = 'origin/';
 const NOT_LISTED = 'This file is not in the last diff list; refresh the diff';
@@ -145,16 +146,21 @@ export async function integrationBase(git: GitRunner, projectRoot: string, mainB
   if (!listed.ok) return listed;
   if (listed.source === 'remote') return originBase(git, projectRoot, listed.bases);
   const local = [...DEFAULT_BRANCHES, ...(mainBranch === null ? [] : [mainBranch])].find((name) => listed.bases.includes(name));
-  return local ? { ok: true, base: fullBaseRef('local', local) } : { ok: false, error: 'No local default branch (main or master) to diff against' };
+  return local ? chosenBase('local', local) : { ok: false, error: 'No local default branch (main or master) to diff against' };
+}
+
+function chosenBase(source: BaseSource, name: string): IntegrationBase {
+  if (!isStartableBase(source, name)) return { ok: false, error: unusableDiffBaseText(name, source) };
+  return { ok: true, base: fullBaseRef(source, name) };
 }
 
 async function originBase(git: GitRunner, projectRoot: string, remoteBases: readonly string[]): Promise<IntegrationBase> {
   const originBranches = remoteBases.filter((name) => name.startsWith(ORIGIN_PREFIX) && name !== `${ORIGIN_PREFIX}HEAD`);
   const head = await git('originHead', projectRoot);
   const named = head.ok ? head.stdout.trim() : '';
-  if (originBranches.includes(named)) return { ok: true, base: fullBaseRef('remote', named) };
+  if (originBranches.includes(named)) return chosenBase('remote', named);
   const fallback = DEFAULT_BRANCHES.map((name) => `${ORIGIN_PREFIX}${name}`).find((name) => originBranches.includes(name));
-  if (fallback) return { ok: true, base: fullBaseRef('remote', fallback) };
+  if (fallback) return chosenBase('remote', fallback);
   return { ok: false, error: 'origin/HEAD is not set and origin has no main or master branch' };
 }
 
@@ -200,7 +206,7 @@ export function statusStages(porcelainZ: string): Map<string, TrackedStage> {
 }
 
 function stageOfCode(code: string): TrackedStage {
-  if (UNMERGED_CODES.has(code)) return 'unstaged';
+  if (UNMERGED_CODES.has(code)) return 'conflicted';
   const staged = code[0] !== UNCHANGED_COLUMN;
   const unstaged = code[1] !== UNCHANGED_COLUMN;
   if (staged && unstaged) return 'partly-staged';
@@ -226,11 +232,10 @@ function untrackedEntry(path: string): ListedEntry {
 export const UNSTAMPED_PATH = 'no stat: path not inside the worktree';
 
 export async function withBodyStamp(worktreePath: string, entry: ListedEntry): Promise<DiffFile> {
-  if (entry.binary) return { ...entry, bodyStamp: null };
   if (hasDotOrEmptyPart(entry.path)) return { ...entry, bodyStamp: UNSTAMPED_PATH };
   try {
     const stats = await lstat(join(worktreePath, entry.path), { bigint: true });
-    return { ...entry, bodyStamp: `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}` };
+    return { ...entry, bodyStamp: entry.binary ? null : `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}` };
   } catch (error) {
     if (error instanceof Error && 'code' in error) return { ...entry, bodyStamp: `no stat: ${String(error.code)}` };
     throw error;

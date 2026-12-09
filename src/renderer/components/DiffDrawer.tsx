@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { diffHeaderText, emptyDiffText, type DiffFile, type DiffSummary } from '../../shared/diff.ts';
 import { DRAWER_MIN_PX } from '../../shared/drawerHeight.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
+import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { foldsOf, withFolds, withShownFolds, type SectionFolds, type WorktreeFolds } from '../state/diffFolds.ts';
 import { filterShown, noMatchText, shownFiles } from '../state/diffList.ts';
@@ -372,7 +373,7 @@ function DiffBody({ api, worktreeId, folderGone, summary, shown, query, allFiles
   if (summary.kind === 'failed') {
     return (
       <div className="diff-body diff-failed" role="alert">
-        Diff could not be read: {summary.error}
+        Diff could not be read: {withUnseenEscaped(summary.error)}
       </div>
     );
   }

@@ -165,7 +165,7 @@ function FileSection({ file, folded, body, rememberedHeight, wrapped, finderErro
           <FileFacts file={file} />
           {folded && <span className="diff-file-mark">{foldedText(file)}</span>}
         </button>
-        <ShowInFinderButton path={file.path} onShowInFinder={onShowInFinder} />
+        <ShowInFinderButton file={file} onShowInFinder={onShowInFinder} />
         <FinderError error={finderError} />
       </header>
       {!folded && (loaded ? <FileLines diff={body.diff} wrapped={wrapped} onShowFull={onShowFull} /> : <SectionPlaceholder file={file} reading={body !== undefined} />)}

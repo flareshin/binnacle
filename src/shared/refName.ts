@@ -13,7 +13,15 @@ export function longestBaseName(source: BaseSource): number {
 
 export function notListedBasesText(count: number, source: BaseSource): string {
   const subject = count === 1 ? '1 branch is' : `${count} branches are`;
-  return `${subject} not listed: binnacle starts a worktree only from a name made of letters, digits, ".", "_", "-" and "/", with no part between slashes starting with "." or "-", ${longestBaseName(source)} characters at most.`;
+  return `${subject} not listed: binnacle starts a worktree only from ${startableBaseRule(source)}.`;
+}
+
+export function unusableDiffBaseText(name: string, source: BaseSource): string {
+  return `${name} is the base branch, and binnacle diffs only against ${startableBaseRule(source)}.`;
+}
+
+function startableBaseRule(source: BaseSource): string {
+  return `a name made of letters, digits, ".", "_", "-" and "/", with no part between slashes starting with "." or "-", ${longestBaseName(source)} characters at most`;
 }
 
 export function isBranchName(value: string): boolean {

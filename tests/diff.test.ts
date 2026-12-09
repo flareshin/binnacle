@@ -11,6 +11,7 @@ import {
   DIFF_LINE_CAP,
   diffHeaderText,
   diffLimitText,
+  isMissingOnDisk,
   emptyDiffText,
   listedFileChanged,
   NO_NEWLINE_MARKER,
@@ -117,7 +118,7 @@ test('without origin/HEAD the base falls back to origin/main', async (t) => {
   assert.deepEqual(await integrationBase(box.git, clone, 'main'), { ok: true, base: 'refs/remotes/origin/main' });
 });
 
-test('the diff base is read from every branch git lists, so an origin/HEAD naming a branch the New worktree sheet leaves out is still the base, not a silent fallback', async (t) => {
+test('an origin/HEAD naming a branch git would refuse as a base says so in a plain sentence naming the branch, not an internal error and not a silent fallback to origin/main', async (t) => {
   const box = gitSandbox();
   t.after(box.cleanup);
   const upstream = box.initRepo('upstream');
@@ -125,7 +126,24 @@ test('the diff base is read from every branch git lists, so an origin/HEAD namin
   box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
   const clone = path.join(box.dir, 'clone');
   box.fixtureGit(clone, 'remote', 'set-head', 'origin', 'release,1');
-  assert.deepEqual(await integrationBase(box.git, clone, 'main'), { ok: true, base: 'refs/remotes/origin/release,1' });
+  assert.deepEqual(await integrationBase(box.git, clone, 'main'), {
+    ok: false,
+    error: 'origin/release,1 is the base branch, and binnacle diffs only against a name made of letters, digits, ".", "_", "-" and "/", with no part between slashes starting with "." or "-", 187 characters at most.',
+  });
+});
+
+test('a repo with no remote whose only branch has a name git would refuse as a base reads as a failure that names the branch and why, never the git parameter guard', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('odd');
+  box.fixtureGit(repo, 'branch', '-m', 'main', 'release,1');
+  writeFileSync(path.join(repo, 'README.md'), 'readme\nchanged\n');
+  const summary = await readerFor(box, repo, repo, 'release,1').summary('w1');
+  assert.deepEqual(summary, {
+    kind: 'failed',
+    base: null,
+    error: 'release,1 is the base branch, and binnacle diffs only against a name made of letters, digits, ".", "_", "-" and "/", with no part between slashes starting with "." or "-", 189 characters at most.',
+  });
 });
 
 test('a local repo whose only branch is the main worktree branch uses that branch, and none at all is a failure', async (t) => {
@@ -255,7 +273,7 @@ test('the full file diff stops at a hard ceiling of 20000 lines and says so', as
   assert.ok(full.totalLines > 25000);
   const cutLines = full.totalLines - 20000;
   assert.deepEqual(full.notShown, { added: cutLines, deleted: 0 });
-  assert.equal(diffLimitText(full), `Showing the first 20000 of ${full.totalLines} lines; binnacle shows no more than 20000 lines of one file. Not shown: ${cutLines} added, 0 deleted.`);
+  assert.equal(diffLimitText(full), `Showing the first 20000 of ${full.totalLines} diff lines; binnacle shows no more than 20000 lines of one file. Not shown: ${cutLines} added, 0 deleted.`);
 });
 
 test('a big file whose every line was rewritten says in the preview that the cut part holds its additions', async (t) => {
@@ -273,7 +291,7 @@ test('a big file whose every line was rewritten says in the preview that the cut
   assert.ok(shownBody.every((kind) => kind === 'deleted'), 'every shown body line is a deletion');
   const deletionsShown = shownBody.length;
   assert.deepEqual(preview.notShown, { added: 3000, deleted: 3000 - deletionsShown });
-  assert.equal(diffLimitText(preview), `Showing the first 2000 of ${preview.totalLines} lines. Not shown: 3000 added, ${3000 - deletionsShown} deleted.`);
+  assert.equal(diffLimitText(preview), `Showing the first 2000 of ${preview.totalLines} diff lines. Not shown: 3000 added, ${3000 - deletionsShown} deleted.`);
 });
 
 test('an open file is read again when its content changed, even with the same line counts, and kept when nothing changed', async (t) => {
@@ -317,6 +335,21 @@ test('a deleted tracked file is listed with its deletions and a fixed stamp, so 
   assert.deepEqual(first, { kind: 'read', base: 'refs/heads/main', files: [{ path: 'README.md', change: 'diffed', stage: 'unstaged', added: 0, deleted: 1, binary: false, bodyStamp: 'no stat: ENOENT' }], added: 0, deleted: 1 });
   const fullyShown = { path: 'README.md', full: true, diff: { kind: 'lines' as const, path: 'README.md', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
   assert.equal(openFileOnRefresh(fullyShown, first, second), 'keep');
+});
+
+test('a file main found missing on disk reads as missing whether it is text or binary, and a binary file on disk keeps no stamp', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('missing');
+  const entry = (listed: string, binary: boolean) => ({ path: listed, change: 'diffed' as const, stage: 'unstaged' as const, added: 0, deleted: 0, binary });
+  const goneText = await withBodyStamp(repo, entry('gone.txt', false));
+  const goneBinary = await withBodyStamp(repo, entry('gone.bin', true));
+  const underAFile = await withBodyStamp(repo, entry('README.md/inner.bin', true));
+  const binaryOnDisk = await withBodyStamp(repo, entry('README.md', true));
+  assert.equal(goneBinary.bodyStamp, 'no stat: ENOENT');
+  assert.equal(underAFile.bodyStamp, 'no stat: ENOTDIR');
+  assert.equal(binaryOnDisk.bodyStamp, null);
+  assert.deepEqual([goneText, goneBinary, underAFile, binaryOnDisk].map(isMissingOnDisk), [true, true, true, false]);
 });
 
 test('a listed path with an empty, dot or dot-dot part is never stat-ed and gets the fixed outside stamp', async (t) => {

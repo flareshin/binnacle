@@ -8,7 +8,7 @@ export const NO_NEWLINE_MARKER = '\\ No newline at end of file';
 
 export type DiffLineLimit = 'preview' | 'ceiling' | null;
 
-export type FileStage = 'staged' | 'partly-staged' | 'unstaged' | 'untracked' | 'committed';
+export type FileStage = 'staged' | 'partly-staged' | 'conflicted' | 'unstaged' | 'untracked' | 'committed';
 export type TrackedStage = Exclude<FileStage, 'untracked'>;
 export type FileGroup = 'staged' | 'unstaged' | 'untracked' | 'committed';
 
@@ -22,7 +22,7 @@ export const FILE_GROUP_HEADINGS: ReadonlyMap<FileGroup, string> = new Map([
 const FILE_GROUP_ORDER: readonly FileGroup[] = [...FILE_GROUP_HEADINGS.keys()];
 
 export function fileGroup(stage: FileStage): FileGroup {
-  return stage === 'partly-staged' ? 'unstaged' : stage;
+  return stage === 'partly-staged' || stage === 'conflicted' ? 'unstaged' : stage;
 }
 
 export function fileGroupRank(stage: FileStage): number {
@@ -37,6 +37,12 @@ export interface DiffFile {
   deleted: number;
   binary: boolean;
   bodyStamp: string | null;
+}
+
+const MISSING_FILE_STAMPS: readonly (string | null)[] = ['no stat: ENOENT', 'no stat: ENOTDIR'];
+
+export function isMissingOnDisk(file: DiffFile): boolean {
+  return MISSING_FILE_STAMPS.includes(file.bodyStamp);
 }
 
 export interface ChangeCounts {
@@ -212,7 +218,7 @@ export function diffHeaderText(summary: DiffSummary): string {
 }
 
 export function diffLimitText(diff: Extract<FileDiff, { kind: 'lines' }>): string {
-  const shown = `Showing the first ${diff.lines.length} of ${diff.totalLines} lines`;
+  const shown = `Showing the first ${diff.lines.length} of ${diff.totalLines} diff lines`;
   const limited = diff.limit === 'ceiling' ? `${shown}; binnacle shows no more than ${DIFF_FULL_LINE_CEILING} lines of one file.` : `${shown}.`;
   return `${limited} Not shown: ${diff.notShown.added} added, ${diff.notShown.deleted} deleted.`;
 }

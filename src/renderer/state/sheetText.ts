@@ -30,7 +30,7 @@ export function goneWorktreeRemovalText(branch: string | null): string {
   return branch ? `${record}; the branch ${branch} stays.` : `${record}.`;
 }
 
-export const NO_BASE_TEXT = 'No branch to start from.';
+export const NO_BASE_TEXT = 'No branch to start from. Create or rename a branch, on the remote when the list is of fetched remote branches, so its name is one binnacle starts from; then open this sheet again.';
 
 export function startingBase(listed: { bases: readonly string[]; preferred: string | null }): string {
   return listed.preferred ?? listed.bases[0] ?? '';
