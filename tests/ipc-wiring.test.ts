@@ -175,6 +175,12 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, 'hi', 'iVBORw0KGgo='), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'allow_always'), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1; rm', 'deny'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatQueued, session, 'u1', 'send_all'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatQueued, session, 'u1; rm', 'withdraw'), false);
+  assert.equal(await invoke(INVOKE_CHANNELS.chatQueued, 'not-a-uuid', 'u1', 'withdraw'), false);
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.pastChats, '/Users/owner/git/keel'), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.openPastChat, 'w1', '../x'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.openPastChat, '/tmp', session), { ok: false, error: 'Invalid request' });
   assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', []), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', ['a', 'b', 'c', 'd', 'e']), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', 'yes'), false);
@@ -190,6 +196,9 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   await invoke(INVOKE_CHANNELS.chatSend, session, 'list the files');
   await invoke(INVOKE_CHANNELS.chatSend, session, '', [{ mediaType: 'image/png', data: 'iVBORw0KGgo=' }]);
   await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'deny');
+  await invoke(INVOKE_CHANNELS.chatQueued, session, 'u4', 'withdraw');
+  await invoke(INVOKE_CHANNELS.pastChats, 'w1');
+  await invoke(INVOKE_CHANNELS.openPastChat, 'w1', session);
   await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q2', ['main']);
   await invoke(INVOKE_CHANNELS.chatSetModel, session, 'opus');
   await invoke(INVOKE_CHANNELS.chatSetModel, session, null);
@@ -200,6 +209,9 @@ test('chat requests need a session id, a request id, a known choice and bounded 
     `chatSend("${session}","list the files",[])`,
     `chatSend("${session}","",[{"mediaType":"image/png","data":"iVBORw0KGgo="}])`,
     `chatPermission("${session}","p1","deny")`,
+    `chatQueued("${session}","u4","withdraw")`,
+    'pastChats("w1")',
+    `openPastChat("w1","${session}")`,
     `chatAnswer("${session}","q2",["main"])`,
     `chatSetModel("${session}","opus")`,
     `chatSetModel("${session}",null)`,

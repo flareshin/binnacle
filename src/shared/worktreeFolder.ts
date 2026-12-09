@@ -18,6 +18,14 @@ export const FOLDER_GONE_TEXT = 'The folder is not there';
 export const FOLDER_GONE_ROW_TEXT = 'folder not there';
 export const FOLDER_GONE_WORKTREE_TEXT = "This worktree's folder is not there. It was deleted or moved outside binnacle, so no session can start in it.";
 
+export function containedText(base: string): string {
+  return `in ${base}`;
+}
+
+export function containedTip(base: string): string {
+  return `Every commit of this branch is already in ${base} as last fetched: it was merged there, or it has no commit of its own yet. A squash or rebase merge does not show here, and uncommitted changes are not counted.`;
+}
+
 export function folderGoneTip(folder: string): string {
   return `${folder} is not there`;
 }

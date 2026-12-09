@@ -28,6 +28,15 @@ const SDK_STDERR_MARK = '. stderr: ';
 const URL_TARGET = /^[a-z][a-z0-9+.-]*:\/\//i;
 const PATH_TARGET = /^(?:\/|~|\.{1,2}\/)/;
 
+type OwnerMessage = Extract<ChatItem, { kind: 'message' }>;
+
+interface QueuedMessage {
+  message: OwnerMessage;
+  images: readonly ChatImage[];
+  typedAfterStop: boolean;
+  held: boolean;
+}
+
 export interface ChatSessionRequest {
   sessionId: string;
   cwd: string;
@@ -92,6 +101,7 @@ export class ChatSession {
   readonly #query: ChatQuery;
   #state: SessionState = { phase: 'starting' };
   #turnRunning = false;
+  readonly #queued: QueuedMessage[] = [];
   #closed = false;
   #pid: number | null = null;
   #exitCode: number | null = null;
@@ -162,12 +172,62 @@ export class ChatSession {
       this.#notice(NEW_CONVERSATION_REFUSED);
       return false;
     }
-    const message: ChatItem = { kind: 'message', id: this.#newId('u'), author: 'You', text };
-    this.#upsert(images.length === 0 ? message : { ...message, imageCount: images.length });
-    this.#inputs.push({ type: 'user', message: { role: 'user', content: userContent(text, images) }, parent_tool_use_id: null });
+    const message: OwnerMessage = { kind: 'message', id: this.#newId('u'), author: 'You', text, ...(images.length > 0 && { imageCount: images.length }) };
+    if (this.#turnRunning) {
+      this.#queued.push({ message, images, typedAfterStop: this.#stopPending(), held: false });
+      this.#upsert({ ...message, delivery: 'queued' });
+      return true;
+    }
+    this.#hand({ message, images });
+    return true;
+  }
+
+  #stopPending(): boolean {
+    return this.#interruptAccepted || this.#interruptsBeingDelivered > 0;
+  }
+
+  withdrawQueued(itemId: string): boolean {
+    const queued = this.#takeQueued(itemId);
+    if (queued === null) return false;
+    this.#upsert({ ...queued.message, delivery: 'withdrawn' });
+    return true;
+  }
+
+  sendQueuedNow(itemId: string): boolean {
+    if (this.#closed || this.#isOver()) return false;
+    const queued = this.#takeQueued(itemId);
+    if (queued === null) return false;
+    this.#hand(queued);
+    return true;
+  }
+
+  #takeQueued(itemId: string): QueuedMessage | null {
+    const index = this.#queued.findIndex((queued) => queued.message.id === itemId);
+    return index === -1 ? null : this.#queued.splice(index, 1)[0]!;
+  }
+
+  #hand({ message, images }: Pick<QueuedMessage, 'message' | 'images'>): void {
+    this.#items.delete(message.id);
+    this.#upsert(message);
+    this.#inputs.push({ type: 'user', message: { role: 'user', content: userContent(message.text, images) }, parent_tool_use_id: null });
     this.#turnRunning = true;
     this.#refreshState();
-    return true;
+  }
+
+  #handNextQueued(): void {
+    const next = this.#queued.find((queued) => !queued.held);
+    if (next !== undefined) this.#hand(this.#takeQueued(next.message.id)!);
+  }
+
+  #holdQueuedBeforeStop(): void {
+    for (const queued of this.#queued.filter((candidate) => !candidate.typedAfterStop && !candidate.held)) {
+      queued.held = true;
+      this.#upsert({ ...queued.message, delivery: 'held' });
+    }
+  }
+
+  #markQueuedUnsent(): void {
+    for (const queued of this.#queued.splice(0)) this.#upsert({ ...queued.message, delivery: 'unsent' });
   }
 
   setModel(value: string | null): Promise<boolean> {
@@ -458,11 +518,13 @@ export class ChatSession {
     this.#turnRunning = false;
     if (subtype === 'success' && !isError && !this.#turnAuthFailed) this.#onTurnSucceeded();
     this.#turnAuthFailed = false;
-    const stoppedByOwner = this.#interruptAccepted || this.#interruptsBeingDelivered > 0;
+    const stoppedByOwner = this.#stopPending();
     this.#interruptAccepted = false;
     this.#interruptsBeingDelivered = 0;
     this.#turnsEnded += 1;
     if (subtype !== 'success') this.#notice(stoppedByOwner ? STOPPED_TEXT : `Turn ended: ${subtype}${errors.length > 0 ? ` (${errors.join('; ')})` : ''}`);
+    if (stoppedByOwner) this.#holdQueuedBeforeStop();
+    this.#handNextQueued();
     this.#refreshState();
   }
 
@@ -582,6 +644,7 @@ export class ChatSession {
 
   #finish(error: unknown): void {
     this.#turnRunning = false;
+    this.#markQueuedUnsent();
     this.#cancelPending();
     if (this.#delivery.stopLiveAgents()) this.#events.delivery(this.#delivery.view());
     if (error !== null && !this.#closed) {

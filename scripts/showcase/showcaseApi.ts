@@ -76,6 +76,16 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     chatSetModel: async () => false,
     chatSetEffort: async () => false,
     chatPermission: async () => false,
+    chatQueued: async () => false,
+    pastChats: async () => ({
+      kind: 'read',
+      chats: [
+        { sessionId: '11111111-1111-4111-8111-111111111111', title: 'Fix the login redirect after the session expires and the refresh token is rejected by the gateway', lastModified: Date.now() - 12 * 60_000 },
+        { sessionId: '22222222-2222-4222-8222-222222222222', title: 'Add rate limiting', lastModified: Date.now() - 5 * 60 * 60_000 },
+        { sessionId: '33333333-3333-4333-8333-333333333333', title: '(no title)', lastModified: Date.now() - 3 * 24 * 60 * 60_000 },
+      ],
+    }),
+    openPastChat: async () => ({ ok: false, error: 'not in the showcase' }),
     chatAnswer: async () => false,
     setPaneWidth: async () => true,
     setDiffDrawerHeight: async () => true,

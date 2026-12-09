@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { containedTip } from '../src/shared/worktreeFolder.ts';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
@@ -247,6 +248,19 @@ test('a row whose folder is gone says so on a muted line with the path in its ti
   assert.match(both, /aria-label="feat, folder not there, git no longer lists this worktree, /);
   assert.equal(both.match(/class="wt-unlisted"/g)?.length, 2);
   assert.doesNotMatch(both, /aria-label="Remove worktree feat"/);
+});
+
+test('a worktree whose commits are all in the base branch says so on a muted line and in its label, and its tip says what that does and does not mean', () => {
+  const ignore = () => {};
+  const html = (worktree: Record<string, unknown>) =>
+    renderToStaticMarkup(
+      createElement(Sidebar, { projects: [{ ...PROJECT, worktrees: [PROJECT.worktrees[0], worktree] }], sessions: [], worktreeTitles: {}, selectedWorktreeId: 'w2', collapsedRoots: [], onToggleProject: ignore, addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
+    );
+  const contained = html({ id: 'w2', path: '/repo-feat', branch: 'feat', head: null, containedIn: 'origin/main' });
+  assert.match(contained, /<span class="wt-contained" data-tip="([^"]*)" aria-hidden="true">in origin\/main<\/span>/);
+  assert.match(contained, /aria-label="feat, in origin\/main, /);
+  assert.equal(containedTip('origin/main'), 'Every commit of this branch is already in origin/main as last fetched: it was merged there, or it has no commit of its own yet. A squash or rebase merge does not show here, and uncommitted changes are not counted.');
+  assert.doesNotMatch(html({ id: 'w2', path: '/repo-feat', branch: 'feat', head: null }), /in origin\/main/);
 });
 
 test('a row whose folder is gone draws no gate badge and names no gate state, before and after the badges settle, in the sidebar and in the rail, and does not hold the other rows back', async () => {

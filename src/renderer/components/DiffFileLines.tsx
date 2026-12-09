@@ -12,7 +12,7 @@ export const FileLines = memo(function FileLines({ diff, wrapped, onShowFull }: 
   if (patch === null) return null;
   if (patch.rows.length === 0) return <div className="diff-note">empty file</div>;
   return (
-    <div className={`diff-lines${wrapped ? ' wrapped' : ''}`} role="region" aria-label={`Diff of ${diff.path}`} tabIndex={0} style={lineNumberWidth(patch.rows)}>
+    <div className={`diff-lines${wrapped ? ' wrapped' : ''}`} role="region" aria-label={`Diff of ${diff.path}`} data-path={diff.path} tabIndex={0} style={lineNumberWidth(patch.rows)}>
       {patch.rows.map((row, index) => (
         <DiffLine key={index} row={row} />
       ))}

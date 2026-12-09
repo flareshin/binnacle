@@ -571,6 +571,9 @@ test('images alone are sent with no empty text block, and a plain message is sti
   const { session, query, items } = chatHarness();
   await flush();
   session.send('  ', [PNG]);
+  await flush();
+  query.emit(RESULT_SUCCESS);
+  await flush();
   session.send('hello');
   await flush();
   assert.deepEqual(query.prompts.at(-2)!.message.content, [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }]);

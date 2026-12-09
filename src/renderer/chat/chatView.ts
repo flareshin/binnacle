@@ -1,4 +1,4 @@
-import { isChatImageType, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution, type QuestionResolution } from '../../shared/chat.ts';
+import { awaitsOwnerChoice, isChatImageType, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution, type QuestionResolution } from '../../shared/chat.ts';
 import type { SessionPhase } from '../../shared/ipc.ts';
 
 const IME_PROCESS_KEY_CODE = 229;
@@ -77,7 +77,12 @@ export function emptyChatText(phase: SessionPhase, resumable: boolean): string {
 export function upsertItem(items: readonly ChatItem[], item: ChatItem): ChatItem[] {
   const index = items.findIndex((existing) => existing.id === item.id);
   if (index === -1) return [...items, item];
+  if (wasJustHandedOver(items[index]!, item)) return [...items.filter((existing) => existing.id !== item.id), item];
   return items.map((existing, position) => (position === index ? item : existing));
+}
+
+function wasJustHandedOver(before: ChatItem, now: ChatItem): boolean {
+  return before.kind === 'message' && now.kind === 'message' && awaitsOwnerChoice(before.delivery) && now.delivery === undefined;
 }
 
 const BYTES_PER_MB = 1024 * 1024;
@@ -129,6 +134,7 @@ export function chatRows(items: readonly ChatItem[]): ChatRow[] {
       run.push(item);
       continue;
     }
+    if (item.kind === 'message' && item.delivery === 'withdrawn') continue;
     closeRun();
     rows.push({ kind: 'item', id: item.id, item });
   }

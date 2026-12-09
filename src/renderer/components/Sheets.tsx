@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
+import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName } from '../../shared/refName.ts';
 import { singleLine } from '../../shared/singleLine.ts';
 import { unlistedChangedFilesText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
+import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
 import { closeTabText, goneWorktreeRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
@@ -142,14 +144,17 @@ function baseSourceLabel(bases: Extract<BaseBranchList, { ok: true }>): string {
 interface NewWorktreeSheetProps {
   api: BinnacleApi;
   project: ProjectView;
-  onCreated: (branch: string) => void;
+  firstMessageRefusal: (message: string) => string | null;
+  onCreated: (branch: string, firstMessage: string) => void;
   onDone: () => void;
 }
 
-export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktreeSheetProps) {
+export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated, onDone }: NewWorktreeSheetProps) {
   const [bases, setBases] = useState<BaseBranchList | null>(null);
   const [base, setBase] = useState('');
   const [branch, setBranch] = useState('');
+  const [branchTyped, setBranchTyped] = useState(false);
+  const [firstMessage, setFirstMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -170,13 +175,19 @@ export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktre
   const editBranch = (value: string) => {
     setBranch(value);
     setError(null);
+    setBranchTyped(true);
   };
+  const editFirstMessage = (value: string) => {
+    setFirstMessage(value);
+    if (!branchTyped) setBranch(taskBranchName(value));
+  };
+  const chatRefusal = firstMessageRefusal(firstMessage);
 
   const create = async () => {
     setBusy(true);
     const result = await api.createWorktree(project.id, base, branchName);
     setBusy(false);
-    if (result.ok) onCreated(branchName);
+    if (result.ok) onCreated(branchName, firstMessage);
     else setError(result.error);
   };
 
@@ -211,6 +222,7 @@ export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktre
             <span>Folder</span>
             <code className="folder-preview">{worktreeFolderPreview(project.root, branchName)}</code>
           </div>
+          <FirstMessageField value={firstMessage} refusal={chatRefusal} onChange={editFirstMessage} />
           {error && (
             <p className="inline-error" role="alert">
               {error}
@@ -220,7 +232,7 @@ export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktre
             <button type="button" className="btn-ui" onClick={onDone}>
               Cancel
             </button>
-            <button type="submit" className="btn-ui primary" disabled={busy || !nameIsValid || !base}>
+            <button type="submit" className="btn-ui primary" disabled={busy || !nameIsValid || !base || chatRefusal !== null}>
               {worktreeActionLabel('create', busy)}
             </button>
           </div>
@@ -234,6 +246,21 @@ export function NewWorktreeSheet({ api, project, onCreated, onDone }: NewWorktre
         </div>
       )}
     </Sheet>
+  );
+}
+
+export function FirstMessageField({ value, refusal, onChange }: { value: string; refusal: string | null; onChange: (value: string) => void }) {
+  return (
+    <label className="field">
+      <span>{FIRST_MESSAGE_LABEL}</span>
+      <textarea value={value} rows={3} maxLength={MAX_CHAT_MESSAGE_CHARS} onChange={(event) => onChange(event.target.value)} />
+      <span className="field-note">{FIRST_MESSAGE_NOTE}</span>
+      {refusal !== null && (
+        <p className="inline-error" role="alert">
+          {refusal}
+        </p>
+      )}
+    </label>
   );
 }
 

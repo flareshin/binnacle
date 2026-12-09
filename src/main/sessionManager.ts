@@ -94,8 +94,8 @@ export type ResumeChatRequest = CreateChatRequest & { sessionId: string };
 export interface RestoreSessionRequest {
   sessionId: string;
   worktreeId: string;
-  kind: SessionKind;
-  label: string;
+  kind: RestorableSessionKind;
+  label?: string;
   history: readonly ChatItem[];
 }
 
@@ -163,13 +163,14 @@ export class SessionManager {
     return { ok: true, session: { ...session.view } };
   }
 
-  restore(request: RestoreSessionRequest): void {
-    if (this.#closing || this.#sessions.has(request.sessionId)) return;
+  restore(request: RestoreSessionRequest): SessionView | null {
+    if (this.#closing || this.#sessions.has(request.sessionId)) return null;
     const session = this.#addSession(request.worktreeId, request.kind, RESTORED_STATE, { id: request.sessionId, label: request.label });
     session.restoredHistory = request.history;
     session.mayHaveConversation = true;
     if (request.kind === 'chat') this.#promptedChatIds.add(request.sessionId);
     this.#deps.log('session.restored', { sessionId: request.sessionId, worktreeId: request.worktreeId, kind: request.kind, historyItems: request.history.length });
+    return isResumable(session) ? { ...session.view, resumable: true } : { ...session.view };
   }
 
   resume(request: ResumeSessionRequest): CreateSessionResult {
@@ -376,9 +377,9 @@ export class SessionManager {
     return this.sessionIdsEverIn(worktreeId).filter((sessionId) => this.#promptedChatIds.has(sessionId));
   }
 
-  #addSession(worktreeId: string, kind: SessionKind, state: SessionState, restored?: { id: string; label: string }): Session {
+  #addSession(worktreeId: string, kind: SessionKind, state: SessionState, restored?: { id: string; label?: string }): Session {
     const id = restored?.id ?? this.#deps.newSessionId();
-    const label = restored ? this.#keepLabel(worktreeId, kind, restored.label) : this.#nextLabel(worktreeId, kind);
+    const label = restored?.label === undefined ? this.#nextLabel(worktreeId, kind) : this.#keepLabel(worktreeId, kind, restored.label);
     const session: Session = {
       view: { id, worktreeId, kind, label, state },
       pty: null,

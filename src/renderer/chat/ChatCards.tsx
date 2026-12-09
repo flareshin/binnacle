@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BLOCKED_HEADER, QUESTION_HEADER, type ChatItem, type PermissionChoice } from '../../shared/chat.ts';
+import { BLOCKED_HEADER, QUESTION_HEADER, awaitsOwnerChoice, DELIVERY_TEXTS, QUEUED_CHOICE_LABELS, QUEUED_CHOICES, type ChatItem, type PermissionChoice, type QueuedChoice } from '../../shared/chat.ts';
 import { isOnlyInFullOutput } from './chatSearch.ts';
 import { imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, questionLine, outputPreview, permissionLine, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type ToolCallItem } from './chatView.ts';
 import type { FileEdit } from '../../shared/fileEdit.ts';
@@ -12,6 +12,7 @@ type Item<Kind extends ChatItem['kind']> = Extract<ChatItem, { kind: Kind }>;
 export interface ChatCardActions {
   permission(itemId: string, choice: PermissionChoice): void;
   answer(itemId: string, answers: string[]): void;
+  queued(itemId: string, choice: QueuedChoice): void;
   showFull(title: string, text: string): void;
 }
 
@@ -31,7 +32,7 @@ export interface ChatCardView {
 export function ChatCard({ item, actions, view, readOnly }: { item: ChatItem; actions: ChatCardActions; view: ChatCardView; readOnly: boolean }) {
   switch (item.kind) {
     case 'message':
-      return <MessageBlock item={item} />;
+      return <MessageBlock item={item} actions={actions} readOnly={readOnly} />;
     case 'tool_call':
       return <ToolCallCard item={item} actions={actions} view={view} />;
     case 'permission':
@@ -45,12 +46,32 @@ export function ChatCard({ item, actions, view, readOnly }: { item: ChatItem; ac
   }
 }
 
-function MessageBlock({ item }: { item: Item<'message'> }) {
+function MessageBlock({ item, actions, readOnly }: { item: Item<'message'>; actions: ChatCardActions; readOnly: boolean }) {
+  const delivery = item.delivery === 'withdrawn' ? undefined : item.delivery;
+  const textId = `chat-message-${item.id}`;
   return (
-    <article className={`chat-message author-${item.author === 'You' ? 'owner' : 'claude'}`}>
+    <article className={`chat-message author-${item.author === 'You' ? 'owner' : 'claude'}${delivery === undefined ? '' : ' queued'}`}>
       <div className="chat-author">{item.author}</div>
-      {item.author === 'You' ? <p className="chat-owner-text">{item.text}</p> : <MarkdownView source={item.text} />}
+      {item.author === 'You' ? (
+        <p className="chat-owner-text" id={textId}>
+          {item.text}
+        </p>
+      ) : (
+        <MarkdownView source={item.text} />
+      )}
       {item.imageCount !== undefined && <p className="chat-image-count">{imageCountText(item.imageCount)}</p>}
+      {delivery !== undefined && (
+        <p className="chat-queued">
+          <span>{DELIVERY_TEXTS[delivery]}</span>
+          {!readOnly &&
+            awaitsOwnerChoice(delivery) &&
+            QUEUED_CHOICES.map((choice) => (
+              <button key={choice} type="button" className="link-btn" aria-describedby={textId} onClick={() => actions.queued(item.id, choice)}>
+                {QUEUED_CHOICE_LABELS[choice]}
+              </button>
+            ))}
+        </p>
+      )}
     </article>
   );
 }

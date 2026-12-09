@@ -37,6 +37,7 @@ test('the command table is pinned', () => {
     originHeadCommit: ['ls-remote', '--exit-code', 'origin', 'HEAD'],
     commitPresent: ['rev-parse', '--verify', '--quiet', '<commit>^{commit}'],
     headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
+    baseContains: ['merge-base', '--is-ancestor', '<commit>', '<base>'],
     branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
     recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
     trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
@@ -48,13 +49,21 @@ test('the command table is pinned', () => {
 test('the keel update check only reads: one ls-remote of origin HEAD, with no credential helper like fetch, and one ancestry question about a full commit id', () => {
   const entries = Object.values(GIT_COMMAND_TABLE) as ReadonlyArray<readonly string[]>;
   assert.deepEqual(entries.filter((argv) => argv[0] === 'ls-remote'), [['ls-remote', '--exit-code', 'origin', 'HEAD']]);
-  assert.deepEqual(entries.filter((argv) => argv[0] === 'merge-base'), [['merge-base', '--is-ancestor', '<commit>', 'HEAD']]);
+  assert.deepEqual(entries.filter((argv) => argv[0] === 'merge-base'), [
+    ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
+    ['merge-base', '--is-ancestor', '<commit>', '<base>'],
+  ]);
   assert.deepEqual(gitArgv('originHeadCommit'), ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'ls-remote', '--exit-code', 'origin', 'HEAD']);
   const commit = '0123456789abcdef0123456789abcdef01234567';
   assert.deepEqual(gitArgv('headContains', { commit }).slice(2), ['merge-base', '--is-ancestor', commit, 'HEAD']);
   for (const hostile of ['--all', '-a', 'HEAD', 'origin/main', commit.slice(1), `${commit}0`, commit.toUpperCase(), `${commit}\n`, '']) {
     assert.throws(() => gitArgv('headContains', { commit: hostile }), /refused/, hostile);
     assert.throws(() => gitArgv('commitPresent', { commit: hostile }), /refused/, hostile);
+    assert.throws(() => gitArgv('baseContains', { commit: hostile, base: 'refs/remotes/origin/main' }), /refused/, hostile);
+  }
+  assert.deepEqual(gitArgv('baseContains', { commit, base: 'refs/remotes/origin/main' }).slice(2), ['merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main']);
+  for (const hostile of ['--all', '-a', '--fork-point', 'origin/main --all', 'a..b', '']) {
+    assert.throws(() => gitArgv('baseContains', { commit, base: hostile }), /refused/, hostile);
   }
   assert.deepEqual(gitArgv('commitPresent', { commit }).slice(2), ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
 });

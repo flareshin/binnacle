@@ -108,8 +108,27 @@ export interface ChatQuestion {
 
 export type QuestionResolution = { kind: 'answered'; answer: string } | { kind: 'cancelled' };
 
+export type MessageDelivery = 'queued' | 'held' | 'unsent' | 'withdrawn';
+
+export const QUEUED_CHOICES = ['send_now', 'withdraw'] as const;
+export type QueuedChoice = (typeof QUEUED_CHOICES)[number];
+export const QUEUED_CHOICE_LABELS: Record<QueuedChoice, string> = { send_now: 'Send now', withdraw: 'Withdraw' };
+export const DELIVERY_TEXTS: Record<Exclude<MessageDelivery, 'withdrawn'>, string> = {
+  queued: 'Queued: goes to claude when the turn ends, one queued message per turn',
+  held: 'Held: the turn was stopped before this went',
+  unsent: 'Not sent: the chat ended first',
+};
+
+export function awaitsOwnerChoice(delivery: MessageDelivery | undefined): delivery is 'queued' | 'held' {
+  return delivery === 'queued' || delivery === 'held';
+}
+
+export function isQueuedChoice(value: unknown): value is QueuedChoice {
+  return typeof value === 'string' && (QUEUED_CHOICES as readonly string[]).includes(value);
+}
+
 export type ChatItem =
-  | { kind: 'message'; id: string; author: 'Claude' | 'You'; text: string; imageCount?: number }
+  | { kind: 'message'; id: string; author: 'Claude' | 'You'; text: string; imageCount?: number; delivery?: MessageDelivery }
   | { kind: 'tool_call'; id: string; tool: string; summary: string; input: string; edit?: FileEdit; status: ToolCallStatus; durationMs: number | null; output: string | null }
   | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; input: string; edit?: FileEdit; allowSession: boolean; resolution: PermissionResolution | null }
   | { kind: 'question'; id: string; questions: ChatQuestion[]; resolution: QuestionResolution | null }

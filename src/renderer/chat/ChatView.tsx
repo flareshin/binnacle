@@ -1,5 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { draftWithNote, type DraftNote } from '../state/diffNote.ts';
 import type { ChatAuth } from '../../shared/auth.ts';
 import { NEW_CONVERSATION_REFUSED, startsNewConversation, USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
@@ -33,6 +34,7 @@ interface ChatViewProps {
   visible: boolean;
   focusSignal: number;
   findSignal: number;
+  draftNote: DraftNote | null;
   panelId?: string;
   tabId?: string;
 }
@@ -40,7 +42,7 @@ interface ChatViewProps {
 export const AUTH_NOT_READ_TEXT = 'claude: sign-in not read yet';
 export const RESUME_CHAT_LABEL = 'Resume chat';
 
-export function ChatView({ api, sessionId, worktreeId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal, findSignal, panelId, tabId }: ChatViewProps) {
+export function ChatView({ api, sessionId, worktreeId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal, findSignal, draftNote, panelId, tabId }: ChatViewProps) {
   const live = state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -138,6 +140,13 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   }, [items, atBottom, visible, jumpToLatest]);
 
   useFocusOnSignal(focusSignal, visible, () => inputRef.current?.focus());
+  const noteSequence = draftNote?.sequence ?? 0;
+  const takeNote = useEffectEvent(() => {
+    if (draftNote === null) return;
+    setDraft((current) => draftWithNote(current, draftNote.text));
+    inputRef.current?.focus();
+  });
+  useEffect(() => takeNote(), [noteSequence]);
   useFocusOnSignal(findSignal, visible, () => setFindOpen(true));
 
   useEffect(() => {
@@ -210,6 +219,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   const actions: ChatCardActions = {
     permission: (itemId, choice) => void api.chatPermission(sessionId, itemId, choice),
     answer: (itemId, answers) => void api.chatAnswer(sessionId, itemId, answers),
+    queued: (itemId, choice) => void api.chatQueued(sessionId, itemId, choice),
     showFull: (title, text) => setFull({ title, text }),
   };
 

@@ -30,6 +30,8 @@ export interface StartedApp {
     | 'openWorktree'
     | 'removeProject'
     | 'listBases'
+    | 'pastChats'
+    | 'openPastChat'
     | 'createWorktree'
     | 'removalPlan'
     | 'removeWorktree'
@@ -150,6 +152,13 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     chatSetModel: async (sessionId, model) => (await started?.sessions.chat(sessionId)?.setModel(model)) ?? false,
     chatSetEffort: async (sessionId, effort) => (await started?.sessions.chat(sessionId)?.setEffort(effort)) ?? false,
     chatPermission: (sessionId, itemId, choice) => started?.sessions.chat(sessionId)?.answerPermission(itemId, choice) ?? false,
+    pastChats: async (worktreeId) => (await ready()).controller.pastChats(worktreeId),
+    openPastChat: async (worktreeId, sessionId) => (await ready()).controller.openPastChat(worktreeId, sessionId),
+    chatQueued: (sessionId, itemId, choice) => {
+      const chat = started?.sessions.chat(sessionId);
+      if (!chat) return false;
+      return choice === 'send_now' ? chat.sendQueuedNow(itemId) : chat.withdrawQueued(itemId);
+    },
     chatAnswer: (sessionId, itemId, answers) => started?.sessions.chat(sessionId)?.answerQuestion(itemId, answers) ?? false,
     writeInput: (sessionId, data) => started?.sessions.write(sessionId, data),
     resize: (sessionId, cols, rows) => started?.sessions.resize(sessionId, cols, rows),

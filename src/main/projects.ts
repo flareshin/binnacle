@@ -1,9 +1,12 @@
 import path from 'node:path';
 import type { AddProjectResult, ProjectView, WorktreeView } from '../shared/ipc.ts';
-import { isFolderGone, type FolderPresence, type GitRunner } from './git.ts';
+import { isCommitId, isFolderGone, type FolderPresence, type GitRunner } from './git.ts';
+import { fullBaseRef } from './worktreeOps.ts';
 import { parseWorktreePorcelain } from './worktrees.ts';
 
 export type { GitRunner } from './git.ts';
+
+const ORIGIN_PREFIX = 'origin/';
 
 export interface WorktreeLocation {
   project: ProjectView;
@@ -119,7 +122,21 @@ export class ProjectRegistry {
           head: entry.head,
         }),
       );
-    return { ok: true, worktrees };
+    return { ok: true, worktrees: await this.#withContainment(root, worktrees, git) };
+  }
+
+  async #withContainment(root: string, worktrees: WorktreeView[], git: GitRunner): Promise<WorktreeView[]> {
+    const branches = worktrees.filter((worktree) => worktree.path !== root && worktree.branch !== null && worktree.head !== null && isCommitId(worktree.head));
+    if (branches.length === 0) return worktrees;
+    const originHead = await git('originHead', root);
+    const base = originHead.ok ? originHead.stdout.trim() : '';
+    if (!base.startsWith(ORIGIN_PREFIX) || base === `${ORIGIN_PREFIX}HEAD`) return worktrees;
+    const contained = new Set<string>();
+    for (const worktree of branches) {
+      const asked = await git('baseContains', root, { commit: worktree.head!, base: fullBaseRef('remote', base) }).catch(() => ({ ok: false }));
+      if (asked.ok) contained.add(worktree.id);
+    }
+    return worktrees.map((worktree) => (contained.has(worktree.id) ? { ...worktree, containedIn: base } : worktree));
   }
 
   #withFolderPresence(worktree: WorktreeView): WorktreeView {

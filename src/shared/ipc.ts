@@ -1,7 +1,7 @@
 import type { ArtifactContent, ArtifactList, ArtifactPicture } from './artifacts.ts';
 import type { ChatAuth } from './auth.ts';
 import type { WorktreeFiles } from './worktreeFiles.ts';
-import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice } from './chat.ts';
+import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice, QueuedChoice } from './chat.ts';
 import type { SessionDelivery } from './delivery.ts';
 import type { DiffSummary, FileDiff, ShowInFinderResult } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
@@ -60,6 +60,9 @@ export const INVOKE_CHANNELS = {
   chatSetEffort: 'chat:set-effort',
   chatPermission: 'chat:permission',
   chatAnswer: 'chat:answer',
+  chatQueued: 'chat:queued',
+  pastChats: 'chat:past',
+  openPastChat: 'chat:open-past',
   updateView: 'update:view',
   updateCheck: 'update:check',
   updateInstall: 'update:install',
@@ -124,6 +127,7 @@ export interface WorktreeView {
   head: string | null;
   unlisted?: true;
   folderGone?: true;
+  containedIn?: string;
 }
 
 export interface ProjectView {
@@ -165,6 +169,16 @@ export type SessionState =
   | { phase: 'stopped'; finding: SettingsFinding };
 
 export type SessionPhase = SessionState['phase'];
+
+export const PAST_CHAT_UNTITLED = '(no title)';
+
+export interface PastChat {
+  sessionId: string;
+  title: string;
+  lastModified: number;
+}
+
+export type PastChatList = { kind: 'read'; chats: PastChat[] } | { kind: 'off' } | { kind: 'failed'; error: string };
 
 export type SessionKind = 'terminal' | 'chat' | 'shell';
 
@@ -326,6 +340,9 @@ export interface BinnacleApi {
   chatSetEffort(sessionId: string, effort: EffortLevel | null): Promise<boolean>;
   chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): Promise<boolean>;
   chatAnswer(sessionId: string, itemId: string, answers: string[]): Promise<boolean>;
+  chatQueued(sessionId: string, itemId: string, choice: QueuedChoice): Promise<boolean>;
+  pastChats(worktreeId: string): Promise<PastChatList>;
+  openPastChat(worktreeId: string, sessionId: string): Promise<CreateSessionResult>;
   updateView(): Promise<UpdateView>;
   updateCheck(): Promise<void>;
   updateInstall(): Promise<boolean>;

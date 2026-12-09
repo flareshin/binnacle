@@ -8,6 +8,11 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Added
 
+- Chat: a message sent while claude is working is queued and goes when the turn ends, with `Send now` and `Withdraw` on it. `Stop` holds what was queued before it.
+- New worktree sheet: an optional first message opens a chat in the new worktree and sends it, and suggests the branch name.
+- Sidebar: a worktree whose commits are all in origin's default branch shows `in origin/<branch>`.
+- `Past chats` in the tab bar lists the saved Claude sessions of the worktree's folder; one opens as a chat tab with its history, ready to resume.
+- Diff drawer → `Add to chat`: the selected diff lines go into the chat box as a note with the file and line numbers; nothing is sent until you press Send.
 - Shell tab: Window → New Shell (`⌥⌘T`), the `[+]` menu and the empty session area open the owner's login shell in the worktree folder as a third kind of tab. keel's hooks do not see what is typed there; the kind note, the `[+]` menu item's tooltip and the tab's `$` tooltip say so. A chat in the same worktree can read the shell tabs' recent output with one read-only tool, `read_shell_tabs`, behind a permission card; it has no tool that types into a tab. It counts toward the session cap, stops with its tab and is not reopened at the next launch.
 - A session whose turn finished, that raised a permission card or question, or that ended, failed or was refused while its tab was not on screen is marked unseen with `◆` (a sky diamond, beside the state mark) on its tab, its worktree row, a collapsed project row and the narrow rail, and its accessible name says "unseen". Every row keeps the mark's slot, so a row is as tall seen as unseen. Looking at the tab in the focused window clears it; the mark is not kept across a relaunch.
 - Window → Next Session Needing You (`⌘J`) goes to the next session with an open card, then the next unseen one, then the next refused one, across projects. With none it says so in a status line.

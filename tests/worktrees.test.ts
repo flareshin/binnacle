@@ -53,6 +53,7 @@ test('adding a folder resolves its toplevel, lists worktrees there and skips bar
   assert.deepEqual(git.calls, [
     ['showToplevel', '/repos/web-app/src'],
     ['worktreeList', '/repos/web-app'],
+    ['originHead', '/repos/web-app'],
   ]);
   assert.ok(result.ok);
   assert.equal(result.project.name, 'web-app');
@@ -86,4 +87,47 @@ test('returned project views are copies the caller cannot use to change the regi
   assert.ok(result.ok);
   result.project.worktrees[0]!.path = '/Users/owner/git/keel';
   assert.equal(registry.worktreePath(result.project.worktrees[0]!.id), '/repos/a');
+});
+
+test('a worktree whose HEAD commit is already in origin HEAD\'s branch is marked with that branch; the project folder, a detached worktree and a branch with commits of its own are not', async () => {
+  const asked: Array<[GitCommandName, string, unknown]> = [];
+  const merged = 'b'.repeat(40);
+  const git = async (name: GitCommandName, cwd: string, params?: { commit?: string }): Promise<GitResult> => {
+    asked.push([name, cwd, params]);
+    if (name === 'showToplevel') return { ok: true, stdout: '/repos/web-app\n' };
+    if (name === 'worktreeList') {
+      return {
+        ok: true,
+        stdout: [
+          `worktree /repos/web-app\nHEAD ${'a'.repeat(40)}\nbranch refs/heads/main\n`,
+          `worktree /repos/web-app-merged\nHEAD ${merged}\nbranch refs/heads/feat/merged\n`,
+          `worktree /repos/web-app-open\nHEAD ${'c'.repeat(40)}\nbranch refs/heads/feat/open\n`,
+          `worktree /repos/web-app-detached\nHEAD ${merged}\ndetached\n`,
+        ].join('\n'),
+      };
+    }
+    if (name === 'originHead') return { ok: true, stdout: 'origin/main\n' };
+    if (name === 'baseContains') return params?.commit === merged ? { ok: true, stdout: '' } : { ok: false, code: 1, stderr: '' };
+    return { ok: false, code: 128, stderr: 'fatal' };
+  };
+  const registry = new ProjectRegistry(() => 'folder');
+  const added = await registry.addFromFolder('/repos/web-app', git);
+  assert.ok(added.ok);
+  assert.deepEqual(added.project.worktrees.map((worktree) => [worktree.branch, worktree.containedIn]), [['main', undefined], ['feat/merged', 'origin/main'], ['feat/open', undefined], [null, undefined]]);
+  assert.deepEqual(asked.filter(([name]) => name === 'baseContains'), [
+    ['baseContains', '/repos/web-app', { commit: merged, base: 'refs/remotes/origin/main' }],
+    ['baseContains', '/repos/web-app', { commit: 'c'.repeat(40), base: 'refs/remotes/origin/main' }],
+  ]);
+});
+
+test('with origin HEAD not set, or only the project folder checked out, no ancestry is asked and nothing is marked', async () => {
+  const noOrigin = fakeGit({ showToplevel: { ok: true, stdout: '/repos/web-app\n' }, worktreeList: { ok: true, stdout: PORCELAIN } });
+  const added = await new ProjectRegistry(() => 'folder').addFromFolder('/repos/web-app', noOrigin.run);
+  assert.ok(added.ok);
+  assert.deepEqual(added.project.worktrees.map((worktree) => worktree.containedIn), [undefined, undefined, undefined]);
+  assert.deepEqual(noOrigin.calls.map(([name]) => name), ['showToplevel', 'worktreeList', 'originHead']);
+
+  const alone = fakeGit({ showToplevel: { ok: true, stdout: '/repos/web-app\n' }, worktreeList: { ok: true, stdout: `worktree /repos/web-app\nHEAD ${'a'.repeat(40)}\nbranch refs/heads/main\n` } });
+  await new ProjectRegistry(() => 'folder').addFromFolder('/repos/web-app', alone.run);
+  assert.deepEqual(alone.calls.map(([name]) => name), ['showToplevel', 'worktreeList']);
 });

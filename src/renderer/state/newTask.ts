@@ -1,0 +1,42 @@
+import type { BinnacleApi, SessionView } from '../../shared/ipc.ts';
+import { newSessionRefusal, pendingConfirmationNote, type PendingConfirmations } from './viewModel.ts';
+
+export const FIRST_MESSAGE_LABEL = 'First message for claude (optional)';
+export const FIRST_MESSAGE_NOTE = 'Opens a chat in the new worktree and sends this. Leave empty for a worktree only.';
+
+const MAX_SUGGESTED_WORDS = 6;
+const MAX_SUGGESTED_CHARS = 40;
+
+export function taskBranchName(message: string): string {
+  const words = message.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  let name = '';
+  for (const word of words.slice(0, MAX_SUGGESTED_WORDS)) {
+    const longer = name === '' ? word : `${name}-${word}`;
+    if (longer.length > MAX_SUGGESTED_CHARS) break;
+    name = longer;
+  }
+  return name === '' ? (words[0] ?? '').slice(0, MAX_SUGGESTED_CHARS) : name;
+}
+
+export function firstMessageRefusal(message: string, runningSessions: number, sessionCap: number, pending: PendingConfirmations): string | null {
+  if (message.trim() === '') return null;
+  return newSessionRefusal(runningSessions, sessionCap, false) ?? pendingConfirmationNote(pending);
+}
+
+export function worktreeNotListedError(message: string): string {
+  return `The new worktree is not listed yet, so no chat was opened. Your message was: ${message.trim()}`;
+}
+
+export interface FirstChat {
+  session: SessionView | null;
+  draft: string | null;
+  error: string | null;
+}
+
+export async function startFirstChat(api: Pick<BinnacleApi, 'createChat' | 'chatSend'>, worktreeId: string, message: string): Promise<FirstChat> {
+  const text = message.trim();
+  const created = await api.createChat(worktreeId);
+  if (!created.ok) return { session: null, draft: null, error: `Chat not opened: ${created.error}. Your message was: ${text}` };
+  const sent = created.session.state.phase !== 'refused' && (await api.chatSend(created.session.id, text, []).catch(() => false));
+  return { session: created.session, draft: sent ? null : text, error: null };
+}

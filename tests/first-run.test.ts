@@ -280,8 +280,8 @@ test('the window wires the first-use paths: the sheet effect opens through showS
   assert.match(sheet, /useEffect\(\(\) => \{\n    const dialog = ref\.current;\n    if \(!dialog\) return;\n    showSheetOnce\(dialog\);/);
   assert.match(app, /useEffect\(\(\) => \{\n    if \(keelSheetOpenedUnasked\) setKeelSheetRequested\(true\);\n  \}, \[keelSheetOpenedUnasked\]\);/);
   assert.match(app, /\(keelSheetRequested \|\| keelSheetOpenedUnasked\)\n      \? keelSetup/);
-  assert.match(app, /onCreated=\{\(branch\) => \{\n            setSheet\(null\);\n            void selectCreatedWorktree\(sheet\.project\.id, branch\);/);
-  assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(created\) selectWorktree\(created\.id\);/);
+  assert.match(app, /onCreated=\{\(branch, firstMessage\) => \{\n            setSheet\(null\);\n            void selectCreatedWorktree\(sheet\.project\.id, branch, firstMessage\);/);
+  assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(!created\) \{\n        if \(firstMessage\.trim\(\) !== ''\) setCreateError\(worktreeNotListedError\(firstMessage\)\);\n        return;\n      \}\n      selectWorktree\(created\.id\);\n      if \(firstMessage\.trim\(\) === ''\) return;\n      const first = await startFirstChat\(api, created\.id, firstMessage\);/);
   assert.match(app, /pendingConfirmations=\{\{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper \}\}\n            onOpenConfirmation=\{reopenConfirmSheets\}/);
   assert.match(sessionArea, /const nextStep = refusalNextStep\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{nextStep === 'confirm' \? props\.onOpenConfirmation : undefined\} onStartAgain=\{nextStep === 'start-again' && refusal === null \? \(\) => startAgain\(session\) : undefined\}/);
   assert.match(sessionArea, /props\.onStartAgain\(session\.id, session\.kind, spawnSize\(measured\)\);/);
@@ -308,7 +308,7 @@ test('the branch name field shows the name rule only for a typed name that break
 test('the new worktree sheet shows only the fetching line until the base branches arrive', async () => {
   const { NewWorktreeSheet } = await importTsx<{ NewWorktreeSheet: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
   const html = renderToStaticMarkup(
-    createElement(NewWorktreeSheet, { api: { listBases: () => new Promise(() => {}) }, project: { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] }, onCreated: () => {}, onDone: () => {} }),
+    createElement(NewWorktreeSheet, { firstMessageRefusal: () => null, api: { listBases: () => new Promise(() => {}) }, project: { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] }, onCreated: () => {}, onDone: () => {} }),
   );
   assert.match(html, /Fetching branches…/);
   assert.doesNotMatch(html, /<form|<button/);
@@ -324,8 +324,8 @@ test('the new worktree sheet hands the trimmed branch name to onCreated on succe
   const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(sheets, /const branchName = branch\.trim\(\);/);
-  assert.match(sheets, /const editBranch = \(value: string\) => \{\n    setBranch\(value\);\n    setError\(null\);\n  \};/);
-  assert.match(sheets, /const result = await api\.createWorktree\(project\.id, base, branchName\);\n    setBusy\(false\);\n    if \(result\.ok\) onCreated\(branchName\);\n    else setError\(result\.error\);/);
+  assert.match(sheets, /const editBranch = \(value: string\) => \{\n    setBranch\(value\);\n    setError\(null\);\n    setBranchTyped\(true\);\n  \};/);
+  assert.match(sheets, /const result = await api\.createWorktree\(project\.id, base, branchName\);\n    setBusy\(false\);\n    if \(result\.ok\) onCreated\(branchName, firstMessage\);\n    else setError\(result\.error\);/);
   assert.match(sheets, /<BranchNameField value=\{branch\} onChange=\{editBranch\} \/>/);
   assert.match(sheets, /<code className="folder-preview">\{worktreeFolderPreview\(project\.root, branchName\)\}<\/code>/);
   assert.match(app, /const keelSheetOpenedUnasked = keelSheetOpensUnasked\(keelSetup\);/);
@@ -344,7 +344,7 @@ test('a refused start reads the pending confirmations again and leaves a dismiss
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /const readPendingConfirmations = useCallback\(\(\) => \{\n    void api\.snapshot\(\)\.then\(setSnapshot\);\n  \}, \[api\]\);/);
   assert.match(app, /const reopenConfirmSheets = useCallback\(\(\) => \{\n    setPluginDirsDismissed\(null\);\n    setCredentialHelperDismissed\(null\);\n    readPendingConfirmations\(\);/);
-  assert.equal(app.match(/phase === 'refused'\) readPendingConfirmations\(\);/g)?.length, 2);
+  assert.equal(app.match(/phase === 'refused'\) readPendingConfirmations\(\);/g)?.length, 3);
   assert.doesNotMatch(app, /phase === 'refused'\) reopenConfirmSheets\(\)/);
 });
 

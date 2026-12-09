@@ -9,6 +9,7 @@ import { sessionTabMark } from '../state/viewModel.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { NO_UNSEEN_IDS, UNSEEN_TEXT } from '../state/attention.ts';
 import { NewSessionMenu } from './NewSessionMenu.tsx';
+import { PAST_CHATS_LABEL } from '../state/pastChats.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 import { describedTip, tip } from './Tooltip.tsx';
 
@@ -28,10 +29,11 @@ interface SessionTabBarProps {
   onSelectSession: (sessionId: string) => void;
   onCloseSession: (sessionId: string) => void;
   onOpenWorktree: (opener: WorktreeOpener) => void;
+  onShowPastChats: () => void;
   onDismissError: () => void;
 }
 
-export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, worktreeSelected, folderGone, refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onDismissError }: SessionTabBarProps) {
+export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, worktreeSelected, folderGone, refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onShowPastChats, onDismissError }: SessionTabBarProps) {
   const focusableTabId = tabs.some((session) => session.id === activeSessionId) ? activeSessionId : (tabs[0]?.id ?? null);
   const startsFromTabBar = worktreeSelected && tabs.length > 0;
   const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\n'));
@@ -72,6 +74,9 @@ export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, w
         {startsFromTabBar && refusedReason !== null && <span className="cap-tag">{refusedReason}</span>}
         {worktreeSelected && (
           <span className="worktree-openers">
+            <button type="button" className="link-btn" onClick={onShowPastChats}>
+              {PAST_CHATS_LABEL}
+            </button>
             {WORKTREE_OPENERS.map((opener) => (
               <button key={opener} type="button" className="link-btn" disabled={folderGone} {...(folderGone ? describedTip(FOLDER_GONE_TEXT) : {})} onClick={() => onOpenWorktree(opener)}>
                 {WORKTREE_OPENER_LABELS[opener]}

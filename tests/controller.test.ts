@@ -11,7 +11,9 @@ import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { ThemeChoice } from '../src/shared/menu.ts';
 import type { Preferences } from '../src/shared/preferences.ts';
-import { AppController, NOTHING_SAVED_ERROR, OPEN_FAILED_ERROR, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
+import { AppController, NOTHING_SAVED_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
+import type { SavedSessionInfo } from '../src/main/chat/sdkHistory.ts';
+import { PAST_CHAT_UNTITLED } from '../src/shared/ipc.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
 import { KeelSetup, type CommandRun, type KeelDetection } from '../src/main/keelSetup.ts';
 import { KEEL_UPDATE_RECHECK_MS } from '../src/main/keelUpdate.ts';
@@ -37,6 +39,8 @@ interface SavedWorld {
   ids: Set<string>;
   history: ChatItem[];
   unreadable: boolean;
+  listed: SavedSessionInfo[];
+  listedFor: Array<[string, number]>;
 }
 
 interface KeelWorld {
@@ -69,7 +73,7 @@ function controllerFor(
   options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string } = {},
 ) {
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
-  const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false };
+  const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false, listed: [], listedFor: [] };
   const openedInMacOs: Array<readonly string[]> = [];
   const macOsOpen = { exitCode: 0 as number | null };
   const appliedThemes: ThemeChoice[] = [];
@@ -174,6 +178,11 @@ function controllerFor(
             return saved.ids.has(sessionId);
           },
           history: async () => saved.history,
+          list: async (cwd, limit) => {
+            if (saved.unreadable) throw new Error('transcript unreadable');
+            saved.listedFor.push([cwd, limit]);
+            return saved.listed;
+          },
         },
     openInMacOs: async (argv): Promise<CommandRun> => {
       openedInMacOs.push(argv);
@@ -1236,4 +1245,55 @@ test('a shell tab is refused for a worktree binnacle does not know and for a log
   assert.deepEqual(await controller.createSession('w404', 80, 24, 'shell'), { ok: false, error: 'Unknown worktree' });
   assert.deepEqual(await controller.createSession(added.project.worktrees[0]!.id, 80, 24, 'shell'), { ok: false, error: 'unsupported login shell /tmp/planted-sh' });
   assert.deepEqual(ptys, []);
+});
+
+test('past chats of a worktree are listed newest first with one-line titles, without the tabs already open; one opens as an ended chat tab holding its history, ready to resume', async (t) => {
+  const { box, controller, sessions, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  const older = '11111111-1111-4111-8111-111111111111';
+  const newer = '22222222-2222-4222-8222-222222222222';
+  saved.listed = [
+    { sessionId: older, summary: 'Fix the login\nredirect', lastModified: 1000 },
+    { sessionId: newer, summary: '', lastModified: 2000 },
+  ];
+  saved.ids = new Set([older, newer]);
+  saved.history = [{ kind: 'message', id: 'h1', author: 'You', text: 'Fix the login redirect' }];
+  assert.deepEqual(await controller.pastChats(worktree.id), {
+    kind: 'read',
+    chats: [
+      { sessionId: newer, title: PAST_CHAT_UNTITLED, lastModified: 2000 },
+      { sessionId: older, title: 'Fix the login redirect', lastModified: 1000 },
+    ],
+  });
+  assert.deepEqual(saved.listedFor, [[worktree.path, PAST_CHATS_LIMIT]]);
+
+  const opened = await controller.openPastChat(worktree.id, older);
+  assert.ok(opened.ok);
+  assert.deepEqual([opened.session.id, opened.session.kind, opened.session.label, opened.session.state.phase, opened.session.resumable], [older, 'chat', 'Chat 1', 'ended', true]);
+  assert.deepEqual(sessions.chatItems(older), saved.history);
+  assert.deepEqual((await controller.pastChats(worktree.id)), { kind: 'read', chats: [{ sessionId: newer, title: PAST_CHAT_UNTITLED, lastModified: 2000 }] });
+  assert.deepEqual(await controller.openPastChat(worktree.id, older), { ok: false, error: PAST_CHAT_NOT_LISTED_ERROR });
+});
+
+test('a past chat opens only if the fresh listing of that worktree names it; an unknown worktree, an unreadable listing and a config dir binnacle does not read all say so', async (t) => {
+  const { box, controller, sessions, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktreeId = added.project.worktrees[0]!.id;
+  const elsewhere = '33333333-3333-4333-8333-333333333333';
+  saved.ids = new Set([elsewhere]);
+  assert.deepEqual(await controller.openPastChat(worktreeId, elsewhere), { ok: false, error: PAST_CHAT_NOT_LISTED_ERROR });
+  assert.deepEqual(await controller.openPastChat('w404', elsewhere), { ok: false, error: 'Unknown worktree' });
+  assert.deepEqual(await controller.pastChats('w404'), { kind: 'failed', error: 'Unknown worktree' });
+  saved.unreadable = true;
+  assert.deepEqual(await controller.pastChats(worktreeId), { kind: 'failed', error: 'transcript unreadable' });
+  assert.deepEqual(sessions.views(), []);
+
+  const off = controllerFor(t, {}, true, true, { savedSessionsOff: true });
+  const offAdded = await off.controller.addProjectFrom(off.box.initRepo('web-app'));
+  assert.ok(offAdded.ok);
+  assert.deepEqual(await off.controller.pastChats(offAdded.project.worktrees[0]!.id), { kind: 'off' });
+  assert.deepEqual(await off.controller.openPastChat(offAdded.project.worktrees[0]!.id, elsewhere), { ok: false, error: PAST_CHAT_NOT_LISTED_ERROR });
 });

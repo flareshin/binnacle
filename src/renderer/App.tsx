@@ -6,6 +6,7 @@ import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { needingYouEntries, paletteEntries, type PaletteEntry } from './state/palette.ts';
+import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
 import { addProjectErrorText, alreadyAddedWorktreeId } from './state/sheetText.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
@@ -23,6 +24,7 @@ import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
 import { PreferencesSheet } from './components/PreferencesSheet.tsx';
 import { keelLessBadge as keelLessBadgeFor, keelSheetOpensUnasked } from '../shared/keelSetup.ts';
 import { CloseTabSheet, CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
+import { PastChatsSheet } from './components/PastChatsSheet.tsx';
 import { closeTabWarning, type CloseTabWarning } from '../shared/ownerAttention.ts';
 import { Sidebar } from './components/Sidebar.tsx';
 import { UNLISTED_WORKTREE_NOTE } from '../shared/worktreeFolder.ts';
@@ -43,6 +45,7 @@ import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { goneFolderOf, isLiveSession, latestChatAuth, worktreeOnBranch } from './state/viewModel.ts';
+import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
@@ -52,6 +55,7 @@ const MAX_NOTICE_BANNERS = 3;
 type OpenSheet =
   | { kind: 'newWorktree'; project: ProjectView }
   | { kind: 'removeWorktree'; worktree: WorktreeView }
+  | { kind: 'pastChats'; worktree: WorktreeView }
   | { kind: 'removeProject'; project: ProjectView }
   | { kind: 'closeTab'; session: SessionView; warning: CloseTabWarning };
 
@@ -78,6 +82,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [newSessionSignal, setNewSessionSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
   const [focusCreated, setFocusCreated] = useState<string | null>(null);
+  const [draftNote, setDraftNote] = useState<DraftNote | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [newShellSignal, setNewShellSignal] = useState(0);
   const [findSignal, setFindSignal] = useState(0);
@@ -251,17 +256,6 @@ export function App({ api }: { api: BinnacleApi }) {
     [sessions],
   );
 
-  const selectCreatedWorktree = useCallback(
-    async (projectId: string, branch: string) => {
-      const latest = await api.snapshot();
-      setSnapshot(latest);
-      setProjects(latest.projects);
-      const created = worktreeOnBranch(latest.projects, projectId, branch);
-      if (created) selectWorktree(created.id);
-    },
-    [api, selectWorktree],
-  );
-
   useEffect(() => setGateExpanded(mode === 'full'), [mode]);
 
   const focusTarget = useCallback((target: NoticeTarget) => {
@@ -355,6 +349,37 @@ export function App({ api }: { api: BinnacleApi }) {
     setCredentialHelperDismissed(null);
     readPendingConfirmations();
   }, [readPendingConfirmations]);
+
+  const noteChatId = chatForDiffNote(sessions, selectedWorktreeId, activeSessionId);
+  const addDiffNoteToChat = (text: string) => {
+    if (noteChatId === null) return;
+    setActiveSessionId(noteChatId);
+    setDraftNote((current) => ({ sessionId: noteChatId, text, sequence: (current?.sequence ?? 0) + 1 }));
+  };
+
+  const selectCreatedWorktree = useCallback(
+    async (projectId: string, branch: string, firstMessage: string) => {
+      const latest = await api.snapshot();
+      setSnapshot(latest);
+      setProjects(latest.projects);
+      const created = worktreeOnBranch(latest.projects, projectId, branch);
+      if (!created) {
+        if (firstMessage.trim() !== '') setCreateError(worktreeNotListedError(firstMessage));
+        return;
+      }
+      selectWorktree(created.id);
+      if (firstMessage.trim() === '') return;
+      const first = await startFirstChat(api, created.id, firstMessage);
+      setCreateError(first.error);
+      const session = first.session;
+      if (session === null) return;
+      setSessions((current) => (current.some((known) => known.id === session.id) ? current : [...current, session]));
+      setActiveSessionId(session.id);
+      if (session.state.phase === 'refused') readPendingConfirmations();
+      if (first.draft !== null) setDraftNote((current) => ({ sessionId: session.id, text: first.draft!, sequence: (current?.sequence ?? 0) + 1 }));
+    },
+    [api, selectWorktree, readPendingConfirmations],
+  );
 
   const createSession = useCallback(async (kind: SessionKind, size: TerminalSize, focusCreated: boolean) => {
     if (selectedWorktreeId === null) return;
@@ -626,13 +651,27 @@ export function App({ api }: { api: BinnacleApi }) {
       {sheet?.kind === 'newWorktree' && <NewWorktreeSheet
           api={api}
           project={sheet.project}
-          onCreated={(branch) => {
+          firstMessageRefusal={(message) => firstMessageRefusal(message, runningSessions, snapshot?.sessionCap ?? 0, { pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper })}
+          onCreated={(branch, firstMessage) => {
             setSheet(null);
-            void selectCreatedWorktree(sheet.project.id, branch);
+            void selectCreatedWorktree(sheet.project.id, branch, firstMessage);
           }}
           onDone={closeSheet}
         />}
       {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onDone={closeSheet} />}
+      {sheet?.kind === 'pastChats' && (
+        <PastChatsSheet
+          api={api}
+          worktree={sheet.worktree}
+          now={Date.now()}
+          onOpened={(session) => {
+            setSheet(null);
+            setSessions((current) => (current.some((known) => known.id === session.id) ? current : [...current, session]));
+            setActiveSessionId(session.id);
+          }}
+          onDone={closeSheet}
+        />
+      )}
       {sheet?.kind === 'removeProject' && (
         <RemoveProjectSheet
           project={sheet.project}
@@ -764,12 +803,16 @@ export function App({ api }: { api: BinnacleApi }) {
             newChatSignal={newChatSignal}
             newShellSignal={newShellSignal}
             focusSignal={focusSignal}
+            draftNote={draftNote}
             findSignal={findSignal}
             onSelectSession={setActiveSessionId}
             onCreateSession={(kind, size, focusCreated) => void createSession(kind, size, focusCreated)}
             onCloseSession={requestCloseTab}
             onResumeSession={(sessionId, size) => void resumeSession(sessionId, size)}
             onOpenWorktree={(opener) => void openWorktree(opener)}
+            onShowPastChats={() => {
+              if (selectedWorktree) setSheet({ kind: 'pastChats', worktree: selectedWorktree });
+            }}
             onDismissError={() => setCreateError(null)}
           />
           <DiffDrawer
@@ -780,6 +823,8 @@ export function App({ api }: { api: BinnacleApi }) {
             refreshSignal={diffRefresh}
             storedHeight={snapshot?.diffDrawerHeight ?? null}
             onToggle={() => setDiffOpen((open) => !open)}
+            chatTakesNote={noteChatId !== null}
+            onAddToChat={addDiffNoteToChat}
           />
         </main>
         {resizable.gate && splitter('gate')}

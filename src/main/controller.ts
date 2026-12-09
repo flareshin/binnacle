@@ -12,6 +12,7 @@ import type {
   LoginShellView,
   PluginDirsView,
   RemoveWorktreeResult,
+  PastChatList,
   PtySessionKind,
   RestorableSessionKind,
   SessionKind,
@@ -19,12 +20,14 @@ import type {
   WorktreeRemovalPlan,
   WorktreeView,
 } from '../shared/ipc.ts';
+import { PAST_CHAT_UNTITLED } from '../shared/ipc.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import type { PreferencesPatch } from '../shared/preferences.ts';
 import { FOLDER_GONE_TEXT, REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
+import { shownTitle } from './worktreeTitles.ts';
 import { binaryPath } from './binaries.ts';
 import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
 import type { GateDetection } from './gateCheck.ts';
@@ -50,6 +53,8 @@ const CHAT_NOMINAL_ROWS = 32;
 export const NOTHING_SAVED_ERROR = 'Nothing to resume: claude saved no conversation for this session';
 export const OPEN_FAILED_ERROR = 'macOS could not open the worktree';
 const UNKNOWN_WORKTREE_ERROR = 'Unknown worktree';
+export const PAST_CHATS_LIMIT = 30;
+export const PAST_CHAT_NOT_LISTED_ERROR = 'This chat is not among the saved chats of this worktree';
 const DATA_DIRS_UNCONFIRMED_ERROR = 'Confirm the data directories first';
 export const PROJECTS_REREAD_MIN_INTERVAL_MS = 5000;
 
@@ -269,6 +274,36 @@ export class AppController {
       if (saved.kind === 'none') return { ok: false, error: NOTHING_SAVED_ERROR };
     }
     return this.#startSession(view.worktreeId, view.kind, cols, rows, sessionId);
+  }
+
+  async pastChats(worktreeId: string): Promise<PastChatList> {
+    const { savedSessions, projects, sessions } = this.#deps;
+    if (savedSessions === null) return { kind: 'off' };
+    const location = projects.locate(worktreeId);
+    if (!location) return { kind: 'failed', error: UNKNOWN_WORKTREE_ERROR };
+    try {
+      const open = new Set(sessions.views().map((view) => view.id));
+      const listed = await savedSessions.list(location.worktree.path, PAST_CHATS_LIMIT);
+      const chats = listed.filter((session) => !open.has(session.sessionId)).map(({ sessionId, summary, lastModified }) => ({ sessionId, title: shownTitle(summary) ?? PAST_CHAT_UNTITLED, lastModified }));
+      return { kind: 'read', chats: chats.sort((one, other) => other.lastModified - one.lastModified) };
+    } catch (error) {
+      this.#deps.log('past_chats.unread', { worktreeId, message: error instanceof Error ? error.message : String(error) });
+      return { kind: 'failed', error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  async openPastChat(worktreeId: string, sessionId: string): Promise<CreateSessionResult> {
+    const { savedSessions, projects, sessions } = this.#deps;
+    const location = projects.locate(worktreeId);
+    if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    const list = await this.pastChats(worktreeId);
+    if (savedSessions === null || list.kind !== 'read' || !list.chats.some((chat) => chat.sessionId === sessionId)) return { ok: false, error: PAST_CHAT_NOT_LISTED_ERROR };
+    const saved = await this.#savedConversation({ sessionId, worktreePath: location.worktree.path, kind: 'chat', label: '' }, savedSessions);
+    if (saved.kind !== 'read') return { ok: false, error: NOTHING_SAVED_ERROR };
+    const session = sessions.restore({ sessionId, worktreeId, kind: 'chat', history: saved.history });
+    if (session === null) return { ok: false, error: PAST_CHAT_NOT_LISTED_ERROR };
+    this.#deps.notifyChanged();
+    return { ok: true, session };
   }
 
   async openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult> {

@@ -46,6 +46,7 @@ export const GIT_COMMAND_TABLE = {
   originHeadCommit: ['ls-remote', '--exit-code', 'origin', 'HEAD'],
   commitPresent: ['rev-parse', '--verify', '--quiet', '<commit>^{commit}'],
   headContains: ['merge-base', '--is-ancestor', '<commit>', 'HEAD'],
+  baseContains: ['merge-base', '--is-ancestor', '<commit>', '<base>'],
   branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
   recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
   trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],

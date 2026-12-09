@@ -1,6 +1,6 @@
 import { isArtifactFilter, isArtifactId, isRenderWidthHint, type ArtifactContent, type ArtifactList, type ArtifactPicture } from '../shared/artifacts.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
-import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice } from '../shared/chat.ts';
+import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQueuedChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice, type QueuedChoice } from '../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../shared/delivery.ts';
 import type { DiffSummary, FileDiff, ShowInFinderResult } from '../shared/diff.ts';
 import { isStoredDrawerHeight } from '../shared/drawerHeight.ts';
@@ -19,6 +19,7 @@ import {
   type AppSnapshot,
   type BaseBranchList,
   type CreateSessionResult,
+  type PastChatList,
   type PtySessionKind,
   type CreateWorktreeResult,
   type OpenApprovalResult,
@@ -99,6 +100,9 @@ export interface AppServices {
   chatSetModel(sessionId: string, model: string | null): Promise<boolean>;
   chatSetEffort(sessionId: string, effort: EffortLevel | null): Promise<boolean>;
   chatPermission(sessionId: string, itemId: string, choice: PermissionChoice): boolean;
+  chatQueued(sessionId: string, itemId: string, choice: QueuedChoice): boolean;
+  pastChats(worktreeId: string): Promise<PastChatList>;
+  openPastChat(worktreeId: string, sessionId: string): Promise<CreateSessionResult>;
   chatAnswer(sessionId: string, itemId: string, answers: string[]): boolean;
   writeInput(sessionId: string, data: string): void;
   resize(sessionId: string, cols: number, rows: number): void;
@@ -250,6 +254,11 @@ export function registerIpc(
     INVOKE_CHANNELS.chatPermission,
     (sessionId, itemId, choice) => isSessionId(sessionId) && isChatRequestId(itemId) && isPermissionChoice(choice) && services.chatPermission(sessionId, itemId, choice),
   );
+  handle(INVOKE_CHANNELS.pastChats, (worktreeId) => (isWorktreeId(worktreeId) ? services.pastChats(worktreeId) : ({ kind: 'failed', error: 'Invalid request' } satisfies PastChatList)));
+  handle(INVOKE_CHANNELS.openPastChat, (worktreeId, sessionId) =>
+    isWorktreeId(worktreeId) && isSessionId(sessionId) ? services.openPastChat(worktreeId, sessionId) : ({ ok: false, error: 'Invalid request' } satisfies CreateSessionResult),
+  );
+  handle(INVOKE_CHANNELS.chatQueued, (sessionId, itemId, choice) => isSessionId(sessionId) && isChatRequestId(itemId) && isQueuedChoice(choice) && services.chatQueued(sessionId, itemId, choice));
   handle(
     INVOKE_CHANNELS.chatAnswer,
     (sessionId, itemId, answers) => isSessionId(sessionId) && isChatRequestId(itemId) && isQuestionAnswers(answers) && services.chatAnswer(sessionId, itemId, answers),

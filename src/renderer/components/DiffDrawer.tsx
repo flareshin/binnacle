@@ -10,6 +10,7 @@ import { openFileOnRefresh, type FileStep } from '../state/diffSections.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, neighborId, shownDrawerHeight } from '../state/layout.ts';
 import { KEY_COMMIT_DELAY_MS } from '../state/paneSplitterControl.ts';
 import { DiffAllFiles, FoldAllControl, type AllFilesView } from './DiffAllFiles.tsx';
+import { ADD_TO_CHAT_LABEL, addToChatTip, hasSelectedDiffLines, selectedDiffNote } from '../state/diffNote.ts';
 import { READING_TEXT } from './DiffFileLines.tsx';
 import { DiffFileFilter, DiffFileList, type ExpandedFile, type FinderNote } from './DiffFileList.tsx';
 import { describedTip } from './Tooltip.tsx';
@@ -24,6 +25,8 @@ interface DiffDrawerProps {
   refreshSignal: number;
   storedHeight: number | null;
   onToggle: () => void;
+  chatTakesNote: boolean;
+  onAddToChat: (note: string) => void;
 }
 
 export function drawerReadsDiff(open: boolean, worktreeId: string | null, folderGone: boolean): boolean {
@@ -62,7 +65,7 @@ export function steppedFilePath(files: readonly DiffFile[], current: string | nu
   );
 }
 
-export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, storedHeight, onToggle }: DiffDrawerProps) {
+export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, storedHeight, onToggle, chatTakesNote, onAddToChat }: DiffDrawerProps) {
   const [summary, setSummary] = useState<DiffSummary | null>(null);
   const [expanded, setExpanded] = useState<ExpandedFile | null>(null);
   const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
@@ -80,6 +83,16 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const summaryRef = useRef<DiffSummary | null>(null);
   const summaryWorktree = useRef<string | null>(null);
   const drawerRef = useRef<HTMLElement>(null);
+  const [linesSelected, setLinesSelected] = useState(false);
+  useEffect(() => {
+    const noteSelection = () => setLinesSelected(hasSelectedDiffLines(document.getSelection(), drawerRef.current));
+    document.addEventListener('selectionchange', noteSelection);
+    return () => document.removeEventListener('selectionchange', noteSelection);
+  }, []);
+  const addSelectionToChat = () => {
+    const note = selectedDiffNote(document.getSelection(), drawerRef.current);
+    if (note !== null) onAddToChat(note);
+  };
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const allFilesView = useRef<AllFilesView>(null);
   const keyCommitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -287,6 +300,9 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
             </button>
             <button type="button" className="diff-control" aria-keyshortcuts="]" {...describedTip(stepTip(allFiles, 'next'))} onClick={() => stepFile(1)}>
               Next file
+            </button>
+            <button type="button" className="diff-control" disabled={!chatTakesNote || !linesSelected} {...describedTip(addToChatTip(chatTakesNote, linesSelected))} onMouseDown={(event) => event.preventDefault()} onClick={addSelectionToChat}>
+              {ADD_TO_CHAT_LABEL}
             </button>
             <button type="button" className="diff-control" aria-pressed={wrapped} {...describedTip('Wrap long lines instead of scrolling sideways.')} onClick={() => setWrapped((current) => !current)}>
               Wrap

@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { ChatItem } from '../../shared/chat.ts';
 import type { BinnacleApi, SessionKind, SessionView, WorktreeOpener } from '../../shared/ipc.ts';
+import type { DraftNote } from '../state/diffNote.ts';
 import type { Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { sessionPanelId, sessionTabId, spawnSize, type TerminalSize } from '../state/sessionList.ts';
@@ -33,6 +34,7 @@ interface SessionAreaProps {
   newSessionSignal: number;
   newChatSignal: number;
   newShellSignal: number;
+  draftNote: DraftNote | null;
   focusSignal: number;
   findSignal: number;
   onSelectSession: (sessionId: string) => void;
@@ -40,6 +42,7 @@ interface SessionAreaProps {
   onCloseSession: (sessionId: string) => void;
   onResumeSession: (sessionId: string, size: TerminalSize) => void;
   onOpenWorktree: (opener: WorktreeOpener) => void;
+  onShowPastChats: () => void;
   onAddProject: () => void;
   onRemoveWorktree: () => void;
   onOpenConfirmation: () => void;
@@ -96,6 +99,7 @@ export function SessionArea(props: SessionAreaProps) {
         onSelectSession={props.onSelectSession}
         onCloseSession={props.onCloseSession}
         onOpenWorktree={props.onOpenWorktree}
+        onShowPastChats={props.onShowPastChats}
         onDismissError={props.onDismissError}
       />
       {props.worktreeNote !== null && (
@@ -124,7 +128,7 @@ export function SessionArea(props: SessionAreaProps) {
             return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} panelId={panelId} onOpenConfirmation={nextStep === 'confirm' ? props.onOpenConfirmation : undefined} onStartAgain={nextStep === 'start-again' && refusal === null ? () => startAgain(session) : undefined} onCloseTab={() => props.onCloseSession(session.id)} />;
           }
           if (session.kind === 'chat') {
-            return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
+            return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} draftNote={props.draftNote?.sessionId === session.id ? props.draftNote : null} panelId={panelId} tabId={tabId} />;
           }
           return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
         })}
