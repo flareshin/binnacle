@@ -155,12 +155,18 @@ export interface MeasuredSection {
   placeholder: boolean;
 }
 
+export const SAME_HEIGHT_PX = 0.5;
+
+function sameHeight(first: MeasuredSection, second: MeasuredSection): boolean {
+  return Math.abs(first.height - second.height) < SAME_HEIGHT_PX;
+}
+
 export function measuredAfterRedraw(last: MeasuredSection | undefined, now: MeasuredSection): MeasuredSection | undefined {
-  return last !== undefined && last.height === now.height ? now : last;
+  return last !== undefined && sameHeight(last, now) ? now : last;
 }
 
 export function sectionResize(last: MeasuredSection | undefined, now: MeasuredSection, top: number): SectionResize | null {
-  if (last === undefined || last.height === now.height) return null;
+  if (last === undefined || sameHeight(last, now)) return null;
   return { top, before: last.height, after: now.height, filled: last.placeholder && !now.placeholder };
 }
 

@@ -13,6 +13,7 @@ import {
   openFileOnRefresh,
   measuredAfterRedraw,
   readsToStart,
+  SAME_HEIGHT_PX,
   scrollTopHolding,
   sectionResize,
   sectionsToDrop,
@@ -320,4 +321,14 @@ test('a deleted line has a solid bar like an added line, in its own colour, so a
   assert.match(cssRule('.line-added'), /\n  border-left-color: var\(--diff-added-bar\);/);
   assert.match(cssRule('.line-deleted'), /\n  border-left-color: var\(--crimson\);/);
   assert.doesNotMatch(cssRule('.line-deleted'), /dotted|background-image/, 'a dotted bar breaks at each line edge and looks unlike the added bar');
+});
+
+test('two measures of one section that differ by less than half a pixel are one height, so a zoomed window reports no resize and a fill at the held height stays told', () => {
+  const held = { height: 1000, placeholder: true };
+  assert.equal(SAME_HEIGHT_PX, 0.5);
+  assert.equal(sectionResize(held, { height: 1000.4, placeholder: false }, 0), null, 'the observer and the layout read round a fractional height differently');
+  assert.equal(sectionResize(held, { height: 999.6, placeholder: false }, 0), null);
+  assert.deepEqual(sectionResize(held, { height: 1000.6, placeholder: false }, 0), { top: 0, before: 1000, after: 1000.6, filled: true });
+  assert.deepEqual(measuredAfterRedraw(held, { height: 1000.4, placeholder: false }), { height: 1000.4, placeholder: false }, 'drawn at the held height: no longer counted as a placeholder');
+  assert.equal(measuredAfterRedraw(held, { height: 1000.6, placeholder: false }), held, 'a real change waits for the resize that reports it');
 });

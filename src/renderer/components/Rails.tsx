@@ -4,7 +4,7 @@ import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts
 import type { GateBadge } from '../../shared/types.ts';
 import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
-import { shownWorktreeName } from '../../shared/worktreeName.ts';
+import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
 import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
 import { COLLAPSED_WAITING_TEXT, collapsedProjectMarks, GATE_BADGE_CODES, projectRailMarker, projectToggleLabel, worktreeActivityMark } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
@@ -34,13 +34,14 @@ export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates,
       <ul className="rail-list">
         {projects.map((project) => {
           const collapsed = collapsedRoots.includes(project.root);
+          const railNames = worktreeRailNames(project.worktrees);
           return (
             <li key={project.id} className="rail-project">
               <RailProjectToggle project={project} sessions={sessions} unseen={unseen} selectedWorktreeId={selectedWorktreeId} collapsed={collapsed} onToggle={() => onToggleProject(project, !collapsed)} />
               {!collapsed && (
                 <ul className="rail-worktrees">
-                  {project.worktrees.map((worktree) => (
-                    <RailWorktreeRow key={worktree.id} worktree={worktree} isMain={worktree.path === project.root} sessions={sessions} unseen={unseen} gate={gates.get(worktree.id) ?? null} keelLessBadge={keelLessBadge} selected={worktree.id === selectedWorktreeId} onSelect={() => onSelectWorktree(worktree.id)} />
+                  {project.worktrees.map((worktree, index) => (
+                    <RailWorktreeRow key={worktree.id} worktree={worktree} railName={railNames[index]!} isMain={worktree.path === project.root} sessions={sessions} unseen={unseen} gate={gates.get(worktree.id) ?? null} keelLessBadge={keelLessBadge} selected={worktree.id === selectedWorktreeId} onSelect={() => onSelectWorktree(worktree.id)} />
                   ))}
                 </ul>
               )}
@@ -90,6 +91,7 @@ function RailProjectToggle({ project, sessions, unseen, selectedWorktreeId, coll
 
 interface RailWorktreeRowProps {
   worktree: WorktreeView;
+  railName: string;
   isMain: boolean;
   sessions: SessionView[];
   unseen: ReadonlySet<string>;
@@ -99,7 +101,7 @@ interface RailWorktreeRowProps {
   onSelect: () => void;
 }
 
-function RailWorktreeRow({ worktree, isMain, sessions, unseen, gate, keelLessBadge, selected, onSelect }: RailWorktreeRowProps) {
+function RailWorktreeRow({ worktree, railName, isMain, sessions, unseen, gate, keelLessBadge, selected, onSelect }: RailWorktreeRowProps) {
   const name = shownWorktreeName(worktree);
   const inWorktree = sessions.filter((session) => session.worktreeId === worktree.id);
   const activity = worktreeActivityMark(inWorktree.map((session) => session.state));
@@ -115,6 +117,9 @@ function RailWorktreeRow({ worktree, isMain, sessions, unseen, gate, keelLessBad
             {activity.mark || '·'}
           </span>
           <UnseenMark unseen={hasUnseen} tipText={UNSEEN_WORKTREE_TEXT} />
+        </span>
+        <span className="rail-name" aria-hidden="true">
+          {railName}
         </span>
         <span className="rail-code" aria-hidden="true">
           {showsGate && (badge === null ? '…' : GATE_BADGE_CODES[badge])}

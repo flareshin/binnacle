@@ -277,7 +277,7 @@ test('a row whose folder is gone draws no gate badge and names no gate state, be
     renderToStaticMarkup(createElement(SidebarRail, { projects: [project], sessions: [], gates, keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore }));
   for (const gates of [new Map<string, unknown>(), allRead]) {
     const html = rail(gates);
-    assert.match(html, /aria-label="feat, folder not there, [^",]+" data-tip="feat, folder not there, [^",]+"><span class="row-marks"><span class="act-mark act-none" aria-hidden="true">·<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><span class="rail-code" aria-hidden="true"><\/span><\/button>/);
+    assert.match(html, /aria-label="feat, folder not there, [^",]+" data-tip="feat, folder not there, [^",]+"><span class="row-marks"><span class="act-mark act-none" aria-hidden="true">·<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><span class="rail-name" aria-hidden="true">feat<\/span><span class="rail-code" aria-hidden="true"><\/span><\/button>/);
   }
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\n\.rail-code \{\n  min-height: 1lh;/, 'an empty rail code keeps the row as tall as the others');
@@ -377,4 +377,56 @@ test('the session area of a worktree git no longer lists says so above its tabs'
   assert.match(app, /worktreeNote=\{selectedWorktree\?\.unlisted \? UNLISTED_WORKTREE_NOTE : null\}/);
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
   assert.match(area, /\{props\.worktreeNote !== null && \(\n\s+<div className="placeholder-note session-worktree-note" role="status">\n\s+\{props\.worktreeNote\}\n\s+<\/div>\n\s+\)\}\n\s+\{props\.goneFolder !== null && tabs\.length > 0 && \(/);
+});
+
+test('a rail row names its worktree in six cells: a short name whole, a long one as the start and the end of its last path segment', async () => {
+  const { worktreeRailName, RAIL_NAME_CELLS } = await import('../src/shared/worktreeName.ts');
+  const named = (branch: string | null, head: string | null = null) => worktreeRailName({ branch, head });
+  assert.equal(RAIL_NAME_CELLS, 6);
+  assert.equal(named('main'), 'main');
+  assert.equal(named('w10'), 'w10');
+  assert.equal(named('feat-x'), 'feat-x', 'six cells fit whole');
+  assert.equal(named('feat-xy'), 'fe…xy');
+  assert.equal(named('claude/upbeat-saha-e9f770'), 'up…70', 'the folder every branch shares says nothing');
+  assert.equal(named('feat/로그인-개선'), '로…선', 'a Korean character takes two cells');
+  assert.equal(named('한글'), '한글');
+  assert.equal(named('release/'), 're…e/', 'a name with nothing after its last slash is cut whole');
+  assert.equal(named(null, 'abcdef1234567'), 'de…12');
+  assert.equal(named(null), 'de…ed');
+  assert.equal(named('x ●'), 'x ?', 'a typed status mark is not drawn as one');
+  const lists = [
+    ['app/s9-fixes', 'Test', 'claude/amazing-swanson-1ce9f3', 'claude/upbeat-saha-e9f770', 'claude/serene-curie-80e097', 'claude/frosty-fermi-b24e89', 'claude/charming-sammet-50f54a'],
+    ['main', 'feat/로그인-개선', 'fix/a-very-long-branch-name-that-keeps-going-and-going-to-test-truncation', 'w10', 'w11', 'w12', 'w13', 'w14', 'w3', 'w7', 'w8', 'w9'],
+  ];
+  for (const branches of lists) assert.equal(new Set(branches.map((branch) => named(branch))).size, branches.length, 'every row of a real list reads differently');
+});
+
+test('a rail row draws its marks, then the worktree name, then the gate code, and keeps its full name in the label and tooltip', async () => {
+  const { SidebarRail } = await importTsx<{ SidebarRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const project: ProjectView = { id: 'p1', name: 'web', root: '/web', problem: null, worktrees: [{ id: 'w1', path: '/web-login', branch: 'claude/upbeat-saha-e9f770', head: null }] };
+  const html = renderToStaticMarkup(createElement(SidebarRail, { projects: [project], sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: null, collapsedRoots: [], onSelectWorktree: () => {}, onToggleProject: () => {}, onAddProject: () => {} }));
+  assert.match(html, /aria-label="claude\/upbeat-saha-e9f770, [^"]+" data-tip="claude\/upbeat-saha-e9f770, [^"]+"><span class="row-marks">(?:(?!rail-name).)*<\/span><span class="rail-name" aria-hidden="true">up…70<\/span><span class="rail-code" aria-hidden="true">…<\/span><\/button>/);
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.rail-name \{\n  max-width: 100%;\n  overflow: hidden;\n  white-space: nowrap;\n  font-family: var\(--font-mono\);\n  font-size: 11px;\n  line-height: 1\.2;\n  color: var\(--text-primary\);\n\}/, 'one line of the smallest type, never wider than the row');
+});
+
+test('rows of one project that would read the same in the rail are named by the part that differs, cut at a separator', async () => {
+  const { worktreeRailNames } = await import('../src/shared/worktreeName.ts');
+  const named = (...branches: string[]) => worktreeRailNames(branches.map((branch) => ({ branch, head: null })));
+  assert.deepEqual(named('feat/login', 'fix/login', 'main'), ['feat', 'fix', 'main']);
+  assert.deepEqual(named('feature/JIRA-1234-a', 'feature/JIRA-5678-a'), ['1234', '5678']);
+  assert.deepEqual(named('a/x', 'b/x', 'c/y-long-name', 'd/y-long-name'), ['a', 'b', 'c', 'd'], 'each group of same names is settled on its own');
+  assert.deepEqual(named('team/api', 'team/api'), ['api', 'api'], 'two rows of one name stay as they are');
+  assert.deepEqual(named('feat/login', 'fix/login', 'feat'), ['fe…in', 'fix', 'feat'], 'a differing part that another row already shows gives way to a cut of the whole name');
+  assert.deepEqual(named('feat/login', 'fix/login', 'feat/signup', 'fix/signup'), ['fe…in', 'fi…in', 'fe…up', 'fi…up'], 'two groups whose differing parts are the same fall back together');
+  assert.deepEqual(named('feat/PROJ-101-login', 'feat/PROJ-101-logout', 'fix/PROJ-202-login', 'fix/PROJ-202-logout'), ['fe…in', 'fe…ut', 'fi…in', 'fi…ut']);
+  assert.deepEqual(named('😀a/topic', '😁a/topic'), ['😀a', '😁a'], 'names are compared by whole characters');
+  assert.deepEqual(named('x/topic-aaaaaaaaZZ', 'y/topic-aaaaaaaaZZ'), ['x', 'y']);
+  assert.deepEqual(worktreeRailNames([{ branch: null, head: 'abcdef1234567' }, { branch: null, head: 'abcdef1299999' }]), ['de…12', 'de…12'], 'detached rows show the end of the eight shown characters of the commit');
+});
+
+test('the rail name is cut between whole characters: an accent stays on its letter and a joined emoji is one character', async () => {
+  const { worktreeRailName } = await import('../src/shared/worktreeName.ts');
+  assert.equal(worktreeRailName({ branch: 'x-longer-café', head: null }), 'x-…fé');
+  assert.equal(worktreeRailName({ branch: '👨‍👩‍👧-family-team', head: null }), '👨‍👩‍👧…am');
 });

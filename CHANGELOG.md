@@ -49,6 +49,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Changed
 
+- In a window narrower than 900 px, each worktree in the sidebar rail shows a short form of its name above its gate code (`w10`, `main`, `up…70` for `claude/upbeat-saha-e9f770`); before, a row showed only the code, so rows with the same gate state could not be told apart without the tooltip.
 - With no tab open, the empty session area puts the session-cap line directly under the two buttons, before the descriptions of Agent Terminal and Chat, and its top padding is 16 px instead of 24 px, at every drawer height. With the diff drawer at Tallest it leaves out those descriptions whole when they do not fit, instead of drawing their first line cut by the drawer edge; its heading, warning, buttons and session-cap line stay in view.
 - An open file in the diff drawer is read again on a refresh only when its counts or its file on disk changed, or the merge base moved; before, a file shown up to the 2000-line cut was read again every 15 s.
 - A chat's macOS notification says `<worktree>: needs your decision` when it stopped at a permission card or a question, and `<worktree>: finished a turn` otherwise; an agent terminal keeps `waiting for your input`. `needs your decision` is sent even within a minute of that session's `finished a turn` notification; otherwise when a notification is sent is unchanged, and so is the Dock badge count.

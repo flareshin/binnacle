@@ -2667,6 +2667,16 @@ button.tb-chip.warn[aria-expanded='true'] {
   border-color: var(--border-strong);
 }
 
+.rail-name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
 .rail-code {
   min-height: 1lh;
   font-family: var(--font-mono);
