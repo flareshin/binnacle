@@ -2,7 +2,8 @@ import { isArtifactFilter, isArtifactId, isRenderWidthHint, type ArtifactContent
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice } from '../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../shared/delivery.ts';
-import type { DiffSummary, FileDiff } from '../shared/diff.ts';
+import type { DiffSummary, FileDiff, ShowInFinderResult } from '../shared/diff.ts';
+import { isStoredDrawerHeight } from '../shared/drawerHeight.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import { isPaneSide, isStoredPaneWidth, type PaneSide } from '../shared/paneWidths.ts';
@@ -63,6 +64,7 @@ export interface AppServices {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
+  setDiffDrawerHeight(px: number | null): boolean;
   setSelection(worktreeId: string, sessionId: string | null): boolean;
   setProjectCollapsed(projectId: string, collapsed: boolean): boolean;
   setPreferences(patch: PreferencesPatch): boolean;
@@ -82,6 +84,7 @@ export interface AppServices {
   openApproval(chainId: string): Promise<OpenApprovalResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
+  diffShowInFinder(worktreeId: string, path: string): Promise<ShowInFinderResult>;
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   artifactsList(worktreeId: string, filter: string): Promise<ArtifactList>;
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
@@ -168,6 +171,7 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.confirmPluginDirs, () => services.confirmPluginDirs());
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));
+  handle(INVOKE_CHANNELS.setDiffDrawerHeight, (px) => isStoredDrawerHeight(px) && services.setDiffDrawerHeight(px));
   handle(INVOKE_CHANNELS.setPreferences, (patch) => isPreferencesPatch(patch) && services.setPreferences(patch));
   handle(INVOKE_CHANNELS.setSelection, (worktreeId, sessionId) => isWorktreeId(worktreeId) && (sessionId === null || isSessionId(sessionId)) && services.setSelection(worktreeId, sessionId));
   handle(INVOKE_CHANNELS.setProjectCollapsed, (projectId, collapsed) => isProjectId(projectId) && typeof collapsed === 'boolean' && services.setProjectCollapsed(projectId, collapsed));
@@ -206,6 +210,10 @@ export function registerIpc(
       return { kind: 'failed', path: typeof path === 'string' ? path.slice(0, 200) : '', error: INVALID_REQUEST } satisfies FileDiff;
     }
     return services.diffFile(worktreeId, path, full);
+  });
+  handle(INVOKE_CHANNELS.diffShowInFinder, (worktreeId, path) => {
+    if (!isWorktreeId(worktreeId) || !isDiffFileArg(path)) return { ok: false, error: INVALID_REQUEST } satisfies ShowInFinderResult;
+    return services.diffShowInFinder(worktreeId, path);
   });
   handle(INVOKE_CHANNELS.worktreeFiles, (worktreeId) => {
     if (!isWorktreeId(worktreeId)) return { kind: 'failed', error: INVALID_REQUEST } satisfies WorktreeFiles;

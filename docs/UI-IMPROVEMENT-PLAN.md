@@ -18,7 +18,7 @@
 Any visual change **must** pass these invariants:
 
 1. **No claim about work is green (Rule #3)**
-   - Never use green or `✓` on gate data, the registry, data directory chips, or diff additions (added lines use a neutral left bar with a `+` prefix).
+   - Never use green or `✓` on gate data, the registry or data directory chips, and never a green verdict on a diff. Diff lines are coloured as in other diff views: an added line has a solid green bar, a green band and a `+` prefix, a deleted line a dotted crimson bar, a red band and a `-` prefix, in the diff drawer and in Chat's file edits; the band says only what git lists as added or deleted (`docs/UI-DESIGN.md`, Diff drawer).
    - Green marks only a state of this machine that binnacle measured itself: the mark and the word `pass` of a passing keel setup check. `tests/no-success-green.test.ts` holds the list of selectors.
    - `✓` / `✗` appear **only** on tool-call results inside chat, rendered in neutral text color.
 2. **Trust-tier visual grammar (Rule #4)**
@@ -88,7 +88,7 @@ Any visual change **must** pass these invariants:
   - **Tab bar (`.tab-bar`)**: Improve active vs. inactive tab contrast, align `.tab-kind`, state glyph, memory label (`.tab-estimated`), and `.tab-close` hit target cleanly within `38px`.
   - **Chat message flow & composer**: Tune vertical spacing between author headers (`Claude` / `You`), markdown blocks, and cards; refine the composer border/focus state (`Send` / `Stop`) and `Jump to latest` floating pill. Keep full center-column width (no `max-width`).
   - **Chat cards**: Standardize internal padding, border radius, and monospace command/output blocks across Tool call cards, Permission cards, Blocked cards (preserving diagonal-striped header + `2px` crimson border), and Question cards.
-  - **Diff drawer (`.diff-drawer`)**: Polish `.diff-resize` handle affordance, `.diff-header` collapsed/expanded states, `.diff-file-row` spacing, and `.diff-line` code readability (maintaining neutral `+` bar, no green).
+  - **Diff drawer (`.diff-drawer`)**: Polish `.diff-resize` handle affordance, `.diff-header` collapsed/expanded states, `.diff-file-row` spacing, and `.diff-line` code readability (keeping the `+` and `-` signs and the bars beside the green and red bands).
 
 #### 2.5 Gate Panel & Modal Sheets
 - **Files**: `src/renderer/components/GatePanel.tsx`, `src/renderer/components/Sheet.tsx`, `src/renderer/components/Sheets.tsx`, `src/renderer/components/KeelSetupSheet.tsx`, `src/renderer/components/SetupScreen.tsx`, `src/renderer/styles/app.css`
@@ -107,7 +107,7 @@ Any visual change **must** pass these invariants:
    npm test
    ```
 2. Re-launch the app and capture updated screenshots in **both Dark and Light modes**.
-3. Perform a visual audit against Phase 1 baselines and every constraint in Section 2 (contrast, no green on gates/diffs, grayscale card distinction, narrow rails, no `max-width` on chat).
+3. Perform a visual audit against Phase 1 baselines and every constraint in Section 2 (contrast, no green on gates and no green verdict on a diff, grayscale card distinction, narrow rails, no `max-width` on chat).
 
 ---
 
@@ -138,6 +138,6 @@ Replace the current `"Status: design ... No code yet."` stub with:
 ## 4. Definition of Done
 
 - [ ] `npm run typecheck`, `npm run build`, and `npm test` all pass with zero errors after final edits.
-- [ ] Dark and Light mode screenshots visually verified against all `docs/UI-DESIGN.md` rules (no success green on gates/diffs, Tier 1–3 grammar intact, grayscale card distinction intact, `>= 11px` text, no `max-width` on chat).
+- [ ] Dark and Light mode screenshots visually verified against all `docs/UI-DESIGN.md` rules (no success green on gates and no green verdict on a diff, Tier 1–3 grammar intact, grayscale card distinction intact, `>= 11px` text, no `max-width` on chat).
 - [ ] Clean, high-resolution screenshots saved in `docs/images/` with no personal/sensitive paths exposed.
 - [ ] `README.md` updated to reflect the implemented app, showcasing screenshots, safety model, and setup instructions.

@@ -4,13 +4,13 @@ import type { BinnacleApi, SessionKind, SessionView, WorktreeOpener } from '../.
 import type { Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { sessionPanelId, sessionTabId, spawnSize, type TerminalSize } from '../state/sessionList.ts';
-import { canCreateSession, isLiveSession, pendingConfirmationNote, refusalNextStep, type PendingConfirmations } from '../state/viewModel.ts';
+import { isLiveSession, newSessionRefusal, pendingConfirmationNote, refusalNextStep, resumeOffered, type GoneFolder, type PendingConfirmations } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { terminalAppearance } from '../terminal/appearance.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
 import { TerminalView } from '../terminal/TerminalView.tsx';
 import { RefusalPanel } from './RefusalPanel.tsx';
-import { SessionEmptyState } from './SessionEmptyState.tsx';
+import { FolderGoneStatement, SessionEmptyState } from './SessionEmptyState.tsx';
 import { SessionTabBar } from './SessionTabBar.tsx';
 
 const FOCUS_CREATED = true;
@@ -27,6 +27,7 @@ interface SessionAreaProps {
   preferences: Preferences;
   createError: string | null;
   worktreeNote: string | null;
+  goneFolder: GoneFolder | null;
   pendingConfirmations: PendingConfirmations;
   newSessionSignal: number;
   newChatSignal: number;
@@ -38,6 +39,7 @@ interface SessionAreaProps {
   onResumeSession: (sessionId: string, size: TerminalSize) => void;
   onOpenWorktree: (opener: WorktreeOpener) => void;
   onAddProject: () => void;
+  onRemoveWorktree: () => void;
   onOpenConfirmation: () => void;
   onStartAgain: (sessionId: string, kind: SessionKind, size: TerminalSize) => void;
   onDismissError: () => void;
@@ -47,8 +49,8 @@ export function SessionArea(props: SessionAreaProps) {
   const { api, router, sessions, activeSessionId, selectedWorktreeId } = props;
   const worktreeSelected = selectedWorktreeId !== null;
   const running = sessions.filter((session) => isLiveSession(session.state)).length;
-  const gate = canCreateSession(running, props.sessionCap, false, false);
-  const refusedReason = gate.allowed ? '' : gate.reason;
+  const refusal = newSessionRefusal(running, props.sessionCap, props.goneFolder !== null);
+  const pendingNote = pendingConfirmationNote(props.pendingConfirmations);
   const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
   const measureRef = useRef<HTMLDivElement>(null);
   const create = (kind: SessionKind, focusCreated = false) => {
@@ -64,7 +66,7 @@ export function SessionArea(props: SessionAreaProps) {
     props.onStartAgain(session.id, session.kind, spawnSize(measured));
   };
   const createFromShortcut = useEffectEvent((kind: SessionKind) => {
-    if (worktreeSelected && gate.allowed) create(kind);
+    if (worktreeSelected && refusal === null) create(kind);
   });
   useEffect(() => {
     if (props.newSessionSignal > 0) createFromShortcut('terminal');
@@ -79,7 +81,9 @@ export function SessionArea(props: SessionAreaProps) {
         tabs={tabs}
         activeSessionId={activeSessionId}
         worktreeSelected={worktreeSelected}
-        refusedReason={gate.allowed ? null : gate.reason}
+        folderGone={props.goneFolder !== null}
+        refusedReason={refusal}
+        pendingNote={pendingNote}
         createError={props.createError}
         menuCloseSignal={props.newSessionSignal + props.newChatSignal}
         onCreate={create}
@@ -93,12 +97,17 @@ export function SessionArea(props: SessionAreaProps) {
           {props.worktreeNote}
         </div>
       )}
+      {props.goneFolder !== null && tabs.length > 0 && (
+        <div className="placeholder-note session-worktree-note folder-gone-note" role="status">
+          <FolderGoneStatement goneFolder={props.goneFolder} actionsClassName="folder-gone-actions" onRemoveWorktree={props.onRemoveWorktree} />
+        </div>
+      )}
       <div className="session-canvas">
         <div className="terminal-frame terminal-measure" aria-hidden="true">
           <div className="terminal-host" ref={measureRef} />
         </div>
         {(!worktreeSelected || tabs.length === 0) && (
-          <SessionEmptyState hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} canCreate={gate.allowed} refusedReason={refusedReason} pendingNote={pendingConfirmationNote(props.pendingConfirmations)} onOpenConfirmation={props.onOpenConfirmation} onCreate={(kind) => create(kind, FOCUS_CREATED)} onAddProject={props.onAddProject} />
+          <SessionEmptyState hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} canCreate={refusal === null} refusedReason={refusal ?? ''} pendingNote={pendingNote} goneFolder={props.goneFolder} onOpenConfirmation={props.onOpenConfirmation} onCreate={(kind) => create(kind, FOCUS_CREATED)} onAddProject={props.onAddProject} onRemoveWorktree={props.onRemoveWorktree} />
         )}
         {sessions.map((session) => {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;
@@ -106,12 +115,12 @@ export function SessionArea(props: SessionAreaProps) {
           const tabId = sessionTabId(session.id);
           if (session.state.phase === 'refused') {
             const nextStep = refusalNextStep(session.state.refusal, props.pendingConfirmations);
-            return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} panelId={panelId} onOpenConfirmation={nextStep === 'confirm' ? props.onOpenConfirmation : undefined} onStartAgain={nextStep === 'start-again' && gate.allowed ? () => startAgain(session) : undefined} onCloseTab={() => props.onCloseSession(session.id)} />;
+            return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} panelId={panelId} onOpenConfirmation={nextStep === 'confirm' ? props.onOpenConfirmation : undefined} onStartAgain={nextStep === 'start-again' && refusal === null ? () => startAgain(session) : undefined} onCloseTab={() => props.onCloseSession(session.id)} />;
           }
           if (session.kind === 'chat') {
-            return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={session.resumable === true} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
+            return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
           }
-          return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={session.resumable === true} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
+          return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
         })}
       </div>
     </div>

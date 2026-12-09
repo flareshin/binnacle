@@ -781,7 +781,9 @@ test('a card reached only through the hook has no prompt sentence, allows once, 
   const write = { file_path: '/repos/scratch/a.txt', content: 'hello' };
   const first = query.askThroughHook('Write', write);
   await flush();
-  assert.deepEqual(latest('p2'), { kind: 'permission', id: 'p2', tool: 'Write', target: '/repos/scratch/a.txt', detail: null, input: JSON.stringify(write, null, 2), allowSession: true, resolution: null });
+  const { edit, ...card } = permissionCard(latest('p2'));
+  assert.deepEqual(card, { kind: 'permission', id: 'p2', tool: 'Write', target: '/repos/scratch/a.txt', detail: null, input: JSON.stringify(write, null, 2), allowSession: true, resolution: null });
+  assert.deepEqual(edit?.hunks, [{ replaceAll: false, lines: [{ kind: 'added', text: [{ kind: 'text', text: 'hello' }] }] }]);
   session.answerPermission('p2', 'allow_once');
   assert.deepEqual(await first.result, HOOK_ALLOWED);
 

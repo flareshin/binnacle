@@ -81,6 +81,50 @@ test('the blocked header text keeps 4.5:1 on the darkest part of its stripes, in
   }
 });
 
+test('diff line text and line numbers keep 4.5:1 on the added and deleted backgrounds and on their changed parts, in both themes', () => {
+  const tokens = colorTokens();
+  const rules = innermostRules(CSS);
+  const declared = (selector: string, property: 'color' | 'background') => {
+    const rule = rules.find((candidate) => candidate.selector === selector);
+    assert.ok(rule, `${selector} has a rule`);
+    const value = new RegExp(`\\n  ${property}: var\\(--([a-z-]+)\\);`).exec(rule.body);
+    assert.ok(value, `${selector} sets ${property} from a token`);
+    return value[1]!;
+  };
+  const pairs = [
+    ['added text', declared('.line-added', 'color'), declared('.line-added', 'background')],
+    ['added changed part', declared('.line-added', 'color'), declared('.line-added .diff-changed', 'background')],
+    ['added line number', declared('.line-added::before,\n.line-added::after', 'color'), declared('.line-added', 'background')],
+    ['deleted text', declared('.line-deleted', 'color'), declared('.line-deleted', 'background')],
+    ['deleted changed part', declared('.line-deleted', 'color'), declared('.line-deleted .diff-changed', 'background')],
+    ['deleted line number', declared('.line-deleted::before,\n.line-deleted::after', 'color'), declared('.line-deleted', 'background')],
+    ['context line number', declared('.diff-line::before,\n.diff-line::after', 'color'), declared('.diff-lines', 'background')],
+  ] as const;
+  for (const [what, text, surface] of pairs) {
+    assert.notEqual(text, 'green', what);
+    for (const theme of THEMES) {
+      const ratio = contrast(tokens.get(text)![theme], tokens.get(surface)![theme]);
+      assert.ok(ratio >= MIN_TEXT_CONTRAST, `${what}: --${text} on --${surface} (${theme}) is ${ratio.toFixed(2)}:1`);
+    }
+  }
+  assert.notEqual(declared('.line-added', 'background'), declared('.line-deleted', 'background'));
+});
+
+test('added diff lines sit on a green band and deleted ones on a red band, in both themes', () => {
+  const tokens = colorTokens();
+  const channels = (hex: string) => [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+  for (const theme of THEMES) {
+    for (const token of ['diff-added-bg', 'diff-added-mark']) {
+      const [red, green, blue] = channels(tokens.get(token)![theme]);
+      assert.ok(green! > red! && green! > blue!, `--${token} (${theme}) is green`);
+    }
+    for (const token of ['diff-deleted-bg', 'diff-deleted-mark']) {
+      const [red, green, blue] = channels(tokens.get(token)![theme]);
+      assert.ok(red! > green! && red! > blue!, `--${token} (${theme}) is red`);
+    }
+  }
+});
+
 test('the base background and the three text tokens keep the values UI-DESIGN.md measures', () => {
   const tokens = colorTokens();
   assert.deepEqual(tokens.get('bg-app'), { light: '#ffffff', dark: '#0d1119' });

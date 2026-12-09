@@ -91,7 +91,7 @@ test('real git: a worktree folder that is gone reads as such, not as a git exit 
   const box = gitSandbox();
   t.after(box.cleanup);
   const gone = path.join(box.dir, 'gone');
-  assert.deepEqual(await readGitStatus(box.git, gone), { kind: 'unknown', detail: `The folder ${gone} is not there` });
+  assert.deepEqual(await readGitStatus(box.git, gone), { kind: 'unknown', detail: 'The folder is not there' });
 });
 
 test('the panel texts: clean, counts in a fixed order, and an upstream that is absent, gone, level, ahead or behind', () => {

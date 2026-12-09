@@ -19,7 +19,7 @@ import { refusedSwitch } from './startupSwitches.ts';
 import { finderTarget, MAIN_LOG_NAME } from './finderPlaces.ts';
 import { ArtifactReader } from './artifacts.ts';
 import { electronArtifactPainter } from './artifactRenderElectron.ts';
-import { DiffReader } from './diff.ts';
+import { DiffReader, showDiffFileInFinder } from './diff.ts';
 import { oneReadAtATime, readWorktreeFiles } from './worktreeFiles.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
@@ -40,7 +40,7 @@ import { gatedReposFile, readGatedRegistry } from './gatedRegistry.ts';
 import { detectKeel, execSetupCommand, INSTALL_SCRIPT_NAME, keelCheckoutDir, KeelSetup, UPDATE_SCRIPT_NAME } from './keelSetup.ts';
 import { checkKeelUpdate, KEEL_UPDATE_RECHECK_MS } from './keelUpdate.ts';
 import { KEEL_README_COMMANDS } from '../shared/keelSetup.ts';
-import { gitRunnerFor } from './git.ts';
+import { folderPresence, gitRunnerFor } from './git.ts';
 import { readGitStatus } from './gitStatus.ts';
 import { registerIpc, type IpcMainLike } from './ipcHandlers.ts';
 import { createFileLogger, type Logger } from './log.ts';
@@ -201,7 +201,7 @@ async function startServices(
     liveChatItems: () => sessions.views().filter((view) => view.kind === 'chat' && sessions.isRunning(view.id)).map((view) => sessions.chatItems(view.id)),
     setBadge: (text) => app.dock?.setBadge(text),
   });
-  const projects = new ProjectRegistry();
+  const projects = new ProjectRegistry(folderPresence);
   const waitingNotices = new WaitingNotices();
   const verdictNotices = new VerdictNotices();
   const keelUpdateNotices = new KeelUpdateNotices();
@@ -294,6 +294,7 @@ async function startServices(
     log,
     notifyChanged,
   });
+  const openInMacOs = ([file, ...args]: readonly string[]) => execSetupCommand(file ?? '', args, runtime.spawnEnv);
   const controller: AppController = new AppController({
     isPackaged: app.isPackaged,
     runtime,
@@ -312,7 +313,7 @@ async function startServices(
     askOwner: (options) => askOwner(currentWindow(), options, log),
     applyTheme,
     savedSessions: restoresSessions ? sdkSavedSessions : null,
-    openInMacOs: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),
+    openInMacOs,
   });
   await controller.restoreProjects();
   await controller.restoreSessions();
@@ -343,6 +344,7 @@ async function startServices(
     const mainWorktree = location.project.worktrees.find((worktree) => worktree.path === location.project.root);
     return { worktreePath: location.worktree.path, projectRoot: location.project.root, mainBranch: mainWorktree?.branch ?? null, recordedBase: appState.worktreeBase(location.worktree.path) };
   });
+  const showDiffFile = (worktreeId: string, file: string) => showDiffFileInFinder(diff, { open: openInMacOs, log }, worktreeId, file);
   const titles = new WorktreeTitleReader({
     latestSessionTitle: sdkLatestSessionTitle,
     worktrees: () => projects.views().flatMap((project) => project.worktrees),
@@ -355,7 +357,7 @@ async function startServices(
   currentWindow()?.on('closed', () => painter.stop());
   const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId), undefined, { painter });
   const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
-  return { runtime, controller, sessions, gate, diff, worktreeFiles, artifacts, titles, smokeOutput, updates, flushState: () => appState.flush(), stopPainter: () => painter.stop() };
+  return { runtime, controller, sessions, gate, diff, showDiffFileInFinder: showDiffFile, worktreeFiles, artifacts, titles, smokeOutput, updates, flushState: () => appState.flush(), stopPainter: () => painter.stop() };
 }
 
 async function startUpdates(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, automatic: () => boolean): Promise<UpdateControls> {

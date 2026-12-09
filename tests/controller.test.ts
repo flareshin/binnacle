@@ -19,6 +19,7 @@ import { installKeelFixture, type KeelInstall } from './helpers/keelFixture.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
 import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
 import { AppStateStore, openTabsIn } from '../src/main/appStateStore.ts';
+import { folderPresence } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { SessionManager } from '../src/main/sessionManager.ts';
@@ -149,7 +150,7 @@ function controllerFor(
       loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} },
       spawnEnv,
     },
-    projects: new ProjectRegistry(),
+    projects: new ProjectRegistry(folderPresence),
     projectStore: new ProjectStore(dataDir),
     appState,
     sessions,
@@ -288,7 +289,7 @@ test('a project whose folder is gone says so in the New worktree sheet instead o
   const added = await controller.addProjectFrom(repo);
   assert.ok(added.ok);
   rmSync(repo, { recursive: true, force: true });
-  assert.deepEqual(await controller.listBases(added.project.id), { ok: false, error: `The folder ${repo} is not there` });
+  assert.deepEqual(await controller.listBases(added.project.id), { ok: false, error: 'The folder is not there' });
 });
 
 test('a re-read on focus lists a worktree made outside binnacle, at most once per interval', async (t) => {
@@ -369,6 +370,23 @@ test('a worktree moved outside binnacle keeps its row and its live session, mark
   assert.deepEqual(sessions.views(), []);
 });
 
+test('a worktree folder deleted outside binnacle is marked folder gone at the next re-read on window focus, and the window is told', async (t) => {
+  const { box, controller, changeNotices } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  rmSync(created.path, { recursive: true, force: true });
+  const noticesBefore = changeNotices.count;
+
+  await controller.rereadProjects('window_focus');
+  const row = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path);
+  assert.equal(row?.folderGone, true);
+  assert.equal(row?.unlisted, undefined);
+  assert.equal(changeNotices.count, noticesBefore + 1);
+});
+
 test('creating another worktree drops a moved worktree whose session ended, and closes its tabs and forgets its base like a re-read does', async (t) => {
   const { box, controller, sessions, ptys, appState } = controllerFor(t);
   const repo = box.initRepo('web-app');
@@ -426,7 +444,7 @@ test('a failed re-read keeps the worktrees, their tabs and their saved records, 
 
   await controller.rereadProjects('window_focus');
   const project = controller.snapshot().projects[0]!;
-  assert.equal(project.problem, `The folder ${repo} is not there`);
+  assert.equal(project.problem, 'The folder is not there');
   assert.deepEqual(project.worktrees.map((worktree) => worktree.id), worktreeIds);
   assert.deepEqual(killed, []);
   assert.deepEqual(sessions.views().map((view) => view.id), [started.session.id]);
@@ -479,6 +497,16 @@ test('a collapsed project is kept by its root, reaches the snapshot, and is forg
   assert.equal(controller.setProjectCollapsed('p999', true), false);
   await controller.removeProject(added.project.id);
   assert.deepEqual(appState.state().collapsedProjects, []);
+});
+
+test('the dragged diff drawer height is stored and reaches the snapshot, so the next launch starts at it', (t) => {
+  const { controller, appState } = controllerFor(t);
+  assert.equal(controller.snapshot().diffDrawerHeight, null);
+  assert.equal(controller.setDiffDrawerHeight(480), true);
+  assert.equal(controller.snapshot().diffDrawerHeight, 480);
+  const reloaded = new AppStateStore(path.dirname(appState.file));
+  reloaded.load();
+  assert.equal(reloaded.state().diffDrawerHeight, 480);
 });
 
 test('the settings sources include CLAUDE_CONFIG_DIR when the spawn env sets it', (t) => {
@@ -1101,6 +1129,41 @@ test('opening a worktree runs the fixed open command on the path main holds, and
   assert.equal(openedInMacOs.length, 2);
   macOsOpen.exitCode = 1;
   assert.deepEqual(await controller.openWorktree(worktree.id, 'finder'), { ok: false, error: OPEN_FAILED_ERROR });
+});
+
+test('opening a worktree whose folder is gone says the folder is not there instead of a macOS failure', async (t) => {
+  const { box, controller, macOsOpen } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  rmSync(created.path, { recursive: true, force: true });
+  macOsOpen.exitCode = 1;
+  assert.deepEqual(await controller.openWorktree(worktree.id, 'terminal'), { ok: false, error: 'The folder is not there' });
+});
+
+test('a start or a resume in a worktree whose folder is gone is refused with the folder text before anything spawns, even before a re-read marks it', async (t) => {
+  const { box, controller, sessions, appState, saved, ptys } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: worktree.path, kind: 'terminal', label: 'Agent terminal 1' });
+  saved.ids.add(SAVED_ID);
+  await controller.restoreSessions();
+  assert.equal(sessions.views().find((view) => view.id === SAVED_ID)?.resumable, true);
+  rmSync(created.path, { recursive: true, force: true });
+  assert.equal(controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.id === worktree.id)?.folderGone, undefined);
+
+  assert.deepEqual(await controller.createSession(worktree.id, 80, 24), { ok: false, error: 'The folder is not there' });
+  assert.deepEqual(await controller.createChat(worktree.id), { ok: false, error: 'The folder is not there' });
+  assert.deepEqual(await controller.resumeSession(SAVED_ID, 80, 24), { ok: false, error: 'The folder is not there' });
+  assert.equal(ptys.length, 0);
+  assert.deepEqual(sessions.views().map((view) => view.id), [SAVED_ID]);
+  assert.equal(sessions.runningCount(), 0);
 });
 
 test('saved preferences persist, apply the theme and tell the renderer; a change to one field keeps the others', (t) => {

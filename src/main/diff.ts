@@ -1,12 +1,30 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { changeCounts, DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, patchLineKinds, type DiffFile, type DiffSummary, type FileDiff } from '../shared/diff.ts';
-import { hasDotOrEmptyPart } from './artifactFile.ts';
+import {
+  changeCounts,
+  DIFF_FULL_LINE_CEILING,
+  DIFF_LINE_CAP,
+  patchLineKinds,
+  UNTRACKED_DIFF_MAX_BYTES,
+  untrackedPatchLines,
+  type DiffFile,
+  type DiffSummary,
+  type FileDiff,
+  type ShowInFinderResult,
+} from '../shared/diff.ts';
+import { hasDotOrEmptyPart, readWholeText } from './artifactFile.ts';
 import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
+import type { CommandRun } from './keelSetup.ts';
+import type { Logger } from './log.ts';
+import { openWorktreeCommand } from './openWorktree.ts';
 import { DEFAULT_BRANCHES, fullBaseRef, gitFailureText, listBaseBranches } from './worktreeOps.ts';
 
 const ORIGIN_PREFIX = 'origin/';
 const NOT_LISTED = 'This file is not in the last diff list; refresh the diff';
+const NESTED_REPOSITORY = 'This is a folder git does not go into (a repository of its own), so it has no lines to show.';
+const UNTRACKED_TOO_LARGE = `The file is larger than ${UNTRACKED_DIFF_MAX_BYTES / (1024 * 1024)} MB; binnacle shows a new file's lines up to that size.`;
+export const FILE_NOT_ON_DISK = 'The file is not on disk (it was deleted), so Finder has nothing to show.';
+export const FINDER_FAILED = 'macOS could not show the file in Finder';
 
 export interface DiffTarget {
   worktreePath: string;
@@ -46,7 +64,7 @@ export class DiffReader {
     if (!status.ok) return { kind: 'failed', base, error: gitFailureText('git status failed', status) };
 
     const tracked = await Promise.all(parseNumstatZ(numstat.stdout).map((entry) => withBodyStamp(target.worktreePath, entry)));
-    const untracked = untrackedPaths(status.stdout).map(untrackedFile);
+    const untracked = await Promise.all(untrackedPaths(status.stdout).map((path) => withBodyStamp(target.worktreePath, untrackedEntry(path))));
     const files = [...inNaturalPathOrder(tracked), ...inNaturalPathOrder(untracked)];
     this.#listed.set(worktreeId, { base, files: new Map(files.map((file) => [file.path, file])) });
     const added = files.reduce((sum, file) => sum + file.added, 0);
@@ -59,17 +77,59 @@ export class DiffReader {
     const file = listed?.files.get(path);
     const target = this.#target(worktreeId);
     if (!listed || !file || target === null) return { kind: 'failed', path, error: NOT_LISTED };
-    if (file.change === 'untracked') return { kind: 'untracked', path };
+    if (file.change === 'untracked') return untrackedDiff(target.worktreePath, path, full);
     if (file.binary) return { kind: 'binary', path };
 
     const patch = await this.#git('diffFile', target.worktreePath, { base: listed.base, file: path });
     if (!patch.ok) return { kind: 'failed', path, error: diffFailure(patch) };
-    const lines = patchLines(patch.stdout);
-    const cap = full ? DIFF_FULL_LINE_CEILING : DIFF_LINE_CAP;
-    if (lines.length <= cap) return { kind: 'lines', path, lines, totalLines: lines.length, limit: null, notShown: { added: 0, deleted: 0 } };
-    const notShown = changeCounts(patchLineKinds(lines).slice(cap));
-    return { kind: 'lines', path, lines: lines.slice(0, cap), totalLines: lines.length, limit: full ? 'ceiling' : 'preview', notShown };
+    return cappedDiff(path, patchLines(patch.stdout), full);
   }
+
+  listedFilePath(worktreeId: string, path: string): string | null {
+    const target = this.#target(worktreeId);
+    if (target === null || !this.#listed.get(worktreeId)?.files.has(path) || hasDotOrEmptyPart(path)) return null;
+    return join(target.worktreePath, path);
+  }
+}
+
+export interface FinderReveal {
+  open: (argv: readonly string[]) => Promise<CommandRun>;
+  log: Logger;
+}
+
+export async function showDiffFileInFinder(reader: Pick<DiffReader, 'listedFilePath'>, reveal: FinderReveal, worktreeId: string, path: string): Promise<ShowInFinderResult> {
+  const file = reader.listedFilePath(worktreeId, path);
+  const command = file === null ? null : openWorktreeCommand('finder', file);
+  if (file === null || command === null) return { ok: false, error: NOT_LISTED };
+  if (!(await isOnDisk(file))) return { ok: false, error: FILE_NOT_ON_DISK };
+  const run = await reveal.open(command);
+  reveal.log('diff.shown_in_finder', { worktreeId, exitCode: run.exitCode, failure: run.failure ?? null });
+  return run.exitCode === 0 ? { ok: true } : { ok: false, error: FINDER_FAILED };
+}
+
+async function isOnDisk(file: string): Promise<boolean> {
+  try {
+    await lstat(file);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return false;
+    throw error;
+  }
+}
+
+async function untrackedDiff(worktreePath: string, path: string, full: boolean): Promise<FileDiff> {
+  if (path.endsWith('/')) return { kind: 'refused', path, reason: NESTED_REPOSITORY };
+  const read = await readWholeText(worktreePath, path, { maxBytes: UNTRACKED_DIFF_MAX_BYTES, tooLarge: UNTRACKED_TOO_LARGE });
+  if (read.kind === 'refused') return { kind: 'refused', path, reason: read.reason };
+  if (read.kind === 'failed') return { kind: 'failed', path, error: read.error };
+  return cappedDiff(path, untrackedPatchLines(read.text), full);
+}
+
+function cappedDiff(path: string, lines: string[], full: boolean): FileDiff {
+  const cap = full ? DIFF_FULL_LINE_CEILING : DIFF_LINE_CAP;
+  if (lines.length <= cap) return { kind: 'lines', path, lines, totalLines: lines.length, limit: null, notShown: { added: 0, deleted: 0 } };
+  const notShown = changeCounts(patchLineKinds(lines).slice(cap));
+  return { kind: 'lines', path, lines: lines.slice(0, cap), totalLines: lines.length, limit: full ? 'ceiling' : 'preview', notShown };
 }
 
 export async function integrationBase(git: GitRunner, projectRoot: string, mainBranch: string | null): Promise<IntegrationBase> {
@@ -115,8 +175,8 @@ export function untrackedPaths(porcelainZ: string): string[] {
   return paths;
 }
 
-function untrackedFile(path: string): DiffFile {
-  return { path, change: 'untracked', added: 0, deleted: 0, binary: false, bodyStamp: null };
+function untrackedEntry(path: string): NumstatEntry {
+  return { path, change: 'untracked', added: 0, deleted: 0, binary: false };
 }
 
 export const UNSTAMPED_PATH = 'no stat: path not inside the worktree';

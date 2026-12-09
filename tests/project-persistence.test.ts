@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import type { GitCommandName, GitResult } from '../src/main/git.ts';
+import { folderPresence, type GitCommandName, type GitResult } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore, parseProjectRoots } from '../src/main/projectStore.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
@@ -42,21 +42,21 @@ test('projects survive a restart through the store, and a vanished repo is kept 
   const repo = box.initRepo('web-app');
   const dir = tempDir(t);
 
-  const first = new ProjectRegistry();
+  const first = new ProjectRegistry(folderPresence);
   const added = await first.addFromFolder(repo, box.git);
   assert.ok(added.ok);
   new ProjectStore(dir).save(first.roots());
 
   const loaded = new ProjectStore(dir).load();
   assert.ok(loaded.ok);
-  const second = new ProjectRegistry();
+  const second = new ProjectRegistry(folderPresence);
   const plain = path.join(box.dir, 'plain');
   mkdirSync(plain);
   for (const root of [...loaded.roots, path.join(box.dir, 'gone'), plain]) await second.restore(root, box.git);
   const views = second.views();
   assert.deepEqual(views.map((view) => [view.root, view.problem, view.worktrees.length]), [
     [repo, null, 1],
-    [path.join(box.dir, 'gone'), `The folder ${path.join(box.dir, 'gone')} is not there`, 0],
+    [path.join(box.dir, 'gone'), 'The folder is not there', 0],
     [plain, 'Not a git repository', 0],
   ]);
 });
@@ -65,12 +65,48 @@ test('a re-read of a project whose folder went away keeps its worktrees and says
   const box = gitSandbox();
   t.after(box.cleanup);
   const repo = box.initRepo('web-app');
-  const registry = new ProjectRegistry();
+  const registry = new ProjectRegistry(folderPresence);
   const added = await registry.addFromFolder(repo, box.git);
   assert.ok(added.ok);
   rmSync(repo, { recursive: true, force: true });
   assert.equal(await registry.refresh(added.project.id, box.git), false);
-  assert.deepEqual(registry.views().map((view) => [view.problem, view.worktrees.map((worktree) => worktree.id)]), [[`The folder ${repo} is not there`, added.project.worktrees.map((worktree) => worktree.id)]]);
+  assert.deepEqual(registry.views().map((view) => [view.problem, view.worktrees.map((worktree) => worktree.id)]), [['The folder is not there', added.project.worktrees.map((worktree) => worktree.id)]]);
+  assert.equal(registry.views()[0]!.worktrees[0]!.folderGone, true);
+});
+
+test('a worktree whose folder is not there is marked folder gone at each read, and the mark leaves once the folder is back', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  const feat = path.join(box.dir, 'web-app-feat');
+  box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', 'feat', feat);
+  const registry = new ProjectRegistry(folderPresence);
+  const added = await registry.addFromFolder(repo, box.git);
+  assert.ok(added.ok);
+  const marks = () => registry.views()[0]!.worktrees.map((worktree) => [worktree.path, worktree.folderGone ?? false, worktree.unlisted ?? false]);
+  assert.deepEqual(marks(), [[repo, false, false], [feat, false, false]]);
+
+  rmSync(feat, { recursive: true, force: true });
+  assert.equal(await registry.refresh(added.project.id, box.git), true);
+  assert.deepEqual(marks(), [[repo, false, false], [feat, true, false]]);
+
+  mkdirSync(feat);
+  await registry.refresh(added.project.id, box.git);
+  assert.deepEqual(marks(), [[repo, false, false], [feat, false, false]]);
+});
+
+test('a row git no longer lists whose folder is also gone carries both marks, and a folder that cannot be read is not called gone', async () => {
+  const presence = new Map<string, 'folder' | 'gone' | 'unreadable'>([['/repos/a', 'folder'], ['/repos/a-feat', 'gone'], ['/repos/a-locked', 'unreadable']]);
+  const registry = new ProjectRegistry((folder) => presence.get(folder) ?? 'folder');
+  let listing = 'worktree /repos/a\n\nworktree /repos/a-feat\nbranch refs/heads/feat\n\nworktree /repos/a-locked\nbranch refs/heads/locked\n\n';
+  const git = async (name: GitCommandName): Promise<GitResult> => (name === 'showToplevel' ? { ok: true, stdout: '/repos/a\n' } : { ok: true, stdout: listing });
+  const added = await registry.addFromFolder('/repos/a', git);
+  assert.ok(added.ok);
+  assert.deepEqual(added.project.worktrees.map((worktree) => worktree.folderGone ?? false), [false, true, false]);
+
+  listing = 'worktree /repos/a\n\n';
+  await registry.refresh(added.project.id, git, () => true);
+  assert.deepEqual(registry.views()[0]!.worktrees.map((worktree) => [worktree.path, worktree.unlisted ?? false, worktree.folderGone ?? false]), [['/repos/a', false, false], ['/repos/a-feat', true, true], ['/repos/a-locked', true, false]]);
 });
 
 function fakeGit(responses: Partial<Record<GitCommandName, GitResult>>) {
@@ -85,7 +121,7 @@ test('a re-read keeps "Not a git repository" for a folder that is no repository,
   const repo = box.initRepo('outer');
   const inner = path.join(repo, 'inner');
   mkdirSync(inner);
-  const registry = new ProjectRegistry();
+  const registry = new ProjectRegistry(folderPresence);
   const restoredPlain = await registry.restore(plain, box.git);
   const restoredInner = await registry.restore(inner, box.git);
   assert.equal(await registry.refresh(restoredPlain.id, box.git), false);
@@ -94,7 +130,7 @@ test('a re-read keeps "Not a git repository" for a folder that is no repository,
 });
 
 test('two re-reads that overlap give a new worktree one id: ids are matched after the slower read returns', async () => {
-  const registry = new ProjectRegistry();
+  const registry = new ProjectRegistry(() => 'folder');
   let listing = 'worktree /repos/a\n\n';
   const pending: Array<() => void> = [];
   let holdNext = false;
@@ -118,7 +154,7 @@ test('two re-reads that overlap give a new worktree one id: ids are matched afte
 });
 
 test('refreshing keeps worktree ids by path and removing a project drops only it', async () => {
-  const registry = new ProjectRegistry();
+  const registry = new ProjectRegistry(() => 'folder');
   let listing = 'worktree /repos/a\n\n';
   const git = async (name: GitCommandName) =>
     name === 'showToplevel' ? ({ ok: true, stdout: '/repos/a\n' } as const) : ({ ok: true, stdout: listing } as const);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_ARTIFACT_FILTER_CHARS, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactTextFormat } from '../../shared/artifacts.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
+import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { useMarkdownDrawing } from '../chat/markdownDrawing.ts';
 import { MarkdownTree } from '../chat/MarkdownView.tsx';
 import {
@@ -12,6 +13,7 @@ import {
   EMPTY_ARTIFACTS_TEXT,
   LatestRequest,
   listFilterFor,
+  matchingFilesText,
   modifiedTip,
   moreArtifactsText,
   nameParts,
@@ -32,6 +34,7 @@ interface ArtifactsPanelProps {
   api: BinnacleApi;
   worktreeId: string | null;
   worktreeName: string | null;
+  folderGone: boolean;
   openName: string | null;
   onOpenName: (name: string | null) => void;
   filter: string;
@@ -39,7 +42,7 @@ interface ArtifactsPanelProps {
   onClose?: () => void;
 }
 
-export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpenName, filter, onFilter, onClose }: ArtifactsPanelProps) {
+export function ArtifactsPanel({ api, worktreeId, worktreeName, folderGone, openName, onOpenName, filter, onFilter, onClose }: ArtifactsPanelProps) {
   const [list, setList] = useState<ArtifactList | null>(null);
   const [content, setContent] = useState<ArtifactContent | null>(null);
   const [focusName, setFocusName] = useState<string | null>(null);
@@ -134,6 +137,7 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
     <ArtifactsView
       worktreeId={worktreeId}
       worktreeName={worktreeName}
+      folderGone={folderGone}
       list={list}
       filter={filter}
       onFilter={changeFilter}
@@ -156,6 +160,7 @@ export function ArtifactsPanel({ api, worktreeId, worktreeName, openName, onOpen
 interface ArtifactsViewProps {
   worktreeId: string | null;
   worktreeName: string | null;
+  folderGone?: boolean;
   list: ArtifactList | null;
   filter: string;
   onFilter: (text: string) => void;
@@ -188,6 +193,8 @@ export function ArtifactsView(props: ArtifactsViewProps) {
       </div>
       {worktreeId === null ? (
         <div className="placeholder-note">Select a worktree</div>
+      ) : props.folderGone ? (
+        <div className="placeholder-note">{FOLDER_GONE_TEXT}</div>
       ) : openName === null ? (
         <ArtifactListView list={list} filter={props.filter} onFilter={props.onFilter} now={props.now} focusName={props.focusName} onOpen={props.onOpen} onRefresh={props.onRefresh} onFocused={props.onFocused} />
       ) : (
@@ -256,6 +263,11 @@ function ArtifactListView({ list, filter, onFilter, now, focusName, onOpen, onRe
           Refresh
         </button>
       </div>
+      {list?.kind === 'read' && list.filter !== '' && items.length > 0 && (
+        <div className="gp-detail artifact-count" role="status">
+          {matchingFilesText(items.length, list.more)}
+        </div>
+      )}
       {list === null && <div className="placeholder-note">{READING_TEXT}</div>}
       {list?.kind === 'failed' && <ListFailure error={list.error} />}
       {list?.kind === 'read' && items.length === 0 && <div className="placeholder-note">{list.filter === '' ? EMPTY_ARTIFACTS_TEXT : noMatchingArtifactsText(list.filter)}</div>}

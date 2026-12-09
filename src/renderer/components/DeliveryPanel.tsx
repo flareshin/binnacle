@@ -1,6 +1,7 @@
 import { EMPTY_DELIVERY, type AgentRun, type PlanStep, type SessionDelivery } from '../../shared/delivery.ts';
 import type { GateView, QueueEntry } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
+import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import {
   agentCostume,
   agentDetail,
@@ -26,6 +27,7 @@ const CHAT_ONLY_NOTE = 'Plan and agents are read from chat sessions only.';
 interface DeliveryPanelProps {
   worktreeId: string | null;
   worktreeName: string | null;
+  folderGone?: boolean;
   view: GateView | null;
   sessions: SessionView[];
   activeSessionId: string | null;
@@ -53,7 +55,7 @@ export function DeliveryPanel(props: DeliveryPanelProps) {
         <div className="placeholder-note">Select a worktree</div>
       ) : (
         <>
-          <Stages strip={deliveryStages(props.view)} />
+          {props.folderGone ? <div className="placeholder-note">{FOLDER_GONE_TEXT}</div> : <Stages strip={deliveryStages(props.view)} />}
           <NeedsYou rows={needsYou(worktreeId, sessions, props.queue)} onJumpToSession={props.onJumpToSession} onOpenApproval={props.onOpenApproval} />
           <Sessions sessions={sessions} deliveries={deliveries} onJumpToSession={props.onJumpToSession} />
           {activeSession !== null && <SessionWork session={activeSession} delivery={deliveries[activeSession.id] ?? EMPTY_DELIVERY} />}

@@ -6,6 +6,7 @@ import type {
   GateBadge,
   TrustTier,
 } from '../../shared/types.ts';
+import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 
 export const GATE_BADGE_CODES: Record<GateBadge, string> = {
   unknown: '??',
@@ -187,6 +188,56 @@ export function canCreateSession(
   }
   if (runningSessions >= cap) return { allowed: false, reason: `${runningSessions}/${cap} running` };
   return { allowed: true };
+}
+
+export function newSessionRefusal(runningSessions: number, cap: number, folderGone: boolean): string | null {
+  if (folderGone) return FOLDER_GONE_TEXT;
+  const gate = canCreateSession(runningSessions, cap, false, false);
+  return gate.allowed ? null : gate.reason;
+}
+
+export function resumeOffered(resumable: boolean | undefined, folderGone: boolean): boolean {
+  return resumable === true && !folderGone;
+}
+
+export interface GoneFolder {
+  path: string;
+  removable: boolean;
+}
+
+export function goneFolderOf(projects: readonly ProjectView[], worktreeId: string | null): GoneFolder | null {
+  for (const project of projects) {
+    const worktree = project.worktrees.find((candidate) => candidate.id === worktreeId);
+    if (worktree === undefined) continue;
+    if (worktree.folderGone !== true) return null;
+    return { path: worktree.path, removable: worktree.path !== project.root && worktree.unlisted !== true };
+  }
+  return null;
+}
+
+export const COLLAPSED_WAITING_TEXT = 'a worktree in this project waits for your input';
+const HOLDS_SELECTION_TEXT = 'holds the selected worktree';
+
+export function projectToggleLabel(name: string, waiting: boolean, selectedWorktreeName: string | null): string {
+  return [name, ...(waiting ? [COLLAPSED_WAITING_TEXT] : []), ...(selectedWorktreeName === null ? [] : [`${HOLDS_SELECTION_TEXT} ${selectedWorktreeName}`])].join(', ');
+}
+
+export function projectRailMarker(name: string): string {
+  return [...name].slice(0, 2).join('');
+}
+
+export interface CollapsedProjectMarks {
+  waiting: boolean;
+  selectedWorktree: WorktreeView | null;
+}
+
+export function collapsedProjectMarks(project: ProjectView, sessions: readonly SessionView[], selectedWorktreeId: string | null): CollapsedProjectMarks {
+  const worktreeIds = new Set(project.worktrees.map((worktree) => worktree.id));
+  const states = sessions.filter((session) => worktreeIds.has(session.worktreeId)).map((session) => session.state);
+  return {
+    waiting: worktreeActivityMark(states).mark === '●',
+    selectedWorktree: project.worktrees.find((worktree) => worktree.id === selectedWorktreeId) ?? null,
+  };
 }
 
 export function hasChangedDataDir(entries: readonly DataDirEntry[]): boolean {

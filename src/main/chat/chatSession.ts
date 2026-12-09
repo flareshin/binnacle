@@ -8,7 +8,7 @@ import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { hideSecrets } from '../ownerConfirm.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
-import { assistantParts, chatCommands, commandNames, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
+import { assistantParts, chatCommands, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuery.ts';
 import { DeliveryTracker } from './deliveryTracker.ts';
@@ -488,7 +488,8 @@ export class ChatSession {
       return Promise.resolve({ behavior: 'allow' });
     }
     const itemId = this.#newId('p');
-    this.#upsert({ kind: 'permission', id: itemId, tool, target, detail: ask.title, input: permissionInputPreview(input), allowSession: sessionKey !== null, resolution: null });
+    const edit = fileEditFrom(tool, input);
+    this.#upsert({ kind: 'permission', id: itemId, tool, target, detail: ask.title, input: permissionInputPreview(input), ...(edit !== null && { edit }), allowSession: sessionKey !== null, resolution: null });
     return this.#openCard({ kind: 'permission', itemId, sessionKey, call, waiters: new Set() }, ask.signal);
   }
 

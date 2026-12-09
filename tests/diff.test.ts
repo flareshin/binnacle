@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { compareNaturally, DiffReader, integrationBase, parseNumstatZ, UNSTAMPED_PATH, untrackedPaths, withBodyStamp } from '../src/main/diff.ts';
-import { DIFF_FULL_LINE_CEILING, DIFF_LINE_CAP, diffHeaderText, diffLimitText, emptyDiffText, listedFileChanged, patchLineKinds, withoutFileHeader, type DiffSummary } from '../src/shared/diff.ts';
+import { ARTIFACT_REFUSALS } from '../src/main/artifactFile.ts';
+import { compareNaturally, DiffReader, FILE_NOT_ON_DISK, FINDER_FAILED, integrationBase, parseNumstatZ, showDiffFileInFinder, UNSTAMPED_PATH, untrackedPaths, withBodyStamp } from '../src/main/diff.ts';
+import {
+  CHANGED_PART_MAX_LINE_CHARS,
+  changedParts,
+  DIFF_FULL_LINE_CEILING,
+  DIFF_LINE_CAP,
+  diffHeaderText,
+  diffLimitText,
+  emptyDiffText,
+  listedFileChanged,
+  NO_NEWLINE_MARKER,
+  patchLineKinds,
+  patchRows,
+  UNTRACKED_DIFF_MAX_BYTES,
+  untrackedPatchLines,
+  withoutFileHeader,
+  type DiffSummary,
+} from '../src/shared/diff.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
@@ -16,13 +33,13 @@ const STAT_STAMP = /^\d+:\d+:\d+$/;
 function withoutStamps(summary: DiffSummary): unknown {
   if (summary.kind !== 'read') return summary;
   for (const file of summary.files) {
-    if (file.change === 'diffed' && !file.binary) assert.match(file.bodyStamp ?? '', STAT_STAMP, `${file.path} carries a stat stamp`);
+    if (!file.binary) assert.match(file.bodyStamp ?? '', STAT_STAMP, `${file.path} carries a stat stamp`);
     else assert.equal(file.bodyStamp, null, `${file.path} has no body to stamp`);
   }
   return { ...summary, files: summary.files.map(({ bodyStamp: _stamp, ...file }) => file) };
 }
 
-test('a repo without a remote diffs against its local main, listing tracked changes with counts and untracked files by name', async (t) => {
+test('a repo without a remote diffs against its local main, listing tracked changes with counts and untracked files by name with their content', async (t) => {
   const box = gitSandbox();
   t.after(box.cleanup);
   const repo = box.initRepo('solo');
@@ -46,7 +63,7 @@ test('a repo without a remote diffs against its local main, listing tracked chan
   const file = await reader.file('w1', 'README.md', false);
   assert.equal(file.kind, 'lines');
   assert.ok(file.kind === 'lines' && file.lines.includes('+changed'));
-  assert.deepEqual(await reader.file('w1', 'notes.txt', false), { kind: 'untracked', path: 'notes.txt' });
+  assert.deepEqual(await reader.file('w1', 'notes.txt', false), { kind: 'lines', path: 'notes.txt', lines: ['@@ -0,0 +1 @@', '+new'], totalLines: 2, limit: null, notShown: { added: 0, deleted: 0 } });
 });
 
 test('a staged binary file is listed as binary and its diff is the binary line, not bytes', async (t) => {
@@ -115,7 +132,7 @@ test('the diff of a worktree whose folder is gone says the folder is not there',
   t.after(box.cleanup);
   const repo = box.initRepo('present');
   const gone = path.join(box.dir, 'gone');
-  assert.deepEqual(await readerFor(box, gone, repo).summary('w1'), { kind: 'failed', base: 'refs/heads/main', error: `The folder ${gone} is not there` });
+  assert.deepEqual(await readerFor(box, gone, repo).summary('w1'), { kind: 'failed', base: 'refs/heads/main', error: 'The folder is not there' });
 });
 
 test('a worktree with no merge base is a failure with git\'s reason, never the empty diff', async (t) => {
@@ -363,4 +380,209 @@ test('the diff header counts untracked files apart, since their lines are not in
   const file = (path: string, change: string) => ({ path, added: 0, deleted: 0, binary: false, change });
   assert.equal(diffHeaderText({ kind: 'read', base: 'refs/remotes/origin/main', added: 2, deleted: 1, files: [file('a', 'modified'), file('b', 'untracked'), file('c', 'untracked')] } as never), 'DIFF vs origin/main · 3 files +2 −1 · 2 untracked, lines not counted');
   assert.equal(diffHeaderText({ kind: 'read', base: 'refs/heads/main', added: 2, deleted: 1, files: [file('a', 'modified')] } as never), 'DIFF vs main · 1 file +2 −1');
+});
+
+function numberedFile(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `line ${index + 1}`);
+}
+
+test('line numbers match where each line sits in the old and new file, across hunks, past the 2000-line cut and after a missing final newline', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('numbers');
+  const oldLines = numberedFile(3000);
+  box.commitFile(repo, 'numbered.txt', `${oldLines.join('\n')}\n`);
+  const newLines = oldLines.flatMap((line, index) => {
+    const number = index + 1;
+    if (number === 5) return ['line 5 changed'];
+    if (number >= 1000 && number < 2200) return [`rewritten ${number}`];
+    if (number >= 2500 && number <= 2502) return [];
+    if (number === 100) return [line, 'inserted a', 'inserted b', 'inserted c'];
+    return [line];
+  });
+  writeFileSync(path.join(repo, 'numbered.txt'), newLines.join('\n'));
+  const reader = readerFor(box, repo);
+  await reader.summary('w1');
+
+  const full = await reader.file('w1', 'numbered.txt', true);
+  assert.ok(full.kind === 'lines' && full.limit === null);
+  const { rows } = patchRows(full.lines);
+  assert.ok(rows.length > DIFF_LINE_CAP, `the full view holds ${rows.length} lines`);
+  assert.ok(rows.filter((row) => row.kind === 'hunk').length >= 4, 'several hunks');
+  const oldNumberOf = (text: string) => Number(/^line (\d+)$/.exec(text)?.[1] ?? Number.NaN);
+  const newNumberOf = (text: string) => newLines.indexOf(text) + 1;
+  for (const [index, row] of rows.entries()) {
+    const text = row.text.slice(1);
+    if (row.kind === 'context') assert.deepEqual([row.oldNumber, row.newNumber], [oldNumberOf(text), newNumberOf(text)], `row ${index}: ${row.text}`);
+    if (row.kind === 'deleted') assert.deepEqual([row.oldNumber, row.newNumber], [oldNumberOf(text), null], `row ${index}: ${row.text}`);
+    if (row.kind === 'added') assert.deepEqual([row.oldNumber, row.newNumber], [null, newNumberOf(text)], `row ${index}: ${row.text}`);
+    if (row.kind === 'hunk' || row.kind === 'note') assert.deepEqual([row.oldNumber, row.newNumber], [null, null], `row ${index}: ${row.text}`);
+  }
+  assert.deepEqual(rows.at(-1), { text: NO_NEWLINE_MARKER, kind: 'note', oldNumber: null, newNumber: null, changed: null });
+  assert.deepEqual(rows.at(-2)!.newNumber, newLines.length);
+  const pastCut = rows.slice(DIFF_LINE_CAP).find((row) => row.kind === 'added');
+  assert.ok(pastCut && pastCut.newNumber === newNumberOf(pastCut.text.slice(1)));
+
+  const preview = await reader.file('w1', 'numbered.txt', false);
+  assert.ok(preview.kind === 'lines' && preview.limit === 'preview');
+  const numbersOf = (shown: typeof rows) => shown.map(({ text, oldNumber, newNumber }) => ({ text, oldNumber, newNumber }));
+  const previewRows = patchRows(preview.lines).rows;
+  assert.deepEqual(numbersOf(previewRows), numbersOf(rows.slice(0, previewRows.length)));
+});
+
+test('patch lines: a no-newline marker inside a hunk is a note, not a context line', () => {
+  assert.deepEqual(patchLineKinds(['@@ -1 +1 @@', '-a', '+b', NO_NEWLINE_MARKER]), ['hunk', 'deleted', 'added', 'note']);
+});
+
+test('a deleted run followed by an added run of the same length marks the changed middle of each pair, line by line', () => {
+  const lines = ['@@ -1,3 +1,3 @@', '-const a = 1;', '-same', '+const a = 22;', '+same', ' tail'];
+  const kinds = patchLineKinds(lines);
+  assert.deepEqual(changedParts(lines, kinds), [null, { start: 11, end: 12 }, null, { start: 11, end: 13 }, null, null]);
+  assert.equal(lines[1]!.slice(11, 12), '1');
+  assert.equal(lines[3]!.slice(11, 13), '22');
+
+  const inserted = ['@@ -1 +1 @@', '-ab', '+aXb'];
+  assert.deepEqual(changedParts(inserted, patchLineKinds(inserted)), [null, null, { start: 2, end: 3 }]);
+
+  const unequal = ['@@ -1,2 +1 @@', '-one 1', '-one 2', '+one 3'];
+  assert.deepEqual(changedParts(unequal, patchLineKinds(unequal)), [null, null, null, null]);
+
+  const nothingShared = ['@@ -1 +1 @@', '-abc', '+xyz'];
+  assert.deepEqual(changedParts(nothingShared, patchLineKinds(nothingShared)), [null, null, null]);
+});
+
+test('the changed part never splits a surrogate pair, and a line longer than the limit is not compared', () => {
+  const emoji = ['@@ -1 +1 @@', '-a\u{1F600}b', '+a\u{1F601}b'];
+  const parts = changedParts(emoji, patchLineKinds(emoji));
+  assert.equal(emoji[1]!.slice(parts[1]!.start, parts[1]!.end), '\u{1F600}');
+  assert.equal(emoji[2]!.slice(parts[2]!.start, parts[2]!.end), '\u{1F601}');
+
+  const pairOfLength = (length: number) => ['@@ -1 +1 @@', `-${'x'.repeat(length - 1)}1`, `+${'x'.repeat(length - 1)}2`];
+  const atLimit = pairOfLength(CHANGED_PART_MAX_LINE_CHARS);
+  assert.deepEqual(changedParts(atLimit, patchLineKinds(atLimit)), [null, { start: CHANGED_PART_MAX_LINE_CHARS, end: CHANGED_PART_MAX_LINE_CHARS + 1 }, { start: CHANGED_PART_MAX_LINE_CHARS, end: CHANGED_PART_MAX_LINE_CHARS + 1 }]);
+  const overLimit = pairOfLength(CHANGED_PART_MAX_LINE_CHARS + 1);
+  assert.deepEqual(changedParts(overLimit, patchLineKinds(overLimit)), [null, null, null]);
+});
+
+function gitNoIndexHunk(box: GitSandbox, file: string): string[] {
+  try {
+    box.fixtureGit(box.dir, 'diff', '--no-index', '--no-color', '--', '/dev/null', file);
+    return [];
+  } catch (error) {
+    const stdout = String((error as { stdout?: unknown }).stdout);
+    const lines = stdout.split('\n');
+    if (lines.at(-1) === '') lines.pop();
+    return lines.slice(lines.findIndex((line) => line.startsWith('@@')));
+  }
+}
+
+test('an untracked file is shown as the same all-added hunk git prints for a new file', (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  for (const content of ['new\n', 'a\nb', 'one\ntwo\nthree\n', 'tab\there\r\nCRLF\r\n']) {
+    const file = path.join(box.dir, 'sample.txt');
+    writeFileSync(file, content);
+    assert.deepEqual(untrackedPatchLines(content), gitNoIndexHunk(box, file), JSON.stringify(content));
+  }
+  assert.deepEqual(untrackedPatchLines(''), []);
+});
+
+test('an untracked file shows its lines with the 2000 and 20000 limits, numbered from 1', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('untracked-big');
+  const content = numberedFile(2500);
+  writeFileSync(path.join(repo, 'big.txt'), `${content.join('\n')}\n`);
+  const reader = readerFor(box, repo);
+  await reader.summary('w1');
+
+  const preview = await reader.file('w1', 'big.txt', false);
+  assert.ok(preview.kind === 'lines');
+  assert.deepEqual([preview.lines.length, preview.totalLines, preview.limit, preview.notShown], [DIFF_LINE_CAP, 2501, 'preview', { added: 501, deleted: 0 }]);
+  const full = await reader.file('w1', 'big.txt', true);
+  assert.ok(full.kind === 'lines' && full.limit === null && full.lines.length === 2501);
+  const numbered = patchRows(full.lines).rows.filter((row) => row.kind === 'added');
+  assert.deepEqual(
+    numbered.map((row) => row.newNumber),
+    content.map((line) => Number(line.slice('line '.length))),
+  );
+});
+
+test('an untracked file the artifact guards refuse says why, and nothing outside the worktree is read', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('untracked-guards');
+  writeFileSync(path.join(box.dir, 'secret.txt'), 'outside\n');
+  symlinkSync(path.join(box.dir, 'secret.txt'), path.join(repo, 'link.txt'));
+  writeFileSync(path.join(repo, 'blob.bin'), Buffer.from([0x61, 0x00, 0x62]));
+  writeFileSync(path.join(repo, 'huge.txt'), Buffer.alloc(UNTRACKED_DIFF_MAX_BYTES + 1, 0x61));
+  const nested = path.join(repo, 'nested');
+  mkdirSync(nested);
+  box.fixtureGit(nested, 'init', '-q');
+  writeFileSync(path.join(nested, 'inner.txt'), 'inner\n');
+  const reader = readerFor(box, repo);
+  const summary = await reader.summary('w1');
+  assert.ok(summary.kind === 'read');
+  assert.deepEqual(summary.files.map((file) => `${file.change} ${file.path}`), ['untracked blob.bin', 'untracked huge.txt', 'untracked link.txt', 'untracked nested/']);
+
+  assert.deepEqual(await reader.file('w1', 'link.txt', false), { kind: 'refused', path: 'link.txt', reason: ARTIFACT_REFUSALS.symlink });
+  assert.deepEqual(await reader.file('w1', 'blob.bin', false), { kind: 'refused', path: 'blob.bin', reason: ARTIFACT_REFUSALS.binary });
+  assert.deepEqual(await reader.file('w1', 'huge.txt', true), { kind: 'refused', path: 'huge.txt', reason: "The file is larger than 8 MB; binnacle shows a new file's lines up to that size." });
+  assert.deepEqual(await reader.file('w1', 'nested/', false), { kind: 'refused', path: 'nested/', reason: 'This is a folder git does not go into (a repository of its own), so it has no lines to show.' });
+});
+
+test('an open untracked file is read again when the agent changes it, and kept while it is unchanged', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('untracked-stamp');
+  const file = path.join(repo, 'new.txt');
+  const reader = readerFor(box, repo);
+  const { openFileOnRefresh } = await importTsx<{ openFileOnRefresh: (open: unknown, previous: DiffSummary | null, read: DiffSummary) => string }>('src/renderer/components/DiffDrawer.tsx');
+  const fullyShown = { path: 'new.txt', full: true, diff: { kind: 'lines', path: 'new.txt', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
+
+  writeFileSync(file, 'one\n');
+  const first = await reader.summary('w1');
+  const unchanged = await reader.summary('w1');
+  writeFileSync(file, 'two\n');
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(file, later, later);
+  const edited = await reader.summary('w1');
+
+  assert.equal(openFileOnRefresh(fullyShown, first, unchanged), 'keep');
+  assert.equal(openFileOnRefresh(fullyShown, unchanged, edited), 'read');
+});
+
+test('Show in Finder reveals only a file of the last list, through open -R on its path in the worktree, and logs it', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('reveal');
+  box.commitFile(repo, 'gone.txt', 'gone\n');
+  rmSync(path.join(repo, 'gone.txt'));
+  writeFileSync(path.join(repo, 'x.command'), '#!/bin/sh\necho ran\n');
+  const reader = readerFor(box, repo);
+  const opened: (readonly string[])[] = [];
+  const logged: unknown[] = [];
+  let exitCode = 0;
+  const reveal = {
+    open: async (argv: readonly string[]) => {
+      opened.push(argv);
+      return { exitCode, stdout: '' };
+    },
+    log: (event: string, fields?: Record<string, unknown>) => void logged.push([event, fields]),
+  };
+  const notListed = { ok: false, error: 'This file is not in the last diff list; refresh the diff' };
+
+  assert.deepEqual(await showDiffFileInFinder(reader, reveal, 'w1', 'x.command'), notListed);
+  await reader.summary('w1');
+  assert.deepEqual(await showDiffFileInFinder(reader, reveal, 'w1', 'x.command'), { ok: true });
+  assert.deepEqual(opened, [['/usr/bin/open', '-R', path.join(repo, 'x.command')]]);
+  assert.deepEqual(logged, [['diff.shown_in_finder', { worktreeId: 'w1', exitCode: 0, failure: null }]]);
+
+  for (const outside of ['../reveal/x.command', '/etc/passwd', 'README.md']) assert.deepEqual(await showDiffFileInFinder(reader, reveal, 'w1', outside), notListed, outside);
+  assert.deepEqual(await showDiffFileInFinder(reader, reveal, 'w9', 'x.command'), notListed);
+  assert.deepEqual(await showDiffFileInFinder(reader, reveal, 'w1', 'gone.txt'), { ok: false, error: FILE_NOT_ON_DISK });
+  assert.equal(opened.length, 1);
+
+  exitCode = 1;
+  assert.deepEqual(await showDiffFileInFinder(reader, reveal, 'w1', 'x.command'), { ok: false, error: FINDER_FAILED });
 });

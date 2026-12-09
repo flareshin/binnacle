@@ -1,11 +1,12 @@
 import type { SessionKind } from '../../shared/ipc.ts';
 import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
-import { ariaKeyShortcuts, NEW_SESSION_COMMANDS } from '../state/shortcuts.ts';
+import { FOLDER_GONE_WORKTREE_TEXT } from '../../shared/worktreeFolder.ts';
+import { ariaKeyShortcuts, NEW_SESSION_COMMANDS, NEW_SESSION_KINDS } from '../state/shortcuts.ts';
+import type { GoneFolder } from '../state/viewModel.ts';
 import { describedTip } from './Tooltip.tsx';
 
 export const OPEN_CONFIRMATION_LABEL = 'Open the confirmation sheet';
-
-const EMPTY_STATE_KINDS: readonly SessionKind[] = ['chat', 'terminal'];
+export const REMOVE_WORKTREE_LABEL = 'Remove worktree…';
 
 export const SESSION_KIND_NOTES: Record<SessionKind, { name: string; note: string }> = {
   chat: { name: 'Chat', note: "binnacle's own view of a claude session. Permission requests and blocked calls show as cards, and the Delivery tab reads its plan and agents." },
@@ -18,12 +19,21 @@ interface SessionEmptyStateProps {
   canCreate: boolean;
   refusedReason: string;
   pendingNote?: string | null;
+  goneFolder?: GoneFolder | null;
   onOpenConfirmation?: () => void;
   onCreate: (kind: SessionKind) => void;
   onAddProject: () => void;
+  onRemoveWorktree?: () => void;
 }
 
-export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, refusedReason, pendingNote = null, onOpenConfirmation, onCreate, onAddProject }: SessionEmptyStateProps) {
+export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, refusedReason, pendingNote = null, goneFolder = null, onOpenConfirmation, onCreate, onAddProject, onRemoveWorktree }: SessionEmptyStateProps) {
+  if (worktreeSelected && goneFolder !== null) {
+    return (
+      <div className="empty-state">
+        <FolderGoneStatement goneFolder={goneFolder} actionsClassName="empty-actions" onRemoveWorktree={onRemoveWorktree} />
+      </div>
+    );
+  }
   if (worktreeSelected) {
     return (
       <div className="empty-state">
@@ -39,7 +49,7 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
           </p>
         )}
         <div className="empty-actions">
-          {EMPTY_STATE_KINDS.map((kind) => {
+          {NEW_SESSION_KINDS.map((kind) => {
             const item = MENU_ITEMS[NEW_SESSION_COMMANDS[kind]];
             return (
               <button key={kind} type="button" className="btn-ui" disabled={!canCreate} {...(canCreate ? {} : describedTip(refusedReason))} aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)} onClick={() => onCreate(kind)}>
@@ -52,7 +62,7 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
           })}
         </div>
         <dl className="session-kind-notes">
-          {EMPTY_STATE_KINDS.map((kind) => (
+          {NEW_SESSION_KINDS.map((kind) => (
             <div key={kind}>
               <dt>{SESSION_KIND_NOTES[kind].name}: </dt>
               <dd>{SESSION_KIND_NOTES[kind].note}</dd>
@@ -72,5 +82,29 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
         Add project…
       </button>
     </div>
+  );
+}
+
+interface FolderGoneStatementProps {
+  goneFolder: GoneFolder;
+  actionsClassName: string;
+  onRemoveWorktree?: () => void;
+}
+
+export function FolderGoneStatement({ goneFolder, actionsClassName, onRemoveWorktree }: FolderGoneStatementProps) {
+  return (
+    <>
+      <p className="folder-gone-text" tabIndex={-1}>
+        {FOLDER_GONE_WORKTREE_TEXT}
+      </p>
+      <p className="folder-gone-path">{goneFolder.path}</p>
+      {goneFolder.removable && onRemoveWorktree && (
+        <div className={actionsClassName}>
+          <button type="button" className="btn-ui" onClick={onRemoveWorktree}>
+            {REMOVE_WORKTREE_LABEL}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

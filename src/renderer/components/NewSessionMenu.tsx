@@ -2,22 +2,23 @@ import { useEffect, useId, useRef } from 'react';
 import type { SessionKind } from '../../shared/ipc.ts';
 import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
 import { menuKeyAction, moveRovingFocus } from '../state/rovingFocus.ts';
-import { ariaKeyShortcuts, NEW_SESSION_COMMANDS } from '../state/shortcuts.ts';
+import { ariaKeyShortcuts, NEW_SESSION_COMMANDS, NEW_SESSION_KINDS } from '../state/shortcuts.ts';
 import { describedTip, tip } from './Tooltip.tsx';
 
 const MENU_NAME = 'New session';
 const MENU_ITEM_SELECTOR = '[role="menuitem"]';
-const MENU_KINDS: readonly SessionKind[] = ['terminal', 'chat'];
 
 interface NewSessionMenuProps {
   allowed: boolean;
   refusedReason: string;
+  pendingNote: string | null;
   onCreate: (kind: SessionKind) => void;
   closeSignal: number;
 }
 
-export function NewSessionMenu({ allowed, refusedReason, onCreate, closeSignal }: NewSessionMenuProps) {
+export function NewSessionMenu({ allowed, refusedReason, pendingNote, onCreate, closeSignal }: NewSessionMenuProps) {
   const menuId = useId();
+  const noteId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -58,8 +59,6 @@ export function NewSessionMenu({ allowed, refusedReason, onCreate, closeSignal }
         ref={menuRef}
         popover="auto"
         className="new-session-menu"
-        role="menu"
-        aria-label={MENU_NAME}
         onToggle={(event) => {
           if (event.newState === 'open' && buttonRef.current?.matches(':focus-visible')) focusFirstItem();
         }}
@@ -77,18 +76,25 @@ export function NewSessionMenu({ allowed, refusedReason, onCreate, closeSignal }
           moveRovingFocus(event, MENU_ITEM_SELECTOR, 'vertical');
         }}
       >
-        {MENU_KINDS.map((kind) => {
-          const item = MENU_ITEMS[NEW_SESSION_COMMANDS[kind]];
-          return (
-            <button key={kind} type="button" role="menuitem" aria-label={item.label} aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)} tabIndex={-1} disabled={!allowed} onClick={() => createFromMenu(kind)}>
-              {kind === 'chat' ? <span className="tab-kind tab-kind-chat" aria-hidden="true">💬</span> : <span className="tab-kind" aria-hidden="true">&gt;_</span>}
-              <span className="menu-item-label">{item.label}</span>
-              <kbd className="shortcut-hint" aria-hidden="true">
-                {shortcutText(item.accelerator)}
-              </kbd>
-            </button>
-          );
-        })}
+        {pendingNote !== null && (
+          <p id={noteId} className="menu-note">
+            {pendingNote}
+          </p>
+        )}
+        <div className="new-session-items" role="menu" aria-label={MENU_NAME} aria-describedby={pendingNote === null ? undefined : noteId}>
+          {NEW_SESSION_KINDS.map((kind) => {
+            const item = MENU_ITEMS[NEW_SESSION_COMMANDS[kind]];
+            return (
+              <button key={kind} type="button" role="menuitem" aria-label={item.label} aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)} tabIndex={-1} disabled={!allowed} onClick={() => createFromMenu(kind)}>
+                {kind === 'chat' ? <span className="tab-kind tab-kind-chat" aria-hidden="true">💬</span> : <span className="tab-kind" aria-hidden="true">&gt;_</span>}
+                <span className="menu-item-label">{item.label}</span>
+                <kbd className="shortcut-hint" aria-hidden="true">
+                  {shortcutText(item.accelerator)}
+                </kbd>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </>
   );

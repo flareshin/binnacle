@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react';
 import { BLOCKED_HEADER, QUESTION_HEADER, type ChatItem, type PermissionChoice } from '../../shared/chat.ts';
 import { isOnlyInFullOutput } from './chatSearch.ts';
 import { imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, questionLine, outputPreview, permissionLine, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type ToolCallItem } from './chatView.ts';
+import type { FileEdit } from '../../shared/fileEdit.ts';
+import { plainShownText, type ShownText } from '../../shared/shownText.ts';
+import { editHoldsUnseen, fileEditPreview, fileEditText, hiddenRowsText, SHOW_RAW_INPUT_TEXT, UNSEEN_CHARS_NOTE, type FileEditRowKind } from './fileEditView.ts';
 import { MarkdownView } from './MarkdownView.tsx';
 
 type Item<Kind extends ChatItem['kind']> = Extract<ChatItem, { kind: Kind }>;
@@ -86,7 +89,7 @@ function ToolCallCard({ item, actions, view }: { item: Item<'tool_call'>; action
     <section ref={cardRef} className={`tool-card status-${item.status}${hitQuery === null ? '' : ' tool-card-hit'}`} aria-label={`tool ${item.tool}`}>
       <button type="button" className="tool-row" aria-expanded={open} onClick={() => view.toggleCall(item.id)}>
         <span className="tool-name">tool · {item.tool}</span>
-        <span className="tool-summary mono">{item.summary}</span>
+        <span className="tool-summary mono">{item.edit ? <Shown text={item.edit.path} /> : item.summary}</span>
         <span className="tool-status">{toolStatusText(item)}</span>
         <span className="tool-chevron" aria-hidden="true">
           {open ? '▾' : '▸'}
@@ -95,7 +98,14 @@ function ToolCallCard({ item, actions, view }: { item: Item<'tool_call'>; action
       {open && (
         <div className="tool-body">
           <div className="tool-label">Input</div>
-          <pre className="tool-pre">{item.input}</pre>
+          {item.edit ? (
+            <>
+              <FileEditView edit={item.edit} tool={item.tool} actions={actions} />
+              <RawInput input={item.input} preClassName="tool-pre" open={hitQuery !== null} />
+            </>
+          ) : (
+            <pre className="tool-pre">{item.input}</pre>
+          )}
           {preview && (
             <>
               <div className="tool-label">Output</div>
@@ -124,7 +134,7 @@ function PermissionCard({ item, actions, readOnly }: { item: Item<'permission'>;
   if (item.resolution !== null) {
     return (
       <p className="card-resolved">
-        {permissionLine(item.resolution)} · {item.tool} {item.target}
+        {permissionLine(item.resolution)} · {item.tool} {item.edit ? <Shown text={item.edit.path} /> : item.target}
       </p>
     );
   }
@@ -137,10 +147,17 @@ function PermissionCard({ item, actions, readOnly }: { item: Item<'permission'>;
         PERMISSION REQUEST
       </header>
       <p className="permission-target mono">
-        {item.tool} {item.target}
+        {item.tool} {item.edit ? <Shown text={item.edit.path} /> : item.target}
       </p>
       {item.detail && <p className="permission-detail">{item.detail}</p>}
-      <pre className="permission-input">{item.input}</pre>
+      {item.edit ? (
+        <>
+          <FileEditView edit={item.edit} tool={item.tool} actions={actions} />
+          <RawInput input={item.input} preClassName="permission-input" open={false} />
+        </>
+      ) : (
+        <pre className="permission-input">{item.input}</pre>
+      )}
       <div className="permission-actions">
         {PERMISSION_BUTTONS.filter(([choice]) => choice !== 'allow_session' || item.allowSession).map(([choice, label]) => (
           <button key={choice} type="button" className="btn-ui equal" disabled={readOnly} onClick={() => actions.permission(item.id, choice)}>
@@ -150,6 +167,62 @@ function PermissionCard({ item, actions, readOnly }: { item: Item<'permission'>;
       </div>
       {item.allowSession && <p className="permission-note">{SESSION_ALLOW_SCOPE_TEXT}</p>}
     </section>
+  );
+}
+
+const FILE_EDIT_ROW_CLASS: Record<FileEditRowKind, string> = { context: 'line-context', removed: 'line-deleted', added: 'line-added', heading: 'line-hunk' };
+
+function FileEditView({ edit, tool, actions }: { edit: FileEdit; tool: string; actions: ChatCardActions }) {
+  const preview = fileEditPreview(edit);
+  const path = plainShownText(edit.path);
+  return (
+    <div className="chat-edit">
+      <p className="chat-edit-path mono">
+        <Shown text={edit.path} />
+      </p>
+      {editHoldsUnseen(edit) && <p className="chat-edit-note">{UNSEEN_CHARS_NOTE}</p>}
+      {edit.notes.map((note, index) => (
+        <p key={index} className="chat-edit-note">
+          <Shown text={note} />
+        </p>
+      ))}
+      <div className="diff-lines" role="region" aria-label={`Change to ${path}`} tabIndex={0}>
+        {preview.rows.map((row, index) => (
+          <div key={index} className={`chat-edit-line ${FILE_EDIT_ROW_CLASS[row.kind]}`}>
+            <Shown text={row.text} />
+          </div>
+        ))}
+      </div>
+      {preview.hiddenRows > 0 && (
+        <p className="chat-edit-note">
+          {hiddenRowsText(preview.hiddenRows)}{' '}
+          <button type="button" className="btn-ui" onClick={() => actions.showFull(`${tool} · ${path}`, fileEditText(edit))}>
+            Show all
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Shown({ text }: { text: ShownText }) {
+  return text.map((part, index) =>
+    part.kind === 'text' ? (
+      part.text
+    ) : (
+      <span key={index} className="unseen-char" role="img" aria-label={`invisible or direction-changing character ${part.codePoint}`}>
+        {part.codePoint}
+      </span>
+    ),
+  );
+}
+
+function RawInput({ input, preClassName, open }: { input: string; preClassName: string; open: boolean }) {
+  return (
+    <details className="chat-raw-input" open={open}>
+      <summary>{SHOW_RAW_INPUT_TEXT}</summary>
+      <pre className={preClassName}>{input}</pre>
+    </details>
   );
 }
 

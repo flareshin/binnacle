@@ -2,19 +2,21 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { describedTip, tip } from './Tooltip.tsx';
 import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
+import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { CHECKING_TEXT, clockTime, commitTip, GATE_TERM_TIPS, gateRowValue, MERGE_READINESS_TOOLTIP, REGISTRY_NOTE, REGISTRY_NOTE_TIP, UNGATED_MEANING, UNGATED_NOTE } from '../state/gateText.ts';
 
 const Checking = createContext(false);
 
 interface GatePanelProps {
   worktreeName: string | null;
+  folderGone?: boolean;
   view: GateView | null;
   openSessions: SessionView[];
   onJumpToSession: (sessionId: string) => void;
   onClose?: () => void;
 }
 
-export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, onClose }: GatePanelProps) {
+export function GatePanel({ worktreeName, folderGone = false, view, openSessions, onJumpToSession, onClose }: GatePanelProps) {
   return (
     <>
       <div className="gp-title-row">
@@ -27,6 +29,8 @@ export function GatePanel({ worktreeName, view, openSessions, onJumpToSession, o
       </div>
       {worktreeName === null ? (
         <div className="placeholder-note">Select a worktree</div>
+      ) : folderGone ? (
+        <div className="placeholder-note">{FOLDER_GONE_TEXT}</div>
       ) : view === null || view.check === null ? (
         <div className="placeholder-note">{CHECKING_TEXT}</div>
       ) : (

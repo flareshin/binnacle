@@ -66,9 +66,9 @@ test('a key that is not a step, or a key on something that is not one of the ite
   assert.deepEqual(keyOn(list, item('close button'), 'ArrowRight'), { index: null, prevented: 0, focused: [] });
 });
 
-test('closing the tab that held focus moves focus to the tab that becomes selected, or to the new session button when none is left', () => {
+test('closing the tab that held focus moves focus to the tab that becomes selected, or to the first empty-state button when none is left', () => {
   assert.equal(focusAfterTabsChanged(['s1', 's2'], ['s2'], true), 'selected-tab');
-  assert.equal(focusAfterTabsChanged(['s1'], [], true), 'new-session-button');
+  assert.equal(focusAfterTabsChanged(['s1'], [], true), 'empty-state-action');
   assert.equal(focusAfterTabsChanged(['s1', 's2'], ['s2'], false), null);
   assert.equal(focusAfterTabsChanged(['s1'], ['s1', 's2'], true), null);
   assert.equal(focusAfterTabsChanged(['s1', 's2'], ['s3'], true), null);

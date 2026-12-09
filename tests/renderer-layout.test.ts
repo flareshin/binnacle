@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { clampDrawerHeight, drawerMaxPx, layoutMode, neighborId } from '../src/renderer/state/layout.ts';
+import { clampDrawerHeight, drawerMaxPx, layoutMode, neighborId, SESSION_STRIP_PX, SESSION_TAB_BAR_PX, shownDrawerHeight } from '../src/renderer/state/layout.ts';
 import { gateBadgeLabel, gateRowValue } from '../src/renderer/state/gateText.ts';
 import { GATE_BADGE_CODES } from '../src/renderer/state/viewModel.ts';
 
@@ -14,12 +15,37 @@ test('below 1100 px the gate panel is a rail; below 900 px the sidebar is a rail
   assert.equal(layoutMode(850), 'compact');
 });
 
-test('the diff drawer height stays between 220 px and 45% of the center column', () => {
+test('the diff drawer height stays between 220 px and the center column less the tab bar and a 148 px strip of the session', () => {
   assert.equal(clampDrawerHeight(100, 1000), 220);
   assert.equal(clampDrawerHeight(300.4, 1000), 300);
-  assert.equal(clampDrawerHeight(900, 1000), 450);
+  assert.equal(clampDrawerHeight(900, 1000), 814);
+  assert.equal(drawerMaxPx(1000), 1000 - 38 - 148);
+  assert.equal(drawerMaxPx(450), 264);
   assert.equal(drawerMaxPx(400), 220);
-  assert.equal(clampDrawerHeight(300, 400), 220);
+  assert.equal(clampDrawerHeight(300, 350), 220);
+});
+
+test('the tallest toggle shows the largest height and leaves the dragged one to come back to', () => {
+  assert.equal(shownDrawerHeight(300, true, 1000), 814);
+  assert.equal(shownDrawerHeight(300, false, 1000), 300);
+  assert.equal(shownDrawerHeight(900, false, 700), 514);
+  assert.equal(shownDrawerHeight(300, true, 0), 220);
+});
+
+test('under the tallest drawer the session strip holds the empty state heading, a two-line warning and the start buttons, measured from the stylesheet', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  const px = (pattern: RegExp) => Number(pattern.exec(css)?.[1]);
+  const lineHeight = px(/#root \{[^}]*line-height: ([\d.]+);/);
+  const bodyFont = px(/#root \{[^}]*font-size: (\d+)px;/);
+  const padding = px(/\n\.empty-state \{[^}]*padding: (\d+)px;/);
+  const gap = px(/\n\.empty-state \{[^}]*gap: (\d+)px;/);
+  const warningFont = px(/\n\.pending-note \{[^}]*font-size: (\d+)px;/);
+  const button = px(/\n\.btn-ui \{[^}]*min-height: (\d+)px;/);
+  const warningLines = 2;
+  const needed = padding + bodyFont * lineHeight + gap + warningLines * warningFont * lineHeight + gap + button + padding;
+  assert.ok(Number.isFinite(needed), 'every measure was read from the stylesheet');
+  assert.ok(SESSION_STRIP_PX >= Math.ceil(needed), `${SESSION_STRIP_PX} px strip, ${needed} px needed`);
+  assert.equal(px(/--tabbar-height: (\d+)px;/), SESSION_TAB_BAR_PX);
 });
 
 test('worktree navigation wraps and starts from an end when nothing is selected', () => {

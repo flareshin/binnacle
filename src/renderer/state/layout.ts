@@ -1,9 +1,10 @@
+import { DRAWER_MIN_PX } from '../../shared/drawerHeight.ts';
 import { PANE_LIMITS, type PaneSide, type StoredPaneWidths } from '../../shared/paneWidths.ts';
 
 export const GATE_RAIL_BELOW_PX = 1100;
 export const SIDEBAR_RAIL_BELOW_PX = 900;
-export const DRAWER_MIN_PX = 220;
-export const DRAWER_MAX_SHARE = 0.45;
+export const SESSION_TAB_BAR_PX = 38;
+export const SESSION_STRIP_PX = 148;
 export const DRAWER_KEY_STEP_PX = 24;
 export const CENTER_MIN_PX = 440;
 export const RAIL_PX: Readonly<Record<PaneSide, number>> = { sidebar: 56, gate: 32 };
@@ -47,11 +48,15 @@ export function layoutMode(windowWidth: number): LayoutMode {
 }
 
 export function drawerMaxPx(containerHeight: number): number {
-  return Math.max(DRAWER_MIN_PX, Math.floor(containerHeight * DRAWER_MAX_SHARE));
+  return Math.max(DRAWER_MIN_PX, Math.floor(containerHeight - SESSION_TAB_BAR_PX - SESSION_STRIP_PX));
 }
 
 export function clampDrawerHeight(requestedPx: number, containerHeight: number): number {
   return Math.min(drawerMaxPx(containerHeight), Math.max(DRAWER_MIN_PX, Math.round(requestedPx)));
+}
+
+export function shownDrawerHeight(draggedPx: number, tallest: boolean, containerHeight: number): number {
+  return tallest ? drawerMaxPx(containerHeight) : clampDrawerHeight(draggedPx, containerHeight);
 }
 
 export function neighborId(ids: readonly string[], current: string | null, step: 1 | -1): string | null {

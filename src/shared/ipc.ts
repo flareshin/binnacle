@@ -3,7 +3,7 @@ import type { ChatAuth } from './auth.ts';
 import type { WorktreeFiles } from './worktreeFiles.ts';
 import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice } from './chat.ts';
 import type { SessionDelivery } from './delivery.ts';
-import type { DiffSummary, FileDiff } from './diff.ts';
+import type { DiffSummary, FileDiff, ShowInFinderResult } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
 import type { MenuCommand } from './menu.ts';
@@ -30,6 +30,7 @@ export const INVOKE_CHANNELS = {
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
   setPaneWidth: 'ui:pane-width',
+  setDiffDrawerHeight: 'ui:diff-drawer-height',
   setPreferences: 'ui:preferences',
   setSelection: 'ui:selection',
   setProjectCollapsed: 'ui:project-collapsed',
@@ -45,6 +46,7 @@ export const INVOKE_CHANNELS = {
   openApproval: 'approval:open',
   diffSummary: 'diff:summary',
   diffFile: 'diff:file',
+  diffShowInFinder: 'diff:show-in-finder',
   worktreeFiles: 'worktree:files',
   artifactsList: 'artifacts:list',
   artifactsRead: 'artifacts:read',
@@ -121,6 +123,7 @@ export interface WorktreeView {
   branch: string | null;
   head: string | null;
   unlisted?: true;
+  folderGone?: true;
 }
 
 export interface ProjectView {
@@ -207,6 +210,7 @@ export interface AppSnapshot {
   sessions: SessionView[];
   sessionCap: number;
   paneWidths: StoredPaneWidths;
+  diffDrawerHeight: number | null;
   preferences: Preferences;
   keelSetup: KeelSetupView;
   lastSelection: LastSelection;
@@ -283,6 +287,7 @@ export interface BinnacleApi {
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
+  setDiffDrawerHeight(px: number | null): Promise<boolean>;
   setPreferences(patch: PreferencesPatch): Promise<boolean>;
   setSelection(worktreeId: string, sessionId: string | null): Promise<boolean>;
   setProjectCollapsed(projectId: string, collapsed: boolean): Promise<boolean>;
@@ -298,6 +303,7 @@ export interface BinnacleApi {
   openApproval(chainId: string): Promise<OpenApprovalResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
+  diffShowInFinder(worktreeId: string, path: string): Promise<ShowInFinderResult>;
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   artifactsList(worktreeId: string, filter: string): Promise<ArtifactList>;
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;

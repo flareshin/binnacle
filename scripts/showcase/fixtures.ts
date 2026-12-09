@@ -1,3 +1,4 @@
+import { fileEditFrom, permissionInputPreview, sessionAllowKey, toolCallItem, toolTarget } from '../../src/main/chat/chatItems.ts';
 import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
 import type { SessionDelivery } from '../../src/shared/delivery.ts';
@@ -26,6 +27,7 @@ export const SESSION = {
   cardsChat: 'chat-cards',
   cartTerminal: 'term-fix-cart',
   cartChat: 'chat-fix-cart',
+  editsChat: 'chat-file-edits',
   docsTerminal: 'term-docs-nav',
   docsChat: 'chat-docs-nav',
 } as const;
@@ -41,6 +43,7 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   terminal: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal },
   ungated: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsTerminal },
   tools: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.cartChat },
+  edits: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.editsChat },
   restored: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsChat },
 };
 
@@ -64,7 +67,7 @@ const PROJECTS: ProjectView[] = [
       { id: WORKTREE.featLogin, path: `${WEB_APP_ROOT}.worktrees/feat-login`, branch: 'feat-login', head: '7d05dee1' },
       { id: WORKTREE.fixCart, path: `${WEB_APP_ROOT}.worktrees/fix-cart-total`, branch: 'fix-cart-total', head: '46c2ffc0' },
       { id: WORKTREE.choreDeps, path: `${WEB_APP_ROOT}.worktrees/chore-deps`, branch: 'chore-deps', head: 'bd303ca9' },
-      { id: WORKTREE.spikeSearch, path: `${WEB_APP_ROOT}.worktrees/spike-search`, branch: 'spike-search', head: '911edb4a' },
+      { id: WORKTREE.spikeSearch, path: `${WEB_APP_ROOT}.worktrees/spike-search`, branch: 'spike-search', head: '911edb4a', folderGone: true },
     ],
   },
   {
@@ -103,6 +106,7 @@ const SESSIONS: SessionView[] = [
   { id: SESSION.cardsChat, worktreeId: WORKTREE.featLogin, kind: 'chat', label: 'Chat 2', state: { phase: 'waiting', estimated: false }, auth: AUTH, controls: { ...CONTROLS, model: 'sonnet', effort: 'high' } },
   { id: SESSION.cartTerminal, worktreeId: WORKTREE.fixCart, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } },
   { id: SESSION.cartChat, worktreeId: WORKTREE.fixCart, kind: 'chat', label: 'Chat 1', state: { phase: 'working' }, auth: AUTH, controls: CONTROLS },
+  { id: SESSION.editsChat, worktreeId: WORKTREE.fixCart, kind: 'chat', label: 'Chat 2', state: { phase: 'working' }, auth: AUTH, controls: CONTROLS },
   { id: SESSION.docsTerminal, worktreeId: WORKTREE.docsNav, kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'ended', exitCode: 0 }, resumable: true },
   { id: SESSION.docsChat, worktreeId: WORKTREE.docsNav, kind: 'chat', label: 'Chat 1', state: { phase: 'ended', exitCode: 0 }, resumable: true },
 ];
@@ -127,6 +131,7 @@ export const SNAPSHOT: AppSnapshot = {
   sessions: SESSIONS,
   sessionCap: 8,
   paneWidths: { sidebar: null, gate: null },
+  diffDrawerHeight: null,
   preferences: { ...DEFAULT_PREFERENCES },
   keelSetup: {
     state: 'read',
@@ -310,6 +315,43 @@ const CART_CHAT: ChatItem[] = [
   { kind: 'tool_call', id: 'ct8', tool: 'Bash', summary: 'npm run lint', input: 'npm run lint', status: 'running', durationMs: null, output: null },
 ];
 
+const TTL_PATH = 'src/auth/sessionTtl.ts';
+const RIGHT_TO_LEFT_OVERRIDE = '‮';
+
+const TTL_EDIT = {
+  file_path: TTL_PATH,
+  old_string: ['export function sessionTtl(role: Role): number {', "  if (role === 'admin') return ADMIN_TTL_MS;", '  const base = DEFAULT_TTL_MS;', '  return base;', '}'].join('\n'),
+  new_string: [
+    'export function sessionTtl(role: Role): number {',
+    `  if (role === 'admin') return ADMIN_TTL_MS; ${RIGHT_TO_LEFT_OVERRIDE}// } if (role === 'guest') {`,
+    "  const base = role === 'guest' ? GUEST_TTL_MS : DEFAULT_TTL_MS;",
+    '  const jitter = Math.floor(Math.random() * JITTER_MS);',
+    '  return base + jitter;',
+    '}',
+  ].join('\n'),
+};
+
+const TTL_TEST_WRITE = {
+  file_path: 'tests/auth/sessionTtl.test.ts',
+  content: ["import { sessionTtl } from '../../src/auth/sessionTtl.ts';", '', "test('a guest session ends sooner', () => {", "  expect(sessionTtl('guest')).toBeLessThan(sessionTtl('member'));", '});'].join('\n'),
+};
+
+function endedToolCall(toolUseId: string, tool: string, input: Record<string, unknown>, durationMs: number, output: string): ChatItem {
+  return { ...toolCallItem({ kind: 'tool_use', toolUseId, tool, input }), status: 'ok', durationMs, output };
+}
+
+function pendingPermission(id: string, tool: string, input: Record<string, unknown>): ChatItem {
+  const edit = fileEditFrom(tool, input);
+  return { kind: 'permission', id, tool, target: toolTarget(input), detail: 'Claude wants to edit this file.', input: permissionInputPreview(input), ...(edit !== null && { edit }), allowSession: sessionAllowKey(tool, input) !== null, resolution: null };
+}
+
+const EDITS_CHAT: ChatItem[] = [
+  { kind: 'message', id: 'e1', author: 'You', text: 'Give guest sessions a shorter lifetime and add a test for it.' },
+  endedToolCall('e2', 'Write', TTL_TEST_WRITE, 84, `File created successfully at: ${TTL_TEST_WRITE.file_path}`),
+  { kind: 'message', id: 'e3', author: 'Claude', text: 'The test is written. Next, the lifetime itself in `sessionTtl.ts`.' },
+  pendingPermission('e4', 'Edit', TTL_EDIT),
+];
+
 const DOCS_CHAT: ChatItem[] = [
   { kind: 'message', id: 'h1', author: 'You', text: 'Move the sidebar links into the new nav component.' },
   { kind: 'tool_call', id: 'h-t1', tool: 'Edit', summary: 'src/nav/Nav.tsx', input: 'src/nav/Nav.tsx', status: 'ok', durationMs: null, output: 'Edited src/nav/Nav.tsx' },
@@ -320,6 +362,7 @@ export const CHAT_ITEMS: Readonly<Record<string, ChatItem[]>> = {
   [SESSION.loginChat]: LOGIN_CHAT,
   [SESSION.cardsChat]: CARDS_CHAT,
   [SESSION.cartChat]: CART_CHAT,
+  [SESSION.editsChat]: EDITS_CHAT,
   [SESSION.docsChat]: DOCS_CHAT,
 };
 

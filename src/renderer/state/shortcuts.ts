@@ -11,4 +11,6 @@ export function ariaKeyShortcuts(accelerator: string | null): string | undefined
     .join('+');
 }
 
-export const NEW_SESSION_COMMANDS = { terminal: 'new-session', chat: 'new-chat' } as const satisfies Record<SessionKind, NamedMenuCommand>;
+export const NEW_SESSION_KINDS: readonly SessionKind[] = ['terminal', 'chat'];
+
+export const NEW_SESSION_COMMANDS = {terminal: 'new-session', chat: 'new-chat' } as const satisfies Record<SessionKind, NamedMenuCommand>;

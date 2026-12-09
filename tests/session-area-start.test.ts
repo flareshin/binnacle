@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { createElement, type FunctionComponent } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ProjectView } from '../src/shared/ipc.ts';
+import { importTsx } from './helpers/renderTsx.ts';
+
+const { SessionEmptyState } = await importTsx<{ SessionEmptyState: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SessionEmptyState.tsx');
+const { SessionTabBar } = await importTsx<{ SessionTabBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SessionTabBar.tsx');
+const { NewSessionMenu } = await importTsx<{ NewSessionMenu: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/NewSessionMenu.tsx');
+const { GatePanel } = await importTsx<{ GatePanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/GatePanel.tsx');
+const { DeliveryPanel } = await importTsx<{ DeliveryPanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/DeliveryPanel.tsx');
+const { ArtifactsView } = await importTsx<{ ArtifactsView: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/ArtifactsPanel.tsx');
+const { goneFolderOf, newSessionRefusal } = await import('../src/renderer/state/viewModel.ts');
+const { focusAfterTabsChanged } = await import('../src/renderer/state/tabFocus.ts');
+
+const ignore = () => {};
+const PENDING = 'A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS.';
+const TAB = { id: 's1', worktreeId: 'w2', kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'working' } };
+const GONE_PATH = '/Users/owner/git/web-app-feat';
+
+const tabBar = (props: Record<string, unknown>) =>
+  renderToStaticMarkup(createElement(SessionTabBar, { tabs: [], activeSessionId: null, worktreeSelected: true, folderGone: false, refusedReason: null, pendingNote: null, createError: null, menuCloseSignal: 0, onCreate: ignore, onSelectSession: ignore, onCloseSession: ignore, onOpenWorktree: ignore, onDismissError: ignore, ...props }));
+const emptyState = (props: Record<string, unknown>) =>
+  renderToStaticMarkup(createElement(SessionEmptyState, { hasProjects: true, worktreeSelected: true, canCreate: true, refusedReason: '', onCreate: ignore, onAddProject: ignore, ...props }));
+
+test('the empty state, the New session menu and the kind notes list Agent Terminal first, then Chat', () => {
+  const empty = emptyState({});
+  assert.deepEqual([...empty.matchAll(/<button type="button" class="btn-ui"[^>]*>([^<]*)<kbd/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
+  assert.deepEqual([...empty.matchAll(/<dt>([^<]*): <\/dt>/g)].map((match) => match[1]), ['Agent Terminal', 'Chat']);
+  const menu = renderToStaticMarkup(createElement(NewSessionMenu, { allowed: true, refusedReason: '', pendingNote: null, onCreate: ignore, closeSignal: 0 }));
+  assert.deepEqual([...menu.matchAll(/<span class="menu-item-label">([^<]*)<\/span>/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
+});
+
+test('with no tab open the tab bar draws no + and no cap tag; with a tab open it draws both', () => {
+  const none = tabBar({ refusedReason: '8/8 running' });
+  assert.doesNotMatch(none, /new-tab-btn/);
+  assert.doesNotMatch(none, /cap-tag/);
+  const open = tabBar({ tabs: [TAB], activeSessionId: 's1', refusedReason: '8/8 running' });
+  assert.match(open, /<button type="button" class="new-tab-btn" disabled="" data-tip="8\/8 running" aria-description="8\/8 running"/);
+  assert.match(open, /<span class="cap-tag">8\/8 running<\/span>/);
+});
+
+test('the New session menu carries the pending-confirmation warning outside its items and points the menu at it', () => {
+  const html = tabBar({ tabs: [TAB], activeSessionId: 's1', pendingNote: PENDING });
+  assert.match(html, /<p id="([^"]+)" class="menu-note">A new session is refused until you confirm CLAUDE_CODE_PLUGIN_DIRS\.<\/p><div class="new-session-items" role="menu" aria-label="New session" aria-describedby="\1">/);
+  const quiet = tabBar({ tabs: [TAB], activeSessionId: 's1' });
+  assert.doesNotMatch(quiet, /menu-note|aria-describedby/);
+  const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(area, /const pendingNote = pendingConfirmationNote\(props\.pendingConfirmations\);/);
+  assert.match(area, /refusedReason=\{refusal\}\n\s+pendingNote=\{pendingNote\}/);
+  assert.match(area, /<SessionEmptyState [^\n]*pendingNote=\{pendingNote\}/);
+});
+
+test('one refusal decides the +, the empty-state buttons and the shortcuts: a gone folder first, then the session cap', () => {
+  assert.equal(newSessionRefusal(2, 8, false), null);
+  assert.equal(newSessionRefusal(8, 8, false), '8/8 running');
+  assert.equal(newSessionRefusal(2, 8, true), 'The folder is not there');
+  assert.equal(newSessionRefusal(8, 8, true), 'The folder is not there');
+  const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(area, /const refusal = newSessionRefusal\(running, props\.sessionCap, props\.goneFolder !== null\);/);
+  assert.match(area, /if \(worktreeSelected && refusal === null\) create\(kind\);/);
+  assert.match(area, /<SessionEmptyState [^\n]*canCreate=\{refusal === null\} refusedReason=\{refusal \?\? ''\}/);
+});
+
+test('when the last tab closes, focus goes to the first enabled empty-state button, found next to the tab bar', () => {
+  assert.equal(focusAfterTabsChanged(['s1'], [], true), 'empty-state-action');
+  const focus = readFileSync(new URL('../src/renderer/state/tabFocus.ts', import.meta.url), 'utf8');
+  assert.match(focus, /EMPTY_STATE_ACTION_SELECTOR = '\.empty-actions \.btn-ui:not\(:disabled\)'/);
+  assert.match(emptyState({}), /<div class="empty-actions"><button type="button" class="btn-ui"/);
+});
+
+test('a gone folder is read from the selected worktree: removable only when listed and not the project folder', () => {
+  const project: ProjectView = {
+    id: 'p1',
+    name: 'web-app',
+    root: '/repo',
+    problem: null,
+    worktrees: [
+      { id: 'w1', path: '/repo', branch: 'main', head: null, folderGone: true },
+      { id: 'w2', path: GONE_PATH, branch: 'feat', head: null, folderGone: true },
+      { id: 'w3', path: '/repo-moved', branch: 'moved', head: null, folderGone: true, unlisted: true },
+      { id: 'w4', path: '/repo-here', branch: 'here', head: null },
+    ],
+  };
+  assert.deepEqual(goneFolderOf([project], 'w2'), { path: GONE_PATH, removable: true });
+  assert.deepEqual(goneFolderOf([project], 'w1'), { path: '/repo', removable: false });
+  assert.deepEqual(goneFolderOf([project], 'w3'), { path: '/repo-moved', removable: false });
+  assert.equal(goneFolderOf([project], 'w4'), null);
+  assert.equal(goneFolderOf([project], null), null);
+});
+
+test('a worktree whose folder is gone shows one statement, its path once and Remove worktree… in place of the start buttons', () => {
+  const html = emptyState({ goneFolder: { path: GONE_PATH, removable: true }, onRemoveWorktree: ignore });
+  assert.equal(
+    html,
+    `<div class="empty-state"><p class="folder-gone-text" tabindex="-1">This worktree&#x27;s folder is not there. It was deleted or moved outside binnacle, so no session can start in it.</p><p class="folder-gone-path">${GONE_PATH}</p><div class="empty-actions"><button type="button" class="btn-ui">Remove worktree…</button></div></div>`,
+  );
+  const fixed = emptyState({ goneFolder: { path: '/repo', removable: false }, onRemoveWorktree: ignore });
+  assert.doesNotMatch(fixed, /Remove worktree|New Agent Terminal|New Chat/);
+
+  const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(area, /\{props\.goneFolder !== null && tabs\.length > 0 && \(\n\s+<div className="placeholder-note session-worktree-note folder-gone-note" role="status">\n\s+<FolderGoneStatement goneFolder=\{props\.goneFolder\}/);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /const goneFolder = goneFolderOf\(projects, selectedWorktreeId\);/);
+  assert.match(app, /goneFolder=\{goneFolder\}\n\s+onRemoveWorktree=\{\(\) => \{\n\s+if \(selectedWorktree\) setSheet\(\{ kind: 'removeWorktree', worktree: selectedWorktree \}\);/);
+});
+
+test('an ended tab in a worktree whose folder is gone offers no Resume, since no session can start there', async () => {
+  const { resumeOffered } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(resumeOffered(true, false), true);
+  assert.equal(resumeOffered(true, true), false);
+  assert.equal(resumeOffered(undefined, false), false);
+  const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.equal(area.match(/resumable=\{resumeOffered\(session\.resumable, props\.goneFolder !== null\)\}/g)?.length, 2);
+  assert.doesNotMatch(area, /resumable=\{session\.resumable === true\}/);
+});
+
+test('when the last tab closes in a worktree whose folder is gone, focus lands on the statement, not on Remove worktree…', async () => {
+  const { emptyStateFocusTarget, EMPTY_STATE_ACTION_SELECTOR, FOLDER_GONE_FOCUS_SELECTOR } = await import('../src/renderer/state/tabFocus.ts');
+  const html = emptyState({ goneFolder: { path: GONE_PATH, removable: true }, onRemoveWorktree: ignore });
+  assert.match(html, /<div class="empty-state"><p class="folder-gone-text" tabindex="-1">/);
+  const found = (present: string[]) => ({ querySelector: (selector: string) => (present.includes(selector) ? ({ selector } as unknown as HTMLElement) : null) });
+  assert.deepEqual(emptyStateFocusTarget(found([FOLDER_GONE_FOCUS_SELECTOR, EMPTY_STATE_ACTION_SELECTOR])), { selector: FOLDER_GONE_FOCUS_SELECTOR });
+  assert.deepEqual(emptyStateFocusTarget(found([EMPTY_STATE_ACTION_SELECTOR])), { selector: EMPTY_STATE_ACTION_SELECTOR });
+  assert.equal(FOLDER_GONE_FOCUS_SELECTOR, '.empty-state .folder-gone-text');
+  assert.equal(emptyStateFocusTarget(null), null);
+  const bar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
+  assert.match(bar, /else if \(target === 'empty-state-action'\) emptyStateFocusTarget\(barRef\.current\?\.parentElement\)\?\.focus\(\);/);
+});
+
+test('Open in Terminal and Show in Finder are disabled with the reason when the folder is gone', () => {
+  const gone = tabBar({ folderGone: true, refusedReason: 'The folder is not there' });
+  assert.equal([...gone.matchAll(/<button type="button" class="link-btn" disabled="" data-tip="The folder is not there" aria-description="The folder is not there">(Open in Terminal|Show in Finder)<\/button>/g)].length, 2);
+  assert.doesNotMatch(tabBar({}), /class="link-btn" disabled/);
+});
+
+test('the gate, delivery and artifacts panels of a gone folder say so in one short line, with no keel or git text', () => {
+  const keelLine = 'exit 2: keel: /Users/owner/git/web-app-feat is not in a git repository';
+  const view = { worktreeId: 'w2', git: { kind: 'unknown', detail: 'The folder is not there' }, checking: false, checkedAt: null, check: { kind: 'unknown', detail: keelLine }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
+  const gate = renderToStaticMarkup(createElement(GatePanel, { worktreeName: 'feat', folderGone: true, view, openSessions: [], onJumpToSession: ignore }));
+  const delivery = renderToStaticMarkup(createElement(DeliveryPanel, { worktreeId: 'w2', worktreeName: 'feat', folderGone: true, view, sessions: [], activeSessionId: null, deliveries: {}, queue: [], onJumpToSession: ignore, onOpenApproval: ignore }));
+  const artifacts = renderToStaticMarkup(createElement(ArtifactsView, { worktreeId: 'w2', worktreeName: 'feat', folderGone: true, list: { kind: 'failed', error: 'The folder is not there' }, filter: '', onFilter: ignore, openName: null, content: null, now: new Date(), focusName: null, focusBack: false, onOpen: ignore, onBack: ignore, onRefresh: ignore, onFocused: ignore, onBackFocused: ignore }));
+  for (const html of [gate, delivery, artifacts]) {
+    assert.equal(html.match(/<div class="placeholder-note">The folder is not there<\/div>/g)?.length, 1);
+    assert.doesNotMatch(html, /keel:|is not in a git repository|could not be listed|\/Users\/owner/);
+  }
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.equal(app.match(/folderGone=\{goneFolder !== null\}/g)?.length, 5);
+});

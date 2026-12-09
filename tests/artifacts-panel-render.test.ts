@@ -233,6 +233,19 @@ test('the list has a filter box above it; a filter that matches nothing says so,
   assert.doesNotMatch(detail({ kind: 'text', format: 'text', text: 'x', cut: false, stamp: 's' }, DATA.name), /artifact-filter/);
 });
 
+test('a filtered list says how many files match, and says "or more" when main cut the list; an unfiltered or empty list has no count line', async () => {
+  const { MAX_LISTED_ARTIFACTS } = await import('../src/shared/artifacts.ts');
+  const one = render({ filter: 'data', list: { kind: 'read', items: [DATA], more: false, filter: 'data' } });
+  assert.match(one, /<\/div><div class="gp-detail artifact-count" role="status">1 file matches<\/div>/);
+  assert.match(render({ filter: 'a', list: { ...LIST, filter: 'a' } }), /<div class="gp-detail artifact-count" role="status">3 files match<\/div>/);
+  const atCut = Array.from({ length: MAX_LISTED_ARTIFACTS }, (_, index): ArtifactMeta => ({ ...DATA, id: `f${String(index).padStart(24, '0')}`, name: `notes/${index}.md` }));
+  assert.match(render({ filter: 'notes', list: { kind: 'read', items: atCut, more: true, filter: 'notes' } }), /<div class="gp-detail artifact-count" role="status">200 or more files match<\/div>/);
+  assert.match(render({ filter: 'notes', list: { ...LIST, more: true, filter: 'notes' } }), /role="status">3 or more files match</);
+  assert.doesNotMatch(render(), /artifact-count/);
+  assert.doesNotMatch(render({ filter: 'zzz', list: { kind: 'read', items: [], more: false, filter: 'zzz' } }), /artifact-count/);
+  assert.doesNotMatch(render({ filter: 'typed', list: LIST }), /artifact-count/);
+});
+
 test('the panel sends the typed filter with every list request, the poll and Back included, after a short pause in typing, and the filter outlives the panel', () => {
   const panel = readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8');
   assert.equal(panel.match(/api\.artifactsList\(/g)?.length, 1);

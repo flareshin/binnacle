@@ -1,5 +1,6 @@
 import { ownerWindowBlocks, valueBoxHidesLines, type OwnerWindowBlock, type OwnerWindowCodePoints, type OwnerWindowOptions, type OwnerWindowRow, type OwnerWindowValue } from './ownerWindowPage.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
+import { codePointName } from '../shared/shownText.ts';
 
 export const DIGEST_PREFIX_CHARS = 12;
 export const CONFIRM_BUTTON = 1;
@@ -136,10 +137,6 @@ export function codePointsOf(text: string): OwnerWindowCodePoints[] {
   const listed = outside.slice(0, MAX_LISTED_CODE_POINTS).map((char) => (COMPOSED_HANGUL.test(char) ? `${char} ${codePointName(char)}` : codePointName(char)));
   const unlisted = outside.length - listed.length;
   return [{ kind: 'codePoints', text: `${CODE_POINTS_LABEL} ${listed.join(', ')}${unlisted > 0 ? `, and ${unlisted} more` : ''}` }];
-}
-
-function codePointName(char: string): string {
-  return `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
 }
 
 function isPrintableAscii(char: string): boolean {

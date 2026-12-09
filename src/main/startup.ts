@@ -1,5 +1,6 @@
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { EMPTY_DELIVERY } from '../shared/delivery.ts';
+import type { ShowInFinderResult } from '../shared/diff.ts';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS } from '../shared/paneWidths.ts';
@@ -36,6 +37,7 @@ export interface StartedApp {
     | 'confirmPluginDirs'
     | 'confirmCredentialHelper'
     | 'setPaneWidth'
+    | 'setDiffDrawerHeight'
     | 'setSelection'
     | 'setProjectCollapsed'
     | 'setPreferences'
@@ -48,6 +50,7 @@ export interface StartedApp {
   sessions: Pick<SessionManager, 'write' | 'resize' | 'liveRoots' | 'chat' | 'chatItems'>;
   gate: Pick<GateProvider, 'snapshot' | 'refresh' | 'confirmChain'>;
   diff: Pick<DiffReader, 'summary' | 'file'>;
+  showDiffFileInFinder: (worktreeId: string, path: string) => Promise<ShowInFinderResult>;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   artifacts: Pick<ArtifactReader, 'list' | 'read' | 'render'>;
   titles: Pick<WorktreeTitleReader, 'read'>;
@@ -114,6 +117,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
+    setDiffDrawerHeight: (px) => started?.controller.setDiffDrawerHeight(px) ?? false,
     setSelection: (worktreeId, sessionId) => started?.controller.setSelection(worktreeId, sessionId) ?? false,
     setProjectCollapsed: (projectId, collapsed) => started?.controller.setProjectCollapsed(projectId, collapsed) ?? false,
     setPreferences: (patch) => started?.controller.setPreferences(patch) ?? false,
@@ -133,6 +137,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     openApproval: async (chainId) => window.openApproval((await ready()).gate, chainId),
     diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
     diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
+    diffShowInFinder: async (worktreeId, path) => (await ready()).showDiffFileInFinder(worktreeId, path),
     worktreeFiles: async (worktreeId) => (await ready()).worktreeFiles(worktreeId),
     artifactsList: async (worktreeId, filter) => (await ready()).artifacts.list(worktreeId, filter),
     artifactsRead: async (worktreeId, artifactId) => (await ready()).artifacts.read(worktreeId, artifactId),
@@ -164,6 +169,7 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     sessions: [],
     sessionCap: SESSION_CAP,
     paneWidths: { ...DEFAULT_PANE_WIDTHS },
+    diffDrawerHeight: null,
     preferences: { ...DEFAULT_PREFERENCES },
     keelSetup: { state: 'checking' },
     lastSelection: { kind: 'starting' },

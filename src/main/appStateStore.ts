@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type SessionKind } from '../shared/ipc.ts';
+import { storedDrawerHeight } from '../shared/drawerHeight.ts';
 import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
 import { isMacText, PROCESS_ONLY_CONFIRMATION_KEY, type ConfirmationKey, type ConfirmationKind } from './confirmationKey.ts';
 import { isSessionId } from './ipcArgs.ts';
@@ -61,6 +62,7 @@ export interface AppState {
   spawned: SpawnRecord[];
   worktreeBases: Record<string, string>;
   paneWidths: StoredPaneWidths;
+  diffDrawerHeight: number | null;
   keelSetupSeen: boolean;
   openSessions: OpenSessionRecord[];
   preferences: Preferences;
@@ -96,6 +98,7 @@ const EMPTY_STATE: UnconfirmedState = {
   spawned: [],
   worktreeBases: {},
   paneWidths: { ...DEFAULT_PANE_WIDTHS },
+  diffDrawerHeight: null,
   keelSetupSeen: false,
   openSessions: [],
   preferences: { ...DEFAULT_PREFERENCES },
@@ -229,6 +232,11 @@ export class AppStateStore {
 
   setPaneWidth(side: PaneSide, px: number | null): void {
     this.#state.paneWidths = { ...this.#state.paneWidths, [side]: px };
+    this.#save();
+  }
+
+  setDiffDrawerHeight(px: number | null): void {
+    this.#state.diffDrawerHeight = px;
     this.#save();
   }
 
@@ -366,6 +374,7 @@ function parseUnconfirmedState(raw: Record<string, unknown>): UnconfirmedState {
     spawned: Array.isArray(raw.spawned) ? raw.spawned.filter(isSpawnRecord) : [],
     worktreeBases: parseWorktreeBases(raw.worktreeBases),
     paneWidths: parsePaneWidths(raw.paneWidths),
+    diffDrawerHeight: storedDrawerHeight(raw.diffDrawerHeight),
     keelSetupSeen: raw.keelSetupSeen === true,
     openSessions: Array.isArray(raw.openSessions) ? raw.openSessions.filter(isOpenSessionRecord).slice(-MAX_OPEN_SESSION_RECORDS) : [],
     preferences: preferencesFromStored(raw.preferences),

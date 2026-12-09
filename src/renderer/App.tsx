@@ -41,7 +41,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { isLiveSession, latestChatAuth, worktreeOnBranch } from './state/viewModel.ts';
+import { goneFolderOf, isLiveSession, latestChatAuth, worktreeOnBranch } from './state/viewModel.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
@@ -486,6 +486,7 @@ export function App({ api }: { api: BinnacleApi }) {
   };
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
+  const goneFolder = goneFolderOf(projects, selectedWorktreeId);
   const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
   const titleBar = (
     <TitleBar
@@ -506,6 +507,7 @@ export function App({ api }: { api: BinnacleApi }) {
       {panelTab === 'gate' ? (
         <GatePanel
           worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          folderGone={goneFolder !== null}
           view={selectedGate}
           openSessions={sessions}
           onJumpToSession={setActiveSessionId}
@@ -515,6 +517,7 @@ export function App({ api }: { api: BinnacleApi }) {
         <DeliveryPanel
           worktreeId={selectedWorktreeId}
           worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          folderGone={goneFolder !== null}
           view={selectedGate}
           sessions={sessions.filter((session) => session.worktreeId === selectedWorktreeId)}
           activeSessionId={activeSessionId}
@@ -529,6 +532,7 @@ export function App({ api }: { api: BinnacleApi }) {
           api={api}
           worktreeId={selectedWorktreeId}
           worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          folderGone={goneFolder !== null}
           openName={openArtifact !== null && openArtifact.worktreeId === selectedWorktreeId ? openArtifact.name : null}
           onOpenName={(name) => setOpenArtifact(name === null || selectedWorktreeId === null ? null : { worktreeId: selectedWorktreeId, name })}
           filter={filterOf(artifactFilters, selectedWorktreeId)}
@@ -674,7 +678,9 @@ export function App({ api }: { api: BinnacleApi }) {
             keelLessBadge={keelLessBadge}
             queue={gate.queue}
             selectedWorktreeId={selectedWorktreeId}
+            collapsedRoots={collapsedRoots}
             onSelectWorktree={selectWorktree}
+            onToggleProject={toggleProject}
             onAddProject={() => void addProject()}
           />
         ) : (
@@ -714,6 +720,10 @@ export function App({ api }: { api: BinnacleApi }) {
             preferences={preferences}
             createError={createError}
             worktreeNote={selectedWorktree?.unlisted ? UNLISTED_WORKTREE_NOTE : null}
+            goneFolder={goneFolder}
+            onRemoveWorktree={() => {
+              if (selectedWorktree) setSheet({ kind: 'removeWorktree', worktree: selectedWorktree });
+            }}
             pendingConfirmations={{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper }}
             onOpenConfirmation={reopenConfirmSheets}
             onStartAgain={(sessionId, kind, size) => void startAgainAfterRefusal(sessionId, kind, size)}
@@ -728,13 +738,21 @@ export function App({ api }: { api: BinnacleApi }) {
             onOpenWorktree={(opener) => void openWorktree(opener)}
             onDismissError={() => setCreateError(null)}
           />
-          <DiffDrawer api={api} worktreeId={selectedWorktreeId} open={diffOpen} refreshSignal={diffRefresh} onToggle={() => setDiffOpen((open) => !open)} />
+          <DiffDrawer
+            api={api}
+            worktreeId={selectedWorktreeId}
+            open={diffOpen}
+            folderGone={goneFolder !== null}
+            refreshSignal={diffRefresh}
+            storedHeight={snapshot?.diffDrawerHeight ?? null}
+            onToggle={() => setDiffOpen((open) => !open)}
+          />
         </main>
         {resizable.gate && splitter('gate')}
         {gateInColumn ? (
           gatePanel
         ) : (
-          <GateRail view={selectedGate} keelLessBadge={keelLessBadge} expanded={gateExpanded} onToggle={() => setGateExpanded((expanded) => !expanded)} />
+          <GateRail view={selectedGate} keelLessBadge={keelLessBadge} folderGone={goneFolder !== null} expanded={gateExpanded} onToggle={() => setGateExpanded((expanded) => !expanded)} />
         )}
         {!gateInColumn && gateExpanded && <div className="gate-overlay">{gatePanel}</div>}
       </div>

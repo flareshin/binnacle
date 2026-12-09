@@ -111,6 +111,10 @@ export function gateBadgesSettled(wasSettled: boolean, badges: readonly (GateBad
   return wasSettled || badges.every((badge) => badge !== null);
 }
 
+export function rowShowsGate(worktree: { folderGone?: true }): boolean {
+  return worktree.folderGone !== true;
+}
+
 export function rowDrawsBadge(badge: GateBadge | null, projectBadge: GateBadge | null, settled: boolean): boolean {
   return settled && badge !== null && badge !== projectBadge;
 }

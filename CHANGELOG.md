@@ -32,9 +32,21 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - `⌘F` on an Agent Terminal tab opens a find bar over the terminal: matches in the screen and scrollback are highlighted, Enter and Shift+Enter step through them, Escape closes and returns to the terminal. The menu item is now `Find…`.
 - The Artifacts tab has a filter box. Typing part of a path lists the matching files, so a file older than the newest 200 can be found and opened; with nothing matching it says so.
 - Settings has Terminal screen reader support (off by default), so VoiceOver can read the terminal; it applies to open terminals at once.
+- A worktree whose folder is gone is marked `folder not there` in the sidebar, and its session area says so once, shows the path and offers `Remove worktree…` instead of New Agent Terminal and New Chat. The mark is read again when the window gains focus.
+- The Artifacts filter says how many files match, or `<n> or more` when the list was cut.
+- A collapsed project that holds the selected worktree names it under the project name and in its accessible name.
+- The diff drawer shows each line's old and new line number; copying lines leaves the numbers out.
+- The diff drawer's header has `Prev file` and `Next file` (also `[` and `]` while the drawer has focus), `Wrap` for long lines, and `Tallest`, which switches between the height you dragged and the tallest one that keeps the tab bar and a strip of the session in view.
+- An untracked file in the diff drawer shows its lines, read with the same guards as the Artifacts tab; a file they refuse says why.
+- `Show in Finder` under an open file in the diff drawer shows that file in Finder. binnacle does not open it, because an agent-written `.command` or `.app` file would run.
 
 ### Changed
 
+- New Agent Terminal comes before New Chat everywhere: the `+` menu, the empty session area's buttons and their notes, as in the File menu. With no tab open the tab bar has no `+`; the empty session area is the one place to start, and gets focus when the last tab closes. With tabs open the `+` menu says first when a waiting confirmation will refuse a new session.
+- A folder that is not there reads `The folder is not there`, with the path in the tooltip, instead of a sentence with the whole path: a project whose folder is gone takes one line in the sidebar. The Gate, Delivery and Artifacts tabs of a worktree whose folder is gone say only that, without keel's or git's error line, and `Open in Terminal` and `Show in Finder` are disabled.
+- The sidebar rail below 900 px groups worktrees under a short project marker with a rule between projects, and collapses and expands projects like the sidebar.
+- The project badge sits on its own line under the project name, so a long name keeps about twice the room next to `+` and `×`.
+- In Chat a file edit (`Edit`, `MultiEdit`, `Write`, `NotebookEdit`) shows as its path and removed and added lines, on the tool call card and on the permission card, instead of the input text. A `Write` reads as every line added. The first 200 lines are drawn, with `Show all` for the rest, and `Show raw input` keeps the input text on the same card. An input of any other shape shows the input text as before.
 - A permission card that offers Allow for this session says under its buttons that it lets only this exact call, the same tool with the same input, run again without asking.
 - Find in Chat also searches tool input and output. The current match opens the tool calls whose input or output holds it and marks them; a match past the first 200 lines of output says to open the full output.
 - The empty session area says beforehand when a waiting confirmation will refuse a new session, with a link to the confirmation sheet. A refused tab has a `Close this tab` button.
@@ -44,6 +56,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - The Artifacts tab says what it lists above the list, and the file view says what "unverified" means there.
 - A cut file diff in the diff drawer says how many added and deleted lines are not shown, so a rewritten file whose first 2000 lines are all deletions says its additions are below the cut.
 - The diff drawer lists `f1, f2, f10` instead of `f1, f10, f2`; tracked files still come before untracked ones.
+- The diff drawer can be dragged up to the tab bar and a 120 px strip of the session instead of 45% of the column, and keeps the dragged height across launches.
+- Added and deleted lines in the diff drawer and in Chat's file edits are coloured as in other diff views: added lines on a green band with a solid bar, deleted lines on a red band with a dotted bar, and the changed part of a line rewritten in place on a stronger band. The colour says what git lists as added or deleted; the rule against green as a verdict on work is unchanged.
 - Removing a worktree with uncommitted changes names up to five of the changed files instead of only their count.
 - A failed Add project names the folder. A folder that is already a project selects that project.
 - The empty session area says what Chat and Agent Terminal each are.
@@ -98,8 +112,16 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - Update downloads check every redirect before following it (https only, at most five, no loop) and send no cookies or saved logins.
 - The install helper recognises the old and the new app by inode, so a folder planted where one of them is moved to is not opened in its place.
 - A confirmation record written by another process is not taken as your confirmation.
+- A file edit on a tool card or a permission card can no longer read as other code or another file than it writes: a bidi control, a zero-width or other invisible character, or a control character other than the tab is drawn as its code point (`U+202E`) in a box, in the path and in every line, and the card says once that the edit holds such characters. Emoji joined by U+200D and emoji with U+FE0F are drawn as they are.
 
 ### Fixed
+
+- A worktree whose folder is gone no longer starts sessions: main refuses a start or a resume there with `The folder is not there` before anything spawns, also in the seconds before the next re-read, and an ended tab there offers no Resume.
+- Closing the last tab of a worktree whose folder is gone puts focus on the statement, not on `Remove worktree…`.
+- The row of a worktree whose folder is gone no longer grows by a badge line when the gate badges settle at launch: it draws no gate badge, in the sidebar, in the sidebar rail and in the collapsed gate rail, and its accessible name names no gate state.
+- A file edit to a file with CRLF line endings no longer marks `U+000D` on every line or says that it holds invisible characters: the card says once that lines end with CRLF, or which side ends with CRLF or mixes endings, so a change of line endings stays visible. A carriage return inside a line is still marked.
+- The diff drawer of a worktree whose folder is gone says `The folder is not there` as a plain line instead of an error, and stops reading the diff every 15 seconds.
+- With the diff drawer at its tallest, the session strip is 148 px instead of 120 px, enough for the empty session area's heading, a two-line warning and the two start buttons, which were cut in half.
 
 - The sidebar rows no longer shrink one by one at launch. A row drew a `checking…` line until its gate was read, then lost it; now the project row shows `checking…`, an unread row draws no line, and a project whose rows carry their own badges changes height once after every row is read.
 - A fully shown file diff is read again when the agent edits the file without changing its line counts, instead of keeping the old text.

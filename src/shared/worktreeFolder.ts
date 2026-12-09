@@ -14,8 +14,12 @@ export function worktreeFolder(projectRoot: string, branch: string): string {
   return parent === '/' ? `/${leaf}` : `${parent}/${leaf}`;
 }
 
-export function folderGoneText(folder: string): string {
-  return `The folder ${folder} is not there`;
+export const FOLDER_GONE_TEXT = 'The folder is not there';
+export const FOLDER_GONE_ROW_TEXT = 'folder not there';
+export const FOLDER_GONE_WORKTREE_TEXT = "This worktree's folder is not there. It was deleted or moved outside binnacle, so no session can start in it.";
+
+export function folderGoneTip(folder: string): string {
+  return `${folder} is not there`;
 }
 
 export const UNLISTED_WORKTREE_TEXT = 'git no longer lists this worktree';

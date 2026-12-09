@@ -122,7 +122,7 @@ test('the project row carries the ungated badge its ungated rows share, and only
   assert.equal(projectWideBadge([]), null);
 
   const shared = render({}, 'ungated (keel not installed)');
-  assert.match(shared, /<span class="project-name">binnacle<\/span><\/button><span class="gate-badge badge-dim project-badge" data-tip="keel is not installed, so nothing checks pushes and merges here">ungated \(keel not installed\)<\/span>/);
+  assert.match(shared, /<span class="project-badge-line"><span class="gate-badge badge-dim project-badge" data-tip="keel is not installed, so nothing checks pushes and merges here">ungated \(keel not installed\)<\/span><\/span>/);
   assert.doesNotMatch(shared, /wt-badge-line/);
   assert.equal(shared.match(/ungated \(keel not installed\)<\/span>/g)?.length, 1);
   assert.match(shared, /aria-label="main, project folder, [^",]+, gate: ungated \(keel not installed\)"/);
@@ -173,13 +173,16 @@ test('fifteen ungated rows and one unknown row: the project carries ungated once
   assert.equal(html.match(/gate: ungated"/g)?.length, 15);
 });
 
-test('the project name sits in its own truncating span, with the badge and the buttons outside it so a long name cannot push them out of view', () => {
+test('the project name shares its line only with the two buttons, and the badge takes its own line under it, so a long name keeps its room and cannot push the badge or the buttons out of view', () => {
   const html = render({}, 'ungated (keel not installed)');
-  assert.match(html, /<span class="project-name">binnacle<\/span><\/button><span class="gate-badge[^"]*project-badge"[^>]*>[^<]+<\/span><span class="row-actions">/);
+  assert.match(html, /<span class="project-name">binnacle<\/span><\/button><span class="row-actions">.*?<\/span><span class="project-badge-line"><span class="gate-badge[^"]*project-badge"[^>]*>[^<]+<\/span><\/span><\/div>/);
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\.project-name \{\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n\}/);
-  assert.match(css, /\.project-toggle \{[^}]*min-width: 0;/);
-  assert.match(css, /\.project-badge \{[^}]*flex-shrink: 0;/);
+  assert.match(css, /\.project-row \{[^}]*flex-wrap: wrap;/);
+  assert.match(css, /\.project-toggle \{\n  flex: 1 1 0;[^}]*min-width: 0;/);
+  assert.match(css, /\.project-badge-line,\n\.project-selected \{\n  flex-basis: 100%;\n  min-width: 0;\n  padding-left: 10px;\n\}/);
+  assert.match(css, /\.project-badge \{\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;/);
+  assert.doesNotMatch(css, /\.project-badge \{[^}]*flex-shrink: 0;/);
   assert.match(css, /\.project-row \.row-actions \{[^}]*flex-shrink: 0;[^}]*margin-left: auto;/);
 });
 
@@ -198,9 +201,99 @@ test('an approval queue row names the branches of the worktrees waiting on that 
 
 test('the rail row of the project folder says so in its label', async () => {
   const { SidebarRail } = await importTsx<{ SidebarRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
-  const html = renderToStaticMarkup(createElement(SidebarRail, { projects: [PROJECT], sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', onSelectWorktree: () => {}, onAddProject: () => {} }));
+  const html = renderToStaticMarkup(createElement(SidebarRail, { projects: [PROJECT], sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], onSelectWorktree: () => {}, onToggleProject: () => {}, onAddProject: () => {} }));
   assert.match(html, /aria-label="main, project folder, /);
   assert.match(html, /aria-label="claude\/modest-bose-26d946, (?!project folder)/);
+});
+
+test('the rail groups worktrees under a short project marker named by its tip, with a rule between projects; a collapsed project is one entry that keeps the waiting mark and the selected look', async () => {
+  const { SidebarRail } = await importTsx<{ SidebarRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const docs: ProjectView = { id: 'p2', name: 'docs-site', root: '/docs', problem: null, worktrees: [{ id: 'w3', path: '/docs', branch: 'main', head: null }, { id: 'w4', path: '/docs-nav', branch: 'nav', head: null }] };
+  const waiting = { id: 's1', worktreeId: 'w4', kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false } };
+  const rail = (collapsedRoots: string[]) =>
+    renderToStaticMarkup(createElement(SidebarRail, { projects: [PROJECT, docs], sessions: [waiting], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'w4', collapsedRoots, onSelectWorktree: () => {}, onToggleProject: () => {}, onAddProject: () => {} }));
+
+  const expanded = rail([]);
+  assert.equal(expanded.match(/<li class="rail-project">/g)?.length, 2);
+  assert.match(expanded, /<li class="rail-project"><button type="button" class="rail-project-toggle " aria-expanded="true" aria-label="binnacle" data-tip="binnacle"><span class="rail-project-marker" aria-hidden="true">▾bi<\/span><\/button><ul class="rail-worktrees">/);
+  assert.match(expanded, /aria-label="docs-site" data-tip="docs-site"><span class="rail-project-marker" aria-hidden="true">▾do<\/span>/);
+  assert.equal(expanded.match(/class="rail-row/g)?.length, 4);
+
+  const collapsed = rail(['/docs']);
+  assert.equal(collapsed.match(/class="rail-row/g)?.length, 2);
+  assert.match(collapsed, /<button type="button" class="rail-project-toggle selected" aria-expanded="false" aria-label="docs-site, a worktree in this project waits for your input, holds the selected worktree nav" data-tip="docs-site"><span class="rail-project-marker" aria-hidden="true">▸do<\/span><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><\/button><\/li>/);
+
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.rail-project \+ \.rail-project \{\n  padding-top: 6px;\n  border-top: 1px solid var\(--border\);\n\}/);
+  assert.match(css, /\.rail-row\.selected,\n\.rail-project-toggle\.selected \{/);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  const railCall = app.slice(app.indexOf('<SidebarRail'), app.indexOf('/>', app.indexOf('<SidebarRail')));
+  assert.ok(railCall.includes('collapsedRoots={collapsedRoots}'));
+  assert.ok(railCall.includes('onToggleProject={toggleProject}'));
+});
+
+test('a row whose folder is gone says so on a muted line with the path in its tip and in its label, keeps Remove worktree, and both marks show when git no longer lists it either', () => {
+  const ignore = () => {};
+  const gone = { id: 'w2', path: '/repo-feat', branch: 'feat', head: null, folderGone: true };
+  const html = (worktree: Record<string, unknown>) =>
+    renderToStaticMarkup(
+      createElement(Sidebar, { projects: [{ ...PROJECT, worktrees: [PROJECT.worktrees[0], worktree] }], sessions: [], worktreeTitles: {}, selectedWorktreeId: 'w2', collapsedRoots: [], onToggleProject: ignore, addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
+    );
+  const only = html(gone);
+  assert.match(only, /<span class="wt-unlisted" data-tip="\/repo-feat is not there" aria-hidden="true">folder not there<\/span>/);
+  assert.match(only, /aria-label="feat, folder not there, /);
+  assert.match(only, /aria-label="Remove worktree feat"/);
+  const both = html({ ...gone, unlisted: true });
+  assert.match(both, /aria-label="feat, folder not there, git no longer lists this worktree, /);
+  assert.equal(both.match(/class="wt-unlisted"/g)?.length, 2);
+  assert.doesNotMatch(both, /aria-label="Remove worktree feat"/);
+});
+
+test('a row whose folder is gone draws no gate badge and names no gate state, before and after the badges settle, in the sidebar and in the rail, and does not hold the other rows back', async () => {
+  const { SidebarRail } = await importTsx<{ SidebarRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const ignore = () => {};
+  const project = { ...PROJECT, worktrees: [PROJECT.worktrees[0], { id: 'w2', path: '/repo-feat', branch: 'feat', head: null, folderGone: true }, { id: 'w3', path: '/repo-fix', branch: 'fix', head: null }] };
+  const unknownView = (worktreeId: string, detail: string) => ({ ...UNGATED_VIEW, worktreeId, check: { kind: 'unknown', detail } });
+  const otherRowsRead = new Map<string, unknown>([['w1', UNGATED_VIEW], ['w3', unknownView('w3', 'keel check failed')]]);
+  const allRead = new Map<string, unknown>([...otherRowsRead, ['w2', unknownView('w2', 'The folder is not there')]]);
+  const sidebar = (gates: Map<string, unknown>) =>
+    renderToStaticMarkup(
+      createElement(Sidebar, { projects: [project], sessions: [], worktreeTitles: {}, selectedWorktreeId: 'w1', collapsedRoots: [], onToggleProject: ignore, addProjectError: null, gates, keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
+    );
+  const goneRow = (html: string) => {
+    const start = html.lastIndexOf('<div class="worktree-line', html.indexOf('aria-label="feat,'));
+    return html.slice(start, html.indexOf('</div>', start));
+  };
+  const rows = [new Map<string, unknown>(), otherRowsRead, allRead].map((gates) => goneRow(sidebar(gates)));
+  assert.equal(new Set(rows).size, 1, 'the gone row is drawn the same before and after the badges settle');
+  assert.doesNotMatch(rows[0]!, /wt-badge-line|gate:/);
+  assert.match(rows[0]!, /aria-label="feat, folder not there, [^",]+"/);
+
+  const settledWithoutIt = sidebar(otherRowsRead);
+  assert.doesNotMatch(settledWithoutIt, />checking…</);
+  assert.match(settledWithoutIt, /⎇ fix<\/span>(?:(?!worktree-line).)*class="wt-badge-line"/);
+
+  const rail = (gates: Map<string, unknown>) =>
+    renderToStaticMarkup(createElement(SidebarRail, { projects: [project], sessions: [], gates, keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore }));
+  for (const gates of [new Map<string, unknown>(), allRead]) {
+    const html = rail(gates);
+    assert.match(html, /aria-label="feat, folder not there, [^",]+" data-tip="feat, folder not there, [^",]+"><span class="act-mark act-none" aria-hidden="true">·<\/span><span class="rail-code" aria-hidden="true"><\/span><\/button>/);
+  }
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.rail-code \{\n  min-height: 1lh;/, 'an empty rail code keeps the row as tall as the others');
+});
+
+test('the collapsed gate rail draws no gate code and names no gate state for a worktree whose folder is gone, as the sidebar and the left rail do', async () => {
+  const { GateRail } = await importTsx<{ GateRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const rail = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(GateRail, { view: null, keelLessBadge: null, expanded: false, onToggle: () => {}, folderGone: false, ...props }));
+  const goneRail = /aria-label="Gate panel, folder not there" data-tip="folder not there"><span aria-hidden="true">‹<\/span><span class="rail-code" aria-hidden="true"><\/span><\/button>/;
+  for (const props of [{ view: null }, { view: UNGATED_VIEW }, { view: UNGATED_VIEW, keelLessBadge: 'ungated' }]) {
+    const html = rail({ ...props, folderGone: true });
+    assert.match(html, goneRail, JSON.stringify(props));
+    assert.doesNotMatch(html, /gate:/);
+  }
+  assert.match(rail({ view: UNGATED_VIEW }), /aria-label="Gate panel, gate: ungated" data-tip="gate: ungated"><span aria-hidden="true">‹<\/span><span class="rail-code" aria-hidden="true">UG<\/span>/);
+  assert.match(rail({ view: null }), /<span class="rail-code" aria-hidden="true">…<\/span>/);
 });
 
 test('with no projects the sidebar says so and leaves the adding to its header button and the centre', () => {
@@ -225,7 +318,7 @@ test('a project row is a disclosure button; collapsed it hides its rows, shows t
 
   const collapsed = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: ['/repo'] }));
   assert.match(collapsed, /<div class="project-row holds-selection"/);
-  assert.match(collapsed, /aria-expanded="false" aria-label="binnacle, a worktree in this project waits for your input, holds the selected worktree"><span class="project-chevron" aria-hidden="true">▸<\/span><span class="project-name">binnacle<\/span><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><\/button>/);
+  assert.match(collapsed, /aria-expanded="false" aria-label="binnacle, a worktree in this project waits for your input, holds the selected worktree main"><span class="project-chevron" aria-hidden="true">▸<\/span><span class="project-name">binnacle<\/span><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><\/button>/);
   assert.doesNotMatch(collapsed, /worktree-line/);
   assert.doesNotMatch(collapsed, /No other worktrees yet/);
 
@@ -234,14 +327,28 @@ test('a project row is a disclosure button; collapsed it hides its rows, shows t
   assert.doesNotMatch(quiet, /act-waiting|holds-selection/);
 });
 
+test('a collapsed project holding the selection names the selected worktree on a muted line under it and in its label; expanded it does not', () => {
+  const ignore = () => {};
+  const props = { projects: [PROJECT], sessions: [], worktreeTitles: {}, selectedWorktreeId: 'w2', addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore };
+  const collapsed = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: ['/repo'] }));
+  assert.match(collapsed, /aria-label="binnacle, holds the selected worktree claude\/modest-bose-26d946"/);
+  assert.match(collapsed, /<\/span><span class="project-selected" aria-hidden="true">⎇ claude\/modest-bose-26d946<\/span>/);
+  const expanded = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: [] }));
+  assert.doesNotMatch(expanded, /project-selected|holds the selected/);
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.project-selected \{\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var\(--font-mono\);\n  font-size: 11px;\n  font-weight: 400;\n  color: var\(--text-muted\);\n\}/);
+});
+
 test('a project with a problem offers no New worktree button; Remove project stays', () => {
   const ignore = () => {};
   const html = renderToStaticMarkup(
-    createElement(Sidebar, { projects: [{ ...PROJECT, problem: 'The folder /repo is not there', worktrees: [] }], sessions: [], worktreeTitles: {}, selectedWorktreeId: null, collapsedRoots: [], onToggleProject: ignore, addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
+    createElement(Sidebar, { projects: [{ ...PROJECT, problem: 'The folder is not there', worktrees: [] }], sessions: [], worktreeTitles: {}, selectedWorktreeId: null, collapsedRoots: [], onToggleProject: ignore, addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
   );
   assert.doesNotMatch(html, /New worktree/);
   assert.match(html, /aria-label="Remove project binnacle"/);
-  assert.match(html, /<div class="inline-error" role="alert">The folder \/repo is not there<\/div>/);
+  assert.match(html, /<div class="inline-error project-problem" role="alert" data-tip="\/repo" aria-description="\/repo">The folder is not there<\/div>/);
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.project-problem \{\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n\}/);
 });
 
 test('App keeps the collapsed roots from the snapshot, toggles them at once and saves them through main', () => {
@@ -269,5 +376,5 @@ test('the session area of a worktree git no longer lists says so above its tabs'
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /worktreeNote=\{selectedWorktree\?\.unlisted \? UNLISTED_WORKTREE_NOTE : null\}/);
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
-  assert.match(area, /\{props\.worktreeNote !== null && \(\n\s+<div className="placeholder-note session-worktree-note" role="status">\n\s+\{props\.worktreeNote\}\n\s+<\/div>\n\s+\)\}\n\s+<div className="session-canvas">/);
+  assert.match(area, /\{props\.worktreeNote !== null && \(\n\s+<div className="placeholder-note session-worktree-note" role="status">\n\s+\{props\.worktreeNote\}\n\s+<\/div>\n\s+\)\}\n\s+\{props\.goneFolder !== null && tabs\.length > 0 && \(/);
 });

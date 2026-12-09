@@ -57,7 +57,16 @@ export function readArtifactFile(worktreeRoot: string, name: string, type: Artif
 }
 
 export function readRenderSource(worktreeRoot: string, name: string): Promise<RenderSource | ReadRefusal> {
-  return withCheckedFile(worktreeRoot, name, renderSourceContent);
+  return readWholeText(worktreeRoot, name, { maxBytes: MAX_RENDERED_SOURCE_BYTES, tooLarge: ARTIFACT_REFUSALS.renderTooLarge });
+}
+
+export interface WholeTextLimit {
+  maxBytes: number;
+  tooLarge: string;
+}
+
+export function readWholeText(worktreeRoot: string, name: string, limit: WholeTextLimit): Promise<RenderSource | ReadRefusal> {
+  return withCheckedFile(worktreeRoot, name, (handle, opened) => wholeTextContent(handle, opened, limit));
 }
 
 async function withCheckedFile<T>(worktreeRoot: string, name: string, read: (handle: FileHandle, opened: Stats) => Promise<T>): Promise<T | ReadRefusal> {
@@ -128,10 +137,10 @@ async function textContent(handle: FileHandle, opened: Stats, format: ArtifactTe
   return { kind: 'text', format, text: decodeArtifactText(shown), cut, stamp: fileStamp(opened) };
 }
 
-async function renderSourceContent(handle: FileHandle, opened: Stats): Promise<RenderSource | ReadRefusal> {
-  if (opened.size > MAX_RENDERED_SOURCE_BYTES) return refused(ARTIFACT_REFUSALS.renderTooLarge);
-  const bytes = await readAtMost(handle, MAX_RENDERED_SOURCE_BYTES + 1);
-  if (bytes.length > MAX_RENDERED_SOURCE_BYTES) return refused(ARTIFACT_REFUSALS.renderTooLarge);
+async function wholeTextContent(handle: FileHandle, opened: Stats, limit: WholeTextLimit): Promise<RenderSource | ReadRefusal> {
+  if (opened.size > limit.maxBytes) return refused(limit.tooLarge);
+  const bytes = await readAtMost(handle, limit.maxBytes + 1);
+  if (bytes.length > limit.maxBytes) return refused(limit.tooLarge);
   if (bytes.includes(NUL_BYTE)) return refused(ARTIFACT_REFUSALS.binary);
   if (await changedWhileRead(handle, opened)) return refused(ARTIFACT_REFUSALS.changed);
   return { kind: 'source', text: decodeArtifactText(bytes), stamp: fileStamp(opened) };

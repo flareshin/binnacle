@@ -22,7 +22,7 @@ import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import type { PreferencesPatch } from '../shared/preferences.ts';
-import { REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
+import { FOLDER_GONE_TEXT, REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
 import { binaryPath } from './binaries.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { readOriginKey } from './gatedRegistry.ts';
@@ -101,6 +101,7 @@ export class AppController {
       sessions: sessions.views(),
       sessionCap: SESSION_CAP,
       paneWidths: this.#deps.appState.state().paneWidths,
+      diffDrawerHeight: this.#deps.appState.state().diffDrawerHeight,
       preferences: this.#deps.appState.state().preferences,
       keelSetup: this.#deps.keelSetup.view(),
       lastSelection: restoredSelection(this.#deps.appState.state().selection, this.#knownWorktrees(), sessions.views()),
@@ -269,10 +270,11 @@ export class AppController {
   async openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult> {
     const location = this.#deps.projects.locate(worktreeId);
     const command = location ? openWorktreeCommand(opener, location.worktree.path) : null;
-    if (command === null) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    if (!location || command === null) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
     const run = await this.#deps.openInMacOs(command);
     this.#deps.log('worktree.opened_in', { worktreeId, opener, exitCode: run.exitCode, failure: run.failure ?? null });
-    return run.exitCode === 0 ? { ok: true } : { ok: false, error: OPEN_FAILED_ERROR };
+    if (run.exitCode === 0) return { ok: true };
+    return { ok: false, error: folderPresence(location.worktree.path) === 'gone' ? FOLDER_GONE_TEXT : OPEN_FAILED_ERROR };
   }
 
   async #startSession(worktreeId: string, kind: SessionKind, cols: number, rows: number, resumeSessionId?: string): Promise<CreateSessionResult> {
@@ -283,6 +285,10 @@ export class AppController {
     }
     const location = projects.locate(worktreeId);
     if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    if (folderPresence(location.worktree.path) === 'gone') {
+      log('session.refused_folder_gone', { worktreeId, kind, resume: resumeSessionId !== undefined });
+      return { ok: false, error: FOLDER_GONE_TEXT };
+    }
     const claude = binaryPath(runtime.binaries, 'claude');
     if (claude === null) return { ok: false, error: 'claude not found' };
     const result = await startSession(
@@ -407,6 +413,12 @@ export class AppController {
   setPaneWidth(side: PaneSide, px: number | null): boolean {
     this.#deps.appState.setPaneWidth(side, px);
     this.#deps.log('ui.pane_width', { side, px });
+    return true;
+  }
+
+  setDiffDrawerHeight(px: number | null): boolean {
+    this.#deps.appState.setDiffDrawerHeight(px);
+    this.#deps.log('ui.diff_drawer_height', { px });
     return true;
   }
 

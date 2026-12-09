@@ -107,6 +107,26 @@ test('pane widths persist per side; a missing, out-of-range or non-integer store
   assert.deepEqual(tampered.state().paneWidths, { sidebar: null, gate: null });
 });
 
+test('the dragged diff drawer height persists; a stored height out of range is clamped and one that is not a number reads as unset', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.equal(store.state().diffDrawerHeight, null);
+  store.setDiffDrawerHeight(480);
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.equal(reloaded.state().diffDrawerHeight, 480);
+
+  const stored = JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8'));
+  const readBack = (value: unknown) => {
+    writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ ...stored, diffDrawerHeight: value }));
+    const tampered = new AppStateStore(dir);
+    tampered.load();
+    return tampered.state().diffDrawerHeight;
+  };
+  assert.deepEqual([readBack(10), readBack(99999), readBack(300.6), readBack('480'), readBack(null), readBack(Number.POSITIVE_INFINITY)], [220, 4320, 301, null, null, null]);
+});
+
 test('collapsed projects persist by root; a stored entry that is not an absolute path is dropped and duplicates read once', (t) => {
   const dir = tempDir(t);
   const store = new AppStateStore(dir);

@@ -88,6 +88,28 @@ test('diff requests need a worktree id, a repo-relative path and a boolean befor
   assert.deepEqual(calls, ['diffSummary("w1")', 'diffFile("w1","src/a.ts",true)']);
 });
 
+test('Show in Finder for a diff file takes a worktree id and a repo-relative path, never an absolute one', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.diffShowInFinder)!(APP_FRAME, ...args);
+  for (const args of [['/Users/owner/git/keel', 'a.ts'], ['w1', '/etc/passwd'], ['w1', 'a\0b'], ['w1', 42], ['w1', '']]) {
+    assert.deepEqual(await invoke(...args), { ok: false, error: 'Invalid request' }, JSON.stringify(args));
+  }
+  assert.deepEqual(calls, []);
+  await invoke('w1', 'src/x.command', '/Applications/Evil.app');
+  assert.deepEqual(calls, ['diffShowInFinder("w1","src/x.command")']);
+});
+
+test('a diff drawer height reaches the services only as an integer between 220 and 4320 px, or null', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.setDiffDrawerHeight)!(APP_FRAME, ...args);
+  for (const px of [219, 4321, 300.5, '300', undefined, Number.NaN, { px: 300 }]) assert.equal(await invoke(px), false, String(px));
+  assert.deepEqual(calls, []);
+  await invoke(220);
+  await invoke(4320);
+  await invoke(null);
+  assert.deepEqual(calls, ['setDiffDrawerHeight(220)', 'setDiffDrawerHeight(4320)', 'setDiffDrawerHeight(null)']);
+});
+
 test('a file list request needs a worktree id and carries nothing else to main', async () => {
   const { handlers, calls } = wired();
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);

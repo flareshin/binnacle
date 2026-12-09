@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { isBranchName, isRefName } from '../shared/refName.ts';
-import { folderGoneText } from '../shared/worktreeFolder.ts';
+import { FOLDER_GONE_TEXT } from '../shared/worktreeFolder.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
@@ -212,7 +212,7 @@ export function isFolderGone(result: GitResult): boolean {
 export async function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams = {}): Promise<GitResult> {
   const result = await runInFolder(name, cwd, env, params);
   if (result.ok || folderPresence(cwd) !== 'gone') return result;
-  return { ok: false, code: FOLDER_GONE_CODE, stderr: folderGoneText(cwd) };
+  return { ok: false, code: FOLDER_GONE_CODE, stderr: FOLDER_GONE_TEXT };
 }
 
 export type FolderPresence = 'folder' | 'gone' | 'unreadable';

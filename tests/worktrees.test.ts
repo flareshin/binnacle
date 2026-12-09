@@ -48,7 +48,7 @@ test('adding a folder resolves its toplevel, lists worktrees there and skips bar
     showToplevel: { ok: true, stdout: '/repos/web-app\n' },
     worktreeList: { ok: true, stdout: `${PORCELAIN}\nworktree /repos/bare.git\nbare\n` },
   });
-  const registry = new ProjectRegistry();
+  const registry = new ProjectRegistry(() => 'folder');
   const result = await registry.addFromFolder('/repos/web-app/src', git.run);
   assert.deepEqual(git.calls, [
     ['showToplevel', '/repos/web-app/src'],
@@ -66,7 +66,7 @@ test('adding a folder resolves its toplevel, lists worktrees there and skips bar
 });
 
 test('a folder outside git is refused and a second add of the same root is refused', async () => {
-  const registry = new ProjectRegistry();
+  const registry = new ProjectRegistry(() => 'folder');
   assert.deepEqual(await registry.addFromFolder('/tmp/plain', fakeGit({}).run), { ok: false, error: 'Not a git repository', detail: '/tmp/plain' });
 
   const git = fakeGit({
@@ -80,7 +80,7 @@ test('a folder outside git is refused and a second add of the same root is refus
 });
 
 test('returned project views are copies the caller cannot use to change the registry', async () => {
-  const registry = new ProjectRegistry();
+  const registry = new ProjectRegistry(() => 'folder');
   const git = fakeGit({ showToplevel: { ok: true, stdout: '/repos/a\n' }, worktreeList: { ok: true, stdout: 'worktree /repos/a\n' } });
   const result = await registry.addFromFolder('/repos/a', git.run);
   assert.ok(result.ok);

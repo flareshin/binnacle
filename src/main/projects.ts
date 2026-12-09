@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { AddProjectResult, ProjectView, WorktreeView } from '../shared/ipc.ts';
-import { isFolderGone, type GitRunner } from './git.ts';
+import { isFolderGone, type FolderPresence, type GitRunner } from './git.ts';
 import { parseWorktreePorcelain } from './worktrees.ts';
 
 export type { GitRunner } from './git.ts';
@@ -17,7 +17,12 @@ type ListedWorktrees = { ok: true; worktrees: WorktreeView[] } | { ok: false; er
 
 export class ProjectRegistry {
   readonly #projects: ProjectView[] = [];
+  readonly #presence: (folder: string) => FolderPresence;
   #nextId = 1;
+
+  constructor(presence: (folder: string) => FolderPresence) {
+    this.#presence = presence;
+  }
 
   async addFromFolder(folder: string, git: GitRunner): Promise<AddProjectResult> {
     const toplevel = await git('showToplevel', folder);
@@ -45,10 +50,11 @@ export class ProjectRegistry {
     const listed = await this.#readProject(project.root, git, () => project.worktrees);
     if (!listed.ok) {
       project.problem = listed.error;
+      project.worktrees = project.worktrees.map((worktree) => this.#withFolderPresence(worktree));
       return false;
     }
     const listedPaths = new Set(listed.worktrees.map((worktree) => worktree.path));
-    const kept = project.worktrees.filter((worktree) => !listedPaths.has(worktree.path) && keepUnlisted(worktree.id)).map((worktree): WorktreeView => ({ ...worktree, unlisted: true }));
+    const kept = project.worktrees.filter((worktree) => !listedPaths.has(worktree.path) && keepUnlisted(worktree.id)).map((worktree) => this.#withFolderPresence({ ...worktree, unlisted: true }));
     project.worktrees = [...listed.worktrees, ...kept];
     project.problem = null;
     return true;
@@ -105,13 +111,22 @@ export class ProjectRegistry {
     const known = knownAfterRead();
     const worktrees = parseWorktreePorcelain(listed.stdout)
       .filter((entry) => !entry.bare)
-      .map((entry) => ({
-        id: known.find((worktree) => worktree.path === entry.path)?.id ?? this.#newId('w'),
-        path: entry.path,
-        branch: entry.branch,
-        head: entry.head,
-      }));
+      .map((entry) =>
+        this.#withFolderPresence({
+          id: known.find((worktree) => worktree.path === entry.path)?.id ?? this.#newId('w'),
+          path: entry.path,
+          branch: entry.branch,
+          head: entry.head,
+        }),
+      );
     return { ok: true, worktrees };
+  }
+
+  #withFolderPresence(worktree: WorktreeView): WorktreeView {
+    const seen: WorktreeView = { ...worktree };
+    delete seen.folderGone;
+    if (this.#presence(worktree.path) === 'gone') seen.folderGone = true;
+    return seen;
   }
 
   #newId(prefix: string): string {

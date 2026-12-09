@@ -21,13 +21,13 @@ test('with no project the centre says what a project is and offers the one next 
   assert.equal(emptyState({ hasProjects: true, worktreeSelected: false }), '<div class="empty-state">Select a worktree</div>');
 });
 
-test('a worktree with no session offers New Chat and New Agent Terminal as buttons with their menu shortcuts', () => {
+test('a worktree with no session offers New Agent Terminal and New Chat as buttons with their menu shortcuts', () => {
   const html = emptyState({ hasProjects: true, worktreeSelected: true });
   assert.match(html, /<p>Open Agent Terminal or Chat<\/p>/);
   const buttons = [...html.matchAll(/<button type="button" class="btn-ui"([^>]*)>([^<]*)<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd><\/button>/g)].map((match) => [match[2], match[3], /aria-keyshortcuts="([^"]*)"/.exec(match[1]!)?.[1]]);
   assert.deepEqual(buttons, [
-    ['New Chat', '⇧⌘T', 'Meta+Shift+T'],
     ['New Agent Terminal', '⌘T', 'Meta+T'],
+    ['New Chat', '⇧⌘T', 'Meta+Shift+T'],
   ]);
   assert.doesNotMatch(html, /disabled/);
 });
@@ -40,10 +40,12 @@ test('at the session cap both empty-state buttons are disabled and the reason is
 
 test('the empty-state buttons call the same create handler as the New session menu, with the kind, and ask for focus in the new session', async () => {
   const source = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
-  assert.match(source, /<SessionTabBar\n(?:\s+[^\n]*\n)*?\s+refusedReason=\{gate\.allowed \? null : gate\.reason\}\n(?:\s+[^\n]*\n)*?\s+onCreate=\{create\}\n/);
+  const tabBarCall = source.slice(source.indexOf('<SessionTabBar'), source.indexOf('/>', source.indexOf('<SessionTabBar')));
+  assert.ok(tabBarCall.includes('refusedReason={refusal}'));
+  assert.ok(tabBarCall.includes('onCreate={create}'));
   const tabBar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
-  assert.match(tabBar, /<NewSessionMenu allowed=\{refusedReason === null\} refusedReason=\{refusedReason \?\? ''\} onCreate=\{onCreate\}/);
-  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{gate\.allowed\} refusedReason=\{refusedReason\} pendingNote=\{pendingConfirmationNote\(props\.pendingConfirmations\)\} onOpenConfirmation=\{props\.onOpenConfirmation\} onCreate=\{\(kind\) => create\(kind, FOCUS_CREATED\)\}/);
+  assert.match(tabBar, /<NewSessionMenu allowed=\{refusedReason === null\} refusedReason=\{refusedReason \?\? ''\} pendingNote=\{pendingNote\} onCreate=\{onCreate\}/);
+  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{refusal === null\} refusedReason=\{refusal \?\? ''\} pendingNote=\{pendingNote\} goneFolder=\{props\.goneFolder\} onOpenConfirmation=\{props\.onOpenConfirmation\} onCreate=\{\(kind\) => create\(kind, FOCUS_CREATED\)\}/);
 });
 
 test('the plugin directories to confirm are listed one per line, each whole, in the saved order', () => {
@@ -65,7 +67,7 @@ test('an empty or blank entry in the plugin directories is shown as such, not as
 
 test('the new-session menu and its button share one name, and both items are disabled with the reason on the button when no session may start', async () => {
   const { NewSessionMenu } = await importTsx<{ NewSessionMenu: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/NewSessionMenu.tsx');
-  const menu = (allowed: boolean) => renderToStaticMarkup(createElement(NewSessionMenu, { allowed, refusedReason: 'session cap reached', onCreate: () => {}, closeSignal: 0 }));
+  const menu = (allowed: boolean) => renderToStaticMarkup(createElement(NewSessionMenu, { allowed, refusedReason: 'session cap reached', pendingNote: null, onCreate: () => {}, closeSignal: 0 }));
   assert.match(menu(true), /<div[^>]*role="menu"[^>]*aria-label="New session"/);
   assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*data-tip="New session"[^>]*aria-label="New session"/);
   assert.deepEqual([...menu(true).matchAll(/role="menuitem" aria-label="([^"]*)"/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat']);
@@ -280,7 +282,7 @@ test('the window wires the first-use paths: the sheet effect opens through showS
   assert.match(app, /onCreated=\{\(branch\) => \{\n            setSheet\(null\);\n            void selectCreatedWorktree\(sheet\.project\.id, branch\);/);
   assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(created\) selectWorktree\(created\.id\);/);
   assert.match(app, /pendingConfirmations=\{\{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper \}\}\n            onOpenConfirmation=\{reopenConfirmSheets\}/);
-  assert.match(sessionArea, /const nextStep = refusalNextStep\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{nextStep === 'confirm' \? props\.onOpenConfirmation : undefined\} onStartAgain=\{nextStep === 'start-again' && gate\.allowed \? \(\) => startAgain\(session\) : undefined\}/);
+  assert.match(sessionArea, /const nextStep = refusalNextStep\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{nextStep === 'confirm' \? props\.onOpenConfirmation : undefined\} onStartAgain=\{nextStep === 'start-again' && refusal === null \? \(\) => startAgain\(session\) : undefined\}/);
   assert.match(sessionArea, /props\.onStartAgain\(session\.id, session\.kind, spawnSize\(measured\)\);/);
   assert.match(app, /const startAgainAfterRefusal = useCallback\(\n    async \(sessionId: string, kind: SessionKind, size: TerminalSize\) => \{\n      await closeSession\(sessionId\);\n      await createSession\(kind, size, true\);/);
   assert.match(app, /onStartAgain=\{\(sessionId, kind, size\) => void startAgainAfterRefusal\(sessionId, kind, size\)\}/);
@@ -441,13 +443,13 @@ test('the plugin directories sheet says what the value does before it asks', () 
 
 test('the diff drawer draws no body and no size without a worktree, and takes its height only when files are listed', () => {
   const source = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
-  assert.match(source, /const bodyShown = open && worktreeId !== null;\n\s+const sized = bodyShown && drawerTakesHeight\(summary, listedFilesBefore\);/);
+  assert.match(source, /const bodyShown = open && worktreeId !== null;\n\s+const sized = bodyShown && !folderGone && drawerTakesHeight\(summary, listedFilesBefore\);/);
   assert.match(source, /setSummary\(read\);\n\s+setListedFilesBefore\(listsFiles\(read\)\);/);
-  assert.match(source, /className=\{`diff-drawer \$\{bodyShown \? 'open' : 'collapsed'\}`\} aria-label="Diff" style=\{sized \? \{ height \} : undefined\}>\n\s+\{sized && \(/);
+  assert.match(source, /className=\{`diff-drawer \$\{bodyShown \? 'open' : 'collapsed'\}`\} aria-label="Diff" style=\{sized \? \{ height \} : undefined\} onKeyDown=\{stepByKey\}>\n\s+\{sized && \(/);
   assert.match(source, /aria-expanded=\{bodyShown\} disabled=\{worktreeId === null\}/);
-  assert.match(source, /\{bodyShown && <DiffBody /);
-  assert.match(source, /const patch = withoutFileHeader\(diff\.lines\);/);
-  assert.match(source, /diffLimitText\(\{ \.\.\.diff, lines: patch\.lines, totalLines: diff\.totalLines - patch\.hidden \}\)/);
+  assert.match(source, /\{bodyShown && \(\n\s+<DiffBody/);
+  assert.match(source, /patchRows\(diff\.lines\)/);
+  assert.match(source, /diffLimitText\(\{ \.\.\.diff, lines: patch\.rows\.map\(\(row\) => row\.text\), totalLines: diff\.totalLines - patch\.hidden \}\)/);
 });
 
 test('the diff drawer takes its height while files are listed, and keeps what it had while the next summary is read', async () => {

@@ -1,3 +1,5 @@
+import type { FileEdit } from './fileEdit.ts';
+
 export const PERMISSION_CHOICES = ['allow_once', 'allow_session', 'deny'] as const;
 export type PermissionChoice = (typeof PERMISSION_CHOICES)[number];
 export type PermissionResolution = PermissionChoice | 'cancelled';
@@ -108,8 +110,8 @@ export type QuestionResolution = { kind: 'answered'; answer: string } | { kind: 
 
 export type ChatItem =
   | { kind: 'message'; id: string; author: 'Claude' | 'You'; text: string; imageCount?: number }
-  | { kind: 'tool_call'; id: string; tool: string; summary: string; input: string; status: ToolCallStatus; durationMs: number | null; output: string | null }
-  | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; input: string; allowSession: boolean; resolution: PermissionResolution | null }
+  | { kind: 'tool_call'; id: string; tool: string; summary: string; input: string; edit?: FileEdit; status: ToolCallStatus; durationMs: number | null; output: string | null }
+  | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; input: string; edit?: FileEdit; allowSession: boolean; resolution: PermissionResolution | null }
   | { kind: 'question'; id: string; questions: ChatQuestion[]; resolution: QuestionResolution | null }
   | { kind: 'blocked'; id: string; hook: string; ruleId: string; command: string }
   | { kind: 'notice'; id: string; text: string };

@@ -1,5 +1,8 @@
 import { canonicalJson } from '../canonicalJson.ts';
 import { isNewConversationCommand, MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_HINT_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
+import type { FileEdit, FileEditLineKind } from '../../shared/fileEdit.ts';
+import { shownText } from '../../shared/shownText.ts';
+import { lineEndingNotes, withoutLineEndCarriageReturn, type EditSideTexts } from './lineEndings.ts';
 import { hasUnseenNameChars, singleLine } from '../../shared/singleLine.ts';
 
 export type AssistantPart =
@@ -59,16 +62,122 @@ export function identicalCallKey(tool: string, input: Record<string, unknown>): 
 }
 
 export function toolCallItem(part: Extract<AssistantPart, { kind: 'tool_use' }>): Extract<ChatItem, { kind: 'tool_call' }> {
+  const edit = fileEditFrom(part.tool, part.input);
   return {
     kind: 'tool_call',
     id: part.toolUseId,
     tool: part.tool,
     summary: firstLine(toolTarget(part.input)),
     input: capText(JSON.stringify(part.input, null, 2)),
+    ...(edit !== null && { edit }),
     status: 'running',
     durationMs: null,
     output: null,
   };
+}
+
+const WRITE_WHOLE_FILE_NOTE = 'Writes the whole file: every line below is new content, and the current file, if any, is not in the input.';
+const OLD_CELL_SOURCE_NOTE = 'The old source of the cell is not in the input.';
+
+interface RawEditLine {
+  kind: FileEditLineKind;
+  text: string;
+}
+
+interface RawEditHunk extends EditSideTexts {
+  replaceAll: boolean;
+  lines: RawEditLine[];
+}
+
+interface RawFileEdit {
+  path: string;
+  notes: string[];
+  hunks: RawEditHunk[];
+}
+
+const FILE_EDIT_READERS = new Map<string, (input: Record<string, unknown>) => RawFileEdit | null>([
+  ['Edit', editFrom],
+  ['MultiEdit', multiEditFrom],
+  ['Write', writeFrom],
+  ['NotebookEdit', notebookEditFrom],
+]);
+
+export function fileEditFrom(tool: string, input: Record<string, unknown>): FileEdit | null {
+  const read = FILE_EDIT_READERS.get(tool);
+  if (read === undefined || JSON.stringify(input, null, 2).length > MAX_TOOL_TEXT_CHARS) return null;
+  const raw = read(input);
+  return raw === null ? null : shownEdit(raw);
+}
+
+function shownEdit(raw: RawFileEdit): FileEdit {
+  return {
+    path: shownText(raw.path),
+    notes: [...raw.notes, ...lineEndingNotes(raw.hunks)].map(shownText),
+    hunks: raw.hunks.map((hunk) => ({ replaceAll: hunk.replaceAll, lines: hunk.lines.map((line) => ({ kind: line.kind, text: shownText(withoutLineEndCarriageReturn(line.text)) })) })),
+  };
+}
+
+function editFrom(input: Record<string, unknown>): RawFileEdit | null {
+  const { file_path: path, ...replacement } = input;
+  const hunk = replacementHunk(replacement);
+  return isFilePath(path) && hunk !== null ? { path, notes: [], hunks: [hunk] } : null;
+}
+
+function multiEditFrom(input: Record<string, unknown>): RawFileEdit | null {
+  const { file_path: path, edits } = input;
+  if (!hasOnlyKeys(input, ['file_path', 'edits']) || !isFilePath(path) || !Array.isArray(edits) || edits.length === 0) return null;
+  const hunks = edits.map((entry) => (isRecord(entry) ? replacementHunk(entry) : null));
+  return hunks.every((hunk) => hunk !== null) ? { path, notes: [], hunks } : null;
+}
+
+function writeFrom(input: Record<string, unknown>): RawFileEdit | null {
+  const { file_path: path, content } = input;
+  if (!hasOnlyKeys(input, ['file_path', 'content']) || !isFilePath(path) || typeof content !== 'string') return null;
+  return { path, notes: [WRITE_WHOLE_FILE_NOTE], hunks: [{ replaceAll: false, lines: textLines(content).map((text) => ({ kind: 'added', text })), removedText: '', addedText: content }] };
+}
+
+function notebookEditFrom(input: Record<string, unknown>): RawFileEdit | null {
+  const { notebook_path: path, cell_id: cellId, new_source: source, cell_type: cellType, edit_mode: mode = 'replace' } = input;
+  if (!hasOnlyKeys(input, ['notebook_path', 'cell_id', 'new_source', 'cell_type', 'edit_mode']) || !isFilePath(path) || typeof source !== 'string') return null;
+  if (!(cellId === undefined || typeof cellId === 'string') || !(cellType === undefined || cellType === 'code' || cellType === 'markdown')) return null;
+  const cellKind = cellType === undefined ? 'cell' : `${cellType} cell`;
+  const hunks = [{ replaceAll: false, lines: textLines(source).map((text): RawEditLine => ({ kind: 'added', text })), removedText: '', addedText: source }];
+  const replaced = cellType === undefined ? `Replaces the source of cell ${cellId}.` : `Replaces the source of cell ${cellId} as a ${cellKind}.`;
+  if (mode === 'replace' && cellId !== undefined) return { path, notes: [replaced, OLD_CELL_SOURCE_NOTE], hunks };
+  if (mode === 'insert') return { path, notes: [cellId === undefined ? `Inserts a new ${cellKind} at the start of the notebook.` : `Inserts a new ${cellKind} after cell ${cellId}.`], hunks };
+  return null;
+}
+
+function replacementHunk(entry: Record<string, unknown>): RawEditHunk | null {
+  const { old_string: before, new_string: after, replace_all: replaceAll = false } = entry;
+  if (!hasOnlyKeys(entry, ['old_string', 'new_string', 'replace_all']) || typeof before !== 'string' || typeof after !== 'string' || typeof replaceAll !== 'boolean') return null;
+  return { replaceAll, lines: replacementLines(textLines(before), textLines(after)), removedText: before, addedText: after };
+}
+
+function replacementLines(before: string[], after: string[]): RawEditLine[] {
+  let head = 0;
+  while (head < before.length && head < after.length && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  const line = (kind: FileEditLineKind) => (text: string): RawEditLine => ({ kind, text });
+  return [
+    ...before.slice(0, head).map(line('context')),
+    ...before.slice(head, before.length - tail).map(line('removed')),
+    ...after.slice(head, after.length - tail).map(line('added')),
+    ...before.slice(before.length - tail).map(line('context')),
+  ];
+}
+
+function textLines(text: string): string[] {
+  return text === '' ? [] : text.split('\n');
+}
+
+function hasOnlyKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(record).every((key) => keys.includes(key));
+}
+
+function isFilePath(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
 }
 
 export function questionsFrom(input: Record<string, unknown>): ChatQuestion[] {

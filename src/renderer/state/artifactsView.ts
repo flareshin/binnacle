@@ -80,6 +80,11 @@ export function moreArtifactsText(shown: number, filter: string): string {
   return `Showing the ${shown} newest files whose path contains "${filter}"; the rest are not listed. Type more of the name to narrow it.`;
 }
 
+export function matchingFilesText(listed: number, more: boolean): string {
+  if (more) return `${listed} or more files match`;
+  return listed === 1 ? '1 file matches' : `${listed} files match`;
+}
+
 export type ArtifactFilters = ReadonlyMap<string, string>;
 
 export function filterOf(filters: ArtifactFilters, worktreeId: string | null): string {

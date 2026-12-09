@@ -47,19 +47,29 @@ function rulesUsingGreen(css: string): Array<{ selectors: string[]; declarations
     .map(([, selectors, declarations]) => ({ selectors: selectors!.split(',').map((selector) => selector.trim()), declarations: declarations!.trim() }));
 }
 
+const DIFF_ADDED_TOKEN = /^ {2}--diff-added-(?:bg|mark|bar): light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);\n/gm;
+const DIFF_ADDED_TOKENS = 3;
+const STYLESHEET = path.join(RENDERER_DIR, 'styles/app.css');
+
+function withoutDiffAddedTokens(file: string, source: string): string {
+  if (file !== STYLESHEET) return source;
+  assert.equal(source.match(DIFF_ADDED_TOKEN)?.length, DIFF_ADDED_TOKENS, 'the stylesheet declares the band, the mark and the bar of an added diff line and no other diff green');
+  return source.replace(DIFF_ADDED_TOKEN, '');
+}
+
 function withoutAnsiGreenSlots(file: string, source: string): string {
   if (file !== TERMINAL_THEME) return source;
   assert.equal(source.match(ANSI_GREEN_SLOT)?.length, ANSI_GREEN_SLOTS_PER_THEME * TERMINAL_THEMES, 'the terminal themes each set the two ANSI green slots and nothing else green');
   return source.replace(ANSI_GREEN_SLOT, '');
 }
 
-test('the only saturated green in the renderer is the one green token, apart from the ANSI green slots that draw claude output in the terminal', () => {
+test('the only saturated green in the renderer is the one green token, apart from the ANSI green slots that draw claude output in the terminal and the three tokens of an added diff line', () => {
   const files = rendererFiles(['.css', '.ts', '.tsx']);
   assert.ok(files.length > 5);
   assert.ok(files.includes(TERMINAL_THEME));
   let declarations = 0;
   for (const file of files) {
-    const source = withoutAnsiGreenSlots(file, readFileSync(file, 'utf8'));
+    const source = withoutDiffAddedTokens(file, withoutAnsiGreenSlots(file, readFileSync(file, 'utf8')));
     declarations += source.match(new RegExp(GREEN_TOKEN_DECLARATION, 'gm'))?.length ?? 0;
     const outsideToken = source.replace(GREEN_TOKEN_DECLARATION, '').replaceAll(GREEN_TOKEN_USE, '');
     for (const [color] of outsideToken.matchAll(/#[0-9a-fA-F]{6}\b/g)) {
@@ -79,6 +89,15 @@ test('green is only the text color of the mark and the word of a passing keel se
     assert.doesNotMatch(source, /--green/, file);
     if (file !== MEASURED_STATE_COMPONENT) assert.doesNotMatch(source, MEASURED_STATE_CLASS, file);
   }
+});
+
+test('the green of an added diff line is used by added diff lines only', () => {
+  const css = readFileSync(STYLESHEET, 'utf8');
+  const users = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , declarations]) => declarations!.includes('var(--diff-added-'))
+    .flatMap(([, selectors]) => selectors!.split(',').map((selector) => selector.trim()));
+  assert.deepEqual(users, ['.line-added', '.line-added .diff-changed']);
+  for (const file of rendererFiles(['.ts', '.tsx'])) assert.doesNotMatch(readFileSync(file, 'utf8'), /--diff-added-/, file);
 });
 
 test('the renderer draws no check mark', () => {

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { gateBadgesSettled, projectWideBadge, rowDrawsBadge, worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
+import { gateBadgesSettled, projectWideBadge, rowDrawsBadge, rowShowsGate, worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
 import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
-import { UNLISTED_WORKTREE_NOTE, UNLISTED_WORKTREE_TEXT } from '../../shared/worktreeFolder.ts';
+import { FOLDER_GONE_ROW_TEXT, folderGoneTip, UNLISTED_WORKTREE_NOTE, UNLISTED_WORKTREE_TEXT } from '../../shared/worktreeFolder.ts';
 import { worktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
-import { worktreeActivityMark } from '../state/viewModel.ts';
+import { COLLAPSED_WAITING_TEXT, collapsedProjectMarks, projectToggleLabel, worktreeActivityMark } from '../state/viewModel.ts';
 
 const AUTO_MERGE_TOOLTIP = "the auto_merge flag comes from the registry, which an agent can edit, until keel's show reports it";
 
@@ -147,28 +147,22 @@ interface ProjectGroupProps {
 }
 
 const WAITING_MARK = '●';
-const COLLAPSED_WAITING_TEXT = 'a worktree in this project waits for your input';
-const HOLDS_SELECTION_TEXT = 'holds the selected worktree';
-
-export function projectToggleLabel(name: string, waiting: boolean, holdsSelection: boolean): string {
-  return [name, ...(waiting ? [COLLAPSED_WAITING_TEXT] : []), ...(holdsSelection ? [HOLDS_SELECTION_TEXT] : [])].join(', ');
-}
 
 function ProjectGroup({ project, sessions, worktreeTitles, gates, keelLessBadge, selectedWorktreeId, collapsed, onToggle, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
   const linkedWorktrees = project.worktrees.filter((worktree) => worktree.path !== project.root);
-  const badges = project.worktrees.map((worktree) => worktreeBadge(gates.get(worktree.id) ?? null, keelLessBadge));
+  const badges = project.worktrees.filter(rowShowsGate).map((worktree) => worktreeBadge(gates.get(worktree.id) ?? null, keelLessBadge));
   const projectBadge = projectWideBadge(badges);
   const [settledBefore, setSettled] = useState(false);
   const badgesSettled = gateBadgesSettled(settledBefore, badges);
   if (badgesSettled !== settledBefore) setSettled(badgesSettled);
   const stillChecking = projectBadge === null && badges.some((badge) => badge === null);
-  const worktreeIds = new Set(project.worktrees.map((worktree) => worktree.id));
-  const waiting = collapsed && worktreeActivityMark(sessions.filter((session) => worktreeIds.has(session.worktreeId)).map((session) => session.state)).mark === WAITING_MARK;
-  const holdsSelection = collapsed && selectedWorktreeId !== null && worktreeIds.has(selectedWorktreeId);
+  const marks = collapsedProjectMarks(project, sessions, selectedWorktreeId);
+  const waiting = collapsed && marks.waiting;
+  const heldSelection = collapsed && marks.selectedWorktree !== null ? worktreeName(marks.selectedWorktree) : null;
   return (
     <div className="project-group">
-      <div className={`project-row ${holdsSelection ? 'holds-selection' : ''}`} {...describedTip(project.root)}>
-        <button type="button" className="project-toggle" aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, waiting, holdsSelection)} onClick={onToggle}>
+      <div className={`project-row ${heldSelection !== null ? 'holds-selection' : ''}`} {...describedTip(project.root)}>
+        <button type="button" className="project-toggle" aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, waiting, heldSelection)} onClick={onToggle}>
           <span className="project-chevron" aria-hidden="true">
             {collapsed ? '▸' : '▾'}
           </span>
@@ -179,12 +173,6 @@ function ProjectGroup({ project, sessions, worktreeTitles, gates, keelLessBadge,
             </span>
           )}
         </button>
-        {projectBadge !== null && (
-          <span className="gate-badge badge-dim project-badge" {...tip(gateBadgeTip(projectBadge))}>
-            {projectBadge}
-          </span>
-        )}
-        {stillChecking && <span className="gate-badge badge-dim project-badge">{CHECKING_TEXT}</span>}
         <span className="row-actions">
           {project.problem === null && (
             <button type="button" className="icon-btn" {...tip('New worktree')} aria-label={`New worktree in ${project.name}`} onClick={onNewWorktree}>
@@ -195,9 +183,25 @@ function ProjectGroup({ project, sessions, worktreeTitles, gates, keelLessBadge,
             ×
           </button>
         </span>
+        {heldSelection !== null && (
+          <span className="project-selected" aria-hidden="true">
+            ⎇ {heldSelection}
+          </span>
+        )}
+        {(projectBadge !== null || stillChecking) && (
+          <span className="project-badge-line">
+            {projectBadge !== null ? (
+              <span className="gate-badge badge-dim project-badge" {...tip(gateBadgeTip(projectBadge))}>
+                {projectBadge}
+              </span>
+            ) : (
+              <span className="gate-badge badge-dim project-badge">{CHECKING_TEXT}</span>
+            )}
+          </span>
+        )}
       </div>
       {project.problem && (
-        <div className="inline-error" role="alert">
+        <div className="inline-error project-problem" role="alert" {...describedTip(project.root)}>
           {project.problem}
         </div>
       )}
@@ -246,6 +250,7 @@ interface WorktreeRowProps {
 function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessBadge, projectBadge, badgesSettled, selected, onSelect, onRemove }: WorktreeRowProps) {
   const activity = worktreeActivityMark(sessions.map((session) => session.state));
   const name = worktreeName(worktree);
+  const showsGate = rowShowsGate(worktree);
   const badge = worktreeBadge(gate, keelLessBadge);
   const parts = badgeParts(badge);
   return (
@@ -254,7 +259,7 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessB
         type="button"
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
-        aria-label={`${name}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.unlisted ? `, ${UNLISTED_WORKTREE_TEXT}` : ''}, ${activity.label}, ${gateBadgeLabel(badge)}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
+        aria-label={`${name}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${worktree.unlisted ? `, ${UNLISTED_WORKTREE_TEXT}` : ''}, ${activity.label}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
         {...tip(worktreeRowTip(name, worktree.path))}
         aria-description={worktree.path}
         onClick={onSelect}
@@ -268,6 +273,11 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessB
         <span className={`act-mark act-${activityClass(activity.mark)}`} {...tip(activity.label)} aria-hidden="true">
           {activity.mark}
         </span>
+        {worktree.folderGone && (
+          <span className="wt-unlisted" {...tip(folderGoneTip(worktree.path))} aria-hidden="true">
+            {FOLDER_GONE_ROW_TEXT}
+          </span>
+        )}
         {worktree.unlisted && (
           <span className="wt-unlisted" {...tip(UNLISTED_WORKTREE_NOTE)} aria-hidden="true">
             {UNLISTED_WORKTREE_TEXT}
@@ -278,7 +288,7 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, gate, keelLessB
             {sessionTitle}
           </span>
         )}
-        {rowDrawsBadge(badge, projectBadge, badgesSettled) && (
+        {showsGate && rowDrawsBadge(badge, projectBadge, badgesSettled) && (
           <span className="wt-badge-line" aria-hidden="true">
             <span className={`gate-badge badge-${parts.style}`} {...tip(gateBadgeTip(badge))}>
               {parts.style === 'signed' && '⚿ '}

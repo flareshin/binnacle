@@ -3,19 +3,21 @@ import { WORKTREE_OPENER_LABELS, WORKTREE_OPENERS, type SessionKind, type Sessio
 import { scrollEdges, type ScrollEdges } from '../state/layout.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 import { sessionPanelId, sessionTabId } from '../state/sessionList.ts';
-import { focusAfterTabsChanged, observeStripAndTabs } from '../state/tabFocus.ts';
+import { emptyStateFocusTarget, focusAfterTabsChanged, observeStripAndTabs } from '../state/tabFocus.ts';
 import { sessionTabMark } from '../state/viewModel.ts';
+import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { NewSessionMenu } from './NewSessionMenu.tsx';
-import { tip } from './Tooltip.tsx';
+import { describedTip, tip } from './Tooltip.tsx';
 
 const TAB_SELECTOR = '[role="tab"]';
-const NEW_SESSION_BUTTON_SELECTOR = '.new-tab-btn:not(:disabled)';
 
 interface SessionTabBarProps {
   tabs: SessionView[];
   activeSessionId: string | null;
   worktreeSelected: boolean;
+  folderGone: boolean;
   refusedReason: string | null;
+  pendingNote: string | null;
   createError: string | null;
   menuCloseSignal: number;
   onCreate: (kind: SessionKind) => void;
@@ -25,8 +27,9 @@ interface SessionTabBarProps {
   onDismissError: () => void;
 }
 
-export function SessionTabBar({ tabs, activeSessionId, worktreeSelected, refusedReason, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onDismissError }: SessionTabBarProps) {
+export function SessionTabBar({ tabs, activeSessionId, worktreeSelected, folderGone, refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onDismissError }: SessionTabBarProps) {
   const focusableTabId = tabs.some((session) => session.id === activeSessionId) ? activeSessionId : (tabs[0]?.id ?? null);
+  const startsFromTabBar = worktreeSelected && tabs.length > 0;
   const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\n'));
   const barRef = useRef<HTMLDivElement>(null);
   useFocusAfterTabClosed(tabs, focusableTabId, barRef);
@@ -60,12 +63,12 @@ export function SessionTabBar({ tabs, activeSessionId, worktreeSelected, refused
             />
           ))}
         </div>
-        {worktreeSelected && <NewSessionMenu allowed={refusedReason === null} refusedReason={refusedReason ?? ''} onCreate={onCreate} closeSignal={menuCloseSignal} />}
-        {refusedReason !== null && <span className="cap-tag">{refusedReason}</span>}
+        {startsFromTabBar && <NewSessionMenu allowed={refusedReason === null} refusedReason={refusedReason ?? ''} pendingNote={pendingNote} onCreate={onCreate} closeSignal={menuCloseSignal} />}
+        {startsFromTabBar && refusedReason !== null && <span className="cap-tag">{refusedReason}</span>}
         {worktreeSelected && (
           <span className="worktree-openers">
             {WORKTREE_OPENERS.map((opener) => (
-              <button key={opener} type="button" className="link-btn" onClick={() => onOpenWorktree(opener)}>
+              <button key={opener} type="button" className="link-btn" disabled={folderGone} {...(folderGone ? describedTip(FOLDER_GONE_TEXT) : {})} onClick={() => onOpenWorktree(opener)}>
                 {WORKTREE_OPENER_LABELS[opener]}
               </button>
             ))}
@@ -114,7 +117,7 @@ function useFocusAfterTabClosed(tabs: readonly SessionView[], focusableTabId: st
     const target = focusAfterTabsChanged(previousIds.current, ids, focusLost);
     previousIds.current = ids;
     if (target === 'selected-tab' && focusableTabId !== null) document.getElementById(sessionTabId(focusableTabId))?.focus();
-    else if (target === 'new-session-button') barRef.current?.querySelector<HTMLElement>(NEW_SESSION_BUTTON_SELECTOR)?.focus();
+    else if (target === 'empty-state-action') emptyStateFocusTarget(barRef.current?.parentElement)?.focus();
   }, [idsKey]);
 }
 
