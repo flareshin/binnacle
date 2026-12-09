@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  binnacle is a desktop agent development environment (ADE) for macOS. It runs several Claude Code sessions side by side, each in its own git worktree, and shows next to each one what <a href="https://github.com/flareshin/keel">keel</a> knows about it: whether it can ship, why not, which review chains passed and which wait for the owner's approval.
+  binnacle is a desktop agent development environment (ADE) for macOS: an app for running several Claude Code tasks on one repository at the same time. Each task gets its own copy of the repository (a git worktree) on its own branch, so tasks do not overwrite each other, and you see each task's diff and which one is waiting for you. With <a href="https://github.com/flareshin/keel">keel</a> installed, for a repository keel gates it also shows, next to each task, whether its branch passed review and whether you have approved it.
 </p>
 
 <picture>
@@ -26,6 +26,7 @@
 - [Why binnacle](#why-binnacle)
 - [Screens](#screens)
 - [Install](#install)
+- [Your first task](#your-first-task)
 - [Updating](#updating)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Security and privacy](#security-and-privacy)
@@ -35,6 +36,27 @@
 - [License and third-party notices](#license-and-third-party-notices)
 
 ## Why binnacle
+
+### Compared with `claude` in terminal tabs
+
+You can already run several `claude` at once in terminal tabs. binnacle runs the `claude` you have installed (it looks in the folders listed under [Requirements](#requirements)), with the sign-in that `claude` uses (normally the account from `/login`; an `ANTHROPIC_API_KEY` exported in your shell is not passed on), and adds what the tabs leave to you:
+
+| With terminal tabs | With binnacle |
+|---|---|
+| Two sessions in one folder edit the same files. You make a worktree for each task by hand. | A form makes the worktree and its branch; each task works in its own folder. |
+| You look through the tabs to find the one that stopped to ask something. | A mark on the tab, on its worktree row and, when the project is collapsed, on the project says which session waits for you or finished while you were elsewhere. `⌘J` goes to the next one, and a notification names the worktree. |
+| You run `git diff` to see what a task changed. | The diff of the task's changes since it left its base branch sits under the session (for a worktree made outside binnacle, against origin's default branch, or local `main` or `master` when there is no remote). Selected lines go into the chat box as a note. |
+| A permission prompt is a line in the terminal. | In a Chat tab it is a card that shows the edit or the command, with Allow once, Allow for this session and Deny. |
+| After a restart you find each conversation again with `claude --resume`. | Open Chat and Agent Terminal tabs come back after a relaunch, read-only, and continue when you press `Resume chat` or `Resume session`. A Shell tab is not reopened. |
+
+Words this page uses:
+
+- **Worktree**: a second folder of the same repository on its own branch, made by `git worktree`. Commits made there are ordinary commits on that branch.
+- **keel**: a separate, optional tool whose hooks inside claude refuse an agent's push until a review passed and tests ran, and its merge until you also approved it (a repository can drop the approval, or require it for pushes too). binnacle only shows what keel recorded.
+- **Gate**: keel's answer for one branch: may it be pushed, and if not, why. **Ungated** means keel does not check that repository's pushes and merges: keel is not installed, its hook links drifted, or the repository is not in keel's registry. Worktrees, sessions and the diff work as usual, except that while keel is not installed or its hook links drifted, a repository listed in keel's registry gets no session, and neither does any repository when that registry or the repository's origin cannot be read.
+- **Owner**: you, the person at the keyboard, as opposed to the agent.
+
+### What binnacle adds to other agent workspaces
 
 Other agent workspaces show what an agent is doing. binnacle also shows what it is allowed to do next. On a ship the binnacle is the stand that holds the compass beside the helm; here it holds the readings from keel beside each session.
 
@@ -56,7 +78,7 @@ Also in the box:
 
 - **Chat controls.** Model and effort selects, pasted images, and three or more tool calls in a row folded into one line.
 - **Composer menus.** `/` lists claude's slash commands and `@` lists the worktree's files. A pick only edits the message box.
-- **Sessions survive a relaunch.** Open tabs come back read-only with the chat history claude saved. `Resume` continues the same conversation, and only when you press it, so a relaunch never spends tokens.
+- **Sessions survive a relaunch.** Open Chat and Agent Terminal tabs come back read-only with the chat history claude saved. `Resume` continues the same conversation, and only when you press it, so a relaunch never spends tokens.
 - **Find and palette.** `⌘F` finds text in a chat; `⇧⌘P` opens a command palette for commands, worktrees and tabs, listing first the sessions that need you and why.
 - **Which session needs you.** A tab whose turn finished, raised a card, or ended or was refused while you were elsewhere shows `◆` (unseen) until you look at it, on the tab, its worktree row and a collapsed project. `⌘J` goes to the next session needing you: open cards first, then unseen sessions, then refused ones. Notifications say `needs your decision` or `finished a turn`.
 - **Open in Terminal and Show in Finder** for the selected worktree, and a usage note per chat (claude's own cost estimate and token counts, not a bill).
@@ -115,6 +137,21 @@ On first run binnacle asks you once to confirm the three data directories it rea
 | Projects, settings and app state | `~/Library/Application Support/binnacle` (Help → Show Data Folder in Finder) |
 | Log | `~/Library/Logs/binnacle/main.log` (Help → Show Logs in Finder) |
 | Conversations | claude's own transcripts. binnacle stores no conversation text. |
+
+## Your first task
+
+1. **Add a project.** Press **Add project…** in the empty window, or `+` at the top of the sidebar, and pick a folder that is a git repository. The repository's own folder is its first row, marked `project folder`.
+2. **Make a worktree for the task.** Press `+` on the project's row (New worktree). Choose the base branch, which starts on the remote's default branch (the current branch when there is no remote), and type a name for the new branch. binnacle shows the folder it will make, `<repo>-<branch>` beside the repository.
+3. **Start a session.** Either type the task in **First message for claude** on that sheet, and binnacle opens a Chat in the new worktree and sends it; or select the worktree and press one of the three buttons (once a tab is open, `+` on the tab bar offers the same three):
+   - **New Chat** is the one to start with. Permission requests and blocked calls show as cards, and the Delivery tab reads the session's plan.
+   - **New Agent Terminal** is the `claude` command line as you know it, in a tab.
+   - **New Shell** is your own shell in the worktree folder, for your own commands.
+4. **Answer when it asks.** A permission card offers Allow once, Allow for this session and Deny. If you are in another worktree, the waiting session's worktree carries a mark and `⌘J` takes you there.
+5. **Read what changed.** The diff drawer under the session lists what changed (`⇧⌘D` hides or shows it). With a running Chat in the worktree (a restored chat counts once you press `Resume chat`), select lines and press **Add to chat**: the lines go into the chat box with their file and line numbers, and nothing is sent until you add your remark and press Send.
+6. **Commit and push.** binnacle itself never pushes. Ask claude to commit and push, or commit yourself and push from Terminal.app (**Open in Terminal** opens the worktree there), then open the pull request as you always do. A new branch tracks nothing yet, so the first push is `git push -u origin <branch>`. In a repository keel gates, keel's hooks check a push claude makes, not one you type yourself, and the Gate tab says what is still missing.
+7. **Clean up.** When the branch is merged, remove the worktree with `×` on its row (shown when you point at or select the row). Its sessions stop first, and the branch itself stays; binnacle does not delete branches.
+
+Run a second task by repeating steps 2 and 3 while the first one works. Up to eight sessions run at once, Shell tabs included.
 
 ## Updating
 
