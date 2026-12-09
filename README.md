@@ -57,7 +57,8 @@ Also in the box:
 - **Chat controls.** Model and effort selects, pasted images, and three or more tool calls in a row folded into one line.
 - **Composer menus.** `/` lists claude's slash commands and `@` lists the worktree's files. A pick only edits the message box.
 - **Sessions survive a relaunch.** Open tabs come back read-only with the chat history claude saved. `Resume` continues the same conversation, and only when you press it, so a relaunch never spends tokens.
-- **Find and palette.** `⌘F` finds text in a chat; `⇧⌘P` opens a command palette for commands, worktrees and tabs.
+- **Find and palette.** `⌘F` finds text in a chat; `⇧⌘P` opens a command palette for commands, worktrees and tabs, listing first the sessions that need you and why.
+- **Which session needs you.** A tab whose turn finished, raised a card, or ended or was refused while you were elsewhere shows `◆` (unseen) until you look at it, on the tab, its worktree row and a collapsed project. `⌘J` goes to the next session needing you: open cards first, then unseen sessions, then refused ones. Notifications say `needs your decision` or `finished a turn`.
 - **Open in Terminal and Show in Finder** for the selected worktree, and a usage note per chat (claude's own cost estimate and token counts, not a bill).
 - **Artifacts tab** in the side panel: the new or changed reports, text files and images of the selected worktree, read in place. Markdown is drawn without HTML, links or remote images; HTML and SVG are shown as a picture drawn with scripts off and every request refused, with their source one click away.
 - **Git state** for the selected worktree: branch, upstream, changed-file counts and the last five commits, also for repositories keel does not gate. It is marked unverified, since anyone who commits writes it.
@@ -145,6 +146,7 @@ From the app menu (`src/shared/menu.ts`, and `src/main/appMenu.ts` for tab selec
 | `⌘W` | Close Tab |
 | `⌥⌘↑` | Previous Worktree |
 | `⌥⌘↓` | Next Worktree |
+| `⌘J` | Next Session Needing You |
 | `⇧⌘D` | Toggle Diff |
 | `⇧⌘G` | Toggle Side Panel |
 | `⌥⌘1`, `⌥⌘2`, `⌥⌘3` | Show Gate, Show Delivery, Show Artifacts |

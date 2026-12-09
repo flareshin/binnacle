@@ -4,6 +4,7 @@ import {
   changeCounts,
   DIFF_FULL_LINE_CEILING,
   DIFF_LINE_CAP,
+  fileGroupRank,
   patchLineKinds,
   UNTRACKED_DIFF_MAX_BYTES,
   untrackedPatchLines,
@@ -11,6 +12,7 @@ import {
   type DiffSummary,
   type FileDiff,
   type ShowInFinderResult,
+  type TrackedStage,
 } from '../shared/diff.ts';
 import { hasDotOrEmptyPart, readWholeText } from './artifactFile.ts';
 import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
@@ -51,7 +53,12 @@ export class DiffReader {
   }
 
   async summary(worktreeId: string): Promise<DiffSummary> {
-    this.#listed.delete(worktreeId);
+    const read = await this.#readSummary(worktreeId);
+    if (read.kind === 'failed') this.#listed.delete(worktreeId);
+    return read;
+  }
+
+  async #readSummary(worktreeId: string): Promise<DiffSummary> {
     const target = this.#target(worktreeId);
     if (target === null) return { kind: 'failed', base: null, error: 'Unknown worktree' };
     const resolved = target.recordedBase === null ? await integrationBase(this.#git, target.projectRoot, target.mainBranch) : { ok: true as const, base: target.recordedBase };
@@ -63,9 +70,10 @@ export class DiffReader {
     const status = await this.#git('changedFiles', target.worktreePath);
     if (!status.ok) return { kind: 'failed', base, error: gitFailureText('git status failed', status) };
 
-    const tracked = await Promise.all(parseNumstatZ(numstat.stdout).map((entry) => withBodyStamp(target.worktreePath, entry)));
-    const untracked = await Promise.all(untrackedPaths(status.stdout).map((path) => withBodyStamp(target.worktreePath, untrackedEntry(path))));
-    const files = [...inNaturalPathOrder(tracked), ...inNaturalPathOrder(untracked)];
+    const stages = statusStages(status.stdout);
+    const tracked = parseNumstatZ(numstat.stdout).map((entry) => ({ ...entry, stage: stages.get(entry.path) ?? ('committed' as const) }));
+    const entries = [...tracked, ...untrackedPaths(status.stdout).map(untrackedEntry)];
+    const files = inListOrder(await Promise.all(entries.map((entry) => withBodyStamp(target.worktreePath, entry))));
     this.#listed.set(worktreeId, { base, files: new Map(files.map((file) => [file.path, file])) });
     const added = files.reduce((sum, file) => sum + file.added, 0);
     const deleted = files.reduce((sum, file) => sum + file.deleted, 0);
@@ -150,7 +158,8 @@ async function originBase(git: GitRunner, projectRoot: string, remoteBases: read
   return { ok: false, error: 'origin/HEAD is not set and origin has no main or master branch' };
 }
 
-type NumstatEntry = Omit<DiffFile, 'bodyStamp'>;
+type ListedEntry = Omit<DiffFile, 'bodyStamp'>;
+type NumstatEntry = Omit<ListedEntry, 'stage'>;
 
 export function parseNumstatZ(stdout: string): NumstatEntry[] {
   return stdout
@@ -164,24 +173,59 @@ export function parseNumstatZ(stdout: string): NumstatEntry[] {
     });
 }
 
-export function untrackedPaths(porcelainZ: string): string[] {
-  const fields = porcelainZ.split('\0').filter((field) => field.length > 0);
-  const paths: string[] = [];
-  for (let index = 0; index < fields.length; index++) {
-    const code = fields[index]!.slice(0, 2);
-    if (code === '??') paths.push(fields[index]!.slice(3));
-    if (code.includes('R') || code.includes('C')) index++;
-  }
-  return paths;
+interface StatusRecord {
+  code: string;
+  path: string;
+  source: string | null;
 }
 
-function untrackedEntry(path: string): NumstatEntry {
-  return { path, change: 'untracked', added: 0, deleted: 0, binary: false };
+const UNTRACKED_CODE = '??';
+const UNMERGED_CODES: ReadonlySet<string> = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
+const UNCHANGED_COLUMN = ' ';
+
+export function untrackedPaths(porcelainZ: string): string[] {
+  return statusRecords(porcelainZ)
+    .filter((record) => record.code === UNTRACKED_CODE)
+    .map((record) => record.path);
+}
+
+export function statusStages(porcelainZ: string): Map<string, TrackedStage> {
+  const stages = new Map<string, TrackedStage>();
+  for (const record of statusRecords(porcelainZ)) {
+    if (record.code === UNTRACKED_CODE) continue;
+    stages.set(record.path, stageOfCode(record.code));
+    if (record.source !== null && record.code.startsWith('R')) stages.set(record.source, 'staged');
+  }
+  return stages;
+}
+
+function stageOfCode(code: string): TrackedStage {
+  if (UNMERGED_CODES.has(code)) return 'unstaged';
+  const staged = code[0] !== UNCHANGED_COLUMN;
+  const unstaged = code[1] !== UNCHANGED_COLUMN;
+  if (staged && unstaged) return 'partly-staged';
+  return staged ? 'staged' : 'unstaged';
+}
+
+function statusRecords(porcelainZ: string): StatusRecord[] {
+  const fields = porcelainZ.split('\0').filter((field) => field.length > 0);
+  const records: StatusRecord[] = [];
+  for (let index = 0; index < fields.length; index++) {
+    const code = fields[index]!.slice(0, 2);
+    const movedOrCopied = code.includes('R') || code.includes('C');
+    records.push({ code, path: fields[index]!.slice(3), source: movedOrCopied ? (fields[index + 1] ?? null) : null });
+    if (movedOrCopied) index++;
+  }
+  return records;
+}
+
+function untrackedEntry(path: string): ListedEntry {
+  return { path, change: 'untracked', stage: 'untracked', added: 0, deleted: 0, binary: false };
 }
 
 export const UNSTAMPED_PATH = 'no stat: path not inside the worktree';
 
-export async function withBodyStamp(worktreePath: string, entry: NumstatEntry): Promise<DiffFile> {
+export async function withBodyStamp(worktreePath: string, entry: ListedEntry): Promise<DiffFile> {
   if (entry.binary) return { ...entry, bodyStamp: null };
   if (hasDotOrEmptyPart(entry.path)) return { ...entry, bodyStamp: UNSTAMPED_PATH };
   try {
@@ -193,8 +237,8 @@ export async function withBodyStamp(worktreePath: string, entry: NumstatEntry): 
   }
 }
 
-function inNaturalPathOrder(files: DiffFile[]): DiffFile[] {
-  return files.toSorted((left, right) => compareNaturally(left.path, right.path));
+function inListOrder(files: DiffFile[]): DiffFile[] {
+  return files.toSorted((left, right) => fileGroupRank(left.stage) - fileGroupRank(right.stage) || compareNaturally(left.path, right.path));
 }
 
 const DIGIT_RUN = /(\d+)/;

@@ -1,6 +1,8 @@
 import type { ProjectView, SessionView } from '../../shared/ipc.ts';
 import { MENU_ITEMS, shortcutText, type MenuCommand, type NamedMenuCommand } from '../../shared/menu.ts';
 import { singleLine } from '../../shared/singleLine.ts';
+import { withStatusMarksEscaped } from '../../shared/statusMarks.ts';
+import { needText, type SessionNeedingYou } from './attention.ts';
 
 const MAX_LABEL_CHARS = 120;
 
@@ -19,12 +21,11 @@ export interface PaletteEntry {
   action: PaletteAction;
 }
 
-const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'open-preferences', 'open-keel-setup'];
+const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
 
 export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[]): PaletteEntry[] {
   const commands = PALETTE_COMMANDS.map((command): PaletteEntry => ({ ...textEntry(MENU_ITEMS[command].label), id: `menu:${command}`, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));
-  const worktreeNames = new Map<string, string>();
-  for (const project of projects) for (const worktree of project.worktrees) worktreeNames.set(worktree.id, `${project.name} / ${worktree.branch ?? baseName(worktree.path)}`);
+  const worktreeNames = worktreeNamesOf(projects);
   const worktreePaths = new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, worktree.path] as const)));
   const worktrees = [...worktreeNames].map(([worktreeId, name]): PaletteEntry => ({ ...textEntry(`Go to worktree: ${name}`, worktreePaths.get(worktreeId)), id: `worktree:${worktreeId}`, hint: '', action: { kind: 'worktree', worktreeId } }));
   const tabs = sessions.flatMap((session): PaletteEntry[] => {
@@ -36,9 +37,31 @@ export function paletteEntries(projects: readonly ProjectView[], sessions: reado
   return [...commands, { ...textEntry('Add Project…'), id: 'add-project', hint: '', action: { kind: 'add-project' } }, ...newWorktrees, ...worktrees, ...tabs];
 }
 
+export function needingYouEntries(projects: readonly ProjectView[], needing: readonly SessionNeedingYou[]): PaletteEntry[] {
+  const worktreeNames = worktreeNamesOf(projects);
+  return needing.map((need): PaletteEntry => {
+    const { session } = need;
+    const where = worktreeNames.get(session.worktreeId) ?? '';
+    const why = needText(need);
+    return { ...textEntry(`${why.charAt(0).toUpperCase()}${why.slice(1)}: ${session.label} in ${where}`), id: `needs-you:${session.id}`, hint: '', action: { kind: 'session', worktreeId: session.worktreeId, sessionId: session.id } };
+  });
+}
+
+export function shownEntries(entries: readonly PaletteEntry[], needingYou: readonly PaletteEntry[], query: string): PaletteEntry[] {
+  return queryWords(query).length === 0 ? [...needingYou, ...entries] : matchingEntries(entries, query);
+}
+
 export function matchingEntries(entries: readonly PaletteEntry[], query: string): PaletteEntry[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = queryWords(query);
   return entries.filter((entry) => words.every((word) => entry.searchText.includes(word)));
+}
+
+function queryWords(query: string): string[] {
+  return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function worktreeNamesOf(projects: readonly ProjectView[]): Map<string, string> {
+  return new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, `${project.name} / ${worktree.branch ?? baseName(worktree.path)}`] as const)));
 }
 
 export function steppedIndex(current: number, count: number, step: 1 | -1): number {
@@ -47,7 +70,7 @@ export function steppedIndex(current: number, count: number, step: 1 | -1): numb
 
 function textEntry(text: string, path?: string): Pick<PaletteEntry, 'label' | 'searchText'> {
   const searched = path === undefined ? text : `${text} ${path}`;
-  return { label: singleLine(text, MAX_LABEL_CHARS), searchText: singleLine(searched).toLowerCase() };
+  return { label: singleLine(withStatusMarksEscaped(text), MAX_LABEL_CHARS), searchText: singleLine(searched).toLowerCase() };
 }
 
 function baseName(path: string): string {

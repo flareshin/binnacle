@@ -13,6 +13,7 @@ export const MENU_ITEMS = {
   'focus-terminal': { label: 'Focus Input', accelerator: 'CmdOrCtrl+L' },
   'previous-worktree': { label: 'Previous Worktree', accelerator: 'CmdOrCtrl+Alt+Up' },
   'next-worktree': { label: 'Next Worktree', accelerator: 'CmdOrCtrl+Alt+Down' },
+  'next-session-needing-you': { label: 'Next Session Needing You', accelerator: 'CmdOrCtrl+J' },
   'previous-tab': { label: 'Show Previous Tab', accelerator: 'Control+Shift+Tab' },
   'next-tab': { label: 'Show Next Tab', accelerator: 'Control+Tab' },
   'close-tab': { label: 'Close Tab', accelerator: 'CmdOrCtrl+W' },

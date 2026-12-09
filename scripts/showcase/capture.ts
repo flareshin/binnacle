@@ -94,6 +94,8 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'palette-ran-toggle-diff', scene: 'workspace', width: 1440, height: 900, menuCommand: 'command-palette', typed: 'toggle diff', keys: ['Enter'], expectText: { selector: '.diff-toggle span[aria-hidden]', text: '▴' } },
   { name: 'file-edits', scene: 'edits', width: 1440, height: 1200, clicks: ['.diff-toggle', '.chat-pane:not([hidden]) .tool-row'] },
   { name: 'pasted-image', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], pasteImageInto: '.chat-pane:not([hidden]) .chat-input' },
+  { name: 'unseen', scene: 'unseen', width: 1440, height: 900, expectText: { selector: '.session-tab:has(.tab-estimated) .unseen-mark', text: '◆' } },
+  { name: 'unseen-rail-850', scene: 'unseen', width: 850, height: 760, expectText: { selector: '.sidebar-rail .rail-project-toggle .unseen-mark', text: '◆' } },
 ];
 
 const SHOT_SETS: Readonly<Record<string, Shot[]>> = { readme: README_SHOTS, audit: [...README_SHOTS, ...AUDIT_SHOTS] };

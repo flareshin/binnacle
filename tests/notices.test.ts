@@ -10,12 +10,42 @@ const SESSION = '00000000-0000-4000-8000-000000000001';
 const WAITING: SessionState = { phase: 'waiting', estimated: true };
 const WORKING: SessionState = { phase: 'working' };
 
-function waitingEvent(state: SessionState, now: number, windowFocused = false) {
-  return { sessionId: SESSION, worktreeId: 'w2', worktreeName: 'feat-login', state, windowFocused, now };
+const FINISHED: SessionState = { phase: 'waiting', estimated: false };
+
+function waitingEvent(state: SessionState, now: number, windowFocused = false, awaitsDecision = false) {
+  return { sessionId: SESSION, worktreeId: 'w2', worktreeName: 'feat-login', state, awaitsDecision, windowFocused, now };
 }
 
-test('a session that starts waiting while the window is not focused gives one notice naming the worktree', () => {
+test('a chat that stops at an open permission or question card says it needs a decision, and one that only finished its turn says so', () => {
+  const target = { kind: 'session', worktreeId: 'w2', sessionId: SESSION };
+  const decision = new WaitingNotices();
+  decision.onState(waitingEvent(WORKING, 0));
+  assert.deepEqual(decision.onState(waitingEvent(FINISHED, 1, false, true)), { text: 'feat-login: needs your decision', target });
+  const finished = new WaitingNotices();
+  finished.onState(waitingEvent(WORKING, 0));
+  assert.deepEqual(finished.onState(waitingEvent(FINISHED, 1)), { text: 'feat-login: finished a turn', target });
+});
+
+test('a chat that only came up ready, with no turn run yet, does not claim a finished turn', () => {
+  assert.equal(new WaitingNotices().onState(waitingEvent(FINISHED, 0))?.text, 'feat-login: waiting for your input');
+});
+
+test('both texts follow the existing rule: none while the window is focused, one per waiting episode', () => {
   const notices = new WaitingNotices();
+  assert.equal(notices.onState(waitingEvent(FINISHED, 0, true, true)), null);
+  assert.equal(notices.onState(waitingEvent(FINISHED, 10, false, true)), null);
+  assert.equal(new WaitingNotices().onState(waitingEvent(FINISHED, 0, true)), null);
+});
+
+test('the decision and finished texts carry the name through the same sanitising as before', () => {
+  const name = waitingNoticeName(`/repos/한-‮${'a'.repeat(60)}`);
+  assert.equal(waitingNoticeText(name, 'decision'), `한-${'a'.repeat(38)}: needs your decision`);
+  assert.equal(waitingNoticeText(name, 'finished_turn'), `한-${'a'.repeat(38)}: finished a turn`);
+});
+
+test('an agent terminal, whose waiting is estimated and cannot tell a card from a finished turn, keeps the waiting text; one notice per episode', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0));
   assert.deepEqual(notices.onState(waitingEvent(WAITING, 0)), {
     text: 'feat-login: waiting for your input',
     target: { kind: 'session', worktreeId: 'w2', sessionId: SESSION },
@@ -57,6 +87,25 @@ test('flapping between working and waiting is debounced per session for the cool
   assert.equal(notices.onState(waitingEvent(WORKING, WAITING_NOTICE_COOLDOWN_MS)), null);
   assert.ok(notices.onState(waitingEvent(WAITING, WAITING_NOTICE_COOLDOWN_MS)));
   assert.equal(WAITING_NOTICE_COOLDOWN_MS, 60_000);
+});
+
+test('a decision that follows a finished-turn notice inside the cooldown is still sent, once per waiting episode and only while the window is unfocused; a second decision inside the cooldown is not', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 1000))?.text, 'feat-login: finished a turn');
+  notices.onState(waitingEvent(WORKING, 2000));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 3000, false, true))?.text, 'feat-login: needs your decision');
+  assert.equal(notices.onState(waitingEvent(FINISHED, 3500, false, true)), null, 'once per waiting episode');
+  notices.onState(waitingEvent(WORKING, 4000));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 5000, false, true)), null, 'a decision after a decision keeps the cooldown');
+  notices.onState(waitingEvent(WORKING, 6000));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 7000)), null, 'a finished turn keeps the cooldown');
+
+  const focused = new WaitingNotices();
+  focused.onState(waitingEvent(WORKING, 0));
+  assert.ok(focused.onState(waitingEvent(FINISHED, 1000)));
+  focused.onState(waitingEvent(WORKING, 2000));
+  assert.equal(focused.onState(waitingEvent(FINISHED, 3000, true, true)), null, 'none while the window is focused');
 });
 
 function chain(id: string, verdict: ChainReading['verdict'], approved = false): ChainReading {
@@ -224,7 +273,7 @@ test('the waiting notice names the worktree folder in any script, without contro
   const astralAtTheCut = `${'a'.repeat(39)}\u{1F600}b`;
   assert.equal(waitingNoticeName(`/repos/${astralAtTheCut}`), `${'a'.repeat(39)}\u{1F600}`);
   assert.equal(waitingNoticeName(`/repos/${'\u{20000}'.repeat(45)}`), '\u{20000}'.repeat(40));
-  assert.equal(waitingNoticeText(waitingNoticeName('/repos/web-app-feat')), 'web-app-feat: waiting for your input');
+  assert.equal(waitingNoticeText(waitingNoticeName('/repos/web-app-feat'), 'waiting'), 'web-app-feat: waiting for your input');
 });
 
 test('the settings banner names the worktree, the session and the settings file that changed permissions or hooks', () => {

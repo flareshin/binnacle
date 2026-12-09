@@ -1,20 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeKey } from '../chat/chatView.ts';
-import { matchingEntries, steppedIndex, type PaletteEntry } from '../state/palette.ts';
+import { shownEntries, steppedIndex, type PaletteEntry } from '../state/palette.ts';
 
 interface CommandPaletteProps {
   entries: readonly PaletteEntry[];
+  needingYou: readonly PaletteEntry[];
   onRun: (entry: PaletteEntry) => void;
   onClose: () => void;
 }
 
-export function CommandPalette({ entries, onRun, onClose }: CommandPaletteProps) {
+export function CommandPalette({ entries, needingYou, onRun, onClose }: CommandPaletteProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const shown = useMemo(() => matchingEntries(entries, query), [entries, query]);
+  const shown = useMemo(() => shownEntries(entries, needingYou, query), [entries, needingYou, query]);
   const active = shown[Math.min(activeIndex, shown.length - 1)];
 
   useEffect(() => {

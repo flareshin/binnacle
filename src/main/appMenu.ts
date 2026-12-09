@@ -111,6 +111,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): Me
         { type: 'separator' },
         command('previous-worktree'),
         command('next-worktree'),
+        command('next-session-needing-you'),
         { type: 'separator' },
         command('previous-tab'),
         command('next-tab'),

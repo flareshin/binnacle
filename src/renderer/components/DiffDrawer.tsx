@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { diffHeaderText, diffLimitText, emptyDiffText, listedFileChanged, patchRows, type DiffFile, type DiffRow, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { diffHeaderText, emptyDiffText, type DiffFile, type DiffSummary } from '../../shared/diff.ts';
 import { DRAWER_MIN_PX } from '../../shared/drawerHeight.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
+import { filterShown, noMatchText, shownFiles } from '../state/diffList.ts';
+import { limitedDiffRead } from '../state/diffReads.ts';
+import { openFileOnRefresh, type FileStep } from '../state/diffSections.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, neighborId, shownDrawerHeight } from '../state/layout.ts';
 import { KEY_COMMIT_DELAY_MS } from '../state/paneSplitterControl.ts';
+import { DiffAllFiles, type AllFilesView } from './DiffAllFiles.tsx';
+import { READING_TEXT } from './DiffFileLines.tsx';
+import { DiffFileFilter, DiffFileList, type ExpandedFile, type FinderNote } from './DiffFileList.tsx';
 import { describedTip } from './Tooltip.tsx';
 
 export const DIFF_POLL_MS = 15_000;
-const READING_TEXT = 'reading diff…';
 
 interface DiffDrawerProps {
   api: BinnacleApi;
@@ -32,30 +37,6 @@ export function drawerTakesHeight(summary: DiffSummary | null, listedFilesBefore
   return summary === null ? listedFilesBefore : listsFiles(summary);
 }
 
-interface ExpandedFile {
-  path: string;
-  full: boolean;
-  diff: FileDiff | null;
-}
-
-interface FinderNote {
-  path: string;
-  error: string;
-}
-
-function listedFile(summary: DiffSummary | null, path: string): DiffFile | undefined {
-  return summary?.kind === 'read' ? summary.files.find((file) => file.path === path) : undefined;
-}
-
-export function openFileOnRefresh(open: ExpandedFile, previous: DiffSummary | null, read: DiffSummary): 'close' | 'keep' | 'read' {
-  const listed = listedFile(read, open.path);
-  if (listed === undefined) return 'close';
-  if (open.full && open.diff !== null && !listedFileChanged(listedFile(previous, open.path), listed)) return 'keep';
-  return 'read';
-}
-
-export type FileStep = 1 | -1;
-
 const FILE_STEP_KEYS: ReadonlyMap<string, FileStep> = new Map([
   [']', 1],
   ['[', -1],
@@ -66,9 +47,18 @@ export function fileStepForKey(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'c
   return FILE_STEP_KEYS.get(event.key) ?? null;
 }
 
-export function steppedFilePath(summary: DiffSummary | null, current: string | null, step: FileStep): string | null {
-  if (summary?.kind !== 'read') return null;
-  return neighborId(summary.files.map((file) => file.path), current, step);
+const TEXT_ENTRY_TAGS: ReadonlySet<string> = new Set(['INPUT', 'TEXTAREA']);
+
+export function entersText(target: EventTarget | null): boolean {
+  return target !== null && 'tagName' in target && TEXT_ENTRY_TAGS.has(String(target.tagName));
+}
+
+export function steppedFilePath(files: readonly DiffFile[], current: string | null, step: FileStep): string | null {
+  return neighborId(
+    files.map((file) => file.path),
+    current,
+    step,
+  );
 }
 
 export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, storedHeight, onToggle }: DiffDrawerProps) {
@@ -77,6 +67,8 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
   const [tallest, setTallest] = useState(false);
   const [wrapped, setWrapped] = useState(false);
+  const [allFiles, setAllFiles] = useState(false);
+  const [query, setQuery] = useState('');
   const [containerHeight, setContainerHeight] = useState(0);
   const [listedFilesBefore, setListedFilesBefore] = useState(false);
   const [finderNote, setFinderNote] = useState<FinderNote | null>(null);
@@ -86,6 +78,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const summaryRef = useRef<DiffSummary | null>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
+  const allFilesView = useRef<AllFilesView>(null);
   const keyCommitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useLayoutEffect(() => {
     expandedRef.current = expanded;
@@ -119,7 +112,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const readFile = useCallback(
     async (path: string, full: boolean, request: number) => {
       if (worktreeId === null) return;
-      const diff = await api.diffFile(worktreeId, path, full);
+      const diff = await limitedDiffRead(() => api.diffFile(worktreeId, path, full));
       if (latestRequest.current === request) setExpanded((current) => (current?.path === path ? { path, full, diff } : current));
     },
     [api, worktreeId],
@@ -144,7 +137,10 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     latestRequest.current++;
     setSummary(null);
     setExpanded(null);
+    setQuery('');
   }, [worktreeId]);
+
+  const shown = useMemo(() => (summary?.kind === 'read' ? shownFiles(summary.files, query) : []), [summary, query]);
 
   useEffect(() => {
     if (!drawerReadsDiff(open, worktreeId, folderGone)) return;
@@ -166,7 +162,11 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   };
 
   const stepFile = (step: FileStep) => {
-    const next = steppedFilePath(summary, expanded?.path ?? null, step);
+    if (allFiles) {
+      allFilesView.current?.step(step);
+      return;
+    }
+    const next = steppedFilePath(shown, expanded?.path ?? null, step);
     if (next === null) return;
     openFile(next);
     setFocusRequest({ path: next });
@@ -221,10 +221,12 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
 
   const bodyShown = open && worktreeId !== null;
   const sized = bodyShown && !folderGone && drawerTakesHeight(summary, listedFilesBefore);
+  const listedCount = summary?.kind === 'read' ? summary.files.length : 0;
+  const filterVisible = sized && filterShown(listedCount);
 
   const stepByKey = (event: KeyboardEvent<HTMLElement>) => {
     const step = fileStepForKey(event);
-    if (step === null || !sized) return;
+    if (step === null || !sized || entersText(event.target)) return;
     event.preventDefault();
     stepFile(step);
   };
@@ -252,10 +254,13 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
         </button>
         {sized && (
           <div className="diff-controls" role="group" aria-label="Diff view">
-            <button type="button" className="diff-control" aria-keyshortcuts="[" {...describedTip('Open the previous listed file. Key: [ while the diff has focus.')} onClick={() => stepFile(-1)}>
+            <button type="button" className="diff-control" aria-pressed={allFiles} {...describedTip('Show every listed file one under another, to read the whole change by scrolling; press again to open one file at a time.')} onClick={() => setAllFiles((current) => !current)}>
+              All files
+            </button>
+            <button type="button" className="diff-control" aria-keyshortcuts="[" {...describedTip(stepTip(allFiles, 'previous'))} onClick={() => stepFile(-1)}>
               Prev file
             </button>
-            <button type="button" className="diff-control" aria-keyshortcuts="]" {...describedTip('Open the next listed file. Key: ] while the diff has focus.')} onClick={() => stepFile(1)}>
+            <button type="button" className="diff-control" aria-keyshortcuts="]" {...describedTip(stepTip(allFiles, 'next'))} onClick={() => stepFile(1)}>
               Next file
             </button>
             <button type="button" className="diff-control" aria-pressed={wrapped} {...describedTip('Wrap long lines instead of scrolling sideways.')} onClick={() => setWrapped((current) => !current)}>
@@ -267,11 +272,17 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
           </div>
         )}
       </div>
+      {filterVisible && <DiffFileFilter query={query} shown={shown.length} listed={listedCount} onQuery={setQuery} />}
       {bodyShown && (
         <DiffBody
+          api={api}
           worktreeId={worktreeId}
           folderGone={folderGone}
           summary={summary}
+          shown={shown}
+          query={query}
+          allFiles={allFiles}
+          allFilesView={allFilesView}
           expanded={expanded}
           wrapped={wrapped}
           finderNote={finderNote}
@@ -285,10 +296,21 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   );
 }
 
+function stepTip(allFiles: boolean, direction: 'previous' | 'next'): string {
+  const key = direction === 'previous' ? '[' : ']';
+  const action = allFiles ? `Scroll to the ${direction} file's header.` : `Open the ${direction} listed file.`;
+  return `${action} Key: ${key} while the diff has focus.`;
+}
+
 interface DiffBodyProps {
+  api: BinnacleApi;
   worktreeId: string | null;
   folderGone: boolean;
   summary: DiffSummary | null;
+  shown: readonly DiffFile[];
+  query: string;
+  allFiles: boolean;
+  allFilesView: RefObject<AllFilesView | null>;
   expanded: ExpandedFile | null;
   wrapped: boolean;
   finderNote: FinderNote | null;
@@ -298,7 +320,7 @@ interface DiffBodyProps {
   onShowInFinder: (path: string) => void;
 }
 
-function DiffBody({ worktreeId, folderGone, summary, expanded, wrapped, finderNote, rowRefs, onToggleFile, onShowFull, onShowInFinder }: DiffBodyProps) {
+function DiffBody({ api, worktreeId, folderGone, summary, shown, query, allFiles, allFilesView, expanded, wrapped, finderNote, rowRefs, onToggleFile, onShowFull, onShowInFinder }: DiffBodyProps) {
   if (worktreeId === null) return null;
   if (folderGone) return <div className="diff-body placeholder-note">{FOLDER_GONE_TEXT}</div>;
   if (summary === null) return <div className="diff-body placeholder-note">{READING_TEXT}</div>;
@@ -310,107 +332,9 @@ function DiffBody({ worktreeId, folderGone, summary, expanded, wrapped, finderNo
     );
   }
   if (summary.files.length === 0) return <div className="diff-body placeholder-note">{emptyDiffText(summary.base)}</div>;
-  const rememberRow = (path: string) => (row: HTMLButtonElement | null) => {
-    if (row === null) rowRefs.delete(path);
-    else rowRefs.set(path, row);
-  };
-  return (
-    <ul className="diff-body diff-files">
-      {summary.files.map((file) => {
-        const isOpen = expanded?.path === file.path;
-        return (
-          <li key={file.path}>
-            <button ref={rememberRow(file.path)} type="button" className="diff-file-row" aria-expanded={isOpen} onClick={() => onToggleFile(file)}>
-              <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-              <span className="diff-file-path">{file.path}</span>
-              <span className="diff-file-count">{fileCountText(file)}</span>
-            </button>
-            {isOpen && (
-              <>
-                <FileActions path={file.path} finderError={finderNote?.path === file.path ? finderNote.error : null} onShowInFinder={onShowInFinder} />
-                <FileLines expanded={expanded} wrapped={wrapped} onShowFull={onShowFull} />
-              </>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function fileCountText(file: DiffFile): string {
-  if (file.change === 'untracked') return 'untracked';
-  if (file.binary) return 'binary';
-  return `+${file.added} −${file.deleted}`;
-}
-
-function FileActions({ path, finderError, onShowInFinder }: { path: string; finderError: string | null; onShowInFinder: (path: string) => void }) {
-  return (
-    <div className="diff-file-actions">
-      <button type="button" className="link-btn" onClick={() => onShowInFinder(path)}>
-        Show in Finder
-      </button>
-      {finderError !== null && (
-        <span className="diff-failed" role="alert">
-          {finderError}
-        </span>
-      )}
-    </div>
-  );
-}
-
-export function FileLines({ expanded, wrapped, onShowFull }: { expanded: ExpandedFile; wrapped: boolean; onShowFull: (path: string) => void }) {
-  const diff = expanded.diff;
-  const patch = useMemo(() => (diff?.kind === 'lines' ? patchRows(diff.lines) : null), [diff]);
-  if (diff === null) return <div className="diff-note">{READING_TEXT}</div>;
-  if (diff.kind === 'binary') return <div className="diff-note">binary file changed</div>;
-  if (diff.kind === 'refused') return <div className="diff-note diff-failed">Not shown: {diff.reason}</div>;
-  if (diff.kind === 'failed') return <div className="diff-note diff-failed">{diff.error}</div>;
-  if (patch === null) return null;
-  if (patch.rows.length === 0) return <div className="diff-note">empty file</div>;
-  return (
-    <div className={`diff-lines${wrapped ? ' wrapped' : ''}`} role="region" aria-label={`Diff of ${diff.path}`} tabIndex={0} style={lineNumberWidth(patch.rows)}>
-      {patch.rows.map((row, index) => (
-        <DiffLine key={index} row={row} />
-      ))}
-      {diff.limit !== null && (
-        <div className="diff-truncated">
-          <span>{diffLimitText({ ...diff, lines: patch.rows.map((row) => row.text), totalLines: diff.totalLines - patch.hidden })}</span>
-          {diff.limit === 'preview' && (
-            <>
-              {' '}
-              <button type="button" className="link-btn" onClick={() => onShowFull(diff.path)}>
-                Show full file diff
-              </button>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function lineNumberWidth(rows: readonly DiffRow[]): CSSProperties {
-  const largest = rows.reduce((most, row) => Math.max(most, row.oldNumber ?? 0, row.newNumber ?? 0), 0);
-  return { '--line-number-chars': String(largest).length } as CSSProperties;
-}
-
-function DiffLine({ row }: { row: DiffRow }) {
-  return (
-    <div className={`diff-line line-${row.kind}`} data-old={row.oldNumber ?? ''} data-new={row.newNumber ?? ''}>
-      <span className="diff-text">{lineText(row)}</span>
-    </div>
-  );
-}
-
-function lineText(row: DiffRow): ReactNode {
-  if (row.changed === null) return row.text;
-  const { start, end } = row.changed;
-  return (
-    <>
-      {row.text.slice(0, start)}
-      <span className="diff-changed">{row.text.slice(start, end)}</span>
-      {row.text.slice(end)}
-    </>
-  );
+  if (shown.length === 0) return <div className="diff-body placeholder-note">{noMatchText(query)}</div>;
+  if (allFiles) {
+    return <DiffAllFiles key={worktreeId} ref={allFilesView} api={api} worktreeId={worktreeId} summary={summary} files={shown} wrapped={wrapped} finderNote={finderNote} onShowInFinder={onShowInFinder} />;
+  }
+  return <DiffFileList files={shown} expanded={expanded} wrapped={wrapped} finderNote={finderNote} rowRefs={rowRefs} onToggleFile={onToggleFile} onShowFull={onShowFull} onShowInFinder={onShowInFinder} />;
 }

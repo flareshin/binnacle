@@ -68,7 +68,7 @@ test('Window has Show Previous Tab and Show Next Tab on Control-Tab, with Shift-
   assert.deepEqual(labelsOf(window), [
     'role:minimize', 'role:zoom', 'separator',
     'New Agent Terminal', 'New Chat', 'Focus Input', 'separator',
-    'Previous Worktree', 'Next Worktree', 'separator',
+    'Previous Worktree', 'Next Worktree', 'Next Session Needing You', 'separator',
     'Show Previous Tab', 'Show Next Tab', 'Show Previous Tab', 'Show Next Tab', 'Select Tab', 'separator',
     'role:front',
   ]);
@@ -192,6 +192,7 @@ test('the shortcuts follow UI-DESIGN §8', () => {
     'Focus Input': 'CmdOrCtrl+L',
     'Previous Worktree': 'CmdOrCtrl+Alt+Up',
     'Next Worktree': 'CmdOrCtrl+Alt+Down',
+    'Next Session Needing You': 'CmdOrCtrl+J',
     'Close Tab': 'CmdOrCtrl+W',
     'Actual Size': 'CmdOrCtrl+0',
     'Zoom In': 'CmdOrCtrl+=',
@@ -209,6 +210,8 @@ test('the shortcuts follow UI-DESIGN §8', () => {
     assert.equal(shortcuts.get(key), undefined, `${key} is used by ${shortcuts.get(key)} and ${item.label}`);
     shortcuts.set(key, String(item.label));
   }
+  const MACOS_RESERVED = ['CmdOrCtrl+H', 'CmdOrCtrl+Alt+H', 'CmdOrCtrl+M', 'CmdOrCtrl+Q', 'CmdOrCtrl+Shift+Q', 'CmdOrCtrl+Space', 'CmdOrCtrl+Tab', 'CmdOrCtrl+`', 'CmdOrCtrl+Alt+D', 'CmdOrCtrl+Alt+Escape', 'Control+CmdOrCtrl+F', 'Control+CmdOrCtrl+Q', 'Control+CmdOrCtrl+Space', 'CmdOrCtrl+Shift+3', 'CmdOrCtrl+Shift+4', 'CmdOrCtrl+Shift+5', 'CmdOrCtrl+Shift+/'];
+  assert.deepEqual(MACOS_RESERVED.filter((key) => shortcuts.has(key)), []);
   assert.equal(tabIndexOf('select-tab-1'), 0);
   assert.equal(tabIndexOf('select-tab-9'), 8);
   assert.equal(tabIndexOf('toggle-diff'), null);

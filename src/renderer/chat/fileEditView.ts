@@ -1,5 +1,5 @@
-import type { FileEdit, FileEditHunk, FileEditLineKind } from '../../shared/fileEdit.ts';
-import { holdsUnseen, plainShownText, type ShownText } from '../../shared/shownText.ts';
+import type { FileEdit, FileEditHunk, FileEditLine, FileEditLineKind } from '../../shared/fileEdit.ts';
+import { codePointName, holdsUnseen, plainShownText, type ShownPart, type ShownText } from '../../shared/shownText.ts';
 
 export const FILE_EDIT_PREVIEW_LINES = 200;
 export const SHOW_RAW_INPUT_TEXT = 'Show raw input';
@@ -14,6 +14,7 @@ export interface FileEditRow {
 
 const LINE_SIGN: Record<FileEditLineKind, string> = { context: ' ', removed: '-', added: '+' };
 const EMPTY_HUNK_TEXT = '(no lines)';
+const CARRIAGE_RETURN_MARK: ShownPart = { kind: 'unseen', codePoint: codePointName('\r') };
 
 export function fileEditPreview(edit: FileEdit): { rows: FileEditRow[]; hiddenRows: number } {
   const rows = fileEditRows(edit);
@@ -35,9 +36,13 @@ export function hiddenRowsText(hiddenRows: number): string {
 function fileEditRows(edit: FileEdit): FileEditRow[] {
   return edit.hunks.flatMap((hunk, index) => {
     const heading = hunkHeading(hunk, index, edit.hunks.length);
-    const lines = hunk.lines.length === 0 ? [headingRow(EMPTY_HUNK_TEXT)] : hunk.lines.map((line) => ({ kind: line.kind, text: signed(LINE_SIGN[line.kind], line.text) }));
+    const lines = hunk.lines.length === 0 ? [headingRow(EMPTY_HUNK_TEXT)] : hunk.lines.map((line) => ({ kind: line.kind, text: signed(LINE_SIGN[line.kind], drawnLineText(line)) }));
     return heading === null ? lines : [headingRow(heading), ...lines];
   });
+}
+
+function drawnLineText(line: FileEditLine): ShownText {
+  return line.endsWithCarriageReturn ? [...line.text, CARRIAGE_RETURN_MARK] : line.text;
 }
 
 function headingRow(text: string): FileEditRow {

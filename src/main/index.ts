@@ -12,6 +12,7 @@ import { appMenuTemplate, type FinderPlace } from './appMenu.ts';
 import { aboutPanelOptions } from './aboutPanel.ts';
 import { denyEveryPermission } from './permissions.ts';
 import { dockBadgeRefresher } from './dockBadge.ts';
+import { isAwaitingOwner } from '../shared/ownerAttention.ts';
 import { devDockIconPath } from './devDockIcon.ts';
 import { problemReportUrl } from './problemReport.ts';
 import { resetZoomOnFirstLoad, zoomMainWindow } from './windowZoom.ts';
@@ -253,7 +254,8 @@ async function startServices(
         if (state.phase === 'waiting' || state.phase === 'ended') void gate?.refresh(worktreeId, 'turn_end');
         const worktree = projects.locate(worktreeId)?.worktree;
         const windowFocused = currentWindow()?.isFocused() ?? false;
-        const notice = waitingNotices.onState({ sessionId, worktreeId, worktreeName: waitingNoticeName(worktree?.path ?? worktreeId), state, windowFocused, now: performance.now() });
+        const awaitsDecision = sessions.chatItems(sessionId).some(isAwaitingOwner);
+        const notice = waitingNotices.onState({ sessionId, worktreeId, worktreeName: waitingNoticeName(worktree?.path ?? worktreeId), state, awaitsDecision, windowFocused, now: performance.now() });
         if (notice) void noticeCenter.send(notice);
       },
     },

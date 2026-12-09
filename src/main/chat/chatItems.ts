@@ -1,8 +1,8 @@
 import { canonicalJson } from '../canonicalJson.ts';
 import { isNewConversationCommand, MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_HINT_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
-import type { FileEdit, FileEditLineKind } from '../../shared/fileEdit.ts';
+import type { FileEdit, FileEditLine, FileEditLineKind } from '../../shared/fileEdit.ts';
 import { shownText } from '../../shared/shownText.ts';
-import { lineEndingNotes, withoutLineEndCarriageReturn, type EditSideTexts } from './lineEndings.ts';
+import { kindsMixingLineEndings, lineEndingNotes, withoutLineEndCarriageReturn, type EditSideTexts } from './lineEndings.ts';
 import { hasUnseenNameChars, singleLine } from '../../shared/singleLine.ts';
 
 export type AssistantPart =
@@ -110,11 +110,18 @@ export function fileEditFrom(tool: string, input: Record<string, unknown>): File
 }
 
 function shownEdit(raw: RawFileEdit): FileEdit {
+  const mixing = kindsMixingLineEndings(raw.hunks);
   return {
     path: shownText(raw.path),
     notes: [...raw.notes, ...lineEndingNotes(raw.hunks)].map(shownText),
-    hunks: raw.hunks.map((hunk) => ({ replaceAll: hunk.replaceAll, lines: hunk.lines.map((line) => ({ kind: line.kind, text: shownText(withoutLineEndCarriageReturn(line.text)) })) })),
+    hunks: raw.hunks.map((hunk) => ({ replaceAll: hunk.replaceAll, lines: hunk.lines.map((line) => shownEditLine(line, mixing)) })),
   };
+}
+
+function shownEditLine(line: RawEditLine, mixing: ReadonlySet<FileEditLineKind>): FileEditLine {
+  const text = withoutLineEndCarriageReturn(line.text);
+  const shown: FileEditLine = { kind: line.kind, text: shownText(text) };
+  return text !== line.text && mixing.has(line.kind) ? { ...shown, endsWithCarriageReturn: true } : shown;
 }
 
 function editFrom(input: Record<string, unknown>): RawFileEdit | null {

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { ChatItem } from '../shared/chat.ts';
-import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionView, WorktreeOpener, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
+import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionState, SessionView, WorktreeOpener, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
-import { paletteEntries, type PaletteEntry } from './state/palette.ts';
+import { needingYouEntries, paletteEntries, type PaletteEntry } from './state/palette.ts';
+import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
 import { addProjectErrorText, alreadyAddedWorktreeId } from './state/sheetText.ts';
 import type { Notice, NoticeTarget } from '../shared/notice.ts';
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx';
@@ -25,7 +26,7 @@ import { CloseTabSheet, CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, 
 import { closeTabWarning, type CloseTabWarning } from '../shared/ownerAttention.ts';
 import { Sidebar } from './components/Sidebar.tsx';
 import { UNLISTED_WORKTREE_NOTE } from '../shared/worktreeFolder.ts';
-import { worktreeName } from '../shared/worktreeName.ts';
+import { shownWorktreeName } from '../shared/worktreeName.ts';
 import { TitleBar } from './components/TitleBar.tsx';
 import { TooltipLayer } from './components/Tooltip.tsx';
 import { memoryBannerText } from './state/memory.ts';
@@ -96,6 +97,15 @@ export function App({ api }: { api: BinnacleApi }) {
   const [updateBannerLaterAt, setUpdateBannerLaterAt] = useState<number | null>(null);
   const [workspaceRef, workspaceWidth] = useElementWidth();
   const closeSheet = useCallback(() => setSheet(null), []);
+  const [unseen, noteUnseen] = useReducer(unseenAfter, NOTHING_UNSEEN);
+  const [nothingNeedsYouShown, setNothingNeedsYouShown] = useState(false);
+  const windowFocused = useWindowFocused();
+  const onScreenSessionId = sessionOnScreen(activeSessionId, windowFocused);
+  const notePhase = useEffectEvent((sessionId: string, state: SessionState) => noteUnseen({ kind: 'state', sessionId, phase: state.phase, onScreenSessionId }));
+
+  useEffect(() => {
+    if (onScreenSessionId !== null) noteUnseen({ kind: 'viewed', sessionId: onScreenSessionId });
+  }, [onScreenSessionId]);
 
   useEffect(() => {
     const load = () =>
@@ -103,6 +113,7 @@ export function App({ api }: { api: BinnacleApi }) {
         setSnapshot(latest);
         setProjects(latest.projects);
         setSessions(latest.sessions);
+        noteUnseen({ kind: 'listed', sessions: latest.sessions });
         for (const session of latest.sessions.filter((candidate) => candidate.kind === 'chat')) {
           void api.chatItems(session.id).then((fetched) =>
             setChatItems((current) => ({ ...current, [session.id]: (current[session.id] ?? []).reduce(upsertItem, fetched) })),
@@ -114,6 +125,7 @@ export function App({ api }: { api: BinnacleApi }) {
     const stopData = api.onSessionData((sessionId, data) => router.push(sessionId, data));
     const stopState = api.onSessionState((sessionId, state) => {
       setSessions((current) => current.map((session) => (session.id === sessionId ? { ...session, state } : session)));
+      notePhase(sessionId, state);
       if (state.phase === 'waiting' || state.phase === 'ended') setDiffRefresh((count) => count + 1);
       if (state.phase === 'stopped') {
         setPluginDirsDismissed(null);
@@ -271,6 +283,14 @@ export function App({ api }: { api: BinnacleApi }) {
     };
   }, [api, focusTarget]);
 
+  const showSession = (worktreeId: string, sessionId: string) => {
+    setAddProjectError(null);
+    setSelectedWorktreeId(worktreeId);
+    setActiveSessionId(sessionId);
+  };
+  const needingYou = sessionsNeedingYou(projects, sessions, chatItems, unseen.ids);
+  useEffect(() => setNothingNeedsYouShown(false), [selectedWorktreeId, activeSessionId]);
+
   const runMenuCommand = useRef<(command: MenuCommand) => void>(() => undefined);
   runMenuCommand.current = (command) => {
     if (!tabCommandRuns(command, { ...openOverlays, modalDialog: modalDialogOpen(document) })) return;
@@ -302,6 +322,10 @@ export function App({ api }: { api: BinnacleApi }) {
     } else if (command === 'next-worktree' || command === 'previous-worktree') {
       const next = neighborId(worktreeIds, selectedWorktreeId, command === 'next-worktree' ? 1 : -1);
       if (next !== null) selectWorktree(next);
+    } else if (command === 'next-session-needing-you') {
+      const next = nextSessionNeedingYou(needingYou, activeSessionId);
+      if (next === null) setNothingNeedsYouShown(true);
+      else showSession(next.session.worktreeId, next.session.id);
     }
   };
   useEffect(() => api.onMenuCommand((command) => runMenuCommand.current(command)), [api]);
@@ -317,11 +341,7 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (action.kind === 'add-project') void addProject();
     else if (action.kind === 'new-worktree') openNewWorktreeSheet(action.projectId);
     else if (action.kind === 'worktree') selectWorktree(action.worktreeId);
-    else {
-      setAddProjectError(null);
-      setSelectedWorktreeId(action.worktreeId);
-      setActiveSessionId(action.sessionId);
-    }
+    else showSession(action.worktreeId, action.sessionId);
   };
 
   const readPendingConfirmations = useCallback(() => {
@@ -506,7 +526,7 @@ export function App({ api }: { api: BinnacleApi }) {
     <SidePanel active={panelTab} onSelect={setPanelTab} busy={panelTab === 'gate' && (selectedGate?.checking ?? false)}>
       {panelTab === 'gate' ? (
         <GatePanel
-          worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          worktreeName={selectedWorktree ? shownWorktreeName(selectedWorktree) : null}
           folderGone={goneFolder !== null}
           view={selectedGate}
           openSessions={sessions}
@@ -516,7 +536,7 @@ export function App({ api }: { api: BinnacleApi }) {
       ) : panelTab === 'delivery' ? (
         <DeliveryPanel
           worktreeId={selectedWorktreeId}
-          worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          worktreeName={selectedWorktree ? shownWorktreeName(selectedWorktree) : null}
           folderGone={goneFolder !== null}
           view={selectedGate}
           sessions={sessions.filter((session) => session.worktreeId === selectedWorktreeId)}
@@ -531,7 +551,7 @@ export function App({ api }: { api: BinnacleApi }) {
         <ArtifactsPanel
           api={api}
           worktreeId={selectedWorktreeId}
-          worktreeName={selectedWorktree ? worktreeName(selectedWorktree) : null}
+          worktreeName={selectedWorktree ? shownWorktreeName(selectedWorktree) : null}
           folderGone={goneFolder !== null}
           openName={openArtifact !== null && openArtifact.worktreeId === selectedWorktreeId ? openArtifact.name : null}
           onOpenName={(name) => setOpenArtifact(name === null || selectedWorktreeId === null ? null : { worktreeId: selectedWorktreeId, name })}
@@ -632,7 +652,7 @@ export function App({ api }: { api: BinnacleApi }) {
           onDone={closeSheet}
         />
       )}
-      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
+      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions)} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div className="banners" role="status">
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {installFailure !== null && <InstallFailureBanner reason={installFailure} onDismiss={dismissInstallFailure} />}
@@ -647,6 +667,14 @@ export function App({ api }: { api: BinnacleApi }) {
             </button>
             <button type="button" className="link-btn" onClick={() => setUpdateBannerLaterAt(updateChanges)}>
               Later
+            </button>
+          </div>
+        )}
+        {nothingNeedsYouShown && (
+          <div className="global-banner notice-banner">
+            <span>{NO_SESSION_NEEDS_YOU_TEXT}</span>
+            <button type="button" className="link-btn" onClick={() => setNothingNeedsYouShown(false)}>
+              Dismiss
             </button>
           </div>
         )}
@@ -674,6 +702,7 @@ export function App({ api }: { api: BinnacleApi }) {
           <SidebarRail
             projects={projects}
             sessions={sessions}
+            unseen={unseen.ids}
             gates={gatesByWorktree}
             keelLessBadge={keelLessBadge}
             queue={gate.queue}
@@ -687,6 +716,7 @@ export function App({ api }: { api: BinnacleApi }) {
           <Sidebar
             projects={projects}
             sessions={sessions}
+            unseen={unseen.ids}
             worktreeTitles={worktreeTitles}
             selectedWorktreeId={selectedWorktreeId}
             collapsedRoots={collapsedRoots}
@@ -714,6 +744,7 @@ export function App({ api }: { api: BinnacleApi }) {
             onAddProject={() => void addProject()}
             selectedWorktreeId={selectedWorktreeId}
             sessions={sessions}
+            unseen={unseen.ids}
             chatItems={chatItems}
             activeSessionId={activeSessionId}
             sessionCap={snapshot?.sessionCap ?? 0}
@@ -780,6 +811,21 @@ function useElementWidth(): [(element: HTMLElement | null) => void, number] {
       ),
   );
   return [tracker.attach, width];
+}
+
+function useWindowFocused(): boolean {
+  const [focused, setFocused] = useState(() => document.hasFocus());
+  useEffect(() => {
+    const onFocus = () => setFocused(true);
+    const onBlur = () => setFocused(false);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+  return focused;
 }
 
 function useLayoutMode(): LayoutMode {

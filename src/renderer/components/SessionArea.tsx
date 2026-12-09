@@ -21,6 +21,7 @@ interface SessionAreaProps {
   hasProjects: boolean;
   selectedWorktreeId: string | null;
   sessions: SessionView[];
+  unseen?: ReadonlySet<string>;
   chatItems: Record<string, ChatItem[]>;
   activeSessionId: string | null;
   sessionCap: number;
@@ -79,6 +80,7 @@ export function SessionArea(props: SessionAreaProps) {
     <div className="center-session">
       <SessionTabBar
         tabs={tabs}
+        unseen={props.unseen}
         activeSessionId={activeSessionId}
         worktreeSelected={worktreeSelected}
         folderGone={props.goneFolder !== null}

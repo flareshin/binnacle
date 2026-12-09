@@ -2,14 +2,18 @@ import { rowShowsGate, worktreeBadge, type GateView, type QueueEntry } from '../
 import { tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
+import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
-import { worktreeName } from '../../shared/worktreeName.ts';
+import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
 import { COLLAPSED_WAITING_TEXT, collapsedProjectMarks, GATE_BADGE_CODES, projectRailMarker, projectToggleLabel, worktreeActivityMark } from '../state/viewModel.ts';
+import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
+import { UnseenMark } from './UnseenMark.tsx';
 
 interface SidebarRailProps {
   projects: ProjectView[];
   sessions: SessionView[];
+  unseen?: ReadonlySet<string>;
   gates: ReadonlyMap<string, GateView>;
   keelLessBadge: GateBadge | null;
   queue: QueueEntry[];
@@ -20,7 +24,7 @@ interface SidebarRailProps {
   onAddProject: () => void;
 }
 
-export function SidebarRail({ projects, sessions, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, onSelectWorktree, onToggleProject, onAddProject }: SidebarRailProps) {
+export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, onSelectWorktree, onToggleProject, onAddProject }: SidebarRailProps) {
   const queueText = `Needs your approval in Terminal.app (${queue.length})`;
   return (
     <aside className="sidebar-rail" aria-label="Projects">
@@ -32,11 +36,11 @@ export function SidebarRail({ projects, sessions, gates, keelLessBadge, queue, s
           const collapsed = collapsedRoots.includes(project.root);
           return (
             <li key={project.id} className="rail-project">
-              <RailProjectToggle project={project} sessions={sessions} selectedWorktreeId={selectedWorktreeId} collapsed={collapsed} onToggle={() => onToggleProject(project, !collapsed)} />
+              <RailProjectToggle project={project} sessions={sessions} unseen={unseen} selectedWorktreeId={selectedWorktreeId} collapsed={collapsed} onToggle={() => onToggleProject(project, !collapsed)} />
               {!collapsed && (
                 <ul className="rail-worktrees">
                   {project.worktrees.map((worktree) => (
-                    <RailWorktreeRow key={worktree.id} worktree={worktree} isMain={worktree.path === project.root} sessions={sessions} gate={gates.get(worktree.id) ?? null} keelLessBadge={keelLessBadge} selected={worktree.id === selectedWorktreeId} onSelect={() => onSelectWorktree(worktree.id)} />
+                    <RailWorktreeRow key={worktree.id} worktree={worktree} isMain={worktree.path === project.root} sessions={sessions} unseen={unseen} gate={gates.get(worktree.id) ?? null} keelLessBadge={keelLessBadge} selected={worktree.id === selectedWorktreeId} onSelect={() => onSelectWorktree(worktree.id)} />
                   ))}
                 </ul>
               )}
@@ -55,24 +59,29 @@ export function SidebarRail({ projects, sessions, gates, keelLessBadge, queue, s
 interface RailProjectToggleProps {
   project: ProjectView;
   sessions: SessionView[];
+  unseen: ReadonlySet<string>;
   selectedWorktreeId: string | null;
   collapsed: boolean;
   onToggle: () => void;
 }
 
-function RailProjectToggle({ project, sessions, selectedWorktreeId, collapsed, onToggle }: RailProjectToggleProps) {
-  const marks = collapsedProjectMarks(project, sessions, selectedWorktreeId);
+function RailProjectToggle({ project, sessions, unseen, selectedWorktreeId, collapsed, onToggle }: RailProjectToggleProps) {
+  const marks = collapsedProjectMarks(project, sessions, unseen, selectedWorktreeId);
   const waiting = collapsed && marks.waiting;
-  const heldSelection = collapsed && marks.selectedWorktree !== null ? worktreeName(marks.selectedWorktree) : null;
+  const hasUnseen = collapsed && marks.unseen;
+  const heldSelection = collapsed && marks.selectedWorktree !== null ? shownWorktreeName(marks.selectedWorktree) : null;
   return (
-    <button type="button" className={`rail-project-toggle ${heldSelection !== null ? 'selected' : ''}`} aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, waiting, heldSelection)} {...tip(project.name)} onClick={onToggle}>
+    <button type="button" className={`rail-project-toggle ${heldSelection !== null ? 'selected' : ''}`} aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} {...tip(project.name)} onClick={onToggle}>
       <span className="rail-project-marker" aria-hidden="true">
         {collapsed ? '▸' : '▾'}
         {projectRailMarker(project.name)}
       </span>
-      {waiting && (
-        <span className="act-mark act-waiting" {...tip(COLLAPSED_WAITING_TEXT)} aria-hidden="true">
-          ●
+      {collapsed && (
+        <span className="row-marks">
+          <span className={`act-mark act-${waiting ? 'waiting' : 'none'}`} {...(waiting ? tip(COLLAPSED_WAITING_TEXT) : {})} aria-hidden="true">
+            {waiting && WAITING_MARK}
+          </span>
+          <UnseenMark unseen={hasUnseen} tipText={COLLAPSED_UNSEEN_TEXT} />
         </span>
       )}
     </button>
@@ -83,23 +92,29 @@ interface RailWorktreeRowProps {
   worktree: WorktreeView;
   isMain: boolean;
   sessions: SessionView[];
+  unseen: ReadonlySet<string>;
   gate: GateView | null;
   keelLessBadge: GateBadge | null;
   selected: boolean;
   onSelect: () => void;
 }
 
-function RailWorktreeRow({ worktree, isMain, sessions, gate, keelLessBadge, selected, onSelect }: RailWorktreeRowProps) {
-  const name = worktreeName(worktree);
-  const activity = worktreeActivityMark(sessions.filter((session) => session.worktreeId === worktree.id).map((session) => session.state));
+function RailWorktreeRow({ worktree, isMain, sessions, unseen, gate, keelLessBadge, selected, onSelect }: RailWorktreeRowProps) {
+  const name = shownWorktreeName(worktree);
+  const inWorktree = sessions.filter((session) => session.worktreeId === worktree.id);
+  const activity = worktreeActivityMark(inWorktree.map((session) => session.state));
+  const hasUnseen = anyUnseen(inWorktree, unseen);
   const showsGate = rowShowsGate(worktree);
   const badge = worktreeBadge(gate, keelLessBadge);
-  const label = `${name}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}, ${activity.label}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}`;
+  const label = `${name}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}`;
   return (
     <li>
       <button type="button" className={`rail-row ${selected ? 'selected' : ''}`} aria-current={selected} aria-label={label} {...tip(label)} onClick={onSelect}>
-        <span className={`act-mark act-${activityClass(activity.mark)}`} aria-hidden="true">
-          {activity.mark || '·'}
+        <span className="row-marks">
+          <span className={`act-mark act-${activityClass(activity.mark)}`} aria-hidden="true">
+            {activity.mark || '·'}
+          </span>
+          <UnseenMark unseen={hasUnseen} tipText={UNSEEN_WORKTREE_TEXT} />
         </span>
         <span className="rail-code" aria-hidden="true">
           {showsGate && (badge === null ? '…' : GATE_BADGE_CODES[badge])}
@@ -133,8 +148,8 @@ export function GateRail({ view, keelLessBadge, folderGone, expanded, onToggle }
 }
 
 export function activityClass(mark: string): string {
-  if (mark === '●') return 'waiting';
-  if (mark === '▲') return 'failed';
-  if (mark === '◌') return 'working';
+  if (mark === WAITING_MARK) return 'waiting';
+  if (mark === FAILED_MARK) return 'failed';
+  if (mark === WORKING_MARK) return 'working';
   return 'none';
 }

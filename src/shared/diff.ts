@@ -6,9 +6,31 @@ export const NO_NEWLINE_MARKER = '\\ No newline at end of file';
 
 export type DiffLineLimit = 'preview' | 'ceiling' | null;
 
+export type FileStage = 'staged' | 'partly-staged' | 'unstaged' | 'untracked' | 'committed';
+export type TrackedStage = Exclude<FileStage, 'untracked'>;
+export type FileGroup = 'staged' | 'unstaged' | 'untracked' | 'committed';
+
+export const FILE_GROUP_HEADINGS: ReadonlyMap<FileGroup, string> = new Map([
+  ['staged', 'Staged'],
+  ['unstaged', 'Unstaged'],
+  ['untracked', 'Untracked'],
+  ['committed', 'Committed'],
+]);
+
+const FILE_GROUP_ORDER: readonly FileGroup[] = [...FILE_GROUP_HEADINGS.keys()];
+
+export function fileGroup(stage: FileStage): FileGroup {
+  return stage === 'partly-staged' ? 'unstaged' : stage;
+}
+
+export function fileGroupRank(stage: FileStage): number {
+  return FILE_GROUP_ORDER.indexOf(fileGroup(stage));
+}
+
 export interface DiffFile {
   path: string;
   change: 'diffed' | 'untracked';
+  stage: FileStage;
   added: number;
   deleted: number;
   binary: boolean;

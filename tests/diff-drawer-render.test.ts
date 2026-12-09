@@ -3,18 +3,19 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { DiffSummary, FileDiff } from '../src/shared/diff.ts';
+import type { DiffFile, FileDiff } from '../src/shared/diff.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 type Component = FunctionComponent<Record<string, unknown>>;
 type FileStep = 1 | -1 | null;
 const drawer = await importTsx<{
-  FileLines: Component;
   fileStepForKey: (event: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }) => FileStep;
-  steppedFilePath: (summary: DiffSummary | null, current: string | null, step: 1 | -1) => string | null;
+  steppedFilePath: (files: readonly DiffFile[], current: string | null, step: 1 | -1) => string | null;
 }>('src/renderer/components/DiffDrawer.tsx');
+const { FileLines } = await importTsx<{ FileLines: Component }>('src/renderer/components/DiffFileLines.tsx');
 
 const SOURCE = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
+const LIST = readFileSync(new URL('../src/renderer/components/DiffFileList.tsx', import.meta.url), 'utf8');
 const APP = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
 
@@ -25,7 +26,7 @@ function lines(diff: Partial<Extract<FileDiff, { kind: 'lines' }>> = {}): FileDi
 }
 
 function render(diff: FileDiff | null, wrapped = false): string {
-  return renderToStaticMarkup(createElement(drawer.FileLines, { expanded: { path: 'a.ts', full: false, diff }, wrapped, onShowFull: () => {} }));
+  return renderToStaticMarkup(createElement(FileLines, { diff, wrapped, onShowFull: () => {} }));
 }
 
 function textOf(html: string): string {
@@ -76,14 +77,13 @@ test('[ and ] step to the previous and next listed file, wrapping, and a key wit
   const key = (value: string, modifiers: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey', boolean>> = {}) => drawer.fileStepForKey({ key: value, metaKey: false, ctrlKey: false, altKey: false, ...modifiers });
   assert.deepEqual([key(']'), key('['), key('j'), key(']', { metaKey: true }), key('[', { altKey: true }), key(']', { ctrlKey: true })], [1, -1, null, null, null, null]);
 
-  const file = (path: string) => ({ path, change: 'diffed', added: 1, deleted: 0, binary: false, bodyStamp: null });
-  const summary = { kind: 'read', base: 'refs/heads/main', files: [file('a'), file('b'), file('c')], added: 3, deleted: 0 } as DiffSummary;
+  const file = (path: string): DiffFile => ({ path, change: 'diffed', stage: 'unstaged', added: 1, deleted: 0, binary: false, bodyStamp: null });
+  const files = [file('a'), file('b'), file('c')];
   assert.deepEqual(
-    [drawer.steppedFilePath(summary, null, 1), drawer.steppedFilePath(summary, null, -1), drawer.steppedFilePath(summary, 'b', 1), drawer.steppedFilePath(summary, 'c', 1), drawer.steppedFilePath(summary, 'a', -1)],
+    [drawer.steppedFilePath(files, null, 1), drawer.steppedFilePath(files, null, -1), drawer.steppedFilePath(files, 'b', 1), drawer.steppedFilePath(files, 'c', 1), drawer.steppedFilePath(files, 'a', -1)],
     ['a', 'c', 'c', 'a', 'c'],
   );
-  assert.equal(drawer.steppedFilePath({ kind: 'failed', base: null, error: 'x' }, null, 1), null);
-  assert.equal(drawer.steppedFilePath(null, null, 1), null);
+  assert.equal(drawer.steppedFilePath([], null, 1), null);
 });
 
 test('the drawer steps from the keyboard and from two header controls, and the stepped-to row scrolls into view and takes focus', () => {
@@ -120,7 +120,7 @@ test('the header is a row of buttons: each keeps the inset focus ring, and the s
 
 test('Show in Finder sends the worktree id and the listed path, and its refusal is shown under the file', () => {
   assert.match(SOURCE, /const result = await api\.diffShowInFinder\(worktreeId, path\);\n\s+setFinderNote\(result\.ok \? null : \{ path, error: result\.error \}\);/);
-  assert.match(SOURCE, /<FileActions path=\{file\.path\} finderError=\{finderNote\?\.path === file\.path \? finderNote\.error : null\}/);
+  assert.match(LIST, /<FileActions path=\{file\.path\} finderError=\{finderErrorFor\(finderNote, file\.path\)\}/);
 });
 
 test('on a worktree whose folder is gone the drawer says so in one plain line like the other panels, takes no height and never reads or polls', async () => {

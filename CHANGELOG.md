@@ -8,6 +8,9 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Added
 
+- A session whose turn finished, that raised a permission card or question, or that ended, failed or was refused while its tab was not on screen is marked unseen with `◆` (a sky diamond, beside the state mark) on its tab, its worktree row, a collapsed project row and the narrow rail, and its accessible name says "unseen". Every row keeps the mark's slot, so a row is as tall seen as unseen. Looking at the tab in the focused window clears it; the mark is not kept across a relaunch.
+- Window → Next Session Needing You (`⌘J`) goes to the next session with an open card, then the next unseen one, then the next refused one, across projects. With none it says so in a status line.
+- The command palette, opened with nothing typed, lists the sessions that need you first, in the same order, each row saying why; an agent terminal, whose waiting is estimated, says `Waiting for input (estimated), unseen`, not that a turn finished.
 - In-app updates. binnacle checks a signed release manifest, downloads the new version in the background, verifies it, and offers **Restart to Update** in a banner and in Settings. The app menu has **Check for Updates…**, and Settings has a switch for the automatic check. Active from the first release built with a release key.
 - Release scripts: one makes the release key outside the repository, one writes the signed `update.json` and `update.json.sig` for a built zip.
 - `npm run dist` builds the download: an ad-hoc signed arm64 dmg and zip.
@@ -39,9 +42,14 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - The diff drawer's header has `Prev file` and `Next file` (also `[` and `]` while the drawer has focus), `Wrap` for long lines, and `Tallest`, which switches between the height you dragged and the tallest one that keeps the tab bar and a strip of the session in view.
 - An untracked file in the diff drawer shows its lines, read with the same guards as the Artifacts tab; a file they refuse says why.
 - `Show in Finder` under an open file in the diff drawer shows that file in Finder. binnacle does not open it, because an agent-written `.command` or `.app` file would run.
+- The diff drawer has `All files`, which shows every changed file's diff one under another so a whole change reads by scrolling. Each file keeps its header in view while it scrolls, and is read only as it comes near the view; `[` and `]` jump between file headers.
+- The diff drawer groups files under Staged, Unstaged, Untracked and Committed, with counts; a file with both staged and unstaged changes is listed once, under Unstaged, marked `partly staged`, and the Unstaged heading says how many such files it holds (`UNSTAGED 152 · 1 partly staged`), so it adds up with the Gate panel's staged count.
+- With more than 12 changed files, the diff drawer has a filter box that narrows the files by path, says how many match, and is cleared by Escape.
 
 ### Changed
 
+- An open file in the diff drawer is read again on a refresh only when its counts or its file on disk changed, or the merge base moved; before, a file shown up to the 2000-line cut was read again every 15 s.
+- A chat's macOS notification says `<worktree>: needs your decision` when it stopped at a permission card or a question, and `<worktree>: finished a turn` otherwise; an agent terminal keeps `waiting for your input`. `needs your decision` is sent even within a minute of that session's `finished a turn` notification; otherwise when a notification is sent is unchanged, and so is the Dock badge count.
 - New Agent Terminal comes before New Chat everywhere: the `+` menu, the empty session area's buttons and their notes, as in the File menu. With no tab open the tab bar has no `+`; the empty session area is the one place to start, and gets focus when the last tab closes. With tabs open the `+` menu says first when a waiting confirmation will refuse a new session.
 - A folder that is not there reads `The folder is not there`, with the path in the tooltip, instead of a sentence with the whole path: a project whose folder is gone takes one line in the sidebar. The Gate, Delivery and Artifacts tabs of a worktree whose folder is gone say only that, without keel's or git's error line, and `Open in Terminal` and `Show in Finder` are disabled.
 - The sidebar rail below 900 px groups worktrees under a short project marker with a rule between projects, and collapses and expands projects like the sidebar.
@@ -116,6 +124,10 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The CRLF note on a file edit no longer says `Lines end with CRLF.` when only one side has CRLF endings, and a text ending in a carriage return with no line feed is no longer called CRLF: the note names the side (`Added text ends with a carriage return (CR) and no line feed.`), so an edit and its reverse never draw the same card. On a side that mixes CRLF and LF, each CRLF line ends with a `U+000D` box.
+- A branch or worktree folder name holding binnacle's status marks (`●`, `◆` and the others) shows each mark as its code point, `[U+25CF]`, in the sidebar, the rail, the palette and notifications, so it cannot pass for a real mark. `■` is now removed from session titles like the other marks.
+- In `All files`, the files on screen no longer move while you scroll up and the files above are read: a file not read yet holds the height it will draw where that is known (the lines' frame, the 2000-line cut and its note, an untracked file's first line, a binary file's note), and when a file above the view still changes height the view scrolls by the same amount. `Show full file diff` leaves you at the button, where the new lines begin. A file read while it is on screen and drawn taller or shorter than held still moves the files below it.
+- A diff drawer file opened while the 15 s refresh was reading the list was refused with `This file is not in the last diff list`; it is now diffed from the list before.
 - A worktree whose folder is gone no longer starts sessions: main refuses a start or a resume there with `The folder is not there` before anything spawns, also in the seconds before the next re-read, and an ended tab there offers no Resume.
 - Closing the last tab of a worktree whose folder is gone puts focus on the statement, not on `Remove worktree…`.
 - The row of a worktree whose folder is gone no longer grows by a badge line when the gate badges settle at launch: it draws no gate badge, in the sidebar, in the sidebar rail and in the collapsed gate rail, and its accessible name names no gate state.

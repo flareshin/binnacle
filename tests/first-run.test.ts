@@ -398,7 +398,8 @@ test('a failed Add project says which folder on one line, and an already added p
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /\(worktreeId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
   assert.match(app, /setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(target\.worktreeId\);/);
-  assert.match(app, /setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(action\.worktreeId\);/);
+  assert.match(app, /const showSession = \(worktreeId: string, sessionId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
+  assert.match(app, /else showSession\(action\.worktreeId, action\.sessionId\);/);
   assert.match(app, /const existingWorktreeId = alreadyAddedWorktreeId\(projects, result\.projectId\);\n\s+setAddProjectError\(addProjectErrorText\(result, existingWorktreeId !== null\)\);\n\s+if \(existingWorktreeId !== null\) setSelectedWorktreeId\(existingWorktreeId\);/);
 });
 
@@ -448,8 +449,9 @@ test('the diff drawer draws no body and no size without a worktree, and takes it
   assert.match(source, /className=\{`diff-drawer \$\{bodyShown \? 'open' : 'collapsed'\}`\} aria-label="Diff" style=\{sized \? \{ height \} : undefined\} onKeyDown=\{stepByKey\}>\n\s+\{sized && \(/);
   assert.match(source, /aria-expanded=\{bodyShown\} disabled=\{worktreeId === null\}/);
   assert.match(source, /\{bodyShown && \(\n\s+<DiffBody/);
-  assert.match(source, /patchRows\(diff\.lines\)/);
-  assert.match(source, /diffLimitText\(\{ \.\.\.diff, lines: patch\.rows\.map\(\(row\) => row\.text\), totalLines: diff\.totalLines - patch\.hidden \}\)/);
+  const lines = readFileSync(new URL('../src/renderer/components/DiffFileLines.tsx', import.meta.url), 'utf8');
+  assert.match(lines, /patchRows\(diff\.lines\)/);
+  assert.match(lines, /diffLimitText\(\{ \.\.\.diff, lines: patch\.rows\.map\(\(row\) => row\.text\), totalLines: diff\.totalLines - patch\.hidden \}\)/);
 });
 
 test('the diff drawer takes its height while files are listed, and keeps what it had while the next summary is read', async () => {

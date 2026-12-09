@@ -27,6 +27,7 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['Focus Input', '⌘L'],
     ['Previous Worktree', '⌥⌘↑'],
     ['Next Worktree', '⌥⌘↓'],
+    ['Next Session Needing You', '⌘J'],
     ['Settings…', '⌘,'],
     ['keel Setup and Updates…', ''],
     ['Add Project…', ''],
@@ -38,8 +39,8 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['Go to tab: Chat 1 in web-app / main', ''],
   ]);
   assert.deepEqual(entries.at(-1)!.action, { kind: 'session', worktreeId: 'w1', sessionId: 's1' });
-  assert.deepEqual(entries[14]!.action, { kind: 'new-worktree', projectId: 'p1' });
-  assert.deepEqual(entries[16]!.action, { kind: 'worktree', worktreeId: 'w1' });
+  assert.deepEqual(entries[15]!.action, { kind: 'new-worktree', projectId: 'p1' });
+  assert.deepEqual(entries[17]!.action, { kind: 'worktree', worktreeId: 'w1' });
   assert.deepEqual(paletteEntries([{ ...PROJECTS[0]!, problem: 'Not a git repository' }], []).filter((entry) => entry.action.kind === 'new-worktree'), []);
 });
 
@@ -48,7 +49,7 @@ test('no palette entry approves, pushes, merges, removes or closes anything: eve
   for (const entry of entries) assert.doesNotMatch(entry.label, /approve|push|merge|remove|delete|close/i);
   assert.deepEqual([...new Set(entries.map((entry) => entry.action.kind))].sort(), ['add-project', 'menu', 'new-worktree', 'session', 'worktree']);
   const menuCommands = entries.flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
-  assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'open-preferences', 'open-keel-setup']);
+  assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup']);
 });
 
 test('every typed word must appear in the label, in any order and case', () => {

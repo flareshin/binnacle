@@ -1,7 +1,7 @@
 import { awaitsApproval, type GateView, type Verdict } from '../shared/gate.ts';
 import type { SessionState } from '../shared/ipc.ts';
 import type { KeelUpdateResult } from '../shared/keelSetup.ts';
-import { keelUpdateNoticeText, needsFixesNoticeText, passNoticeText, waitingNoticeText, type Notice } from '../shared/notice.ts';
+import { keelUpdateNoticeText, needsFixesNoticeText, passNoticeText, waitingNoticeText, type Notice, type WaitingKind } from '../shared/notice.ts';
 
 export const WAITING_NOTICE_COOLDOWN_MS = 60_000;
 
@@ -10,16 +10,19 @@ export interface SessionStateEvent {
   worktreeId: string;
   worktreeName: string;
   state: SessionState;
+  awaitsDecision: boolean;
   windowFocused: boolean;
   now: number;
 }
 
 export class WaitingNotices {
   readonly #inWaitingEpisode = new Set<string>();
-  readonly #lastNoticeAt = new Map<string, number>();
+  readonly #lastNotice = new Map<string, { at: number; kind: WaitingKind }>();
+  readonly #ranATurn = new Set<string>();
 
   onState(event: SessionStateEvent): Notice | null {
     const { sessionId, worktreeId, state, now } = event;
+    if (state.phase === 'working') this.#ranATurn.add(sessionId);
     if (state.phase !== 'waiting') {
       this.#inWaitingEpisode.delete(sessionId);
       return null;
@@ -27,10 +30,23 @@ export class WaitingNotices {
     if (this.#inWaitingEpisode.has(sessionId)) return null;
     this.#inWaitingEpisode.add(sessionId);
     if (event.windowFocused) return null;
-    const last = this.#lastNoticeAt.get(sessionId);
-    if (last !== undefined && now - last < WAITING_NOTICE_COOLDOWN_MS) return null;
-    this.#lastNoticeAt.set(sessionId, now);
-    return { text: waitingNoticeText(event.worktreeName), target: { kind: 'session', worktreeId, sessionId } };
+    const kind = this.#waitingKind(event);
+    if (this.#coolingDown(sessionId, kind, now)) return null;
+    this.#lastNotice.set(sessionId, { at: now, kind });
+    return { text: waitingNoticeText(event.worktreeName, kind), target: { kind: 'session', worktreeId, sessionId } };
+  }
+
+  #coolingDown(sessionId: string, kind: WaitingKind, now: number): boolean {
+    const last = this.#lastNotice.get(sessionId);
+    if (last === undefined || now - last.at >= WAITING_NOTICE_COOLDOWN_MS) return false;
+    const decisionAfterOtherNotice = kind === 'decision' && last.kind !== 'decision';
+    return !decisionAfterOtherNotice;
+  }
+
+  #waitingKind({ sessionId, state, awaitsDecision }: SessionStateEvent): WaitingKind {
+    if (awaitsDecision) return 'decision';
+    const estimated = state.phase === 'waiting' && state.estimated;
+    return !estimated && this.#ranATurn.has(sessionId) ? 'finished_turn' : 'waiting';
   }
 }
 

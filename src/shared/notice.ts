@@ -1,4 +1,5 @@
 import { UNSHOWN_CHARS } from './singleLine.ts';
+import { withStatusMarksEscaped } from './statusMarks.ts';
 
 export type NoticeTarget = { kind: 'session'; worktreeId: string; sessionId: string } | { kind: 'gate'; worktreeId: string } | { kind: 'keel_setup' };
 
@@ -15,11 +16,19 @@ export function waitingNoticeName(worktreePath: string): string {
   const folder = worktreePath.split('/').filter((part) => part.length > 0).at(-1) ?? '';
   const shown = folder.normalize('NFC').replace(NOT_SHOWN_IN_NOTICE, '').replace(UNSHOWN_CHARS, '');
   const name = [...shown].slice(0, NOTICE_NAME_MAX_CHARS).join('').trim();
-  return name === '' ? UNNAMED_WORKTREE : name;
+  return name === '' ? UNNAMED_WORKTREE : withStatusMarksEscaped(name);
 }
 
-export function waitingNoticeText(worktreeName: string): string {
-  return `${worktreeName}: waiting for your input`;
+export type WaitingKind = 'decision' | 'finished_turn' | 'waiting';
+
+const WAITING_KIND_TEXT: Record<WaitingKind, string> = {
+  decision: 'needs your decision',
+  finished_turn: 'finished a turn',
+  waiting: 'waiting for your input',
+};
+
+export function waitingNoticeText(worktreeName: string, kind: WaitingKind): string {
+  return `${worktreeName}: ${WAITING_KIND_TEXT[kind]}`;
 }
 
 export function passNoticeText(repo: string, chainId: string): string {

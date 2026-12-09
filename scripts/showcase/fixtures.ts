@@ -4,7 +4,7 @@ import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
 import type { SessionDelivery } from '../../src/shared/delivery.ts';
 import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
 import type { GateSnapshot, GateView, GitReading } from '../../src/shared/gate.ts';
-import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionView } from '../../src/shared/ipc.ts';
+import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionState, SessionView } from '../../src/shared/ipc.ts';
 import { DEFAULT_PREFERENCES } from '../../src/shared/preferences.ts';
 
 const HOME = '/Users/dev';
@@ -32,10 +32,24 @@ export const SESSION = {
   docsChat: 'chat-docs-nav',
 } as const;
 
+export interface SceneStateEvent {
+  sessionId: string;
+  state: SessionState;
+}
+
 export interface SceneFocus {
   worktreeId: string;
   sessionId: string;
+  collapsedProjects?: readonly string[];
+  stateEvents?: readonly SceneStateEvent[];
 }
+
+const UNSEEN_STATE_EVENTS: readonly SceneStateEvent[] = [
+  { sessionId: SESSION.loginTerminal, state: { phase: 'waiting', estimated: true } },
+  { sessionId: SESSION.cartChat, state: { phase: 'waiting', estimated: false } },
+  { sessionId: SESSION.docsChat, state: { phase: 'working' } },
+  { sessionId: SESSION.docsChat, state: { phase: 'waiting', estimated: false } },
+];
 
 export const SCENES: Readonly<Record<string, SceneFocus>> = {
   workspace: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat },
@@ -45,6 +59,7 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   tools: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.cartChat },
   edits: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.editsChat },
   restored: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsChat },
+  unseen: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, collapsedProjects: [DOCS_ROOT], stateEvents: UNSEEN_STATE_EVENTS },
 };
 
 const AUTH: ChatAuth = {
@@ -262,16 +277,11 @@ const LOGIN_CHAT: ChatItem[] = [
     author: 'Claude',
     text: 'keel blocked the force push, so I left the branch as it is. The limiter and its tests are ready; the last step is wiring it into the handler.',
   },
-  {
-    kind: 'permission',
-    id: 'p1',
-    tool: 'Edit',
-    target: 'src/auth/login.ts',
-    detail: 'Claude wants to edit this file.',
-    input: '-  if (!account) throw new AuthError();\n+  if (!account) throw new AuthError(\'unknown account\');\n+  await rateLimit.check(account.id);',
-    allowSession: true,
-    resolution: null,
-  },
+  pendingPermission('p1', 'Edit', {
+    file_path: 'src/auth/login.ts',
+    old_string: '  if (!account) throw new AuthError();',
+    new_string: "  if (!account) throw new AuthError('unknown account');\n  await rateLimit.check(account.id);",
+  }),
 ];
 
 const CARDS_CHAT: ChatItem[] = [
@@ -280,16 +290,7 @@ const CARDS_CHAT: ChatItem[] = [
   { kind: 'tool_call', id: 'c3', tool: 'Bash', summary: 'npm run lint', input: 'npm run lint', status: 'error', durationMs: 1400, output: "src/session/store.ts:41 'ttl' is never reassigned" },
   { kind: 'permission', id: 'c4', tool: 'Bash', target: 'npm run lint -- --fix', detail: null, input: 'npm run lint -- --fix', allowSession: true, resolution: 'allow_once' },
   { kind: 'blocked', id: 'c5', hook: 'git-guard', ruleId: 'F-force-push', command: 'git push --force origin feat-login' },
-  {
-    kind: 'permission',
-    id: 'c6',
-    tool: 'Edit',
-    target: 'src/session/store.ts',
-    detail: 'Claude wants to edit this file.',
-    input: '-  let ttl = DEFAULT_TTL_MS;\n+  const ttl = DEFAULT_TTL_MS;',
-    allowSession: true,
-    resolution: null,
-  },
+  pendingPermission('c6', 'Edit', { file_path: 'src/session/store.ts', old_string: '  let ttl = DEFAULT_TTL_MS;', new_string: '  const ttl = DEFAULT_TTL_MS;' }),
   {
     kind: 'question',
     id: 'c7',
@@ -412,10 +413,10 @@ export const DIFF_SUMMARY: DiffSummary = {
   kind: 'read',
   base: 'refs/remotes/origin/main',
   files: [
-    { path: LOGIN_PATH, change: 'diffed', added: 4, deleted: 1, binary: false, bodyStamp: '412:1' },
-    { path: RATE_LIMIT_PATH, change: 'diffed', added: 46, deleted: 0, binary: false, bodyStamp: '1380:1' },
-    { path: 'tests/auth/rateLimit.test.ts', change: 'diffed', added: 58, deleted: 0, binary: false, bodyStamp: '1904:1' },
-    { path: 'docs/login-flow.png', change: 'diffed', added: 0, deleted: 0, binary: true, bodyStamp: null },
+    { path: LOGIN_PATH, change: 'diffed', stage: 'unstaged', added: 4, deleted: 1, binary: false, bodyStamp: '412:1' },
+    { path: RATE_LIMIT_PATH, change: 'diffed', stage: 'unstaged', added: 46, deleted: 0, binary: false, bodyStamp: '1380:1' },
+    { path: 'tests/auth/rateLimit.test.ts', change: 'diffed', stage: 'unstaged', added: 58, deleted: 0, binary: false, bodyStamp: '1904:1' },
+    { path: 'docs/login-flow.png', change: 'diffed', stage: 'unstaged', added: 0, deleted: 0, binary: true, bodyStamp: null },
   ],
   added: 108,
   deleted: 1,

@@ -221,7 +221,7 @@ test('the rail groups worktrees under a short project marker named by its tip, w
 
   const collapsed = rail(['/docs']);
   assert.equal(collapsed.match(/class="rail-row/g)?.length, 2);
-  assert.match(collapsed, /<button type="button" class="rail-project-toggle selected" aria-expanded="false" aria-label="docs-site, a worktree in this project waits for your input, holds the selected worktree nav" data-tip="docs-site"><span class="rail-project-marker" aria-hidden="true">▸do<\/span><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><\/button><\/li>/);
+  assert.match(collapsed, /<button type="button" class="rail-project-toggle selected" aria-expanded="false" aria-label="docs-site, a worktree in this project waits for your input, holds the selected worktree nav" data-tip="docs-site"><span class="rail-project-marker" aria-hidden="true">▸do<\/span><span class="row-marks"><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><\/button><\/li>/);
 
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\.rail-project \+ \.rail-project \{\n  padding-top: 6px;\n  border-top: 1px solid var\(--border\);\n\}/);
@@ -277,7 +277,7 @@ test('a row whose folder is gone draws no gate badge and names no gate state, be
     renderToStaticMarkup(createElement(SidebarRail, { projects: [project], sessions: [], gates, keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore }));
   for (const gates of [new Map<string, unknown>(), allRead]) {
     const html = rail(gates);
-    assert.match(html, /aria-label="feat, folder not there, [^",]+" data-tip="feat, folder not there, [^",]+"><span class="act-mark act-none" aria-hidden="true">·<\/span><span class="rail-code" aria-hidden="true"><\/span><\/button>/);
+    assert.match(html, /aria-label="feat, folder not there, [^",]+" data-tip="feat, folder not there, [^",]+"><span class="row-marks"><span class="act-mark act-none" aria-hidden="true">·<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><span class="rail-code" aria-hidden="true"><\/span><\/button>/);
   }
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\n\.rail-code \{\n  min-height: 1lh;/, 'an empty rail code keeps the row as tall as the others');
@@ -318,7 +318,7 @@ test('a project row is a disclosure button; collapsed it hides its rows, shows t
 
   const collapsed = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: ['/repo'] }));
   assert.match(collapsed, /<div class="project-row holds-selection"/);
-  assert.match(collapsed, /aria-expanded="false" aria-label="binnacle, a worktree in this project waits for your input, holds the selected worktree main"><span class="project-chevron" aria-hidden="true">▸<\/span><span class="project-name">binnacle<\/span><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><\/button>/);
+  assert.match(collapsed, /aria-expanded="false" aria-label="binnacle, a worktree in this project waits for your input, holds the selected worktree main"><span class="project-chevron" aria-hidden="true">▸<\/span><span class="project-name">binnacle<\/span><span class="row-marks"><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><\/button>/);
   assert.doesNotMatch(collapsed, /worktree-line/);
   assert.doesNotMatch(collapsed, /No other worktrees yet/);
 

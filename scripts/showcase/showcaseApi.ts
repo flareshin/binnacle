@@ -11,7 +11,7 @@ const REFUSED = { ok: false as const, error: 'The showcase runs no sessions.' };
 
 export function showcaseApi(focus: SceneFocus): BinnacleApi {
   return {
-    snapshot: async () => SNAPSHOT,
+    snapshot: async () => ({ ...SNAPSHOT, collapsedProjects: [...(focus.collapsedProjects ?? SNAPSHOT.collapsedProjects)] }),
     metrics: async () => METRICS,
     gateSnapshot: async () => GATE,
     chatItems: async (sessionId) => CHAT_ITEMS[sessionId] ?? [],
@@ -33,7 +33,12 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
       for (const [sessionId, output] of Object.entries(TERMINAL_OUTPUT)) listener(sessionId, output);
       return () => undefined;
     },
-    onSessionState: NO_SUBSCRIPTION,
+    onSessionState: (listener) => {
+      const timer = setTimeout(() => {
+        for (const event of focus.stateEvents ?? []) listener(event.sessionId, event.state);
+      }, AFTER_FIRST_SNAPSHOT_MS);
+      return () => clearTimeout(timer);
+    },
     onAppChanged: NO_SUBSCRIPTION,
     onGateChanged: NO_SUBSCRIPTION,
     onMenuCommand: (listener) => {

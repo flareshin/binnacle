@@ -217,7 +217,7 @@ test('real git: a staged pointer, a pointer committed on the branch, a submodule
   const reader = diffReader(fixture);
   const listed = async () => {
     const summary = await reader.summary('w1');
-    return summary.kind === 'read' ? summary.files.map((file) => [file.path, file.change, file.added, file.deleted]) : summary;
+    return summary.kind === 'read' ? summary.files.map((file) => [file.path, file.stage, file.added, file.deleted]) : summary;
   };
 
   box.fixtureGit(superproject, ...QUIET, 'switch', '-q', '-c', 'feat');
@@ -225,19 +225,19 @@ test('real git: a staged pointer, a pointer committed on the branch, a submodule
   box.fixtureGit(superproject, ...QUIET, 'add', SUBMODULE);
   const staged = await readGitStatus(box.git, superproject);
   assert.deepEqual(staged.kind === 'read' && [staged.staged, staged.unstaged], [1, 0]);
-  assert.deepEqual(await listed(), [[SUBMODULE, 'diffed', 1, 1]]);
+  assert.deepEqual(await listed(), [[SUBMODULE, 'staged', 1, 1]]);
 
   box.fixtureGit(superproject, ...QUIET, 'commit', '-q', '-m', 'move lib');
   const committed = await readGitStatus(box.git, superproject);
   assert.deepEqual(committed.kind === 'read' && [committed.staged, committed.unstaged, committed.untracked], [0, 0, 0]);
   assert.equal(await countChangedFiles(box.git, superproject), 0);
-  assert.deepEqual(await listed(), [[SUBMODULE, 'diffed', 1, 1]]);
+  assert.deepEqual(await listed(), [[SUBMODULE, 'committed', 1, 1]]);
 
   const other = box.initRepo('other');
   box.fixtureGit(superproject, ...QUIET, ...ALLOW_FILE, 'submodule', 'add', '-q', other, 'other');
   const added = await readGitStatus(box.git, superproject);
   assert.deepEqual(added.kind === 'read' && [added.staged, added.unstaged], [2, 0]);
-  assert.deepEqual(await listed(), [['.gitmodules', 'diffed', 3, 0], [SUBMODULE, 'diffed', 1, 1], ['other', 'diffed', 1, 0]]);
+  assert.deepEqual(await listed(), [['.gitmodules', 'staged', 3, 0], ['other', 'staged', 1, 0], [SUBMODULE, 'committed', 1, 1]]);
   const addedFile = await reader.file('w1', 'other', false);
   assert.deepEqual(addedFile.kind === 'lines' && addedFile.lines.filter((line) => /^[-+][^-+]/.test(line)).map((line) => line.slice(0, 18)), ['+Subproject commit']);
 
@@ -249,7 +249,7 @@ test('real git: a staged pointer, a pointer committed on the branch, a submodule
   rmSync(path.join(superproject, 'other'), { recursive: true, force: true });
   const missing = await readGitStatus(box.git, superproject);
   assert.deepEqual(missing.kind === 'read' && [missing.staged, missing.unstaged, missing.untracked], [2, 1, 0]);
-  assert.deepEqual(await listed(), [['.gitmodules', 'diffed', 3, 0], [SUBMODULE, 'diffed', 1, 1]]);
+  assert.deepEqual(await listed(), [['.gitmodules', 'staged', 3, 0], [SUBMODULE, 'committed', 1, 1]]);
 
   assert.deepEqual(fixture.ran(), []);
 });

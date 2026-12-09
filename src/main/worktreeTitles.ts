@@ -2,10 +2,10 @@ import path from 'node:path';
 import type { WorktreeTitles } from '../shared/ipc.ts';
 import type { Logger } from './log.ts';
 import { UNSHOWN_CHARS } from '../shared/singleLine.ts';
+import { STATUS_MARK_PATTERN } from '../shared/statusMarks.ts';
 
 export const MAX_TITLE_CHARS = 80;
 
-const STATE_MARKS = /[\u26bf\u25cf\u25b2\u25cc]/g;
 const VISIBLE_CHAR = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 export type LatestSessionTitle = (worktreePath: string, promptedChatIds: readonly string[]) => Promise<string | null>;
@@ -50,7 +50,7 @@ export class WorktreeTitleReader {
 }
 
 export function shownTitle(sessionTitle: string): string | null {
-  const oneLine = sessionTitle.replace(UNSHOWN_CHARS, ' ').replace(STATE_MARKS, ' ').replace(/\s+/g, ' ').trim();
+  const oneLine = sessionTitle.replace(UNSHOWN_CHARS, ' ').replace(STATUS_MARK_PATTERN, ' ').replace(/\s+/g, ' ').trim();
   if (!VISIBLE_CHAR.test(oneLine)) return null;
   const graphemes = [...new Intl.Segmenter().segment(oneLine)].map((part) => part.segment);
   return graphemes.length <= MAX_TITLE_CHARS ? oneLine : `${graphemes.slice(0, MAX_TITLE_CHARS - 1).join('')}…`;

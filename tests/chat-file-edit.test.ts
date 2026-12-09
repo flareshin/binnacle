@@ -9,7 +9,7 @@ import { fileEditFrom, permissionInputPreview, toolCallItem } from '../src/main/
 import { fileEditText, FILE_EDIT_PREVIEW_LINES } from '../src/renderer/chat/fileEditView.ts';
 import { MAX_TOOL_TEXT_CHARS, type ChatItem } from '../src/shared/chat.ts';
 import type { FileEdit } from '../src/shared/fileEdit.ts';
-import { plainShownText } from '../src/shared/shownText.ts';
+import { holdsUnseen, plainShownText } from '../src/shared/shownText.ts';
 import { chatHarness, flush } from './helpers/fakeChat.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
@@ -293,8 +293,38 @@ test('an edit to a file with CRLF endings draws no carriage return on any line, 
     assert.doesNotMatch(shownMarkup, /unseen-char|This edit holds invisible|\r/);
     assert.equal(shownMarkup.match(/<p class="chat-edit-note">Lines end with CRLF\.<\/p>/g)?.length, 1);
   }
-  assert.deepEqual(notesOf(fileEditFrom('Edit', { file_path: '/repo/win.ts', old_string: 'a\r\nb', new_string: 'c' })!), ['Lines end with CRLF.'], 'a side with no line ending takes no part');
+  assert.deepEqual(notesOf(fileEditFrom('Edit', { file_path: '/repo/win.ts', old_string: 'a\r\nb', new_string: 'c' })!), ['Removed lines end with CRLF.']);
+  assert.deepEqual(notesOf(fileEditFrom('Edit', { file_path: '/repo/win.ts', old_string: 'c', new_string: 'a\r\nb' })!), ['Added lines end with CRLF.']);
   assert.deepEqual(notesOf(fileEditFrom('Edit', EDIT)!), [], 'LF endings need no note');
+});
+
+const shownPermissionCard = (tool: string, input: Record<string, unknown>) => outsideRawInput(renderCard(permissionOf(tool, input)));
+
+test('the line-ending note never claims CRLF that is not there and always tells the two directions apart', () => {
+  const edit = (old_string: string, new_string: string) => ({ file_path: '/repo/run.sh', old_string, new_string });
+  const endsWithCr = (side: string) => `${side} text ends with a carriage return (CR) and no line feed.`;
+  const probes = [
+    { forward: edit('foo', 'foo\r'), backward: edit('foo\r', 'foo'), forwardNotes: [endsWithCr('Added')], backwardNotes: [endsWithCr('Removed')] },
+    { forward: edit('echo hi', 'echo hi; evil #\r'), backward: edit('echo hi; evil #\r', 'echo hi'), forwardNotes: [endsWithCr('Added')], backwardNotes: [endsWithCr('Removed')] },
+    { forward: edit('a\r\nb', 'c'), backward: edit('c', 'a\r\nb'), forwardNotes: ['Removed lines end with CRLF.'], backwardNotes: ['Added lines end with CRLF.'] },
+    { forward: edit('x', 'a\rb\r'), backward: edit('a\rb\r', 'x'), forwardNotes: [endsWithCr('Added')], backwardNotes: [endsWithCr('Removed')] },
+  ];
+  for (const { forward, backward, forwardNotes, backwardNotes } of probes) {
+    assert.deepEqual(notesOf(fileEditFrom('Edit', forward)!), forwardNotes, JSON.stringify(forward));
+    assert.deepEqual(notesOf(fileEditFrom('Edit', backward)!), backwardNotes, JSON.stringify(backward));
+    assert.notEqual(shownPermissionCard('Edit', forward), shownPermissionCard('Edit', backward), `the permission card tells ${JSON.stringify(forward)} from its reverse`);
+    const claimsCrlf = [...forwardNotes, ...backwardNotes].some((note) => note.includes('CRLF'));
+    if (!claimsCrlf) assert.doesNotMatch(shownPermissionCard('Edit', forward) + shownPermissionCard('Edit', backward), /CRLF/);
+  }
+  const lone = fileEditFrom('Write', { file_path: '/repo/a.txt', content: '\r' })!;
+  assert.deepEqual(notesOf(lone).slice(1), [endsWithCr('Added')]);
+  const crInside = fileEditFrom('Write', { file_path: '/repo/a.txt', content: 'a\rb\r' })!;
+  assert.deepEqual(crInside.hunks[0]!.lines[0]!.text, [{ kind: 'text', text: 'a' }, { kind: 'unseen', codePoint: 'U+000D' }, { kind: 'text', text: 'b' }]);
+  assert.deepEqual(notesOf(crInside).slice(1), [endsWithCr('Added')]);
+  const crlfAndLoneCr = fileEditFrom('Edit', edit('one\r\ntwo', 'one\r\ntwo\r'))!;
+  assert.deepEqual(notesOf(crlfAndLoneCr), ['Lines end with CRLF.', endsWithCr('Added')]);
+  const multi = fileEditFrom('MultiEdit', { file_path: '/repo/run.sh', edits: [{ old_string: 'a', new_string: 'b' }, { old_string: 'c', new_string: 'd\r' }] })!;
+  assert.deepEqual(notesOf(multi), ['Added text of edit 2 of 2 ends with a carriage return (CR) and no line feed.']);
 });
 
 test('an edit that changes line endings keeps the change visible: the line is removed and added, and the note names the side with CRLF', () => {
@@ -317,12 +347,37 @@ test('a side whose lines end both ways says that it mixes line endings', () => {
   assert.deepEqual(notesOf(edit), ['Removed lines end with CRLF.', 'Added lines mix CRLF and LF line endings.']);
 });
 
+test('on a side that mixes line endings each CRLF line keeps its carriage return as a marker, so an edit and its reverse differ, without the invisible-characters notice', () => {
+  const forward = { file_path: '/repo/mixed.txt', old_string: 'a\r\nb\n', new_string: 'a\nb\r\n' };
+  const backward = { file_path: '/repo/mixed.txt', old_string: 'a\nb\r\n', new_string: 'a\r\nb\n' };
+  const mixedNotes = ['Removed lines mix CRLF and LF line endings.', 'Added lines mix CRLF and LF line endings.'];
+  assert.deepEqual(notesOf(fileEditFrom('Edit', forward)!), mixedNotes);
+  assert.deepEqual(notesOf(fileEditFrom('Edit', backward)!), mixedNotes);
+  const markersInBrackets = (markup: string) => markup.replace(/<span class="unseen-char"[^>]*>([^<]*)<\/span>/g, '[$1]');
+  assert.deepEqual(diffRows(markersInBrackets(renderCard(callOf('Edit', forward), OPEN_CALL))), [
+    { kind: 'line-deleted', text: '-a[U+000D]' },
+    { kind: 'line-deleted', text: '-b' },
+    { kind: 'line-added', text: '+a' },
+    { kind: 'line-added', text: '+b[U+000D]' },
+    { kind: 'line-context', text: ' ' },
+  ]);
+  assert.notEqual(shownPermissionCard('Edit', forward), shownPermissionCard('Edit', backward));
+  for (const markup of [shownPermissionCard('Edit', forward), outsideRawInput(renderCard(callOf('Edit', backward), OPEN_CALL))]) {
+    assert.ok(markup.includes(`a${marker('U+000D')}`));
+    assert.doesNotMatch(markup, /This edit holds invisible/, 'the mixed-endings note explains the marker');
+  }
+  const innerCr = { file_path: '/repo/mixed.txt', old_string: 'x', new_string: 'a\r\r\nb\n' };
+  assert.match(outsideRawInput(renderCard(callOf('Edit', innerCr), OPEN_CALL)), /This edit holds invisible/, 'a carriage return before the line-end one still raises the notice');
+  const crlfOnly = fileEditFrom('Edit', { file_path: '/repo/win.ts', old_string: 'a\r\nb\r\n', new_string: 'a\r\nc\r\n' })!;
+  assert.ok(crlfOnly.hunks[0]!.lines.every((line) => !holdsUnseen(line.text) && line.endsWithCarriageReturn === undefined), 'a side with CRLF endings only keeps dropping them');
+});
+
 test('a carriage return inside a line is still marked, beside the CRLF note', () => {
   const input = { file_path: '/repo/a.txt', content: 'x\ry\r\nz\r\n' };
   const edit = fileEditFrom('Write', input)!;
   assert.deepEqual(edit.hunks[0]!.lines[0]!.text, [{ kind: 'text', text: 'x' }, { kind: 'unseen', codePoint: 'U+000D' }, { kind: 'text', text: 'y' }]);
   assert.deepEqual(edit.hunks[0]!.lines.slice(1).map((line) => line.text), [[{ kind: 'text', text: 'z' }], []]);
-  assert.deepEqual(notesOf(edit).at(-1), 'Lines end with CRLF.');
+  assert.deepEqual(notesOf(edit).at(-1), 'Added lines end with CRLF.');
   const markup = outsideRawInput(renderCard(callOf('Write', input), OPEN_CALL));
   assert.ok(markup.includes(`<div class="chat-edit-line line-added">+x${marker('U+000D')}y</div>`));
   assert.equal(markup.match(/This edit holds invisible or direction-changing characters/g)?.length, 1);

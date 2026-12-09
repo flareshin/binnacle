@@ -50,6 +50,10 @@ test('a session title cannot carry the marks binnacle uses for signed, waiting, 
   assert.equal(shownTitle('\u26BF signed approved \u25CF\u25B2\u25CC'), 'signed approved');
 });
 
+test('a session title cannot carry the unseen mark either', () => {
+  assert.equal(shownTitle('\u25C6 done, look here'), 'done, look here');
+});
+
 interface StoredSession {
   sessionId: string;
   summary: string;

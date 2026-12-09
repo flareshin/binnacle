@@ -6,7 +6,9 @@ import type {
   GateBadge,
   TrustTier,
 } from '../../shared/types.ts';
+import { ENDED_MARK, FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
+import { anyUnseen, COLLAPSED_UNSEEN_TEXT, ESTIMATED_WAITING_TEXT } from './attention.ts';
 
 export const GATE_BADGE_CODES: Record<GateBadge, string> = {
   unknown: '??',
@@ -21,16 +23,16 @@ export const GATE_BADGE_CODES: Record<GateBadge, string> = {
   'ungated (keel link drift)': 'KD',
 };
 
-export type ActivityMark = { mark: '●'; label: 'waiting for your input' }
-  | { mark: '▲'; label: 'a session failed' | 'a session was refused at start' }
-  | { mark: '◌'; label: 'working' }
+export type ActivityMark = { mark: typeof WAITING_MARK; label: 'waiting for your input' }
+  | { mark: typeof FAILED_MARK; label: 'a session failed' | 'a session was refused at start' }
+  | { mark: typeof WORKING_MARK; label: 'working' }
   | { mark: ''; label: 'no session activity' };
 
 export function worktreeActivityMark(states: readonly SessionState[]): ActivityMark {
-  if (states.some((state) => state.phase === 'waiting')) return { mark: '●', label: 'waiting for your input' };
-  if (states.some((state) => state.phase === 'error' || state.phase === 'stopped')) return { mark: '▲', label: 'a session failed' };
-  if (states.some((state) => state.phase === 'refused')) return { mark: '▲', label: 'a session was refused at start' };
-  if (states.some((state) => state.phase === 'working' || state.phase === 'starting')) return { mark: '◌', label: 'working' };
+  if (states.some((state) => state.phase === 'waiting')) return { mark: WAITING_MARK, label: 'waiting for your input' };
+  if (states.some((state) => state.phase === 'error' || state.phase === 'stopped')) return { mark: FAILED_MARK, label: 'a session failed' };
+  if (states.some((state) => state.phase === 'refused')) return { mark: FAILED_MARK, label: 'a session was refused at start' };
+  if (states.some((state) => state.phase === 'working' || state.phase === 'starting')) return { mark: WORKING_MARK, label: 'working' };
   return { mark: '', label: 'no session activity' };
 }
 
@@ -43,17 +45,17 @@ export function sessionTabMark(state: SessionState): { mark: string; label: stri
     case 'starting':
       return { mark: '', label: 'starting…' };
     case 'working':
-      return { mark: '◌', label: 'working' };
+      return { mark: WORKING_MARK, label: 'working' };
     case 'waiting':
-      return { mark: '●', label: state.estimated ? 'waiting for input (estimated)' : 'waiting for input' };
+      return { mark: WAITING_MARK, label: state.estimated ? ESTIMATED_WAITING_TEXT : 'waiting for input' };
     case 'ended':
-      return { mark: '■', label: `ended (exit ${state.exitCode})` };
+      return { mark: ENDED_MARK, label: `ended (exit ${state.exitCode})` };
     case 'error':
-      return { mark: '▲', label: 'error' };
+      return { mark: FAILED_MARK, label: 'error' };
     case 'refused':
-      return { mark: '▲', label: 'refused at start' };
+      return { mark: FAILED_MARK, label: 'refused at start' };
     case 'stopped':
-      return { mark: '▲', label: 'stopped by settings watcher' };
+      return { mark: FAILED_MARK, label: 'stopped by settings watcher' };
   }
 }
 
@@ -218,8 +220,19 @@ export function goneFolderOf(projects: readonly ProjectView[], worktreeId: strin
 export const COLLAPSED_WAITING_TEXT = 'a worktree in this project waits for your input';
 const HOLDS_SELECTION_TEXT = 'holds the selected worktree';
 
-export function projectToggleLabel(name: string, waiting: boolean, selectedWorktreeName: string | null): string {
-  return [name, ...(waiting ? [COLLAPSED_WAITING_TEXT] : []), ...(selectedWorktreeName === null ? [] : [`${HOLDS_SELECTION_TEXT} ${selectedWorktreeName}`])].join(', ');
+export interface ProjectToggleMarks {
+  waiting: boolean;
+  unseen: boolean;
+  selectedWorktreeName: string | null;
+}
+
+export function projectToggleLabel(name: string, { waiting, unseen, selectedWorktreeName }: ProjectToggleMarks): string {
+  return [
+    name,
+    ...(waiting ? [COLLAPSED_WAITING_TEXT] : []),
+    ...(unseen ? [COLLAPSED_UNSEEN_TEXT] : []),
+    ...(selectedWorktreeName === null ? [] : [`${HOLDS_SELECTION_TEXT} ${selectedWorktreeName}`]),
+  ].join(', ');
 }
 
 export function projectRailMarker(name: string): string {
@@ -228,14 +241,16 @@ export function projectRailMarker(name: string): string {
 
 export interface CollapsedProjectMarks {
   waiting: boolean;
+  unseen: boolean;
   selectedWorktree: WorktreeView | null;
 }
 
-export function collapsedProjectMarks(project: ProjectView, sessions: readonly SessionView[], selectedWorktreeId: string | null): CollapsedProjectMarks {
+export function collapsedProjectMarks(project: ProjectView, sessions: readonly SessionView[], unseen: ReadonlySet<string>, selectedWorktreeId: string | null): CollapsedProjectMarks {
   const worktreeIds = new Set(project.worktrees.map((worktree) => worktree.id));
-  const states = sessions.filter((session) => worktreeIds.has(session.worktreeId)).map((session) => session.state);
+  const inProject = sessions.filter((session) => worktreeIds.has(session.worktreeId));
   return {
-    waiting: worktreeActivityMark(states).mark === '●',
+    waiting: worktreeActivityMark(inProject.map((session) => session.state)).mark === WAITING_MARK,
+    unseen: anyUnseen(inProject, unseen),
     selectedWorktree: project.worktrees.find((worktree) => worktree.id === selectedWorktreeId) ?? null,
   };
 }

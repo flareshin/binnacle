@@ -6,13 +6,16 @@ import { sessionPanelId, sessionTabId } from '../state/sessionList.ts';
 import { emptyStateFocusTarget, focusAfterTabsChanged, observeStripAndTabs } from '../state/tabFocus.ts';
 import { sessionTabMark } from '../state/viewModel.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
+import { NO_UNSEEN_IDS, UNSEEN_TEXT } from '../state/attention.ts';
 import { NewSessionMenu } from './NewSessionMenu.tsx';
+import { UnseenMark } from './UnseenMark.tsx';
 import { describedTip, tip } from './Tooltip.tsx';
 
 const TAB_SELECTOR = '[role="tab"]';
 
 interface SessionTabBarProps {
   tabs: SessionView[];
+  unseen?: ReadonlySet<string>;
   activeSessionId: string | null;
   worktreeSelected: boolean;
   folderGone: boolean;
@@ -27,7 +30,7 @@ interface SessionTabBarProps {
   onDismissError: () => void;
 }
 
-export function SessionTabBar({ tabs, activeSessionId, worktreeSelected, folderGone, refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onDismissError }: SessionTabBarProps) {
+export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, worktreeSelected, folderGone, refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onDismissError }: SessionTabBarProps) {
   const focusableTabId = tabs.some((session) => session.id === activeSessionId) ? activeSessionId : (tabs[0]?.id ?? null);
   const startsFromTabBar = worktreeSelected && tabs.length > 0;
   const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\n'));
@@ -56,6 +59,7 @@ export function SessionTabBar({ tabs, activeSessionId, worktreeSelected, folderG
             <SessionTab
               key={session.id}
               session={session}
+              unseen={unseen.has(session.id)}
               active={session.id === activeSessionId}
               focusable={session.id === focusableTabId}
               onSelect={() => onSelectSession(session.id)}
@@ -123,13 +127,14 @@ function useFocusAfterTabClosed(tabs: readonly SessionView[], focusableTabId: st
 
 interface SessionTabProps {
   session: SessionView;
+  unseen: boolean;
   active: boolean;
   focusable: boolean;
   onSelect: () => void;
   onClose: () => void;
 }
 
-function SessionTab({ session, active, focusable, onSelect, onClose }: SessionTabProps) {
+function SessionTab({ session, unseen, active, focusable, onSelect, onClose }: SessionTabProps) {
   const mark = sessionTabMark(session.state);
   return (
     <span className={`session-tab ${active ? 'active' : ''} phase-${session.state.phase}`}>
@@ -140,12 +145,15 @@ function SessionTab({ session, active, focusable, onSelect, onClose }: SessionTa
         aria-selected={active}
         aria-controls={sessionPanelId(session.id)}
         tabIndex={focusable ? 0 : -1}
-        aria-label={`${session.label}, ${mark.label}`}
+        aria-label={`${session.label}, ${mark.label}${unseen ? `, ${UNSEEN_TEXT}` : ''}`}
         onClick={onSelect}
       >
         <span className={`tab-kind tab-kind-${session.kind}`} aria-hidden="true">{session.kind === 'chat' ? '💬' : '>_'}</span>
-        <span className="tab-mark" {...tip(mark.label)} aria-hidden="true">
-          {mark.mark || mark.label}
+        <span className="row-marks">
+          <span className="tab-mark" {...tip(mark.label)} aria-hidden="true">
+            {mark.mark || mark.label}
+          </span>
+          <UnseenMark unseen={unseen} tipText={UNSEEN_TEXT} />
         </span>
         {session.state.phase === 'waiting' && session.state.estimated && <span className="tab-estimated">(estimated)</span>}
         <span>{session.label}</span>

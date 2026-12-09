@@ -5,6 +5,7 @@ export type FileEditLineKind = 'context' | 'removed' | 'added';
 export interface FileEditLine {
   kind: FileEditLineKind;
   text: ShownText;
+  endsWithCarriageReturn?: true;
 }
 
 export interface FileEditHunk {
