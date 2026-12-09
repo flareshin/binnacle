@@ -1,4 +1,4 @@
-import type { DiffFile } from '../../shared/diff.ts';
+import { listedFileKey, type DiffFile } from '../../shared/diff.ts';
 import { estimatedBody } from './diffSections.ts';
 
 export const ALL_FILES_FOLD_ROWS = 400;
@@ -25,11 +25,11 @@ export function foldsOf(all: WorktreeFolds, worktreeId: string | null): SectionF
 }
 
 export function isFolded(folds: SectionFolds, file: DiffFile): boolean {
-  return folds.get(file.path) ?? startsFolded(file);
+  return folds.get(listedFileKey(file)) ?? startsFolded(file);
 }
 
-export function foldedPaths(folds: SectionFolds, files: readonly DiffFile[]): ReadonlySet<string> {
-  return new Set(files.filter((file) => isFolded(folds, file)).map((file) => file.path));
+export function foldedKeys(folds: SectionFolds, files: readonly DiffFile[]): ReadonlySet<string> {
+  return new Set(files.filter((file) => isFolded(folds, file)).map(listedFileKey));
 }
 
 export function foldAllAction(folds: SectionFolds, files: readonly DiffFile[]): FoldAllAction {
@@ -38,15 +38,15 @@ export function foldAllAction(folds: SectionFolds, files: readonly DiffFile[]): 
 
 export function withShownFolds(all: WorktreeFolds, worktreeId: string, listed: readonly DiffFile[], shown: readonly DiffFile[]): WorktreeFolds {
   const folds = foldsOf(all, worktreeId);
-  const listedPaths = new Set(listed.map((file) => file.path));
-  const kept = [...folds].filter(([path]) => listedPaths.has(path));
-  const firstShown = shown.filter((file) => !folds.has(file.path)).map((file): [string, boolean] => [file.path, startsFolded(file)]);
+  const listedKeys = new Set(listed.map(listedFileKey));
+  const kept = [...folds].filter(([key]) => listedKeys.has(key));
+  const firstShown = shown.filter((file) => !folds.has(listedFileKey(file))).map((file): [string, boolean] => [listedFileKey(file), startsFolded(file)]);
   if (kept.length === folds.size && firstShown.length === 0) return all;
   return new Map(all).set(worktreeId, new Map([...kept, ...firstShown]));
 }
 
-export function withFolds(all: WorktreeFolds, worktreeId: string, paths: readonly string[], folded: boolean): WorktreeFolds {
+export function withFolds(all: WorktreeFolds, worktreeId: string, keys: readonly string[], folded: boolean): WorktreeFolds {
   const folds = new Map(foldsOf(all, worktreeId));
-  for (const path of paths) folds.set(path, folded);
+  for (const key of keys) folds.set(key, folded);
   return new Map(all).set(worktreeId, folds);
 }

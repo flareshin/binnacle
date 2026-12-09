@@ -101,7 +101,7 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'unseen', scene: 'unseen', width: 1440, height: 900, expectText: { selector: '.session-tab:has(.tab-estimated) .unseen-mark', text: '◆' } },
   { name: 'unseen-rail-850', scene: 'unseen', width: 850, height: 760, expectText: { selector: '.sidebar-rail .rail-project-toggle .unseen-mark', text: '◆' } },
   { name: 'all-files-folded', scene: 'bigDiff', width: 1440, height: 900, clicks: [ALL_FILES_CONTROL], expectText: { selector: '.diff-section.folded .diff-file-mark', text: 'folded · 1996-line preview' } },
-  { name: 'all-files-fold-all', scene: 'bigDiff', width: 1440, height: 900, clicks: [ALL_FILES_CONTROL, FOLD_ALL_CONTROL], expectText: { selector: '.diff-section.folded[data-path="src/auth/login.ts"] .diff-file-mark', text: 'folded' } },
+  { name: 'all-files-fold-all', scene: 'bigDiff', width: 1440, height: 900, clicks: [ALL_FILES_CONTROL, FOLD_ALL_CONTROL], expectText: { selector: '.diff-section.folded[data-key="diffed:src/auth/login.ts"] .diff-file-mark', text: 'folded' } },
   { name: 'empty-session', scene: 'workspace', width: 1100, height: 700, clicks: [CHORE_DEPS_ROW], clip: ['.center-session'] },
   { name: 'empty-session-tallest-strip', scene: 'workspace', width: 1100, height: 700, clicks: [CHORE_DEPS_ROW, TALLEST_CONTROL], clip: ['.center-session'] },
 ];

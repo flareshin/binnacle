@@ -185,6 +185,45 @@ test('a staged deletion and the untracked file of the same path are two rows: ea
   assert.match(LIST, /\n {14}const key = listedFileKey\(file\);\n {14}const isOpen = expanded !== null && listedFileKey\(expanded\) === key;\n {14}return \(\n {16}<li key=\{key\}>\n {18}<button ref=\{rememberRow\(key\)\}/);
 });
 
+test('in All files a staged deletion and the untracked file of the same path are two sections with their own fold and body', async () => {
+  const { DiffAllFiles } = await importTsx<{ DiffAllFiles: Component }>('src/renderer/components/DiffAllFiles.tsx');
+  const files = [listedFile('kept.txt', { stage: 'staged', deletion: true, added: 0, deleted: 2 }), listedFile('kept.txt', { change: 'untracked', stage: 'untracked', added: 0, deleted: 0 })];
+  const summary: DiffSummary = { kind: 'read', base: 'refs/heads/main', files, added: 0, deleted: 2 };
+  const html = renderToStaticMarkup(createElement(DiffAllFiles, { api: { diffFile: async () => null }, worktreeId: 'w1', summary, files, folds: new Map([['diffed:kept.txt', true]]), wrapped: false, finderNote: null, onFold: () => {}, onShowInFinder: () => {} }));
+  assert.deepEqual([...html.matchAll(/<section class="([^"]+)" data-key="([^"]+)"/g)].map(([, className, key]) => `${className} ${key}`), ['diff-section folded diffed:kept.txt', 'diff-section untracked:kept.txt']);
+  assert.match(ALL_FILES, /const file = listed\.get\(key\)!;\n\s+inFlight\.current \+= 1;\n\s+try \{\n\s+const diff = await limitedDiffRead\(\(\) => api\.diffFile\(worktreeId, file\.path, file\.change, full\)\);\n\s+setBodies\(\(current\) => withReadDone\(current, key, readId, diff\)\);/);
+  assert.match(ALL_FILES, /body=\{bodies\.get\(key\)\}\n\s+rememberedHeight=\{heights\.get\(key\)\}/);
+  assert.match(ALL_FILES, /const showFull = useCallback\(\(\) => onShowFull\(key\), \[onShowFull, key\]\);/);
+});
+
+test('All files and the drawer find, observe, anchor, fold and focus a file by its listed key, never by its path alone', async () => {
+  for (const line of [
+    '  const orderKey = files.map(listedFileKey).join(PATH_SEPARATOR);\n',
+    '          const key = (entry.target as HTMLElement).dataset.key;\n          return key === undefined ? [] : [{ key, near: entry.isIntersecting, height: entry.boundingClientRect.height }];\n',
+    '    const anchored = sections.find((section) => section.dataset.key === anchor.key);\n',
+    '      const key = section.dataset.key;\n      return key === undefined ? [] : [{ key, top: section.offsetTop, height: section.offsetHeight, folded: isDrawnFolded(section) }];\n',
+    '        <button type="button" className="diff-section-toggle" aria-expanded={!folded} onClick={() => onFold(key, !folded)}>\n',
+    '    if (crossing.near) near.add(crossing.key);\n    else near.delete(crossing.key);\n    heights.set(crossing.key, crossing.height);\n',
+    '    for (const [key, readId] of started) void readBody(key, bodies.get(key)?.full ?? false, readId);\n',
+    '      for (const key of dropped) next.delete(key);\n',
+    '  const showFull = useCallback((key: string) => setBodies((current) => withFullRead(current, key)), []);\n',
+  ]) {
+    assert.ok(ALL_FILES.includes(line), line);
+  }
+  assert.doesNotMatch(ALL_FILES, /dataset\.path|data-path/);
+  assert.ok(SOURCE.includes('    const keys = shown.map(listedFileKey);\n    setFolds((current) => withFolds(current, worktreeId, keys, folded));\n'));
+  assert.ok(SOURCE.includes('    (key: string, folded: boolean) => {\n      if (worktreeId !== null) setFolds((current) => withFolds(current, worktreeId, [key], folded));\n    },\n'));
+
+  const { openFileOnRefresh } = await import('../src/renderer/state/diffSections.ts');
+  const twins = (stagedDeleted: number): DiffSummary => ({ kind: 'read', base: 'refs/heads/main', files: [listedFile('kept.txt', { stage: 'staged', deletion: true, added: 0, deleted: stagedDeleted }), listedFile('kept.txt', { change: 'untracked', stage: 'untracked', added: 0, deleted: 0 })], added: 0, deleted: stagedDeleted });
+  const body: FileDiff = { kind: 'lines', path: 'kept.txt', lines: ['@@ -0,0 +1 @@', '+kept on disk'], totalLines: 2, limit: null, notShown: { added: 0, deleted: 0 } };
+  assert.equal(openFileOnRefresh({ key: 'untracked:kept.txt', diff: body }, twins(2), twins(3)), 'keep', 'only the staged entry of the same path changed');
+  assert.equal(openFileOnRefresh({ key: 'diffed:kept.txt', diff: body }, twins(2), twins(3)), 'read');
+  const untrackedOnly: DiffSummary = { kind: 'read', base: 'refs/heads/main', files: [listedFile('kept.txt', { change: 'untracked', stage: 'untracked', added: 0, deleted: 0 })], added: 0, deleted: 0 };
+  const stagedOnly: DiffSummary = { ...untrackedOnly, files: [listedFile('kept.txt', { stage: 'staged', added: 1, deleted: 0 })] };
+  assert.equal(openFileOnRefresh({ key: 'untracked:kept.txt', diff: body }, untrackedOnly, stagedOnly), 'close', 'an open untracked file that was staged is listed no more');
+});
+
 test('the drawer opens, re-reads and shows in full the listed entry by its path and change, not by its path alone', () => {
   assert.equal(listedFileKey({ path: 'kept.txt', change: 'diffed' }), 'diffed:kept.txt');
   assert.equal(listedFileKey({ path: 'kept.txt', change: 'untracked' }), 'untracked:kept.txt');
@@ -199,17 +238,4 @@ test('the drawer opens, re-reads and shows in full the listed entry by its path 
 
 test('a summary that could not be read is drawn with its invisible characters as code points', () => {
   assert.match(SOURCE, /\n {8}Diff could not be read: \{withUnseenEscaped\(summary\.error\)\}\n/);
-});
-
-test('an open row follows its own entry over a refresh: a twin of the same path changing leaves it be, and it closes when its entry is listed no more, as when an untracked file is staged', async () => {
-  const { openFileOnRefresh } = await import('../src/renderer/state/diffSections.ts');
-  const body = { kind: 'lines' as const, path: 'kept.txt', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } };
-  const summaryOf = (files: DiffFile[]): DiffSummary => ({ kind: 'read', base: 'refs/heads/main', files, added: 0, deleted: 0 });
-  const untracked = listedFile('kept.txt', { change: 'untracked', stage: 'untracked', added: 0, deleted: 0 });
-  const twins = (stagedDeleted: number) => summaryOf([listedFile('kept.txt', { stage: 'staged', deletion: true, added: 0, deleted: stagedDeleted }), untracked]);
-  assert.equal(openFileOnRefresh({ path: 'kept.txt', change: 'untracked', diff: body }, twins(2), twins(3)), 'keep');
-  assert.equal(openFileOnRefresh({ path: 'kept.txt', change: 'diffed', diff: body }, twins(2), twins(3)), 'read');
-  const staged = summaryOf([listedFile('kept.txt', { stage: 'staged', added: 1, deleted: 0 })]);
-  assert.equal(openFileOnRefresh({ path: 'kept.txt', change: 'untracked', diff: body }, summaryOf([untracked]), staged), 'close');
-  assert.equal(openFileOnRefresh({ path: 'kept.txt', diff: body }, summaryOf([untracked]), staged), 'read');
 });

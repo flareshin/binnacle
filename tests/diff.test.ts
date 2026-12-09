@@ -301,7 +301,7 @@ test('an open file is read again when its content changed, even with the same li
   const repo = box.initRepo('stamp');
   const file = path.join(repo, 'README.md');
   const reader = readerFor(box, repo);
-  const fullyShown = { path: 'README.md', full: true, diff: { kind: 'lines' as const, path: 'README.md', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
+  const fullyShown = { key: 'diffed:README.md', diff: { kind: 'lines' as const, path: 'README.md', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
 
   writeFileSync(file, 'one\n');
   const first = await reader.summary('w1');
@@ -320,7 +320,7 @@ test('an open file is read again when its content changed, even with the same li
   assert.equal(openFileOnRefresh(fullyShown, longer, sameSize), 'read');
   assert.equal(openFileOnRefresh(fullyShown, sameSize, unchanged), 'keep');
   assert.equal(openFileOnRefresh(fullyShown, unchanged, { kind: 'read', base: 'refs/heads/main', files: [], added: 0, deleted: 0 }), 'close');
-  const preview = { path: 'README.md', diff: { ...fullyShown.diff, limit: 'preview' as const } };
+  const preview = { key: 'diffed:README.md', diff: { ...fullyShown.diff, limit: 'preview' as const } };
   assert.equal(openFileOnRefresh(preview, sameSize, unchanged), 'keep');
   assert.equal(openFileOnRefresh(preview, longer, sameSize), 'read');
 });
@@ -334,7 +334,7 @@ test('a deleted tracked file is listed with its deletions and a fixed stamp, so 
   const first = await reader.summary('w1');
   const second = await reader.summary('w1');
   assert.deepEqual(first, { kind: 'read', base: 'refs/heads/main', files: [{ path: 'README.md', change: 'diffed', stage: 'unstaged', deletion: true, added: 0, deleted: 1, binary: false, bodyStamp: 'no stat: ENOENT' }], added: 0, deleted: 1 });
-  const fullyShown = { path: 'README.md', full: true, diff: { kind: 'lines' as const, path: 'README.md', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
+  const fullyShown = { key: 'diffed:README.md', diff: { kind: 'lines' as const, path: 'README.md', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
   assert.equal(openFileOnRefresh(fullyShown, first, second), 'keep');
 });
 
@@ -367,7 +367,7 @@ test('a listed path with an empty, dot or dot-dot part is never stat-ed and gets
 
 test('the drawer re-reads an open file only on the refresh decision', () => {
   const source = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
-  assert.match(source, /const next = openFileOnRefresh\(current, previous, read\);\n\s+if \(next === 'close'\) setExpanded\(null\);\n\s+if \(next === 'read'\) await readFile\(current, current\.full, request\);/);
+  assert.match(source, /const next = openFileOnRefresh\(\{ key: listedFileKey\(current\), diff: current\.diff \}, previous, read\);\n\s+if \(next === 'close'\) setExpanded\(null\);\n\s+if \(next === 'read'\) await readFile\(current, current\.full, request\);/);
 });
 
 test('a listed file counts as changed when its counts, kind or body stamp differ', () => {
@@ -583,7 +583,7 @@ test('an open untracked file is read again when the agent changes it, and kept w
   const repo = box.initRepo('untracked-stamp');
   const file = path.join(repo, 'new.txt');
   const reader = readerFor(box, repo);
-  const fullyShown = { path: 'new.txt', full: true, diff: { kind: 'lines' as const, path: 'new.txt', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
+  const fullyShown = { key: 'untracked:new.txt', diff: { kind: 'lines' as const, path: 'new.txt', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
 
   writeFileSync(file, 'one\n');
   const first = await reader.summary('w1');

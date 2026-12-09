@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref, type RefObject } from 'react';
-import type { DiffFile, DiffSummary } from '../../shared/diff.ts';
+import { listedFileKey, type DiffFile, type DiffSummary } from '../../shared/diff.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
-import { foldAllAction, foldedPaths, foldedText, isFolded, type SectionFolds } from '../state/diffFolds.ts';
+import { foldAllAction, foldedKeys, foldedText, isFolded, type SectionFolds } from '../state/diffFolds.ts';
 import { fileGroups } from '../state/diffList.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
 import {
@@ -48,7 +48,7 @@ interface DiffAllFilesProps {
   folds: SectionFolds;
   wrapped: boolean;
   finderNote: FinderNote | null;
-  onFold: (path: string, folded: boolean) => void;
+  onFold: (key: string, folded: boolean) => void;
   onShowInFinder: (path: string) => void;
   ref?: Ref<AllFilesView>;
 }
@@ -76,19 +76,19 @@ export function FoldAllControl({ files, folds, onFoldAll }: { files: readonly Di
 
 export function DiffAllFiles({ api, worktreeId, summary, files, folds, wrapped, finderNote, onFold, onShowInFinder, ref }: DiffAllFilesProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const orderKey = files.map((file) => file.path).join(PATH_SEPARATOR);
+  const orderKey = files.map(listedFileKey).join(PATH_SEPARATOR);
   const order = useMemo(() => (orderKey === '' ? [] : orderKey.split(PATH_SEPARATOR)), [orderKey]);
-  const listed = useMemo(() => new Map(files.map((file) => [file.path, file])), [files]);
+  const listed = useMemo(() => new Map(files.map((file) => [listedFileKey(file), file])), [files]);
   const { near, heights } = useNearSections(scrollRef, order);
   const { onSectionRedrawn, keepPlace } = useScrollHeldAcrossResizes(scrollRef, order, folds);
-  const folded = useMemo(() => foldedPaths(folds, files), [folds, files]);
+  const folded = useMemo(() => foldedKeys(folds, files), [folds, files]);
   const wanted = useMemo(() => wantedSections(order, near, folded), [order, near, folded]);
   const { bodies, showFull } = useSectionBodies(api, worktreeId, summary, listed, order, wanted);
   const lastStep = useRef<SectionStep | null>(null);
   const foldKeepingPlace = useCallback(
-    (path: string, folded: boolean) => {
+    (key: string, folded: boolean) => {
       keepPlace();
-      onFold(path, folded);
+      onFold(key, folded);
     },
     [keepPlace, onFold],
   );
@@ -117,21 +117,24 @@ export function DiffAllFiles({ api, worktreeId, summary, files, folds, wrapped, 
       {fileGroups(files).map((group) => (
         <div key={group.group} className="diff-group">
           <GroupHeading group={group} />
-          {group.files.map((file) => (
-            <FileSection
-              key={file.path}
-              file={file}
-              folded={isFolded(folds, file)}
-              body={bodies.get(file.path)}
-              rememberedHeight={heights.get(file.path)}
-              wrapped={wrapped}
-              finderError={finderErrorFor(finderNote, file.path)}
-              onFold={foldKeepingPlace}
-              onShowFull={showFull}
-              onShowInFinder={onShowInFinder}
-              onRedrawn={onSectionRedrawn}
-            />
-          ))}
+          {group.files.map((file) => {
+            const key = listedFileKey(file);
+            return (
+              <FileSection
+                key={key}
+                file={file}
+                folded={isFolded(folds, file)}
+                body={bodies.get(key)}
+                rememberedHeight={heights.get(key)}
+                wrapped={wrapped}
+                finderError={finderErrorFor(finderNote, file.path)}
+                onFold={foldKeepingPlace}
+                onShowFull={showFull}
+                onShowInFinder={onShowInFinder}
+                onRedrawn={onSectionRedrawn}
+              />
+            );
+          })}
         </div>
       ))}
     </div>
@@ -145,23 +148,25 @@ interface FileSectionProps {
   rememberedHeight: number | undefined;
   wrapped: boolean;
   finderError: string | null;
-  onFold: (path: string, folded: boolean) => void;
-  onShowFull: (path: string) => void;
+  onFold: (key: string, folded: boolean) => void;
+  onShowFull: (key: string) => void;
   onShowInFinder: (path: string) => void;
   onRedrawn: (section: HTMLElement) => void;
 }
 
 function FileSection({ file, folded, body, rememberedHeight, wrapped, finderError, onFold, onShowFull, onShowInFinder, onRedrawn }: FileSectionProps) {
+  const key = listedFileKey(file);
   const loaded = body !== undefined && body.diff !== null;
   const sectionRef = useRef<HTMLElement>(null);
+  const showFull = useCallback(() => onShowFull(key), [onShowFull, key]);
   useLayoutEffect(() => {
     if (sectionRef.current !== null) onRedrawn(sectionRef.current);
   }, [loaded, onRedrawn]);
   const minHeight = sectionMinHeight({ folded, loaded }, rememberedHeight);
   return (
-    <section ref={sectionRef} className={folded ? `diff-section ${FOLDED_CLASS}` : 'diff-section'} data-path={file.path} aria-label={withUnseenEscaped(file.path)} style={minHeight === undefined ? undefined : { minHeight }}>
+    <section ref={sectionRef} className={folded ? `diff-section ${FOLDED_CLASS}` : 'diff-section'} data-key={key} aria-label={withUnseenEscaped(file.path)} style={minHeight === undefined ? undefined : { minHeight }}>
       <header className="diff-section-header">
-        <button type="button" className="diff-section-toggle" aria-expanded={!folded} onClick={() => onFold(file.path, !folded)}>
+        <button type="button" className="diff-section-toggle" aria-expanded={!folded} onClick={() => onFold(key, !folded)}>
           <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
           <FileFacts file={file} />
           {folded && <span className="diff-file-mark">{foldedText(file)}</span>}
@@ -169,7 +174,7 @@ function FileSection({ file, folded, body, rememberedHeight, wrapped, finderErro
         <ShowInFinderButton file={file} onShowInFinder={onShowInFinder} />
         <FinderError error={finderError} />
       </header>
-      {!folded && (loaded ? <FileLines diff={body.diff} wrapped={wrapped} onShowFull={onShowFull} /> : <SectionPlaceholder file={file} reading={body !== undefined} />)}
+      {!folded && (loaded ? <FileLines diff={body.diff} wrapped={wrapped} onShowFull={showFull} /> : <SectionPlaceholder file={file} reading={body !== undefined} />)}
     </section>
   );
 }
@@ -191,7 +196,7 @@ interface NearSections {
 }
 
 interface SectionCrossing {
-  path: string;
+  key: string;
   near: boolean;
   height: number;
 }
@@ -204,8 +209,8 @@ function useNearSections(scrollRef: RefObject<HTMLDivElement | null>, order: rea
     const observer = new IntersectionObserver(
       (entries) => {
         const crossings = entries.flatMap((entry) => {
-          const path = (entry.target as HTMLElement).dataset.path;
-          return path === undefined ? [] : [{ path, near: entry.isIntersecting, height: entry.boundingClientRect.height }];
+          const key = (entry.target as HTMLElement).dataset.key;
+          return key === undefined ? [] : [{ key, near: entry.isIntersecting, height: entry.boundingClientRect.height }];
         });
         setSections((current) => afterCrossings(current, crossings));
       },
@@ -255,7 +260,7 @@ function useScrollHeldAcrossResizes(scrollRef: RefObject<HTMLDivElement | null>,
     for (const section of sections) measured.current.set(section, measuredNow(section, section.getBoundingClientRect().height));
     const { anchor } = kept;
     if (anchor === null) return;
-    const anchored = sections.find((section) => section.dataset.path === anchor.path);
+    const anchored = sections.find((section) => section.dataset.key === anchor.key);
     if (anchored !== undefined) root.scrollTop = anchoredScrollTop(anchor, { top: anchored.offsetTop, folded: isDrawnFolded(anchored) });
   }, [scrollRef, folds]);
 
@@ -263,8 +268,8 @@ function useScrollHeldAcrossResizes(scrollRef: RefObject<HTMLDivElement | null>,
     const root = scrollRef.current;
     if (root === null) return;
     const boxes = [...root.querySelectorAll<HTMLElement>(SECTION_SELECTOR)].flatMap((section): SectionBox[] => {
-      const path = section.dataset.path;
-      return path === undefined ? [] : [{ path, top: section.offsetTop, height: section.offsetHeight, folded: isDrawnFolded(section) }];
+      const key = section.dataset.key;
+      return key === undefined ? [] : [{ key, top: section.offsetTop, height: section.offsetHeight, folded: isDrawnFolded(section) }];
     });
     keptPlace.current = { anchor: viewAnchor(boxes, root.scrollTop) };
   }, [scrollRef]);
@@ -289,9 +294,9 @@ function afterCrossings(current: NearSections, crossings: readonly SectionCrossi
   const near = new Set(current.near);
   const heights = new Map(current.heights);
   for (const crossing of crossings) {
-    if (crossing.near) near.add(crossing.path);
-    else near.delete(crossing.path);
-    heights.set(crossing.path, crossing.height);
+    if (crossing.near) near.add(crossing.key);
+    else near.delete(crossing.key);
+    heights.set(crossing.key, crossing.height);
   }
   return { near, heights };
 }
@@ -316,12 +321,12 @@ function useSectionBodies(api: Pick<BinnacleApi, 'diffFile'>, worktreeId: string
   }, [summary]);
 
   const readBody = useCallback(
-    async (path: string, full: boolean, readId: number) => {
-      const file = listed.get(path)!;
+    async (key: string, full: boolean, readId: number) => {
+      const file = listed.get(key)!;
       inFlight.current += 1;
       try {
         const diff = await limitedDiffRead(() => api.diffFile(worktreeId, file.path, file.change, full));
-        setBodies((current) => withReadDone(current, path, readId, diff));
+        setBodies((current) => withReadDone(current, key, readId, diff));
       } finally {
         inFlight.current -= 1;
         setSettledReads((count) => count + 1);
@@ -333,9 +338,9 @@ function useSectionBodies(api: Pick<BinnacleApi, 'diffFile'>, worktreeId: string
   useEffect(() => {
     const starts = readsToStart(wanted, bodies, inFlight.current);
     if (starts.length === 0) return;
-    const started = new Map(starts.map((path) => [path, ++nextReadId.current]));
+    const started = new Map(starts.map((key) => [key, ++nextReadId.current]));
     setBodies((current) => withReadsStarted(current, started));
-    for (const [path, readId] of started) void readBody(path, bodies.get(path)?.full ?? false, readId);
+    for (const [key, readId] of started) void readBody(key, bodies.get(key)?.full ?? false, readId);
   }, [wanted, bodies, settledReads, readBody]);
 
   useEffect(() => {
@@ -343,11 +348,11 @@ function useSectionBodies(api: Pick<BinnacleApi, 'diffFile'>, worktreeId: string
     if (dropped.length === 0) return;
     setBodies((current) => {
       const next = new Map(current);
-      for (const path of dropped) next.delete(path);
+      for (const key of dropped) next.delete(key);
       return next;
     });
   }, [order, wanted, bodies]);
 
-  const showFull = useCallback((path: string) => setBodies((current) => withFullRead(current, path)), []);
+  const showFull = useCallback((key: string) => setBodies((current) => withFullRead(current, key)), []);
   return { bodies, showFull };
 }

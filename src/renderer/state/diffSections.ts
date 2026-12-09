@@ -1,4 +1,4 @@
-import { DIFF_LINE_CAP, listedFileChanged, type DiffFile, type DiffSummary, type FileChange, type FileDiff } from '../../shared/diff.ts';
+import { DIFF_LINE_CAP, listedFileChanged, listedFileKey, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
 import { DIFF_CONCURRENT_READS } from './diffReads.ts';
 
 export type FileStep = 1 | -1;
@@ -19,21 +19,20 @@ export interface SectionBody {
 export type SectionBodies = ReadonlyMap<string, SectionBody>;
 
 export interface OpenBody {
-  path: string;
-  change?: FileChange;
+  key: string;
   diff: FileDiff | null;
 }
 
 export function openFileOnRefresh(open: OpenBody, previous: DiffSummary | null, read: DiffSummary): 'close' | 'keep' | 'read' {
-  const listed = listedFile(read, open);
+  const listed = listedFile(read, open.key);
   if (listed === undefined) return 'close';
   const sameBase = previous?.base === read.base;
-  if (open.diff !== null && sameBase && !listedFileChanged(listedFile(previous, open), listed)) return 'keep';
+  if (open.diff !== null && sameBase && !listedFileChanged(listedFile(previous, open.key), listed)) return 'keep';
   return 'read';
 }
 
-function listedFile(summary: DiffSummary | null, open: OpenBody): DiffFile | undefined {
-  return summary?.kind === 'read' ? summary.files.find((file) => file.path === open.path && (open.change ?? file.change) === file.change) : undefined;
+function listedFile(summary: DiffSummary | null, key: string): DiffFile | undefined {
+  return summary?.kind === 'read' ? summary.files.find((file) => listedFileKey(file) === key) : undefined;
 }
 
 const NONE_FOLDED: ReadonlySet<string> = new Set();
@@ -118,10 +117,10 @@ function byDistanceFrom(order: readonly string[], wanted: readonly string[]): (l
 
 export function bodiesOnRefresh(bodies: SectionBodies, wanted: ReadonlySet<string>, previous: DiffSummary | null, read: DiffSummary): SectionBodies {
   const next = new Map<string, SectionBody>();
-  for (const [path, body] of bodies) {
-    const decision = openFileOnRefresh({ path, diff: body.diff }, previous, read);
-    if (decision === 'keep') next.set(path, body);
-    else if (decision === 'read' && wanted.has(path)) next.set(path, { ...body, read: 'due' });
+  for (const [key, body] of bodies) {
+    const decision = openFileOnRefresh({ key, diff: body.diff }, previous, read);
+    if (decision === 'keep') next.set(key, body);
+    else if (decision === 'read' && wanted.has(key)) next.set(key, { ...body, read: 'due' });
   }
   return next;
 }
@@ -189,21 +188,21 @@ function scrollFollows({ top, before, filled }: SectionResize, viewTop: number):
 }
 
 export interface SectionBox {
-  path: string;
+  key: string;
   top: number;
   height: number;
   folded: boolean;
 }
 
 export interface ViewAnchor {
-  path: string;
+  key: string;
   offset: number;
   folded: boolean;
 }
 
 export function viewAnchor(sections: readonly SectionBox[], scrollTop: number): ViewAnchor | null {
   const atTop = sections.find((section) => section.top + section.height > scrollTop);
-  return atTop === undefined ? null : { path: atTop.path, offset: scrollTop - atTop.top, folded: atTop.folded };
+  return atTop === undefined ? null : { key: atTop.key, offset: scrollTop - atTop.top, folded: atTop.folded };
 }
 
 export function anchoredScrollTop(anchor: ViewAnchor, section: { top: number; folded: boolean }): number {

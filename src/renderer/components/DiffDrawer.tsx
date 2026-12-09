@@ -143,7 +143,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     setListedFilesBefore(listsFiles(read));
     const current = expandedRef.current;
     if (current === null) return;
-    const next = openFileOnRefresh(current, previous, read);
+    const next = openFileOnRefresh({ key: listedFileKey(current), diff: current.diff }, previous, read);
     if (next === 'close') setExpanded(null);
     if (next === 'read') await readFile(current, current.full, request);
   }, [api, worktreeId, readFile]);
@@ -164,8 +164,8 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   }, [allFiles, worktreeId, summary, shown]);
 
   const fold = useCallback(
-    (path: string, folded: boolean) => {
-      if (worktreeId !== null) setFolds((current) => withFolds(current, worktreeId, [path], folded));
+    (key: string, folded: boolean) => {
+      if (worktreeId !== null) setFolds((current) => withFolds(current, worktreeId, [key], folded));
     },
     [worktreeId],
   );
@@ -173,8 +173,8 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const foldAll = (folded: boolean) => {
     if (worktreeId === null) return;
     allFilesView.current?.keepPlace();
-    const paths = shown.map((file) => file.path);
-    setFolds((current) => withFolds(current, worktreeId, paths, folded));
+    const keys = shown.map(listedFileKey);
+    setFolds((current) => withFolds(current, worktreeId, keys, folded));
   };
 
   useEffect(() => {
@@ -359,7 +359,7 @@ interface DiffBodyProps {
   wrapped: boolean;
   finderNote: FinderNote | null;
   rowRefs: Map<string, HTMLButtonElement>;
-  onFold: (path: string, folded: boolean) => void;
+  onFold: (key: string, folded: boolean) => void;
   onToggleFile: (file: DiffFile) => void;
   onShowFull: (file: ListedFile) => void;
   onShowInFinder: (path: string) => void;

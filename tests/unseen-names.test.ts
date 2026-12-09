@@ -79,7 +79,7 @@ test('a diff path with a direction-changing character is drawn and named with it
   assert.equal(holdsRawOverride(list.replace(`data-path="${SPOOF_PATH}"`, '')), false);
 
   const allFiles = readFileSync(new URL('../src/renderer/components/DiffAllFiles.tsx', import.meta.url), 'utf8');
-  assert.match(allFiles, /data-path=\{file\.path\} aria-label=\{withUnseenEscaped\(file\.path\)\} style=\{minHeight === undefined \? undefined : \{ minHeight \}\}>/);
+  assert.match(allFiles, /data-key=\{key\} aria-label=\{withUnseenEscaped\(file\.path\)\} style=\{minHeight === undefined \? undefined : \{ minHeight \}\}>/);
   const drawer = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
   assert.match(drawer, /const diff = await limitedDiffRead\(\(\) => api\.diffFile\(worktreeId, file\.path, file\.change, full\)\);/);
 });
