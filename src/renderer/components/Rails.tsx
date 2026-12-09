@@ -6,7 +6,7 @@ import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMark
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
 import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
-import { COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, GATE_BADGE_CODES, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, worktreeActivityMark } from '../state/viewModel.ts';
+import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, worktreeActivityMark } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -35,6 +35,7 @@ export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates,
       <ul className="rail-list">
         {projects.map((project) => {
           const collapsed = collapsedRoots.includes(project.root);
+          const hiddenArchived = collapsed ? 0 : hiddenArchivedCount(project, archivedPaths, selectedWorktreeId);
           const railNames = new Map(worktreeRailNames(project.worktrees).map((railName, index) => [project.worktrees[index]!.id, railName]));
           return (
             <li key={project.id} className="rail-project">
@@ -45,6 +46,12 @@ export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates,
                     <RailWorktreeRow key={worktree.id} worktree={worktree} railName={railNames.get(worktree.id)!} isMain={worktree.path === project.root} archived={isArchivedWorktree(worktree, project.root, archivedPaths)} sessions={sessions} unseen={unseen} gate={gates.get(worktree.id) ?? null} keelLessBadge={keelLessBadge} selected={worktree.id === selectedWorktreeId} onSelect={() => onSelectWorktree(worktree.id)} />
                   ))}
                 </ul>
+              )}
+              {hiddenArchived > 0 && (
+                <p className="rail-archived" {...tip(archivedRailText(hiddenArchived))}>
+                  <span aria-hidden="true">↓{hiddenArchived}</span>
+                  <span className="visually-hidden">{archivedRailText(hiddenArchived)}</span>
+                </p>
               )}
             </li>
           );

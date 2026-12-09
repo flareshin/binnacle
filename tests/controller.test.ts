@@ -592,6 +592,165 @@ test('a worktree created at a path whose archive mark outlived a removal outside
   assert.deepEqual(controller.snapshot().archivedWorktrees, []);
 });
 
+test('at launch an archived path no listing contains any more is dropped, while a path that is listed again stays archived', async (t) => {
+  const { box, dataDir, controller, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const stale = path.join(box.dir, 'web-app-stale');
+  const relisted = path.join(box.dir, 'web-app-relisted');
+  const untouched = path.join(box.dir, 'web-app-untouched');
+  for (const [folder, branch] of [[stale, 'stale'], [relisted, 'relisted'], [untouched, 'untouched']] as const) box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', branch, folder);
+  for (const folder of [stale, relisted, untouched]) appState.setWorktreeArchived(folder, true);
+  box.fixtureGit(repo, 'worktree', 'remove', stale);
+  box.fixtureGit(repo, 'worktree', 'remove', relisted);
+  box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', 'other', relisted);
+  new ProjectStore(dataDir).save([repo]);
+
+  await controller.restoreProjects();
+  assert.deepEqual(appState.state().archivedWorktrees, [relisted, untouched]);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, [relisted, untouched]);
+});
+
+test('at launch archived paths are kept while one project listing has a problem', async (t) => {
+  const { box, dataDir, controller, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const plain = path.join(box.dir, 'plain');
+  mkdirSync(plain);
+  const gone = path.join(box.dir, 'web-app-gone');
+  appState.setWorktreeArchived(gone, true);
+  new ProjectStore(dataDir).save([repo, plain]);
+
+  await controller.restoreProjects();
+  assert.deepEqual(controller.snapshot().projects.map((project) => project.problem), [null, 'Not a git repository']);
+  assert.deepEqual(appState.state().archivedWorktrees, [gone]);
+});
+
+test('at launch every archived path is dropped when the project list was read and holds no project', async (t) => {
+  const { box, controller, appState } = controllerFor(t);
+  const gone = path.join(box.dir, 'web-app-gone');
+  appState.setWorktreeArchived(gone, true);
+
+  await controller.restoreProjects();
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+});
+
+test('at launch archived paths are kept when the project list could not be read', async (t) => {
+  const { box, dataDir, controller, appState } = controllerFor(t);
+  const gone = path.join(box.dir, 'web-app-gone');
+  appState.setWorktreeArchived(gone, true);
+  writeFileSync(new ProjectStore(dataDir).file, '{ not json');
+
+  await controller.restoreProjects();
+  assert.deepEqual(controller.snapshot().projects, []);
+  assert.deepEqual(appState.state().archivedWorktrees, [gone]);
+});
+
+async function archivedFeatWorktree(controller: ReturnType<typeof controllerFor>['controller'], box: ReturnType<typeof controllerFor>['box'], branch = 'feat') {
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', branch);
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  assert.deepEqual(controller.setWorktreeArchived(worktree.id, true), { ok: true });
+  return worktree;
+}
+
+test('starting a Shell tab in an archived worktree unarchives it, in the state file and in the snapshot', async (t) => {
+  const { box, controller, appState, changeNotices } = controllerFor(t);
+  const worktree = await archivedFeatWorktree(controller, box);
+  assert.deepEqual(appState.state().archivedWorktrees, [worktree.path]);
+  const before = changeNotices.count;
+  const started = await controller.createSession(worktree.id, 80, 24, 'shell');
+  assert.ok(started.ok);
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
+  assert.ok(changeNotices.count > before);
+  await controller.closeSession(started.session.id);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, [], 'closing the tab does not archive it again');
+});
+
+test('starting an Agent Terminal in an archived worktree unarchives it, and so does a start that is refused after its tab exists', async (t) => {
+  const { box, controller, appState } = controllerFor(t);
+  const worktree = await archivedFeatWorktree(controller, box);
+  const started = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(started.ok);
+  assert.equal(started.session.state.phase, 'starting');
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
+
+  const second = controllerFor(t);
+  const refusedWorktree = await archivedFeatWorktree(second.controller, second.box);
+  mkdirSync(path.join(refusedWorktree.path, '.claude'), { recursive: true });
+  writeFileSync(path.join(refusedWorktree.path, '.claude', 'settings.local.json'), JSON.stringify({ env: { NODE_OPTIONS: '--inspect' } }));
+  const refused = await second.controller.createSession(refusedWorktree.id, 80, 24);
+  assert.ok(refused.ok);
+  assert.equal(refused.session.state.phase, 'refused');
+  assert.deepEqual(second.appState.state().archivedWorktrees, []);
+  assert.deepEqual(second.controller.snapshot().archivedWorktrees, []);
+});
+
+test('starting again a restored tab in a worktree whose path is archived in the state file unarchives it', async (t) => {
+  const { box, controller, appState, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: worktree.path, kind: 'terminal', label: 'Agent terminal 1' });
+  saved.ids.add(SAVED_ID);
+  await controller.restoreSessions();
+  appState.setWorktreeArchived(worktree.path, true);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, [worktree.path]);
+
+  const resumed = await controller.resumeSession(SAVED_ID, 80, 24);
+  assert.ok(resumed.ok);
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
+});
+
+test('opening a past chat in an archived worktree unarchives it', async (t) => {
+  const { box, controller, appState, saved } = controllerFor(t);
+  const worktree = await archivedFeatWorktree(controller, box);
+  saved.listed = [{ sessionId: SAVED_ID, summary: 'Fix the login', lastModified: 1000 }];
+  saved.ids = new Set([SAVED_ID]);
+  const opened = await controller.openPastChat(worktree.id, SAVED_ID);
+  assert.ok(opened.ok);
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
+});
+
+test('at launch a saved tab of an archived worktree unarchives it, after the launch prune has run and without bringing back a pruned path', async (t) => {
+  const { box, dataDir, controller, appState, saved } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const withTab = path.join(box.dir, 'web-app-tab');
+  const stale = path.join(box.dir, 'web-app-stale');
+  box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', 'tab', withTab);
+  appState.setWorktreeArchived(withTab, true);
+  appState.setWorktreeArchived(stale, true);
+  appState.rememberOpenSession({ sessionId: SAVED_ID, worktreePath: withTab, kind: 'terminal', label: 'Agent terminal 1' });
+  saved.ids.add(SAVED_ID);
+  new ProjectStore(dataDir).save([repo]);
+
+  await controller.restoreProjects();
+  assert.deepEqual(appState.state().archivedWorktrees, [withTab]);
+  await controller.restoreSessions();
+  assert.deepEqual(controller.snapshot().sessions.map((view) => view.id), [SAVED_ID]);
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
+});
+
+test('a start that is refused before any tab exists leaves the worktree archived', async (t) => {
+  const { box, controller, appState, sessions } = controllerFor(t);
+  const worktree = await archivedFeatWorktree(controller, box);
+  assert.deepEqual(await controller.createChat(worktree.id), { ok: false, error: 'Chat is not available' });
+  assert.deepEqual(sessions.views(), []);
+  assert.deepEqual(appState.state().archivedWorktrees, [worktree.path]);
+
+  rmSync(worktree.path, { recursive: true, force: true });
+  assert.deepEqual(await controller.createSession(worktree.id, 80, 24, 'shell'), { ok: false, error: 'The folder is not there' });
+  assert.deepEqual(await controller.createSession(worktree.id, 80, 24), { ok: false, error: 'The folder is not there' });
+  assert.deepEqual(sessions.views(), []);
+  assert.deepEqual(appState.state().archivedWorktrees, [worktree.path]);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, [worktree.path]);
+});
+
 test('the dragged diff drawer height is stored and reaches the snapshot, so the next launch starts at it', (t) => {
   const { controller, appState } = controllerFor(t);
   assert.equal(controller.snapshot().diffDrawerHeight, null);

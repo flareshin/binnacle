@@ -95,3 +95,16 @@ test('every match is returned, past any row count, so the arrow keys reach each 
   assert.equal(matches.length, 30);
   assert.equal(steppedIndex(28, matches.length, 1), 29);
 });
+
+test('the Go to worktree entry of an archived worktree says archived, a project folder never does, and typing archived finds it', () => {
+  const projects: ProjectView[] = [{ id: 'p1', name: 'alpha', root: '/repos/alpha', problem: null, worktrees: [{ id: 'w1', path: '/repos/alpha', branch: 'main', head: 'a' }, { id: 'w2', path: '/repos/alpha-feat-3', branch: 'feat-3', head: 'b' }, { id: 'w3', path: '/repos/alpha-feat-4', branch: 'feat-4', head: 'c' }] }];
+  const entries = paletteEntries(projects, [], ['/repos/alpha-feat-3', '/repos/alpha']);
+  assert.deepEqual(entries.filter((entry) => entry.action.kind === 'worktree').map((entry) => entry.label), ['Go to worktree: alpha / main', 'Go to worktree: alpha / feat-3, archived', 'Go to worktree: alpha / feat-4']);
+  assert.deepEqual(matchingEntries(entries, 'archived').map((entry) => entry.id), ['worktree:w2']);
+  assert.equal(paletteEntries(projects, [{ id: 's1', worktreeId: 'w2', kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false } }], ['/repos/alpha-feat-3']).find((entry) => entry.id === 'session:s1')!.label, 'Go to tab: Chat 1 in alpha / feat-3');
+});
+
+test('the window gives the palette the archived list', async () => {
+  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /\{paletteOpen && <CommandPalette entries=\{paletteEntries\(projects, sessions, archivedPaths\)\}/);
+});

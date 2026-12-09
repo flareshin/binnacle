@@ -44,7 +44,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { drawnWorktreeIds, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ownFolderIdOfProjectWith, withToggledId, worktreeOnBranch } from './state/viewModel.ts';
+import { drawnWorktreeIds, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ownFolderIdOfProjectWith, withToggledId, worktreeOnBranch, type SidebarFocusRequest } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -74,6 +74,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [archivedShownProjectIds, setArchivedShownProjectIds] = useState<string[]>([]);
+  const [sidebarFocusRequest, setSidebarFocusRequest] = useState<SidebarFocusRequest | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<AppMetrics | null>(null);
   const mode = useLayoutMode();
@@ -290,9 +291,9 @@ export function App({ api }: { api: BinnacleApi }) {
   const needingYou = sessionsNeedingYou(projects, sessions, chatItems, unseen.ids);
   useEffect(() => setNothingNeedsYouShown(false), [selectedWorktreeId, activeSessionId]);
 
-  const runMenuCommand = useRef<(command: MenuCommand) => void>(() => undefined);
-  runMenuCommand.current = (command) => {
-    if (!tabCommandRuns(command, { ...openOverlays, modalDialog: modalDialogOpen(document) })) return;
+  const runMenuCommand = useRef<(command: MenuCommand, fromPalette?: boolean) => void>(() => undefined);
+  runMenuCommand.current = (command, fromPalette = false) => {
+    if (!tabCommandRuns(command, { ...openOverlays, modalDialog: modalDialogOpen(document) }, fromPalette)) return;
     const worktreeIds = drawnWorktreeIds(projects, snapshot?.archivedWorktrees ?? NO_ARCHIVED_PATHS, mode === 'compact' ? [] : archivedShownProjectIds, selectedWorktreeId);
     const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
     const tabIndex = tabIndexOf(command);
@@ -337,7 +338,7 @@ export function App({ api }: { api: BinnacleApi }) {
 
   const runPaletteEntry = (entry: PaletteEntry) => {
     const action = entry.action;
-    if (action.kind === 'menu') runMenuCommand.current(action.command);
+    if (action.kind === 'menu') runMenuCommand.current(action.command, true);
     else if (action.kind === 'add-project') void addProject();
     else if (action.kind === 'new-worktree') openNewWorktreeSheet(action.projectId);
     else if (action.kind === 'worktree') selectWorktree(action.worktreeId);
@@ -542,6 +543,7 @@ export function App({ api }: { api: BinnacleApi }) {
     const result = await api.setWorktreeArchived(worktree.id, archived);
     setArchiveError(result.ok ? null : result.error);
     if (result.ok && archived && worktree.id === selectedWorktreeId) setSelectedWorktreeId(ownFolderIdOfProjectWith(projects, worktree.id));
+    if (result.ok) setSidebarFocusRequest({ worktreeId: worktree.id, archived });
   };
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
@@ -705,7 +707,7 @@ export function App({ api }: { api: BinnacleApi }) {
           onDone={closeSheet}
         />
       )}
-      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions)} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
+      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths)} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div className="banners" role="status">
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {installFailure !== null && <InstallFailureBanner reason={installFailure} onDismiss={dismissInstallFailure} />}
@@ -777,6 +779,8 @@ export function App({ api }: { api: BinnacleApi }) {
             archivedPaths={archivedPaths}
             archivedShownProjectIds={archivedShownProjectIds}
             archiveError={archiveError}
+            focusRequest={sidebarFocusRequest}
+            onFocused={() => setSidebarFocusRequest(null)}
             addProjectError={addProjectError}
             gates={gatesByWorktree}
             keelLessBadge={keelLessBadge}

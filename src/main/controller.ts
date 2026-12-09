@@ -136,6 +136,15 @@ export class AppController {
       const project = await projects.restore(root, git);
       log('project.restored', { root, worktrees: project.worktrees.length, problem: project.problem });
     }
+    this.#dropUnlistedArchivedPaths();
+  }
+
+  #dropUnlistedArchivedPaths(): void {
+    const { appState, projects } = this.#deps;
+    if (!this.#listingComplete()) return;
+    const listed = new Set(projects.views().flatMap((project) => project.worktrees.map((worktree) => worktree.path)));
+    const dropped = appState.state().archivedWorktrees.filter((worktreePath) => !listed.has(worktreePath));
+    for (const worktreePath of dropped) appState.setWorktreeArchived(worktreePath, false);
   }
 
   async restoreSessions(): Promise<void> {
@@ -151,6 +160,7 @@ export class AppController {
       log('session.restore', { sessionId: record.sessionId, worktreePath: record.worktreePath, worktreeListed: worktreeId !== null, saved: saved.kind });
       if (worktreeId !== null && saved.kind === 'read') sessions.restore({ sessionId: record.sessionId, worktreeId, kind: record.kind, label: record.label, history: saved.history });
       else if (saved.kind === 'none') appState.forgetOpenSession(record.sessionId);
+      if (worktreeId !== null) this.#unarchiveWorktreeWithTab(worktreeId);
     }
     this.#deps.notifyChanged();
   }
@@ -166,8 +176,11 @@ export class AppController {
   }
 
   #unlistedWorktree(): { kind: 'none' } | { kind: 'unread' } {
-    const listingComplete = this.#projectListRead && this.#deps.projects.views().every((project) => project.problem === null);
-    return { kind: listingComplete ? 'none' : 'unread' };
+    return { kind: this.#listingComplete() ? 'none' : 'unread' };
+  }
+
+  #listingComplete(): boolean {
+    return this.#projectListRead && this.#deps.projects.views().every((project) => project.problem === null);
   }
 
   #worktreeIdAt(worktreePath: string): string | null {
@@ -314,6 +327,7 @@ export class AppController {
     if (saved.kind !== 'read') return { ok: false, error: NOTHING_SAVED_ERROR };
     const session = sessions.restore({ sessionId, worktreeId, kind: 'chat', history: saved.history });
     if (session === null) return { ok: false, error: PAST_CHAT_NOT_LISTED_ERROR };
+    this.#unarchiveWorktreeWithTab(worktreeId);
     this.#deps.notifyChanged();
     return { ok: true, session };
   }
@@ -346,6 +360,7 @@ export class AppController {
     const shellPath = runtime.host.shell;
     if (!(SUPPORTED_LOGIN_SHELLS as readonly string[]).includes(shellPath)) return { ok: false, error: `unsupported login shell ${shellPath}` };
     const result = sessions.createShell({ worktreeId, shellPath, cwd: location.worktree.path, env: runtime.spawnEnv, cols, rows });
+    this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();
     return result;
   }
@@ -379,8 +394,16 @@ export class AppController {
       },
       { worktreeId, kind, cwd: location.worktree.path, claudePath: claude, env: runtime.spawnEnv, cols, rows, ...(resumeSessionId === undefined ? {} : { resumeSessionId }) },
     );
+    this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();
     return result;
+  }
+
+  #unarchiveWorktreeWithTab(worktreeId: string): void {
+    const { sessions, projects, appState } = this.#deps;
+    if (sessions.sessionsIn([worktreeId]).length === 0) return;
+    const worktreePath = projects.worktreePath(worktreeId);
+    if (worktreePath !== null) appState.setWorktreeArchived(worktreePath, false);
   }
 
   async closeSession(sessionId: string): Promise<void> {

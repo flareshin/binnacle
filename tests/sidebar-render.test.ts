@@ -493,7 +493,7 @@ test('archived worktrees are not drawn; one muted line counts them with a Show b
   const html = renderArchive();
   assert.doesNotMatch(html, /repo-old|>old</);
   assert.doesNotMatch(html, /Unarchive/);
-  assert.match(html, /<div class="archived-line"><span>2 archived<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle">Show<\/button><\/div>/);
+  assert.match(html, /<div class="archived-line"><span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle">Show<\/button><\/div>/);
   assert.equal(html.match(/aria-label="Archive worktree /g)?.length, 1);
   assert.match(html, /<button type="button" class="icon-btn wt-remove" data-tip="Archive worktree" aria-label="Archive worktree live">↓<\/button><button type="button" class="icon-btn wt-remove" data-tip="Remove worktree" aria-label="Remove worktree live">×<\/button>/);
   assert.doesNotMatch(html, /aria-label="Archive worktree binnacle|aria-label="Archive worktree main/);
@@ -518,7 +518,7 @@ test('shown archived rows come after the live ones, muted with the word archived
   assert.equal(html.match(/>Unarchive</g)?.length, 2);
   assert.match(html, /aria-label="Remove worktree old"/);
   assert.doesNotMatch(html, /aria-label="Archive worktree old/);
-  assert.match(html, /<span>2 archived<\/span><button type="button" class="link-btn" aria-expanded="true" aria-label="Hide archived worktrees of binnacle">Hide<\/button>/);
+  assert.match(html, /<span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="true" aria-label="Hide archived worktrees of binnacle">Hide<\/button>/);
 });
 
 test('a selected archived worktree is drawn even while the archived rows are hidden, so a notice can still select it', () => {
@@ -526,7 +526,7 @@ test('a selected archived worktree is drawn even while the archived rows are hid
   assert.match(html, /aria-current="true" aria-label="old, [^"]*archived/);
   assert.doesNotMatch(html, /aria-label="older/);
   assert.match(html, /aria-label="Unarchive worktree old"/);
-  assert.match(html, /<span>2 archived<\/span>/);
+  assert.match(html, /<span aria-live="polite">2 archived<\/span>/);
 });
 
 test('an archived worktree of a collapsed project is not drawn and the archived line goes with the rows', () => {
@@ -610,4 +610,79 @@ test('the sentence for a bare repository is shown under Add project as it is, wi
   const { addProjectErrorText } = await importTsx<{ addProjectErrorText: (failure: { error: string; detail?: string }, selectedExisting: boolean) => string }>('src/renderer/state/sheetText.ts');
   const html = render({}, null, new Map(), addProjectErrorText({ error: BARE_REPOSITORY_ERROR }, false));
   assert.match(html, /<div class="inline-error" role="alert">This is a bare repository\. Add one of its worktree folders instead\.<\/div>/);
+});
+
+const OLD_AND_OLDER = ['/repo-old', '/repo-older'];
+
+const SAME_BRANCH_PROJECTS: ProjectView[] = [
+  { id: 'pa', name: 'alpha', root: '/alpha', problem: null, worktrees: [{ id: 'a1', path: '/alpha', branch: 'main', head: 'a'.repeat(40) }, { id: 'a2', path: '/alpha-same', branch: 'same', head: 'b'.repeat(40) }, { id: 'a3', path: '/alpha-mine', branch: 'mine', head: 'c'.repeat(40) }] },
+  { id: 'pb', name: 'beta', root: '/beta', problem: null, worktrees: [{ id: 'b1', path: '/beta', branch: 'main', head: 'd'.repeat(40) }, { id: 'b2', path: '/beta-same', branch: 'same', head: 'e'.repeat(40) }] },
+];
+
+test('a worktree action name adds the project only when another project has a worktree on the same branch', async () => {
+  const { worktreeActionName } = await import('../src/renderer/state/viewModel.ts');
+  const [alpha, beta] = SAME_BRANCH_PROJECTS as [ProjectView, ProjectView];
+  assert.equal(worktreeActionName(SAME_BRANCH_PROJECTS, alpha, alpha.worktrees[1]!), 'same in alpha');
+  assert.equal(worktreeActionName(SAME_BRANCH_PROJECTS, beta, beta.worktrees[1]!), 'same in beta');
+  assert.equal(worktreeActionName(SAME_BRANCH_PROJECTS, alpha, alpha.worktrees[2]!), 'mine');
+  assert.equal(worktreeActionName([alpha], alpha, alpha.worktrees[1]!), 'same');
+});
+
+test('the Archive, Unarchive and Remove buttons of same-named worktrees in two projects name their project, and unique names keep their labels', () => {
+  const html = renderArchive({ projects: SAME_BRANCH_PROJECTS, selectedWorktreeId: 'a1', archivedPaths: ['/beta-same'], archivedShownProjectIds: ['pb'] });
+  assert.match(html, /aria-label="Archive worktree same in alpha"/);
+  assert.match(html, /aria-label="Remove worktree same in alpha"/);
+  assert.match(html, /aria-label="Unarchive worktree same in beta"/);
+  assert.match(html, /aria-label="Remove worktree same in beta"/);
+  assert.match(html, /aria-label="Archive worktree mine"/);
+  assert.match(html, /aria-label="Remove worktree mine"/);
+  assert.doesNotMatch(html, /aria-label="(Archive|Unarchive|Remove) worktree same"/);
+  assert.match(html, /aria-label="same, [^"]*"/);
+});
+
+test('the archived count is a polite live region', () => {
+  assert.match(renderArchive(), /<div class="archived-line"><span aria-live="polite">2 archived<\/span>/);
+});
+
+test('after Archive the focus goes to the project\'s archived Show button, then its own folder row if that button is not drawn; after Unarchive to the same worktree\'s row; until the list shows the change there is no target', async () => {
+  const { sidebarFocusTargets } = await import('../src/renderer/state/viewModel.ts');
+  const projects = [ARCHIVE_PROJECT];
+  assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w3', archived: true }, projects, ['/repo-old', '/repo-live']), [{ kind: 'archived-toggle', projectId: 'p1' }, { kind: 'worktree', worktreeId: 'w1' }]);
+  assert.equal(sidebarFocusTargets({ worktreeId: 'w3', archived: true }, projects, ['/repo-old']), null);
+  assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w2', archived: false }, projects, ['/repo-older']), [{ kind: 'worktree', worktreeId: 'w2' }]);
+  assert.equal(sidebarFocusTargets({ worktreeId: 'w2', archived: false }, projects, ['/repo-old']), null);
+  assert.equal(sidebarFocusTargets({ worktreeId: 'gone', archived: false }, projects, []), null);
+  assert.equal(sidebarFocusTargets(null, projects, []), null);
+  const { sidebarFocusKey } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(sidebarFocusKey({ kind: 'archived-toggle', projectId: 'p1' }), 'archived-toggle:p1');
+  assert.equal(sidebarFocusKey({ kind: 'worktree', worktreeId: 'w2' }), 'worktree:w2');
+});
+
+test('the sidebar finds the focus target through refs on the archived toggle and the worktree row, and App asks for it only after a successful archive or unarchive', () => {
+  const sidebar = readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
+  assert.match(sidebar, /const targets = sidebarFocusTargets\(focusRequest, projects, archivedPaths\);\n\s+if \(targets === null\) return;\n\s+targets\.map\(\(target\) => focusables\.current\.get\(sidebarFocusKey\(target\)\)\)\.find\(\(element\) => element !== undefined\)\?\.focus\(\);\n\s+onFocused\(\);/);
+  assert.match(sidebar, /const setFocusable = \(key: string, element: HTMLElement \| null\) => \{\n\s+if \(element === null\) focusables\.current\.delete\(key\);\n\s+else focusables\.current\.set\(key, element\);\n\s+\};\n\s+useEffect\(\(\) => \{\n\s+const targets = sidebarFocusTargets\(/);
+  assert.match(sidebar, /ref=\{\(element\) => setFocusable\(sidebarFocusKey\(\{ kind: 'archived-toggle', projectId: project\.id \}\), element\)\}/);
+  assert.match(sidebar, /rowRef=\{\(element\) => setFocusable\(sidebarFocusKey\(\{ kind: 'worktree', worktreeId: worktree\.id \}\), element\)\}/);
+  assert.match(sidebar, /<button\n\s+type="button"\n\s+ref=\{rowRef\}/);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /if \(result\.ok\) setSidebarFocusRequest\(\{ worktreeId: worktree\.id, archived \}\);/);
+  assert.match(app, /focusRequest=\{sidebarFocusRequest\}\n\s+onFocused=\{\(\) => setSidebarFocusRequest\(null\)\}/);
+});
+
+test('the narrow rail counts the archived worktrees it hides per project, with a name and a tooltip, and no Show button', async () => {
+  const { SidebarRail } = await importTsx<{ SidebarRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const { archivedRailText } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(archivedRailText(3), '3 archived worktrees, shown in the wide sidebar');
+  assert.equal(archivedRailText(1), '1 archived worktree, shown in the wide sidebar');
+  const rail = (overrides: Record<string, unknown>) =>
+    renderToStaticMarkup(createElement(SidebarRail, { projects: [ARCHIVE_PROJECT], sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], archivedPaths: OLD_AND_OLDER, onSelectWorktree: () => {}, onToggleProject: () => {}, onAddProject: () => {}, ...overrides }));
+  const hidden = rail({});
+  assert.match(hidden, /<p class="rail-archived" data-tip="2 archived worktrees, shown in the wide sidebar"><span aria-hidden="true">↓2<\/span><span class="visually-hidden">2 archived worktrees, shown in the wide sidebar<\/span><\/p>/);
+  assert.doesNotMatch(hidden, /Show|<button[^>]*archived/);
+  assert.match(rail({ selectedWorktreeId: 'w2' }), /<span class="visually-hidden">1 archived worktree, shown in the wide sidebar<\/span>/);
+  assert.doesNotMatch(rail({ archivedPaths: [] }), /rail-archived/);
+  assert.doesNotMatch(rail({ archivedPaths: ['/repo'] }), /rail-archived/);
+  assert.doesNotMatch(rail({ collapsedRoots: ['/repo'] }), /rail-archived/);
+  assert.doesNotMatch(rail({ selectedWorktreeId: 'w2', archivedPaths: ['/repo-old'] }), /rail-archived/);
 });

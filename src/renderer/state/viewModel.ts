@@ -8,6 +8,7 @@ import type {
 } from '../../shared/types.ts';
 import { ENDED_MARK, FAILED_MARK, OPEN_SHELL_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
+import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, ESTIMATED_WAITING_TEXT } from './attention.ts';
 
 export const GATE_BADGE_CODES: Record<GateBadge, string> = {
@@ -299,6 +300,43 @@ export function drawnWorktrees(project: ProjectView, archivedPaths: readonly str
   const archived = (worktree: WorktreeView) => isArchivedWorktree(worktree, project.root, archivedPaths);
   const drawnArchived = (worktree: WorktreeView) => showArchived || worktree.id === selectedWorktreeId;
   return [...project.worktrees.filter((worktree) => !archived(worktree)), ...project.worktrees.filter((worktree) => archived(worktree) && drawnArchived(worktree))];
+}
+
+export function hiddenArchivedCount(project: ProjectView, archivedPaths: readonly string[], selectedWorktreeId: string | null): number {
+  const drawnArchived = drawnWorktrees(project, archivedPaths, false, selectedWorktreeId).filter((worktree) => isArchivedWorktree(worktree, project.root, archivedPaths));
+  return archivedWorktreeCount(project, archivedPaths) - drawnArchived.length;
+}
+
+export function archivedRailText(count: number): string {
+  return `${count} archived worktree${count === 1 ? '' : 's'}, shown in the wide sidebar`;
+}
+
+export function worktreeActionName(projects: readonly ProjectView[], project: ProjectView, worktree: WorktreeView): string {
+  const name = shownWorktreeName(worktree);
+  const sharedWithAnotherProject = projects.some((other) => other.id !== project.id && other.worktrees.some((candidate) => shownWorktreeName(candidate) === name));
+  return sharedWithAnotherProject ? `${name} in ${project.name}` : name;
+}
+
+export interface SidebarFocusRequest {
+  worktreeId: string;
+  archived: boolean;
+}
+
+export type SidebarFocusTarget = { kind: 'archived-toggle'; projectId: string } | { kind: 'worktree'; worktreeId: string };
+
+export function sidebarFocusKey(target: SidebarFocusTarget): string {
+  return target.kind === 'archived-toggle' ? `archived-toggle:${target.projectId}` : `worktree:${target.worktreeId}`;
+}
+
+export function sidebarFocusTargets(request: SidebarFocusRequest | null, projects: readonly ProjectView[], archivedPaths: readonly string[]): SidebarFocusTarget[] | null {
+  if (request === null) return null;
+  const owned = projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === request.worktreeId);
+  if (owned === undefined) return null;
+  const { project, worktree } = owned;
+  if (isArchivedWorktree(worktree, project.root, archivedPaths) !== request.archived) return null;
+  if (!request.archived) return [{ kind: 'worktree', worktreeId: worktree.id }];
+  const ownFolderId = ownFolderIdOfProjectWith(projects, worktree.id);
+  return [{ kind: 'archived-toggle', projectId: project.id }, ...(ownFolderId === null ? [] : [{ kind: 'worktree' as const, worktreeId: ownFolderId }])];
 }
 
 export function hasChangedDataDir(entries: readonly DataDirEntry[]): boolean {

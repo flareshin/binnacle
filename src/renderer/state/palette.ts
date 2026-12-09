@@ -3,6 +3,7 @@ import { MENU_ITEMS, shortcutText, type MenuCommand, type NamedMenuCommand } fro
 import { singleLine } from '../../shared/singleLine.ts';
 import { withStatusMarksEscaped } from '../../shared/statusMarks.ts';
 import { needText, type SessionNeedingYou } from './attention.ts';
+import { ARCHIVED_ROW_TEXT, isArchivedWorktree, NO_ARCHIVED_PATHS } from './viewModel.ts';
 
 const MAX_LABEL_CHARS = 120;
 
@@ -23,11 +24,12 @@ export interface PaletteEntry {
 
 const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
 
-export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[]): PaletteEntry[] {
+export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[] = NO_ARCHIVED_PATHS): PaletteEntry[] {
   const commands = PALETTE_COMMANDS.map((command): PaletteEntry => ({ ...textEntry(MENU_ITEMS[command].label), id: `menu:${command}`, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));
   const worktreeNames = worktreeNamesOf(projects);
   const worktreePaths = new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, worktree.path] as const)));
-  const worktrees = [...worktreeNames].map(([worktreeId, name]): PaletteEntry => ({ ...textEntry(`Go to worktree: ${name}`, worktreePaths.get(worktreeId)), id: `worktree:${worktreeId}`, hint: '', action: { kind: 'worktree', worktreeId } }));
+  const archivedIds = new Set(projects.flatMap((project) => project.worktrees.filter((worktree) => isArchivedWorktree(worktree, project.root, archivedPaths)).map((worktree) => worktree.id)));
+  const worktrees = [...worktreeNames].map(([worktreeId, name]): PaletteEntry => ({ ...textEntry(`Go to worktree: ${name}${archivedIds.has(worktreeId) ? `, ${ARCHIVED_ROW_TEXT}` : ''}`, worktreePaths.get(worktreeId)), id: `worktree:${worktreeId}`, hint: '', action: { kind: 'worktree', worktreeId } }));
   const tabs = sessions.flatMap((session): PaletteEntry[] => {
     const worktreeName = worktreeNames.get(session.worktreeId);
     if (worktreeName === undefined) return [];

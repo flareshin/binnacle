@@ -2722,6 +2722,12 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--text-secondary);
 }
 
+.rail-archived {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .rail-queue {
   padding-top: 8px;
   width: 100%;
