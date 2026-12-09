@@ -200,6 +200,15 @@ export function newSessionRefusal(runningSessions: number, cap: number, folderGo
   return gate.allowed ? null : gate.reason;
 }
 
+export function capReachedText(cap: number): string {
+  return `${cap} sessions are running, the most binnacle starts. Close a tab to start another.`;
+}
+
+export function shortcutRefusalNote(runningSessions: number, cap: number, folderGone: boolean): string | null {
+  if (folderGone || canCreateSession(runningSessions, cap, false, false).allowed) return null;
+  return capReachedText(cap);
+}
+
 export function resumeOffered(resumable: boolean | undefined, folderGone: boolean): boolean {
   return resumable === true && !folderGone;
 }

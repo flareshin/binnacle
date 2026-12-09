@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { isBranchName, isRefName } from '../shared/refName.ts';
+import { isBaseRefName, isBranchName } from '../shared/refName.ts';
 import { FOLDER_GONE_TEXT } from '../shared/worktreeFolder.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
@@ -28,6 +28,7 @@ const REPO_COMMAND_KEYS = '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.
 export const GIT_COMMAND_TABLE = {
   worktreeList: ['worktree', 'list', '--porcelain'],
   showToplevel: ['rev-parse', '--show-toplevel'],
+  isBareRepository: ['rev-parse', '--is-bare-repository'],
   commonGitDir: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
   fetchAll: ['fetch', '--all', '--quiet', '--no-recurse-submodules'],
   remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
@@ -115,7 +116,7 @@ function checkedParam(name: ParamName, value: string | undefined): string {
 const PARAM_CHECKS: Record<ParamName, (value: string) => boolean> = {
   branch: (value) => isBranchName(value),
   path: (value) => isWorktreeFolder(value),
-  base: (value) => isRefName(value),
+  base: (value) => isBaseRefName(value),
   file: (value) => isRepoFilePath(value),
   commit: (value) => isCommitId(value),
 };

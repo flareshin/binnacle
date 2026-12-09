@@ -42,7 +42,7 @@ import type { ProjectRegistry } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
 import { NOT_RESUMABLE_ERROR, SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
-import { restoredSelection, selectionToStore, type KnownWorktree } from './selection.ts';
+import { restoredSelection, selectionToStore, worktreeIdAt, type KnownWorktree } from './selection.ts';
 import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
 import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
@@ -171,8 +171,10 @@ export class AppController {
   }
 
   #worktreeIdAt(worktreePath: string): string | null {
-    const worktrees = this.#deps.projects.views().flatMap((project) => project.worktrees);
-    return worktrees.find((worktree) => worktree.path === worktreePath)?.id ?? null;
+    return worktreeIdAt(
+      worktreePath,
+      this.#deps.projects.views().flatMap((project) => project.worktrees),
+    );
   }
 
   async rereadProjects(reason: string): Promise<boolean> {

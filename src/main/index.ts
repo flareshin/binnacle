@@ -37,6 +37,7 @@ import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
 import { AppController, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
 import { GateProvider } from './gateProvider.ts';
+import { focusedSelectionId } from './selection.ts';
 import { gatedReposFile, readGatedRegistry } from './gatedRegistry.ts';
 import { detectKeel, execSetupCommand, INSTALL_SCRIPT_NAME, keelCheckoutDir, KeelSetup, UPDATE_SCRIPT_NAME } from './keelSetup.ts';
 import { checkKeelUpdate, KEEL_UPDATE_RECHECK_MS } from './keelUpdate.ts';
@@ -330,6 +331,12 @@ async function startServices(
     logsDir: keelLogsDir(runtime.spawnEnv),
     worktrees: () =>
       projects.views().flatMap((project) => project.worktrees.map((worktree) => ({ id: worktree.id, path: worktree.path, projectRoot: project.root }))),
+    selectedWorktreeId: () =>
+      focusedSelectionId(
+        currentWindow()?.isFocused() ?? false,
+        appState.state().selection,
+        projects.views().flatMap((project) => project.worktrees),
+      ),
     sessionIdsIn: (worktreeId) => sessions.sessionIdsEverIn(worktreeId),
     readLogTail: (file) => readLogTail(file),
     now: () => new Date(),

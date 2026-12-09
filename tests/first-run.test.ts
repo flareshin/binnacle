@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DATA_DIR_NAMES } from '../src/shared/ipc.ts';
+import { BARE_REPOSITORY_ERROR, DATA_DIR_NAMES } from '../src/shared/ipc.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { SessionEmptyState } = await importTsx<{ SessionEmptyState: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SessionEmptyState.tsx');
@@ -392,6 +392,7 @@ test('a failed Add project says which folder on one line, and an already added p
   assert.equal(addProjectErrorText({ error: 'Already added', detail: '/repos/web-app' }, true), 'Already added: /repos/web-app. It is selected now.');
   assert.equal(addProjectErrorText({ error: 'Already added', detail: '/repos/web-app' }, false), 'Already added: /repos/web-app');
   assert.equal(addProjectErrorText({ error: 'Git failed' }, false), 'Git failed');
+  assert.equal(addProjectErrorText({ error: BARE_REPOSITORY_ERROR }, false), 'This is a bare repository. Add one of its worktree folders instead.');
   assert.equal(addProjectErrorText({ error: 'Not a git repository', detail: '/tmp/a\nGit failed\u202e' }, false), 'Not a git repository: /tmp/a Git failed');
 
   const listed = { id: 'p1', name: 'web-app', root: '/repos/web-app', problem: null, worktrees: [{ id: 'w1', path: '/repos/web-app', branch: 'main', head: null }] };

@@ -19,6 +19,7 @@ test('the command table is pinned', () => {
   assert.deepEqual(GIT_COMMAND_TABLE, {
     worktreeList: ['worktree', 'list', '--porcelain'],
     showToplevel: ['rev-parse', '--show-toplevel'],
+    isBareRepository: ['rev-parse', '--is-bare-repository'],
     commonGitDir: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
     fetchAll: ['fetch', '--all', '--quiet', '--no-recurse-submodules'],
     remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
@@ -172,4 +173,14 @@ test('the only config entry lists key names with their scope; nothing sets, unse
   const configEntries = Object.values(GIT_COMMAND_TABLE).filter((argv) => argv[0] === 'config');
   assert.deepEqual(configEntries, [GIT_COMMAND_TABLE.repoCommandKeys]);
   assert.deepEqual(GIT_COMMAND_TABLE.repoCommandKeys.slice(0, 5), ['config', '--show-scope', '--name-only', '-z', '--get-regexp']);
+});
+
+test('the base parameter takes a branch named in any script and still refuses what git would read as an option', () => {
+  const argv = gitArgv('worktreeAdd', { branch: 'feat-x', path: '/repos/web-app.worktrees/feat-x', base: 'refs/heads/기능/테스트' });
+  assert.equal(argv.at(-1), 'refs/heads/기능/테스트');
+  assert.equal(gitArgv('worktreeAdd', { branch: 'feat-x', path: '/repos/web-app.worktrees/feat-x', base: '기능/테스트' }).at(-1), '기능/테스트');
+  for (const hostile of ['--upload-pack=x', '-x', 'a..b', 'a b']) {
+    assert.throws(() => gitArgv('worktreeAdd', { branch: 'feat-x', path: '/repos/web-app.worktrees/feat-x', base: hostile }), /git parameter refused: base/, hostile);
+  }
+  assert.throws(() => gitArgv('worktreeAdd', { branch: '기능', path: '/repos/web-app.worktrees/feat-x', base: 'main' }), /git parameter refused: branch/);
 });

@@ -41,6 +41,7 @@ export interface GateProviderDeps {
   notifyChanged: () => void;
   viewRead?: (view: GateView) => void;
   readGit?: (worktreePath: string) => Promise<GitReading>;
+  selectedWorktreeId?: () => string | null;
 }
 
 export type ChainConfirmation =
@@ -90,6 +91,7 @@ export class GateProvider {
   }
 
   async refreshAll(reason: string): Promise<void> {
+    this.#readSelectedGit();
     if (this.#roundRunning) {
       this.#deps.log('gate.round_skipped', { reason });
       return;
@@ -105,15 +107,22 @@ export class GateProvider {
   async refresh(worktreeId: string, reason: string): Promise<void> {
     const worktree = this.#deps.worktrees().find((candidate) => candidate.id === worktreeId);
     if (!worktree) return;
-    void this.#readGit(worktree);
+    void this.#readGit(worktree, true);
     await this.#read([worktree], reason);
   }
 
-  async #readGit(worktree: GateWorktree): Promise<void> {
+  #readSelectedGit(): void {
+    const selectedId = this.#deps.selectedWorktreeId?.() ?? null;
+    if (selectedId === null) return;
+    const worktree = this.#deps.worktrees().find((candidate) => candidate.id === selectedId);
+    if (worktree) void this.#readGit(worktree, false);
+  }
+
+  async #readGit(worktree: GateWorktree, readAgainAfterInFlight: boolean): Promise<void> {
     const readGit = this.#deps.readGit;
     if (!readGit) return;
     if (this.#gitInFlight.has(worktree.id)) {
-      this.#gitReadAgain.add(worktree.id);
+      if (readAgainAfterInFlight) this.#gitReadAgain.add(worktree.id);
       return;
     }
     this.#gitInFlight.add(worktree.id);
@@ -125,7 +134,7 @@ export class GateProvider {
       this.#gitInFlight.delete(worktree.id);
     }
     this.#deps.notifyChanged();
-    if (this.#gitReadAgain.delete(worktree.id)) void this.#readGit(worktree);
+    if (this.#gitReadAgain.delete(worktree.id)) void this.#readGit(worktree, true);
   }
 
   async confirmChain(chainId: string): Promise<ChainConfirmation> {

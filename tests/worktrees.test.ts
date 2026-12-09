@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GitCommandName, GitResult } from '../src/main/git.ts';
+import { BARE_REPOSITORY_ERROR } from '../src/shared/ipc.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { parseWorktreePorcelain } from '../src/main/worktrees.ts';
 
@@ -64,6 +65,26 @@ test('adding a folder resolves its toplevel, lists worktrees there and skips bar
   const [first] = result.project.worktrees;
   assert.equal(registry.worktreePath(first!.id), '/repos/web-app');
   assert.equal(registry.worktreePath('w999'), null);
+});
+
+test('a folder that is no repository still says Not a git repository, after asking git once whether it is a bare one', async () => {
+  const registry = new ProjectRegistry(() => 'folder');
+  const git = fakeGit({ isBareRepository: { ok: true, stdout: 'false\n' } });
+  assert.deepEqual(await registry.addFromFolder('/tmp/plain', git.run), { ok: false, error: 'Not a git repository', detail: '/tmp/plain' });
+  assert.deepEqual(git.calls, [
+    ['showToplevel', '/tmp/plain'],
+    ['isBareRepository', '/tmp/plain'],
+  ]);
+  assert.deepEqual(await registry.addFromFolder('/tmp/plain', fakeGit({}).run), { ok: false, error: 'Not a git repository', detail: '/tmp/plain' });
+  assert.equal(registry.views().length, 0);
+});
+
+test('a bare repository is told apart from a folder that is no repository, with a text that names the way out', async () => {
+  const registry = new ProjectRegistry(() => 'folder');
+  const git = fakeGit({ isBareRepository: { ok: true, stdout: 'true\n' } });
+  assert.deepEqual(await registry.addFromFolder('/repos/web-app.git', git.run), { ok: false, error: BARE_REPOSITORY_ERROR });
+  assert.equal(BARE_REPOSITORY_ERROR, 'This is a bare repository. Add one of its worktree folders instead.');
+  assert.equal(registry.views().length, 0);
 });
 
 test('a folder outside git is refused and a second add of the same root is refused', async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BRANCH_NAME_RULE, isBranchName, isRefName } from '../src/shared/refName.ts';
+import { BRANCH_NAME_RULE, isBaseRefName, isBranchName, isRefName } from '../src/shared/refName.ts';
 
 test('a branch name takes letters, digits, dot, underscore, dash and slash, and nothing git would read as an option, a path trick or a full ref', () => {
   for (const name of ['fix-login', 'feat/login_v2', 'release-1.2', 'a']) assert.equal(isBranchName(name), true, name);
@@ -30,4 +30,17 @@ test('every character the rule names is taken inside a name, and a character it 
   assert.deepEqual(named, ['.', '_', '-', '/']);
   for (const character of named) assert.equal(isBranchName(`a${character}b`), true, character);
   for (const character of ['+', ' ', '~', '^', ':', '?', '*', '[', '\\', '@']) assert.equal(isBranchName(`a${character}b`), false, character);
+});
+
+test('a base ref takes letters, marks and digits of any script, and keeps every structural refusal of a ref name', () => {
+  for (const name of ['기능/테스트', 'feat/x', 'feature/日本語-1', 'refs/heads/기능/테스트', 'origin/ünïcode', 'a'.repeat(200)]) assert.equal(isBaseRefName(name), true, name);
+  for (const name of ['', '-x', '--upload-pack=x', 'a..b', 'a b', 'a~1', 'a^b', 'a:b', 'a?b', 'a*b', 'a[b', 'a\\b', 'x.lock', 'end.', '/a', 'a/', 'a//b', '.hidden', 'a/.b', 'a/-b', 'a\u0000b', 'a\nb', 'a\u202eb', 'a@b', 'a'.repeat(201)]) {
+    assert.equal(isBaseRefName(name), false, JSON.stringify(name));
+  }
+});
+
+test('a new branch name stays ASCII even though a base ref is not', () => {
+  assert.equal(isBranchName('기능/테스트'), false);
+  assert.equal(isRefName('기능/테스트'), false);
+  assert.equal(isBaseRefName('기능/테스트'), true);
 });

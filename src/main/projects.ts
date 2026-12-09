@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AddProjectResult, ProjectView, WorktreeView } from '../shared/ipc.ts';
+import { BARE_REPOSITORY_ERROR, type AddProjectResult, type ProjectView, type WorktreeView } from '../shared/ipc.ts';
 import { isCommitId, isFolderGone, type FolderPresence, type GitResult, type GitRunner } from './git.ts';
 import { fullBaseRef } from './worktreeOps.ts';
 import { parseWorktreePorcelain, type WorktreeEntry } from './worktrees.ts';
@@ -29,7 +29,11 @@ export class ProjectRegistry {
 
   async addFromFolder(folder: string, git: GitRunner): Promise<AddProjectResult> {
     const toplevel = await git('showToplevel', folder);
-    if (!toplevel.ok) return { ok: false, error: NOT_A_REPOSITORY, detail: folder };
+    if (!toplevel.ok) {
+      const bare = await git('isBareRepository', folder);
+      if (bare.ok && bare.stdout.trim() === 'true') return { ok: false, error: BARE_REPOSITORY_ERROR };
+      return { ok: false, error: NOT_A_REPOSITORY, detail: folder };
+    }
     const listedThere = await git('worktreeList', toplevel.stdout.trim());
     const root = await this.#mainCheckoutOf(toplevel.stdout.trim(), listedThere, git);
     const existing = this.#projects.find((project) => project.root === root);

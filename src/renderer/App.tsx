@@ -833,6 +833,7 @@ export function App({ api }: { api: BinnacleApi }) {
               if (selectedWorktree) setSheet({ kind: 'pastChats', worktree: selectedWorktree });
             }}
             onDismissError={() => setCreateError(null)}
+            onStartRefused={setCreateError}
           />
           <DiffDrawer
             api={api}

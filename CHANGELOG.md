@@ -53,12 +53,13 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 - An untracked file in the diff drawer shows its lines, read with the same guards as the Artifacts tab; a file they refuse says why.
 - `Show in Finder` under an open file in the diff drawer shows that file in Finder. binnacle does not open it, because an agent-written `.command` or `.app` file would run.
 - The diff drawer has `All files`, which shows every changed file's diff one under another so a whole change reads by scrolling. Each file keeps its header in view while it scrolls, and is read only as it comes near the view; `[` and `]` jump between file headers.
-- The diff drawer groups files under Staged, Unstaged, Untracked and Committed, with counts; a file with both staged and unstaged changes is listed once, under Unstaged, marked `partly staged`, and the Unstaged heading says how many such files it holds (`UNSTAGED 152 · 1 partly staged`), so it adds up with the Gate panel's staged count.
+- The diff drawer groups files under Staged, Unstaged, Untracked and Committed, with counts; a file with both staged and unstaged changes is listed once, under Unstaged, marked `partly staged`, and the Unstaged heading says how many such files it holds (`UNSTAGED 152 · 1 partly staged`). The counts can differ from the Gate panel's, which counts a staged rename as one change: the drawer reads the diff without rename detection, so a rename is a deleted file plus a new file there.
 - With more than 12 changed files, the diff drawer has a filter box that narrows the files by path, says how many match, and is cleared by Escape.
 - In the diff drawer's All files view, each file's header folds and unfolds it, and `Fold all` / `Unfold all` in the drawer header does every shown file at once. A file whose diff would draw more than 400 lines starts folded, with `folded · 1996-line preview` (or the number of lines its diff would draw) in its header, so one large file no longer buries the rest; a folded file is not read. Folds are kept per worktree while binnacle runs.
 
 ### Changed
 
+- Looking at a session in binnacle ends the one-minute wait between its notices. Before, a turn that finished within a minute of a notice sent nothing even if you had looked at the session in between. A session nobody looks at still gets at most one notice a minute.
 - The approval badge reads `approval recorded` (was `signed approved`), and its absence `no approval recorded`; the gate panel row is `approval`. keel no longer signs approvals, so the old words claimed more than keel records. The README screenshots are shot again.
 - A resumed agent terminal counts as not typed into until you type into the new run, so its first quiet after a resume raises no notice in the focused window.
 - The approval window no longer shows a `Touch ID text` row, and the `signed` tooltip, README, SECURITY and design notes no longer say an approval is confirmed with Touch ID. keel dropped approval signing, so no such prompt appears. The empty approval queue now reads `waits for your approval`, and the `signed approved` and `signed` tooltips say keel reports an approval it records without a signature.
@@ -140,6 +141,10 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The Gate panel's GIT rows for the worktree you are looking at refresh with each 30-second read while binnacle is in front, so changes made in a Shell tab or by a command show up without selecting the worktree again, and `changes clean` no longer sits beside a diff that has files.
+- A new worktree can start from a base branch whose name has letters of any language, such as `기능/테스트`; before, git was refused with "git parameter refused: base". Names for new branches are still limited to ASCII letters, digits and `. _ - /`.
+- Adding a bare repository says "This is a bare repository. Add one of its worktree folders instead." instead of "Not a git repository".
+- New Shell, New Chat and New Agent Terminal from the menu or the keyboard at the session limit now say "8 sessions are running, the most binnacle starts. Close a tab to start another." instead of doing nothing.
 - Adding a folder that is a linked worktree (or a folder inside one) adds the repository under its main checkout, or says Already added. It used to make a second project whose rows offered the main checkout for removal.
 - A project added from a submodule checkout, or from a repository made with a separate git directory, has its row at the checkout folder. The row used to point at the git directory, so a session or Shell tab started there and the row offered that directory for removal. A linked worktree of a submodule is added under the submodule's checkout.
 - The quit prompt says a Shell tab does not come back; it used to promise every tab would.

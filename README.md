@@ -79,7 +79,7 @@ Other agent workspaces show what an agent is doing. binnacle also shows what it 
 
 Passed review is not owner approval, and the two never look alike: gate data carries no success green and no check mark. binnacle reads keel; it never runs `push`, `merge` or `keel approve`, never writes keel evidence, and its own process never edits settings or hooks.
 
-- **Three trust levels.** An owner approval (labelled `signed`, a name kept from when keel signed approvals) is a neutral outline with a key glyph. Other keel verdicts are plain pills: rose, amber or gray where they need attention, plain text otherwise. Values that only a session or a commit reported are italic, muted and tagged `unverified`.
+- **Three trust levels.** An owner approval (shown as `approval recorded`, or `no approval recorded` when there is none) is a neutral outline with a key glyph. Other keel verdicts are plain pills: rose, amber or gray where they need attention, plain text otherwise. Values that only a session or a commit reported are italic, muted and tagged `unverified`.
 - **Shape as well as colour.** Blocked cards, permission cards and question cards differ by border weight, glyph and header pattern, so they stay distinct in grayscale.
 - **Two marks per worktree.** The activity mark says a session is working or waiting for input; the gate badge says what keel knows. They never share a word, a colour or a shape.
 
@@ -174,7 +174,7 @@ In place of steps 2 and 3 you can clear the download mark yourself:
 xattr -dr com.apple.quarantine /Applications/binnacle.app
 ```
 
-On first run binnacle asks you to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). The keel setup sheet follows only when keel is missing or one of its checks failed; with a healthy keel it stays in the app menu. A packaged app asks once and remembers the answer; a build from source (`npm run dev`) asks at every launch, because it keeps no confirmation key. If your login shell sets `CLAUDE_CODE_PLUGIN_DIRS`, a second sheet asks about it, and no Chat or Agent Terminal starts until you confirm. Then add a project: any folder that is a git repository.
+On first run binnacle asks you to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). The keel setup sheet follows only when keel is missing or one of its checks failed; with a healthy keel it stays in the app menu. A packaged app asks once and remembers the answer; a build from source (`npm run dev`) asks at every launch, because it keeps no confirmation key. If the `env` block of a user settings file (`settings.json` in `~/.claude`, and in the folder `CLAUDE_CONFIG_DIR` names when it is set to an absolute path) sets `CLAUDE_CODE_PLUGIN_DIRS`, a second sheet asks about it, and no Chat or Agent Terminal starts until you confirm. binnacle does not read this value from your login shell, which it asks only for the three data directories, and a project or local settings file that sets it makes the session refuse to start. Then add a project: any folder that is a git repository.
 
 ### Where data lives
 
@@ -194,14 +194,14 @@ On first run binnacle asks you to confirm the three data directories it read fro
    - **New Shell** is your own shell in the worktree folder, for your own commands.
 4. **Answer when it asks.** A permission card offers Allow once, Allow for this session and Deny. If you are in another worktree, the waiting session's worktree carries a mark and `⌘J` takes you there.
 5. **Read what changed.** The diff drawer under the session lists what changed (`⇧⌘D` hides or shows it). With a running Chat in the worktree (a restored chat counts once you press `Resume chat`), select lines and press **Add to chat**: the lines go into the chat box with their file and line numbers, and nothing is sent until you add your remark and press Send.
-6. **Commit and push.** binnacle itself never pushes. Ask claude to commit and push, or commit yourself and push from Terminal.app (**Open in Terminal** opens the worktree there), then open the pull request as you always do. A new branch tracks nothing yet, so the first push is `git push -u origin <branch>`. In a repository keel gates, keel's hooks check a push claude makes, not one you type yourself, and the Gate tab says what is still missing. Without keel nothing checks the push. Sessions run with a fixed environment that leaves out `SSH_AUTH_SOCK`, so a push over SSH that needs your ssh-agent fails from a session; push from Terminal.app in that case.
+6. **Commit and push.** binnacle itself never pushes. Ask claude to commit and push, or commit yourself and push from Terminal.app (**Open in Terminal** opens the worktree there), then open the pull request as you always do. A new branch tracks nothing yet, so the first push is `git push -u origin <branch>`. In a repository keel gates, keel's hooks check a push claude makes, not one you type yourself, and the Gate tab says what is still missing. Without keel nothing checks the push. Chat, Agent Terminal and Shell tabs all start with the same fixed environment, which leaves out `SSH_AUTH_SOCK`, so a push over SSH that needs your ssh-agent fails from any of them; push from Terminal.app in that case.
 7. **Clean up.** When the branch is merged, remove the worktree with `×` on its row (shown when you point at or select the row). Its sessions stop first, and the branch itself stays; binnacle does not delete branches.
 
 Run a second task by repeating steps 2 and 3 while the first one works. Up to eight sessions run at once, Shell tabs included.
 
 ## Updating
 
-> **Status.** The update code is in the app, but it only becomes active from the first published release built with a release key. The current source has no release key, so a build from it makes no update request, and Settings says "This build has no release key, so it does not check for updates."
+> **Status.** The update code is in the app, but it only becomes active from the first published release built with a release key. The current source has no release key, so a packaged build from it (`npm run package` or `npm run dist`) makes no update request, and Settings says "This build has no release key, so it does not check for updates." A build run with `npm run dev` is not packaged and says "A development build does not update itself." instead.
 
 Once active, it works as follows. Electron's own updater needs an Apple-signed app, so trust comes from the project's own release key instead:
 
@@ -212,7 +212,7 @@ Once active, it works as follows. Electron's own updater needs an Apple-signed a
 
 Settings (`⌘,`) has a **Check for updates automatically** switch, on by default, and the app menu has **Check for Updates…**. With the switch on, binnacle checks 15 seconds after launch and every 6 hours.
 
-binnacle does not update itself when it runs from the disk image, from a translocated copy, or from a folder you cannot write to; Settings then says to move it to Applications. It never asks for sudo. A development build never checks.
+binnacle does not update itself when it runs from the disk image, from a translocated copy, or from a folder you cannot write to; Settings then says to move it to Applications. It never asks for sudo. A development build (`npm run dev`) never checks, and Settings says "A development build does not update itself."
 
 ## Keyboard shortcuts
 
@@ -350,7 +350,7 @@ A Chat starts your installed `claude` through the Claude Agent SDK with Claude C
 
 Some things differ from a terminal, for a Chat and an Agent Terminal alike:
 
-- Sessions get a fixed environment: `HOME`, `USER`, `SHELL`, `TMPDIR`, `LANG`, `TERM`, the three data directories, and a `PATH` that binnacle builds. A token, `SSH_AUTH_SOCK` or a `PATH` entry from your shell profile does not reach a hook or an MCP server, so one started through a tool in a folder only your profile adds may not be found.
+- Sessions, a Shell tab included, get a fixed environment: `HOME`, `USER`, `SHELL`, `TMPDIR`, `LANG`, `TERM`, the three data directories, and a `PATH` that binnacle builds. A token, `SSH_AUTH_SOCK` or a `PATH` entry from your shell profile does not reach a hook or an MCP server, so one started through a tool in a folder only your profile adds may not be found.
 - A session is refused when a settings `env` block sets a variable outside binnacle's allowlist, when a settings file does not parse, when project or local settings name a credential helper, or when user settings name a credential helper or a `CLAUDE_CODE_PLUGIN_DIRS` value you have not confirmed in binnacle.
 - `disableAllHooks`, or keel's plugin switched off in settings, counts as keel missing: a repository keel's registry lists then gets no session.
 

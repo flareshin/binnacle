@@ -215,3 +215,18 @@ test('the origin key of a worktree is read with remote get-url origin and normal
   assert.equal(await readOriginKey(sandbox.git, repo), 'acme/app');
   assert.equal(await readOriginKey(sandbox.git, path.join(sandbox.dir, 'missing')), null);
 });
+
+test('real git: a worktree is made from a local base branch whose name is not ASCII', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('solo');
+  box.fixtureGit(repo, 'branch', '기능/테스트');
+  const listed = await fetchBaseBranches(box.git, repo);
+  assert.ok(listed.ok);
+  assert.deepEqual(listed.bases, ['main', '기능/테스트']);
+
+  const created = await createWorktree(box.git, existsSync, { root: repo, base: '기능/테스트', branch: 'feat-x' });
+  assert.equal(created.ok, true, JSON.stringify(created));
+  assert.equal(created.ok && created.baseRef, 'refs/heads/기능/테스트');
+  assert.equal(box.fixtureGit(created.ok ? created.path : repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim(), 'feat-x');
+});

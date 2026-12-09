@@ -40,6 +40,7 @@ export class WaitingNotices {
 
   onState(event: SessionStateEvent): Notice | null {
     const { sessionId, worktreeId, state, now } = event;
+    if (event.onScreen) this.#lastNotice.delete(sessionId);
     if (state.phase === 'working') this.#ranATurn.add(sessionId);
     if (state.phase === 'starting') this.#forgetRun(sessionId);
     if (state.phase !== 'waiting') {

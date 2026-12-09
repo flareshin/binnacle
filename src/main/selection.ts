@@ -19,9 +19,18 @@ export function selectionToStore(worktreeId: string, sessionId: string | null, w
 
 export function restoredSelection(stored: StoredSelection | null, worktrees: readonly KnownWorktree[], sessions: readonly KnownSession[]): LastSelection {
   if (stored === null) return { kind: 'none' };
-  const worktree = worktrees.find((candidate) => candidate.path === stored.worktreePath);
-  if (!worktree) return { kind: 'none' };
-  return { kind: 'restored', worktreeId: worktree.id, sessionId: tabIn(worktree.id, stored.sessionId, sessions) };
+  const worktreeId = worktreeIdAt(stored.worktreePath, worktrees);
+  if (worktreeId === null) return { kind: 'none' };
+  return { kind: 'restored', worktreeId, sessionId: tabIn(worktreeId, stored.sessionId, sessions) };
+}
+
+export function focusedSelectionId(windowFocused: boolean, stored: StoredSelection | null, worktrees: readonly KnownWorktree[]): string | null {
+  if (!windowFocused || stored === null) return null;
+  return worktreeIdAt(stored.worktreePath, worktrees);
+}
+
+export function worktreeIdAt(worktreePath: string, worktrees: readonly KnownWorktree[]): string | null {
+  return worktrees.find((candidate) => candidate.path === worktreePath)?.id ?? null;
 }
 
 function tabIn(worktreeId: string, sessionId: string | null, sessions: readonly KnownSession[]): string | null {

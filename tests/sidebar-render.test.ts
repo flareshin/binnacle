@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ProjectView, WorktreeTitles } from '../src/shared/ipc.ts';
+import { BARE_REPOSITORY_ERROR, type ProjectView, type WorktreeTitles } from '../src/shared/ipc.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { Sidebar } = await importTsx<{ Sidebar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sidebar.tsx');
@@ -22,7 +22,7 @@ const PROJECT: ProjectView = {
 
 const UNGATED_VIEW = { worktreeId: 'w1', git: null, checking: false, checkedAt: null, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
 
-function render(worktreeTitles: WorktreeTitles, keelLessBadge: string | null = null, gates: Map<string, unknown> = new Map()): string {
+function render(worktreeTitles: WorktreeTitles, keelLessBadge: string | null = null, gates: Map<string, unknown> = new Map(), addProjectError: string | null = null): string {
   const ignore = () => {};
   return renderToStaticMarkup(
     createElement(Sidebar, {
@@ -32,7 +32,7 @@ function render(worktreeTitles: WorktreeTitles, keelLessBadge: string | null = n
       selectedWorktreeId: 'w1',
       collapsedRoots: [],
       onToggleProject: ignore,
-      addProjectError: null,
+      addProjectError,
       gates,
       keelLessBadge,
       queue: [],
@@ -604,4 +604,10 @@ test('Show and Hide of the archived rows of one project toggle that project only
 test('the archived mark on a row explains that only the sidebar row is hidden', async () => {
   const { ARCHIVED_ROW_TIP } = await import('../src/renderer/state/viewModel.ts');
   assert.equal(ARCHIVED_ROW_TIP, 'Archived: hidden from the sidebar only. The folder, the branch and the approval queue are untouched.');
+});
+
+test('the sentence for a bare repository is shown under Add project as it is, with no folder after it', async () => {
+  const { addProjectErrorText } = await importTsx<{ addProjectErrorText: (failure: { error: string; detail?: string }, selectedExisting: boolean) => string }>('src/renderer/state/sheetText.ts');
+  const html = render({}, null, new Map(), addProjectErrorText({ error: BARE_REPOSITORY_ERROR }, false));
+  assert.match(html, /<div class="inline-error" role="alert">This is a bare repository\. Add one of its worktree folders instead\.<\/div>/);
 });

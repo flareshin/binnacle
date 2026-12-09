@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { gitArgv } from '../src/main/git.ts';
 import { branchStatus, readGitStatus, recentCommits } from '../src/main/gitStatus.ts';
 import { GateProvider } from '../src/main/gateProvider.ts';
+import { focusedSelectionId, worktreeIdAt } from '../src/main/selection.ts';
 import { gitChangesText, gitUpstreamText, type GateView, type GitReading } from '../src/shared/gate.ts';
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -103,15 +104,26 @@ test('the panel texts: clean, counts in a fixed order, and an upstream that is a
   assert.equal(gitUpstreamText({ ...CLEAN, upstream: 'origin/main', ahead: 2, behind: 1 }), 'origin/main · 2 ahead · 1 behind');
 });
 
-test('the gate provider reads git only when one worktree is refreshed, never in the poll round, and a git read that never returns does not hold back the keel reading', async () => {
+interface GitProviderBox {
+  provider: GateProvider;
+  read: string[];
+  answer: () => (reading: GitReading) => void;
+  select: (worktreeId: string | null) => void;
+}
+
+function gitProvider(withSelection: boolean): GitProviderBox {
   const read: string[] = [];
   let answer: (reading: GitReading) => void = () => {};
+  let selected: string | null = null;
   const provider = new GateProvider({
     runKeel: () => Promise.resolve({ kind: 'failed', detail: 'no keel' } as never),
     keelPath: null,
     env: {} as never,
     logsDir: '/nonexistent',
-    worktrees: () => [{ id: 'w1', path: '/repos/scratch', projectRoot: '/repos/scratch' }],
+    worktrees: () => [
+      { id: 'w1', path: '/repos/scratch', projectRoot: '/repos/scratch' },
+      { id: 'w2', path: '/repos/other', projectRoot: '/repos/scratch' },
+    ],
     sessionIdsIn: () => [],
     readLogTail: () => Promise.resolve({ kind: 'read', lines: [] } as never),
     now: () => new Date('2026-12-07T10:00:00Z'),
@@ -121,11 +133,16 @@ test('the gate provider reads git only when one worktree is refreshed, never in 
       read.push(worktreePath);
       return new Promise((resolve) => (answer = resolve));
     },
+    ...(withSelection ? { selectedWorktreeId: () => selected } : {}),
   });
-  await provider.refreshAll('poll');
-  assert.deepEqual(read, []);
-  assert.equal(provider.snapshot().gates[0]?.git, null);
+  return { provider, read, answer: () => answer, select: (worktreeId) => (selected = worktreeId) };
+}
 
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('the gate provider reads git when one worktree is refreshed, and a git read that never returns does not hold back the keel reading', async () => {
+  const box = gitProvider(true);
+  const { provider, read } = box;
   await provider.refresh('w1', 'focus');
   assert.deepEqual(read, ['/repos/scratch']);
   assert.deepEqual(provider.snapshot().gates[0]?.check, { kind: 'unknown', detail: 'keel not found' });
@@ -133,14 +150,53 @@ test('the gate provider reads git only when one worktree is refreshed, never in 
   await provider.refresh('w1', 'focus');
   assert.deepEqual(read, ['/repos/scratch']);
 
-  answer(CLEAN);
-  await new Promise((resolve) => setImmediate(resolve));
+  box.answer()(CLEAN);
+  await settle();
   assert.deepEqual(provider.snapshot().gates[0]?.git, CLEAN);
   assert.deepEqual(read, ['/repos/scratch', '/repos/scratch']);
-  answer({ ...CLEAN, staged: 1 });
-  await new Promise((resolve) => setImmediate(resolve));
+  box.answer()({ ...CLEAN, staged: 1 });
+  await settle();
   assert.deepEqual(provider.snapshot().gates[0]?.git, { ...CLEAN, staged: 1 });
   assert.deepEqual(read, ['/repos/scratch', '/repos/scratch']);
+});
+
+test('a poll round reads git for the one worktree selected in the focused window and for no other', async () => {
+  const box = gitProvider(true);
+  box.select('w2');
+  await box.provider.refreshAll('poll');
+  assert.deepEqual(box.read, ['/repos/other']);
+  box.answer()({ ...CLEAN, unstaged: 2 });
+  await settle();
+  const gates = box.provider.snapshot().gates;
+  assert.equal(gates[0]?.git, null);
+  assert.deepEqual(gates[1]?.git, { ...CLEAN, unstaged: 2 });
+});
+
+test('a poll round reads no git while the window is not focused, when nothing is selected, or when the selected worktree is gone', async () => {
+  const box = gitProvider(true);
+  box.select(null);
+  await box.provider.refreshAll('poll');
+  box.select('w-gone');
+  await box.provider.refreshAll('poll');
+  assert.deepEqual(box.read, []);
+  const noSelection = gitProvider(false);
+  await noSelection.provider.refreshAll('poll');
+  assert.deepEqual(noSelection.read, []);
+});
+
+test('a git read that never returns is not queued behind by the polls: two polls make no second call, and none follows when it ends', async () => {
+  const box = gitProvider(true);
+  box.select('w1');
+  await box.provider.refreshAll('poll');
+  await box.provider.refreshAll('poll');
+  await box.provider.refreshAll('poll');
+  assert.deepEqual(box.read, ['/repos/scratch']);
+  box.answer()(CLEAN);
+  await settle();
+  assert.deepEqual(box.read, ['/repos/scratch']);
+  assert.deepEqual(box.provider.snapshot().gates[0]?.git, CLEAN);
+  await box.provider.refreshAll('poll');
+  assert.deepEqual(box.read, ['/repos/scratch', '/repos/scratch']);
 });
 
 test('a branch, an upstream and a subject lose direction marks and zero-width characters before they are shown', () => {
@@ -180,4 +236,29 @@ test('the gate panel draws a GIT group with branch, upstream, changes and commit
   assert.doesNotMatch(drawn, /<button/);
   assert.doesNotMatch(render(null), /aria-label="Git"/);
   assert.match(render({ kind: 'unknown', detail: 'git status failed (128)' }), /git status failed \(128\)/);
+});
+
+test('the worktree a poll reads git for is the stored selection of a focused window, resolved to a registry id', () => {
+  const worktrees = [
+    { id: 'w1', path: '/repos/scratch' },
+    { id: 'w2', path: '/repos/other' },
+  ];
+  const stored = (worktreePath: string) => ({ worktreePath, sessionId: null });
+  assert.equal(focusedSelectionId(true, stored('/repos/other'), worktrees), 'w2');
+  assert.equal(focusedSelectionId(true, stored('/repos/scratch'), worktrees), 'w1');
+  assert.equal(focusedSelectionId(false, stored('/repos/other'), worktrees), null);
+  assert.equal(focusedSelectionId(true, null, worktrees), null);
+  assert.equal(focusedSelectionId(false, null, worktrees), null);
+  assert.equal(focusedSelectionId(true, stored('/repos/unknown'), worktrees), null);
+  assert.equal(focusedSelectionId(true, stored('/repos/scratch'), []), null);
+  assert.equal(worktreeIdAt('/repos/other', worktrees), 'w2');
+  assert.equal(worktreeIdAt('/repos/unknown', worktrees), null);
+});
+
+test('main gives the gate provider the selection of the focused window, read from its own state and registry', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.match(
+    main,
+    /new GateProvider\(\{[\s\S]*?selectedWorktreeId: \(\) =>\n {6}focusedSelectionId\(\n {8}currentWindow\(\)\?\.isFocused\(\) \?\? false,\n {8}appState\.state\(\)\.selection,\n {8}projects\.views\(\)\.flatMap\(\(project\) => project\.worktrees\),\n {6}\),/,
+  );
 });

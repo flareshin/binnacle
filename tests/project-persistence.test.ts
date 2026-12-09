@@ -6,6 +6,7 @@ import test from 'node:test';
 import { folderPresence, type GitCommandName, type GitResult } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore, parseProjectRoots } from '../src/main/projectStore.ts';
+import { BARE_REPOSITORY_ERROR } from '../src/shared/ipc.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
 
 function tempDir(t: test.TestContext): string {
@@ -241,4 +242,25 @@ test('a listing with no worktree entry gives the project no rows', async () => {
   const added = await new ProjectRegistry(folderPresence).addFromFolder('/repos/empty', git);
   assert.equal(added.ok, true);
   if (added.ok) assert.deepEqual(added.project.worktrees, []);
+});
+
+test('real git: a bare repository is refused with its own text, a folder inside it too, and one of its worktree folders is added', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const source = box.initRepo('source');
+  const bare = path.join(box.dir, 'web-app.git');
+  box.fixtureGit(box.dir, 'clone', '-q', '--bare', source, bare);
+  const linked = path.join(box.dir, 'web-app-main');
+  box.fixtureGit(bare, 'worktree', 'add', '-q', linked, 'main');
+  const plain = path.join(box.dir, 'plain');
+  mkdirSync(plain);
+
+  const registry = new ProjectRegistry(folderPresence);
+  assert.deepEqual(await registry.addFromFolder(bare, box.git), { ok: false, error: BARE_REPOSITORY_ERROR });
+  assert.deepEqual(await registry.addFromFolder(path.join(bare, 'refs'), box.git), { ok: false, error: BARE_REPOSITORY_ERROR });
+  assert.deepEqual(await registry.addFromFolder(plain, box.git), { ok: false, error: 'Not a git repository', detail: plain });
+  assert.deepEqual(await registry.addFromFolder(path.join(source, '.git'), box.git), { ok: false, error: 'Not a git repository', detail: path.join(source, '.git') });
+  assert.equal(registry.views().length, 0);
+  const added = await registry.addFromFolder(linked, box.git);
+  assert.ok(added.ok);
 });

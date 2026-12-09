@@ -262,7 +262,9 @@ export interface AppMetrics {
   agents: AgentMemory;
 }
 
-export type AddProjectError = 'Not a git repository' | 'Already added' | 'Cancelled' | 'Git failed';
+export const BARE_REPOSITORY_ERROR = 'This is a bare repository. Add one of its worktree folders instead.';
+
+export type AddProjectError = 'Not a git repository' | typeof BARE_REPOSITORY_ERROR | 'Already added' | 'Cancelled' | 'Git failed';
 
 export type AddProjectResult = { ok: true; project: ProjectView } | { ok: false; error: AddProjectError; detail?: string; projectId?: string };
 

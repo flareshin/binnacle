@@ -12,7 +12,7 @@ const { NewSessionMenu } = await importTsx<{ NewSessionMenu: FunctionComponent<R
 const { GatePanel } = await importTsx<{ GatePanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/GatePanel.tsx');
 const { DeliveryPanel } = await importTsx<{ DeliveryPanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/DeliveryPanel.tsx');
 const { ArtifactsView } = await importTsx<{ ArtifactsView: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/ArtifactsPanel.tsx');
-const { goneFolderOf, newSessionRefusal } = await import('../src/renderer/state/viewModel.ts');
+const { capReachedText, goneFolderOf, newSessionRefusal, shortcutRefusalNote } = await import('../src/renderer/state/viewModel.ts');
 const { focusAfterTabsChanged } = await import('../src/renderer/state/tabFocus.ts');
 
 const ignore = () => {};
@@ -60,8 +60,23 @@ test('one refusal decides the +, the empty-state buttons and the shortcuts: a go
   assert.equal(newSessionRefusal(8, 8, true), 'The folder is not there');
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
   assert.match(area, /const refusal = newSessionRefusal\(running, props\.sessionCap, props\.goneFolder !== null\);/);
-  assert.match(area, /if \(worktreeSelected && refusal === null\) create\(kind\);/);
+  assert.match(area, /if \(!worktreeSelected\) return;\n\s+if \(refusal === null\) \{\n\s+create\(kind\);\n\s+return;\n\s+\}\n\s+const note = shortcutRefusalNote\(running, props\.sessionCap, props\.goneFolder !== null\);\n\s+if \(note !== null\) props\.onStartRefused\(note\);/);
   assert.match(area, /<SessionEmptyState [^\n]*canCreate=\{refusal === null\} refusedReason=\{refusal \?\? ''\}/);
+});
+
+test('a start command at the session cap says why through the session error line, with the cap taken from the one cap value', () => {
+  assert.equal(capReachedText(8), '8 sessions are running, the most binnacle starts. Close a tab to start another.');
+  assert.equal(capReachedText(5), '5 sessions are running, the most binnacle starts. Close a tab to start another.');
+  assert.equal(shortcutRefusalNote(8, 8, false), capReachedText(8));
+  assert.equal(shortcutRefusalNote(9, 8, false), capReachedText(8));
+  assert.equal(shortcutRefusalNote(7, 8, false), null);
+  assert.equal(shortcutRefusalNote(8, 8, true), null);
+  const html = tabBar({ tabs: [TAB], activeSessionId: 's1', refusedReason: '8/8 running', createError: capReachedText(8) });
+  assert.match(html, /<div class="session-error"><p class="inline-error" role="alert">8 sessions are running, the most binnacle starts\. Close a tab to start another\.<\/p><button type="button" class="icon-btn" aria-label="Dismiss error"/);
+  assert.match(html, /<span class="cap-tag">8\/8 running<\/span>/);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /sessionCap=\{snapshot\?\.sessionCap \?\? 0\}/);
+  assert.match(app, /onStartRefused=\{setCreateError\}/);
 });
 
 test('when the last tab closes, focus goes to the first enabled empty-state button, found next to the tab bar', () => {

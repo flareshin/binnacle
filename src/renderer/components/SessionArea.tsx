@@ -5,7 +5,7 @@ import type { DraftNote } from '../state/diffNote.ts';
 import type { EditorChoice, Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { sessionPanelId, sessionTabId, spawnSize, type TerminalSize } from '../state/sessionList.ts';
-import { isLiveSession, newSessionRefusal, pendingConfirmationNote, refusalNextStep, resumeOffered, type GoneFolder, type PendingConfirmations } from '../state/viewModel.ts';
+import { isLiveSession, newSessionRefusal, pendingConfirmationNote, refusalNextStep, resumeOffered, shortcutRefusalNote, type GoneFolder, type PendingConfirmations } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { terminalAppearance } from '../terminal/appearance.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
@@ -49,6 +49,7 @@ interface SessionAreaProps {
   onOpenConfirmation: () => void;
   onStartAgain: (sessionId: string, kind: SessionKind, size: TerminalSize) => void;
   onDismissError: () => void;
+  onStartRefused: (note: string) => void;
 }
 
 export function SessionArea(props: SessionAreaProps) {
@@ -72,7 +73,13 @@ export function SessionArea(props: SessionAreaProps) {
     props.onStartAgain(session.id, session.kind, spawnSize(measured));
   };
   const createFromShortcut = useEffectEvent((kind: SessionKind) => {
-    if (worktreeSelected && refusal === null) create(kind);
+    if (!worktreeSelected) return;
+    if (refusal === null) {
+      create(kind);
+      return;
+    }
+    const note = shortcutRefusalNote(running, props.sessionCap, props.goneFolder !== null);
+    if (note !== null) props.onStartRefused(note);
   });
   useEffect(() => {
     if (props.newSessionSignal > 0) createFromShortcut('terminal');
