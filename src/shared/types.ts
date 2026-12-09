@@ -5,7 +5,7 @@ export const GATE_BADGES = [
   'ungated',
   'NEEDS_FIXES',
   'needs approval',
-  'signed approved',
+  'approval recorded',
   'auto-merge PASS*',
   'push-ready*',
   'not ready',

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { AddProjectResult, ProjectView, WorktreeView } from '../shared/ipc.ts';
-import { isCommitId, isFolderGone, type FolderPresence, type GitRunner } from './git.ts';
+import { isCommitId, isFolderGone, type FolderPresence, type GitResult, type GitRunner } from './git.ts';
 import { fullBaseRef } from './worktreeOps.ts';
 import { parseWorktreePorcelain } from './worktrees.ts';
 
@@ -30,14 +30,22 @@ export class ProjectRegistry {
   async addFromFolder(folder: string, git: GitRunner): Promise<AddProjectResult> {
     const toplevel = await git('showToplevel', folder);
     if (!toplevel.ok) return { ok: false, error: NOT_A_REPOSITORY, detail: folder };
-    const root = toplevel.stdout.trim();
+    const listedThere = await git('worktreeList', toplevel.stdout.trim());
+    const root = await this.#mainCheckoutOf(toplevel.stdout.trim(), listedThere, git);
     const existing = this.#projects.find((project) => project.root === root);
     if (existing) return { ok: false, error: 'Already added', detail: root, projectId: existing.id };
 
-    const listed = await this.#listWorktrees(root, git);
+    const listed = await this.#worktreesFrom(listedThere, root, git);
     if (!listed.ok) return { ok: false, error: 'Git failed', detail: root };
     const project = this.#push(root, listed.worktrees, null);
     return { ok: true, project: structuredClone(project) };
+  }
+
+  async #mainCheckoutOf(toplevel: string, listedThere: GitResult, git: GitRunner): Promise<string> {
+    const first = firstWorktreeIn(listedThere);
+    if (first === null || first === toplevel) return toplevel;
+    const firstToplevel = await git('showToplevel', first);
+    return firstToplevel.ok && firstToplevel.stdout.trim() === first ? first : toplevel;
   }
 
   async restore(root: string, git: GitRunner): Promise<ProjectView> {
@@ -109,7 +117,10 @@ export class ProjectRegistry {
   }
 
   async #listWorktrees(root: string, git: GitRunner, knownAfterRead: () => readonly WorktreeView[] = () => []): Promise<ListedWorktrees> {
-    const listed = await git('worktreeList', root);
+    return this.#worktreesFrom(await git('worktreeList', root), root, git, knownAfterRead);
+  }
+
+  async #worktreesFrom(listed: GitResult, root: string, git: GitRunner, knownAfterRead: () => readonly WorktreeView[] = () => []): Promise<ListedWorktrees> {
     if (!listed.ok) return { ok: false, error: isFolderGone(listed) ? listed.stderr : 'Git failed' };
     const known = knownAfterRead();
     const worktrees = parseWorktreePorcelain(listed.stdout)
@@ -149,4 +160,8 @@ export class ProjectRegistry {
   #newId(prefix: string): string {
     return `${prefix}${this.#nextId++}`;
   }
+}
+
+function firstWorktreeIn(listed: GitResult): string | null {
+  return listed.ok ? (parseWorktreePorcelain(listed.stdout)[0]?.path ?? null) : null;
 }

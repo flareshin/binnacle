@@ -40,7 +40,7 @@ export function deliveryStages(view: GateView | null): StageStrip {
   const read: Array<Omit<DeliveryStage, 'isCurrent'>> = [
     { name: 'Tests', status: view.show.testsRecorded ? 'done' : 'todo', detail: view.show.testsRecorded ? 'recorded' : 'none recorded' },
     { name: 'Review', status: chain === null ? 'todo' : chain.verdict === 'PASS' ? 'done' : 'failed', detail: chain?.verdict ?? 'no review' },
-    { name: 'Approval', status: chain?.approved ? 'done' : 'todo', detail: chain?.approved ? 'signed approved' : chain && awaitsApproval(chain) ? 'waits for you' : 'not approved' },
+    { name: 'Approval', status: chain?.approved ? 'done' : 'todo', detail: chain?.approved ? 'approval recorded' : chain && awaitsApproval(chain) ? 'waits for you' : 'not approved' },
     { name: 'Push check', status: view.check.ok ? 'done' : 'todo', detail: view.check.ok ? 'push-ready' : 'not ready', readinessOnly: view.check.ok },
   ];
   const currentIndex = read.findIndex((stage) => stage.status !== 'done');

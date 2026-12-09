@@ -100,12 +100,12 @@ test('a PASS, unapproved chain joined by root_run_id needs approval and enters t
   assert.equal(show.kind === 'read' ? show.testsRecorded : null, true);
 });
 
-test('an approved chain is signed approved and leaves the queue', async (t) => {
+test('an approved chain is approval recorded and leaves the queue', async (t) => {
   const { keel, provider, view } = harness(t);
   keel.replyToCheck({ exit: 0, stdout: checkJson({ root_run_id: ROOT }) });
   keel.replyToShow({ exit: 0, stdout: showJson([chainJson({ approved: true })]) }, ROOT);
   await provider.refreshAll('test');
-  assert.equal(gateBadge(view()), 'signed approved');
+  assert.equal(gateBadge(view()), 'approval recorded');
   assert.deepEqual(provider.snapshot().queue, []);
 });
 

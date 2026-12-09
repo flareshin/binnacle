@@ -70,7 +70,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
     - `ungated`: the repo is not in the registry;
     - `NEEDS_FIXES`: the latest review asks for fixes;
     - `needs approval`: the review passed and the owner has not approved yet. This worktree's chain is in the approval queue;
-    - `signed approved`: `show` reports an approval for the chain (the level labelled signed, rule 4; keel no longer signs it);
+    - `approval recorded`: `show` reports an approval for the chain (the approval level, rule 4; keel does not sign it);
     - `auto-merge PASS*`: the review passed in an auto_merge repo. It does not enter the approval queue. Until the `show` prerequisite lands, a repo whose registry row changed since binnacle first saw it is treated as not auto_merge: its chains stay in the queue, its badge stays `needs approval`, and a `registry !` mark shows in the sidebar and the panel. An agent's registry edit never changes a badge to `auto-merge PASS*`;
     - `push-ready*`: `check` says ready, push readiness only;
     - `not ready`: none of the above.
@@ -123,11 +123,11 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 - `Show in Finder` under an open file shows it in Finder. binnacle never opens the file: an agent-written `.command`, `.sh`, `.app` or `.terminal` would run.
 
 ### 5. Gate panel (right): the selected worktree
-The right panel has two tabs above its title, **Gate** and **Delivery** (§5a). A notice that points at the gate switches back to Gate.
+The right panel has three tabs above its title, **Gate**, **Delivery** (§5a) and **Artifacts**. A notice that points at the gate switches back to Gate.
 
 Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **Header:** the risk class, and whether the repo is gated (`gated yes`). An unregistered repo shows "ungated: this repo is not in keel's registry" and no evidence rows.
-- **Signed:** `signed approved` (key glyph), from `show`. Without it the row reads `signed not approved` in plain text, with no glyph.
+- **Approval:** `approval recorded` (key glyph), from `show`. Without it the row reads `no approval recorded` in plain text, with no glyph.
 - **keel's judgment:** the review verdict, chain id and number of links; whether tests evidence exists (`tests recorded` or `tests none`).
 - **Unverified:** the review score, finding counts and test counts, with the "unverified" mark.
 - **Why not ready:** the reasons from `keel evidence check`.
@@ -238,7 +238,7 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 2. **An agent terminal is never a shell, and a shell tab is never the place to approve.** An agent terminal runs `claude` directly and never shows a shell prompt, even after it ends. A shell tab is a separate kind the owner opens by name; it looks different (`$` on its tab, the label `Shell N`) and says that keel does not check it. The approval window still tells the owner to type `keel approve` in macOS Terminal: the renderer draws the shell tab and can send keys to it, so a shell tab is not an owner-only place.
 3. **Badges, the approval queue and the panel are display-only.** Nothing may look like a basis for approving. The app uses no `✓` and no success green on gate data, the registry or the data directories; in a diff, green and red bands mark added and deleted lines and say nothing about approval. Green marks only a state of this machine that binnacle measured itself (a passing keel setup check), never a claim about work.
 4. **Three trust levels look different**, and none of them may look like proof, since the renderer is untrusted. None uses success green.
-   - keel reports signed: only `approved` from `show`. A neutral outline, a key glyph and the words "signed approved". Its absence is plain text, "signed not approved", with no glyph.
+   - keel reports an approval: only `approved` from `show`. A neutral outline, a key glyph and the words "approval recorded". Its absence is plain text, "no approval recorded", with no glyph.
    - keel's judgment: the verdict, readiness, `ungated`, `unknown` and denies. Plain text; color only for problems and owner action (`NEEDS_FIXES` rose, `needs approval` amber, `unknown` and `ungated` gray).
    - unverified: scores and counts, and the Git section (branch names and commit subjects are written by whoever committed). Muted italic with the word "unverified", still at least 4.5:1 contrast.
 5. **Blocked cards and permission cards are never confusable,** even in grayscale. A blocked card has a heavy border, a shield glyph, the header "BLOCKED BY KEEL · read-only" and no buttons. A permission card has a light border and three buttons.

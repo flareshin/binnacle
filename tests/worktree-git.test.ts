@@ -144,7 +144,7 @@ test('an existing branch, an existing folder and an unlisted base are refused', 
   t.after(box.cleanup);
   const repo = box.initRepo('web-app');
   box.fixtureGit(repo, 'branch', 'taken');
-  assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'taken' }), { ok: false, error: 'Branch exists' });
+  assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'taken' }), { ok: false, error: 'Branch exists: taken' });
   mkdirSync(worktreeFolder(repo, 'fresh'));
   assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'main', branch: 'fresh' }), { ok: false, error: 'Folder exists' });
   assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'nope', branch: 'other' }), { ok: false, error: 'Unknown base branch' });

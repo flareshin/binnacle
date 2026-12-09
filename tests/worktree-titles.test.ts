@@ -47,7 +47,7 @@ test('a session title is shown as one line without control, invisible or directi
 });
 
 test('a session title cannot carry the marks binnacle uses for signed, waiting, failed and working states', () => {
-  assert.equal(shownTitle('\u26BF signed approved \u25CF\u25B2\u25CC'), 'signed approved');
+  assert.equal(shownTitle('\u26BF approval recorded \u25CF\u25B2\u25CC'), 'approval recorded');
 });
 
 test('a session title cannot carry the unseen mark either', () => {

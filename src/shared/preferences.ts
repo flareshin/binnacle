@@ -14,7 +14,7 @@ export interface Preferences {
 export const EDITOR_APP_NAMES = { vscode: 'Visual Studio Code', cursor: 'Cursor', xcode: 'Xcode' } as const;
 export type Editor = keyof typeof EDITOR_APP_NAMES;
 export type EditorChoice = Editor | 'none';
-export const EDITOR_CHOICES: readonly EditorChoice[] = ['none', 'vscode', 'cursor', 'xcode'];
+export const EDITOR_CHOICES: readonly EditorChoice[] = ['none', ...(Object.keys(EDITOR_APP_NAMES) as Editor[])];
 export const NO_EDITOR_LABEL = 'None';
 
 export function isEditorChoice(value: unknown): value is EditorChoice {

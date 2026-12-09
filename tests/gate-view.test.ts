@@ -34,7 +34,7 @@ test('unknown check wins over every other field, then ungated', () => {
 test('the badge follows the SCREENS order for gated repos', () => {
   assert.equal(gateBadge(view(READY, chain({ verdict: 'NEEDS_FIXES' }))), 'NEEDS_FIXES');
   assert.equal(gateBadge(view(NOT_READY, chain())), 'needs approval');
-  assert.equal(gateBadge(view(READY, chain({ approved: true }))), 'signed approved');
+  assert.equal(gateBadge(view(READY, chain({ approved: true }))), 'approval recorded');
   assert.equal(gateBadge(view(READY)), 'push-ready*');
   assert.equal(gateBadge(view(NOT_READY)), 'not ready');
 });

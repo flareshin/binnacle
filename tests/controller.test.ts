@@ -1142,7 +1142,7 @@ test('opening a worktree runs the fixed open command on the path main holds, and
   assert.deepEqual(openedInMacOs.at(-1), ['/usr/bin/open', '-a', 'Cursor', worktree.path]);
   openedInMacOs.length = 2;
   macOsOpen.exitCode = 1;
-  assert.deepEqual(await controller.openWorktree(worktree.id, 'editor'), { ok: false, error: 'macOS could not open the editor chosen in Settings. Check that it is installed.' });
+  assert.deepEqual(await controller.openWorktree(worktree.id, 'editor'), { ok: false, error: 'macOS could not open Cursor, the editor chosen in Settings. Check that it is installed.' });
   macOsOpen.exitCode = 0;
   openedInMacOs.length = 2;
   assert.deepEqual(await controller.openWorktree('w999', 'terminal'), { ok: false, error: 'Unknown worktree' });

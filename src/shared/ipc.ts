@@ -285,7 +285,7 @@ export type WorktreeOpener = (typeof WORKTREE_OPENERS)[number];
 export const WORKTREE_OPENER_LABELS: Record<Exclude<WorktreeOpener, 'editor'>, string> = { terminal: 'Open in Terminal', finder: 'Show in Finder' };
 
 export function worktreeOpenerLinks(editor: EditorChoice): Array<{ opener: WorktreeOpener; label: string }> {
-  const fixed = (['terminal', 'finder'] as const).map((opener) => ({ opener, label: WORKTREE_OPENER_LABELS[opener] }));
+  const fixed = WORKTREE_OPENERS.filter((opener) => opener !== 'editor').map((opener) => ({ opener, label: WORKTREE_OPENER_LABELS[opener] }));
   return editor === 'none' ? fixed : [...fixed, { opener: 'editor', label: `Open in ${editorLabel(editor)}` }];
 }
 

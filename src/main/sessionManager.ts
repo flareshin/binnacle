@@ -176,6 +176,7 @@ export class SessionManager {
   resume(request: ResumeSessionRequest): CreateSessionResult {
     const session = this.#resumableSession(request.sessionId, 'terminal');
     if (typeof session === 'string') return { ok: false, error: session };
+    session.activity = new ActivityEstimate();
     this.#setState(request.sessionId, session, { phase: 'starting' });
     this.#spawnTerminal(session, request, ['--resume', request.sessionId]);
     if (!session.pty) {

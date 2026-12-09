@@ -70,7 +70,7 @@ export async function createWorktree(git: GitRunner, exists: PathExists, request
   const listed = await listBaseBranches(git, root);
   if (!listed.ok) return listed;
   if (!listed.bases.includes(base)) return { ok: false, error: 'Unknown base branch' };
-  if ((await git('branchExists', root, { branch })).ok) return { ok: false, error: 'Branch exists' };
+  if ((await git('branchExists', root, { branch })).ok) return { ok: false, error: `Branch exists: ${branch}` };
   if (exists(folder)) return { ok: false, error: 'Folder exists' };
 
   const baseRef = fullBaseRef(listed.source, base);

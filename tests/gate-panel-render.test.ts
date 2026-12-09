@@ -26,13 +26,13 @@ function render(view: GateView): string {
 
 test('while keel is being read the rendered gate panel shows checking… in place of the signed, review and tests values', () => {
   const checking = render(gatedView(true));
-  assert.doesNotMatch(checking, /signed approved/);
+  assert.doesNotMatch(checking, /approval recorded/);
   assert.doesNotMatch(checking, />PASS</);
   assert.doesNotMatch(checking, />recorded</);
   assert.ok((checking.match(/checking…/g) ?? []).length >= 4, checking);
 
   const settled = render(gatedView(false));
-  assert.match(settled, /signed approved/);
+  assert.match(settled, /approval recorded/);
   assert.match(settled, />PASS</);
   assert.match(settled, />recorded</);
   assert.doesNotMatch(settled, /checking…/);
@@ -80,4 +80,15 @@ test('the signed group and the chain row carry their glossary meaning', () => {
   const html = render(gatedView(false));
   assert.match(html, /aria-label="Owner approval" data-tip="An approval of a passed review chain, which keel records without a signature"/);
   assert.match(html, /data-tip="The id of the review chain: one code review and its follow-up re-reviews"[^>]*><span class="gp-label">chain</);
+});
+
+test('a chain without an approval reads no approval recorded, and an unread chain reads approval unknown with the reason', () => {
+  const view = gatedView(false);
+  const unapproved = render({ ...view, show: { kind: 'read', repo: 'owner/web-app', chain: { id: 'rv-1', repo: 'owner/web-app', verdict: 'PASS', headEvidenceId: 'review-1', approved: false }, testsRecorded: true } });
+  assert.match(unapproved, /<div class="gp-plain">no approval recorded<\/div>/);
+  assert.doesNotMatch(unapproved, /signed-approved/);
+
+  const unread = render({ ...view, show: { kind: 'unknown', detail: 'keel evidence show failed' } });
+  assert.match(unread, />approval<\/[a-z]+><[^>]+>unknown</);
+  assert.match(unread, /<div class="gp-detail">keel evidence show failed<\/div>/);
 });

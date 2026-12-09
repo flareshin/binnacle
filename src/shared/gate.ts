@@ -139,7 +139,7 @@ export function gateBadge(view: GateView): GateBadge | null {
   const chain = view.show.chain;
   if (chain?.verdict === 'NEEDS_FIXES') return 'NEEDS_FIXES';
   if (chain && awaitsApproval(chain)) return 'needs approval';
-  if (chain?.approved) return 'signed approved';
+  if (chain?.approved) return 'approval recorded';
   return check.ok ? 'push-ready*' : 'not ready';
 }
 

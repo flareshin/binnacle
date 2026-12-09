@@ -102,7 +102,7 @@ keel is optional. Without it every repository runs with the badge `ungated (keel
 
 | | |
 |---|---|
-| <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-gate-light.png"><img src="docs/images/feature-gate.png" alt="The gate panel for one worktree: risk, signed state, review verdict, chain, tests, an unverified score, why the branch is not ready and the recent denies" width="300"></picture> | **Gate panel.** Signed approval, keel's judgment and unverified values each look different; the score carries the word `unverified`. |
+| <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-gate-light.png"><img src="docs/images/feature-gate.png" alt="The gate panel for one worktree: risk, approval state, review verdict, chain, tests, an unverified score, why the branch is not ready and the recent denies" width="300"></picture> | **Gate panel.** A recorded approval, keel's judgment and unverified values each look different; the score carries the word `unverified`. |
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-artifacts-light.png"><img src="docs/images/feature-artifacts.png" alt="The Artifacts tab showing a markdown review report from the worktree, under its path, the unverified note and its type, size and date" width="300"></picture> | **Artifacts tab.** A report the agent wrote, read beside the session. It is marked unverified, and its markdown is drawn without HTML, links or images. |
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-session-light.png"><img src="docs/images/feature-session.png" alt="An agent terminal session above the diff drawer with one file expanded" width="420"></picture> | **Agent terminal over the diff.** The real `claude` CLI in a terminal tab, with the read-only diff against `origin/main` below it. |
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-cards-light.png"><img src="docs/images/feature-cards.png" alt="Chat cards: tool calls, a blocked card with a striped header and no buttons, a permission request with three equal buttons, and a question card with answer chips" width="420"></picture> | **Cards that say what happened.** A blocked card has no buttons. A permission request offers Allow once, Allow for this session and Deny. There is no "Always allow". |
@@ -129,7 +129,7 @@ Gate badges, under a worktree's name (an `ungated` badge that every worktree of 
 | `not ready` | keel says the branch is not ready to push; the Gate tab lists why |
 | `NEEDS_FIXES` | The latest review asks for fixes |
 | `needs approval` | The review passed and you have not approved it yet |
-| `signed approved` | keel reports an approval for this chain |
+| `approval recorded` | keel reports an approval for this chain |
 | `push-ready*` | keel says the branch is ready to push |
 | `unknown` | keel could not be read for this worktree |
 
@@ -141,7 +141,7 @@ With keel, a branch goes through these steps. The Delivery tab's Stages rows (Te
 
 1. **Tests** ran and keel recorded the run.
 2. **Review**: a separate agent reviews the change and gives `PASS` or `NEEDS_FIXES`. A review and its re-reviews form a **review chain**, named by an id such as `rv-2026…`.
-3. **Approval**: you approve a passed chain by typing `keel approve <id>` in Terminal.app yourself; keel refuses that command when an agent types it (it does not sign the approval, so this is a check of the command, not proof). A `PASS` is an agent's judgment; the approval is yours, which is why the two never look alike. The badge for it reads `signed approved`.
+3. **Approval**: you approve a passed chain by typing `keel approve <id>` in Terminal.app yourself; keel refuses that command when an agent types it (it does not sign the approval, so this is a check of the command, not proof). A `PASS` is an agent's judgment; the approval is yours, which is why the two never look alike. The badge for it reads `approval recorded`.
 4. **Push and merge**: keel's hooks let claude push once the review passed and tests ran, and merge once you also approved (a repository can drop the approval, or require it for pushes too).
 
 ## Install
@@ -173,7 +173,7 @@ In place of steps 2 and 3 you can clear the download mark yourself:
 xattr -dr com.apple.quarantine /Applications/binnacle.app
 ```
 
-On first run binnacle asks you once to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). The keel setup sheet follows only when keel is missing or one of its checks failed; with a healthy keel it stays in the app menu. Then add a project: any folder that is a git repository.
+On first run binnacle asks you to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). The keel setup sheet follows only when keel is missing or one of its checks failed; with a healthy keel it stays in the app menu. A packaged app asks once and remembers the answer; a build from source (`npm run dev`) asks at every launch, because it keeps no confirmation key. If your login shell sets `CLAUDE_CODE_PLUGIN_DIRS`, a second sheet asks about it, and no Chat or Agent Terminal starts until you confirm. Then add a project: any folder that is a git repository.
 
 ### Where data lives
 
@@ -234,7 +234,7 @@ From the app menu (`src/shared/menu.ts`, and `src/main/appMenu.ts` for tab selec
 | `⇧⌘G` | Toggle Side Panel |
 | `⌥⌘1`, `⌥⌘2`, `⌥⌘3` | Show Gate, Show Delivery, Show Artifacts |
 | `⇧⌘P` | Command Palette… |
-| `⌘F` | Find in Chat… |
+| `⌘F` | Find… (in a chat or a terminal tab) |
 | `⌘,` | Settings… |
 | `⌘0`, `⌘=`, `⌘-` | Actual Size, Zoom In, Zoom Out |
 
@@ -339,7 +339,7 @@ binnacle is ad-hoc signed and not notarized; there is no Apple Developer account
 binnacle itself does not. Its only own request is the update check, which carries no identifier. Your sessions run `claude`, which sends what claude always sends to Anthropic or your configured provider. See [What binnacle sends](#what-binnacle-sends).
 
 **What is keel, and do I need it?**
-[keel](https://github.com/flareshin/keel) is the review and approval harness binnacle reports on: it checks pushes and merges, records review chains and signs the owner's approvals. It is optional. Without it every repository runs as `ungated (keel not installed)`, except repositories listed in keel's registry, which get no session until keel is present. The keel sheet (app menu → keel Setup and Updates…) can install it in Terminal.app.
+[keel](https://github.com/flareshin/keel) is the review and approval harness binnacle reports on: it checks pushes and merges, records review chains and the owner's approvals (it does not sign them). It is optional. Without it every repository runs as `ungated (keel not installed)`, except repositories listed in keel's registry, which get no session until keel is present. The keel sheet (app menu → keel Setup and Updates…) can install it in Terminal.app.
 
 **Can an agent approve its own work through binnacle?**
 No. binnacle has no approve, push or merge function. The approval window only shows the command; you type it in Terminal.app. keel asks for no Touch ID. Run `keel evidence show --root <id>` there first for more certainty.

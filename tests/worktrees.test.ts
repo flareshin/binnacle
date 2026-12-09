@@ -131,3 +131,23 @@ test('with origin HEAD not set, or only the project folder checked out, no ances
   await new ProjectRegistry(() => 'folder').addFromFolder('/repos/web-app', alone.run);
   assert.deepEqual(alone.calls.map(([name]) => name), ['showToplevel', 'worktreeList']);
 });
+
+test('adding a folder keeps the toplevel as the project root when the first listed entry is a bare repository or the listing fails', async () => {
+  const bareFirst = fakeGit({ showToplevel: { ok: true, stdout: '/repos/web-app\n' }, worktreeList: { ok: true, stdout: `worktree /repos/bare.git\nbare\n\n${PORCELAIN}` } });
+  const added = await new ProjectRegistry(() => 'folder').addFromFolder('/repos/web-app', bareFirst.run);
+  assert.ok(added.ok);
+  assert.equal(added.project.root, '/repos/web-app');
+
+  const failing = fakeGit({ showToplevel: { ok: true, stdout: '/repos/web-app\n' }, worktreeList: { ok: false, code: 128, stderr: 'fatal' } });
+  assert.deepEqual(await new ProjectRegistry(() => 'folder').addFromFolder('/repos/web-app', failing.run), { ok: false, error: 'Git failed', detail: '/repos/web-app' });
+  assert.deepEqual(failing.calls, [['showToplevel', '/repos/web-app'], ['worktreeList', '/repos/web-app']]);
+
+  const gitDirFirst = `worktree /repos/store.git\nHEAD ${'a'.repeat(40)}\nbranch refs/heads/main\n`;
+  const separate = async (name: GitCommandName, cwd: string): Promise<GitResult> => {
+    if (name === 'showToplevel') return cwd === '/repos/work' ? { ok: true, stdout: '/repos/work\n' } : { ok: false, code: 128, stderr: 'fatal: this operation must be run in a work tree' };
+    return name === 'worktreeList' ? { ok: true, stdout: gitDirFirst } : { ok: false, code: 128, stderr: 'fatal' };
+  };
+  const apart = await new ProjectRegistry(() => 'folder').addFromFolder('/repos/work', separate);
+  assert.ok(apart.ok);
+  assert.equal(apart.project.root, '/repos/work');
+});

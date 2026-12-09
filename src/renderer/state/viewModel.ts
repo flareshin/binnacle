@@ -15,7 +15,7 @@ export const GATE_BADGE_CODES: Record<GateBadge, string> = {
   ungated: 'UG',
   NEEDS_FIXES: 'NF',
   'needs approval': 'NA',
-  'signed approved': 'SA',
+  'approval recorded': 'AR',
   'auto-merge PASS*': 'AM*',
   'push-ready*': 'PR*',
   'not ready': 'NR',

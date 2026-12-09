@@ -43,8 +43,10 @@ export interface QuitPrompt {
   detail: string;
 }
 
+export const TABS_AFTER_QUIT_TEXT = 'A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.';
+
 export function quitPrompt(sessions: number): QuitPrompt {
-  const detail = sessions === 1 ? '1 running session will stop. Its tab comes back ended and read-only at the next launch.' : `${sessions} running sessions will stop. Their tabs come back ended and read-only at the next launch.`;
+  const detail = `${sessions === 1 ? '1 running session' : `${sessions} running sessions`} will stop. ${TABS_AFTER_QUIT_TEXT}`;
   return { type: 'warning', buttons: ['Quit', 'Cancel'], defaultId: QUIT_RESPONSE, cancelId: CANCEL_RESPONSE, message: 'Quit binnacle?', detail };
 }
 

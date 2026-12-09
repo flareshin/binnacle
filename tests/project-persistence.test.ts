@@ -61,6 +61,41 @@ test('projects survive a restart through the store, and a vanished repo is kept 
   ]);
 });
 
+test('a linked worktree folder, or a folder inside one, adds the repository under its main checkout and is refused once that is added', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  const linked = path.join(box.dir, 'web-app-feat');
+  box.fixtureGit(repo, 'worktree', 'add', '-b', 'feat', linked);
+  mkdirSync(path.join(linked, 'src'));
+
+  const registry = new ProjectRegistry(folderPresence);
+  const added = await registry.addFromFolder(path.join(linked, 'src'), box.git);
+  assert.ok(added.ok);
+  assert.equal(added.project.root, repo);
+  assert.deepEqual(added.project.worktrees.map((worktree) => worktree.path), [repo, linked]);
+  assert.equal(registry.locate(added.project.worktrees[0]!.id)?.isMain, true);
+  assert.equal(registry.locate(added.project.worktrees[1]!.id)?.isMain, false);
+  assert.deepEqual(await registry.addFromFolder(linked, box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id });
+  assert.deepEqual(await registry.addFromFolder(repo, box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id });
+});
+
+test('a submodule checkout is added under its own folder, not the git directory git lists first, and re-reads without a problem', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const inner = box.initRepo('inner');
+  const outer = box.initRepo('outer');
+  box.fixtureGit(outer, '-c', 'protocol.file.allow=always', 'submodule', 'add', inner, 'inner');
+  const checkout = path.join(outer, 'inner');
+
+  const registry = new ProjectRegistry(folderPresence);
+  const added = await registry.addFromFolder(checkout, box.git);
+  assert.ok(added.ok);
+  assert.equal(added.project.root, checkout);
+  assert.equal(await registry.refresh(added.project.id, box.git), true);
+  assert.equal(registry.project(added.project.id)?.problem, null);
+});
+
 test('a re-read of a project whose folder went away keeps its worktrees and says the folder is not there', async (t) => {
   const box = gitSandbox();
   t.after(box.cleanup);

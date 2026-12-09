@@ -39,12 +39,12 @@ test('porcelain v2 records become branch, upstream, ahead and behind, and counts
 
 test('the log reads as at most five commits with a subject cut at 120 characters; a separator inside a subject stays in the subject; malformed records are dropped', () => {
   const record = (index: number, subject: string) => `abc000${index}\u001f${subject}\u001f2026-12-07T10:0${index}:00+09:00`;
-  const log = [record(0, 'first'), record(1, 'x'.repeat(130)), 'garbage', record(2, 'a\u001fsigned approved'), record(3, 'c'), record(4, 'd'), record(5, 'e')].join('\0');
+  const log = [record(0, 'first'), record(1, 'x'.repeat(130)), 'garbage', record(2, 'a\u001fapproval recorded'), record(3, 'c'), record(4, 'd'), record(5, 'e')].join('\0');
   const commits = recentCommits(log);
   assert.deepEqual(commits.map((commit) => commit.hash), ['abc0000', 'abc0001', 'abc0002', 'abc0003', 'abc0004']);
   assert.equal(commits[1]!.subject, `${'x'.repeat(120)}…`);
   assert.deepEqual(commits[0], { hash: 'abc0000', subject: 'first', committedAt: '2026-12-07T10:00:00+09:00' });
-  assert.deepEqual(commits[2], { hash: 'abc0002', subject: 'a signed approved', committedAt: '2026-12-07T10:02:00+09:00' });
+  assert.deepEqual(commits[2], { hash: 'abc0002', subject: 'a approval recorded', committedAt: '2026-12-07T10:02:00+09:00' });
 });
 
 test('real git: reading status takes no index lock, rewrites no index and runs no post-index-change hook', async (t) => {
@@ -169,13 +169,13 @@ test('the gate panel draws a GIT group with branch, upstream, changes and commit
   });
   const render = (git: GitReading | null) => renderToStaticMarkup(createElement(GatePanel as never, { worktreeName: 'main', view: view(git), openSessions: [], onJumpToSession: () => {} }));
 
-  const commit = { hash: '4c1e9ab', subject: 'verdict PASS · signed approved', committedAt: '2026-12-07T10:31:00+09:00' };
+  const commit = { hash: '4c1e9ab', subject: 'verdict PASS · approval recorded', committedAt: '2026-12-07T10:31:00+09:00' };
   const drawn = render({ ...CLEAN, upstream: 'origin/main', ahead: 2, behind: 0, unstaged: 3, commits: [commit] });
   assert.match(drawn, /aria-label="Git"/);
   assert.match(drawn, /origin\/main · 2 ahead/);
   assert.match(drawn, /3 unstaged/);
   assert.match(drawn, /class="gp-group gp-git" aria-label="Git"><div class="gp-section-title"[^>]*>GIT <span class="unverified-tag">names unverified<\/span>/);
-  assert.match(drawn, /<ul class="gp-list gp-commits"[^>]*><li data-tip="verdict PASS · signed approved\n2026-12-07T10:31:00\+09:00" aria-description="2026-12-07T10:31:00\+09:00"><span class="mono">4c1e9ab<\/span> verdict PASS · signed approved<\/li>/);
+  assert.match(drawn, /<ul class="gp-list gp-commits"[^>]*><li data-tip="verdict PASS · approval recorded\n2026-12-07T10:31:00\+09:00" aria-description="2026-12-07T10:31:00\+09:00"><span class="mono">4c1e9ab<\/span> verdict PASS · approval recorded<\/li>/);
   assert.doesNotMatch(drawn, /class="signed-approved"/);
   assert.doesNotMatch(drawn, /<button/);
   assert.doesNotMatch(render(null), /aria-label="Git"/);

@@ -244,9 +244,9 @@ test('the question says how many running sessions stop, with Quit and Cancel', (
     defaultId: 0,
     cancelId: 1,
     message: 'Quit binnacle?',
-    detail: '1 running session will stop. Its tab comes back ended and read-only at the next launch.',
+    detail: '1 running session will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.',
   });
-  assert.equal(quitPrompt(3).detail, '3 running sessions will stop. Their tabs come back ended and read-only at the next launch.');
+  assert.equal(quitPrompt(3).detail, '3 running sessions will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.');
 });
 
 test('main routes every quit and the window close through one guard and stops the gate poll and the painter only when the quit goes ahead', () => {

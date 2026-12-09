@@ -46,13 +46,14 @@ test('a NEEDS_FIXES review is the current stage and reads failed, never next', (
   assert.ok(strip.kind === 'stages');
   const review = strip.stages[1]!;
   assert.deepEqual([review.status, review.isCurrent, stageWord(review), review.detail], ['failed', true, 'failed', 'NEEDS_FIXES']);
+  assert.equal(strip.stages[2]!.detail, 'not approved');
 });
 
 test('when every stage is done no stage is current', () => {
   const strip = deliveryStages(gate({ ok: true, testsRecorded: true, chain: chain('PASS', true) }));
   assert.ok(strip.kind === 'stages');
   assert.deepEqual(strip.stages.map((stage) => [stage.status, stage.isCurrent]), Array(4).fill(['done', false]));
-  assert.equal(strip.stages[2]!.detail, 'signed approved');
+  assert.equal(strip.stages[2]!.detail, 'approval recorded');
   assert.deepEqual(
     strip.stages.map((stage) => stage.readinessOnly === true),
     [false, false, false, true],

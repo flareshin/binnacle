@@ -126,7 +126,7 @@ function EvidenceRows({ view }: { view: GateView }) {
   if (show.kind !== 'read') {
     return (
       <div className="gp-group">
-        <Row label="signed" value="unknown" />
+        <Row label="approval" value="unknown" />
         <Row label="review" value="unknown" />
         {show.kind === 'unknown' && <div className="gp-detail">{show.detail}</div>}
       </div>
@@ -162,11 +162,11 @@ function SignedRow({ chain }: { chain: ChainReading | null }) {
   if (chain?.approved) {
     return (
       <div className="signed-approved">
-        <span aria-hidden="true">⚿</span> signed approved
+        <span aria-hidden="true">⚿</span> approval recorded
       </div>
     );
   }
-  return <div className="gp-plain">signed not approved</div>;
+  return <div className="gp-plain">no approval recorded</div>;
 }
 
 function WhyNotReady({ reasons }: { reasons: ReadinessReason[] }) {

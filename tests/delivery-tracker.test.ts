@@ -45,7 +45,7 @@ test('a todo with an unknown status or no text is dropped, and the list is cut a
 });
 
 test('plan text is cut to one line of at most 80 characters without control characters or state marks', () => {
-  const [step] = tracked(toolCall('t1', 'TodoWrite', { todos: [{ content: `● ⚿ signed approved\n‮${'x'.repeat(200)}`, status: 'pending' }] })).view().plan;
+  const [step] = tracked(toolCall('t1', 'TodoWrite', { todos: [{ content: `● ⚿ approval recorded\n‮${'x'.repeat(200)}`, status: 'pending' }] })).view().plan;
   assert.doesNotMatch(step!.text, /[●⚿\n‮]/u);
   assert.equal([...step!.text].length, 80);
 });
@@ -108,9 +108,9 @@ test('an agent row takes its model from a message of its own subagent thread, an
     subagentMessage(null, 'claude-fable-5-2'),
     subagentMessage('toolu_unknown', 'claude-haiku-5-5'),
     subagentMessage('toolu_spawn_2', 42),
-    subagentMessage('toolu_spawn_1', 'claude-opus-5-5\n● signed approved'),
+    subagentMessage('toolu_spawn_1', 'claude-opus-5-5\n● approval recorded'),
   );
-  assert.deepEqual(tracker.view().agents.map((agent) => [agent.taskId, agent.model]), [['a1', 'claude-opus-5-5 signed approved'], ['a2', null], ['a3', null]]);
+  assert.deepEqual(tracker.view().agents.map((agent) => [agent.taskId, agent.model]), [['a1', 'claude-opus-5-5 approval recorded'], ['a2', null], ['a3', null]]);
 });
 
 test('an agent row takes its model from the resolvedModel of its spawn call\'s result, as a live session reports it', () => {

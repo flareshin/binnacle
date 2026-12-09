@@ -19,7 +19,7 @@ test('the badge list is exactly the SCREENS list in its order', () => {
     'ungated',
     'NEEDS_FIXES',
     'needs approval',
-    'signed approved',
+    'approval recorded',
     'auto-merge PASS*',
     'push-ready*',
     'not ready',
@@ -31,6 +31,7 @@ test('the badge list is exactly the SCREENS list in its order', () => {
 
 test('every rail code is letters, with the asterisk of its badge, and no two badges share one; an ungated worktree reads UG, never a bare dash placeholder', () => {
   assert.equal(GATE_BADGE_CODES.ungated, 'UG');
+  assert.equal(GATE_BADGE_CODES['approval recorded'], 'AR');
   for (const badge of GATE_BADGES) {
     if (badge === 'unknown') continue;
     assert.match(GATE_BADGE_CODES[badge], /^[A-Z]{2,3}\*?$/, badge);

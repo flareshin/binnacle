@@ -112,6 +112,20 @@ test('a restored terminal resumes with claude --resume for its id at the measure
   assert.deepEqual(view(RESTORED_ID)?.state, { phase: 'starting' });
 });
 
+test('a resumed terminal counts as not typed into until the owner types into the new run', () => {
+  const { manager, ptys, terminal } = harness();
+  const created = manager.create(terminal);
+  assert.ok(created.ok);
+  const id = created.session.id;
+  manager.write(id, 'y');
+  assert.equal(manager.ownerTypedInto(id), true);
+  ptys[0]!.exit(0);
+  assert.equal(manager.resume({ ...terminal, sessionId: id }).ok, true);
+  assert.equal(manager.ownerTypedInto(id), false);
+  manager.write(id, 'y');
+  assert.equal(manager.ownerTypedInto(id), true);
+});
+
 test('a terminal that exited can be resumed in its own tab, and a running one cannot', () => {
   const { manager, ptys, terminal, view } = harness();
   const created = manager.create(terminal);
