@@ -473,6 +473,7 @@ export function App({ api }: { api: BinnacleApi }) {
 
   const removeProject = useCallback(
     async (project: ProjectView) => {
+      setAddProjectError(null);
       setSheet(null);
       setOwnCollapsedRoots((own) => own?.filter((root) => root !== project.root) ?? null);
       await api.removeProject(project.id);

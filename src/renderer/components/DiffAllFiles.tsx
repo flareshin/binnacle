@@ -57,7 +57,7 @@ const SECTION_SELECTOR = '.diff-section';
 const PLACEHOLDER_SELECTOR = '.diff-section-placeholder';
 const TOGGLE_SELECTOR = '.diff-section-toggle';
 const FOLDED_CLASS = 'folded';
-const PATH_SEPARATOR = '\0';
+const KEY_SEPARATOR = '\0';
 
 const FOLD_ALL_TEXT = {
   fold: { label: 'Fold all', tip: 'Fold every shown file to its header.' },
@@ -76,8 +76,8 @@ export function FoldAllControl({ files, folds, onFoldAll }: { files: readonly Di
 
 export function DiffAllFiles({ api, worktreeId, summary, files, folds, wrapped, finderNote, onFold, onShowInFinder, ref }: DiffAllFilesProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const orderKey = files.map(listedFileKey).join(PATH_SEPARATOR);
-  const order = useMemo(() => (orderKey === '' ? [] : orderKey.split(PATH_SEPARATOR)), [orderKey]);
+  const orderKey = files.map(listedFileKey).join(KEY_SEPARATOR);
+  const order = useMemo(() => (orderKey === '' ? [] : orderKey.split(KEY_SEPARATOR)), [orderKey]);
   const listed = useMemo(() => new Map(files.map((file) => [listedFileKey(file), file])), [files]);
   const { near, heights } = useNearSections(scrollRef, order);
   const { onSectionRedrawn, keepPlace } = useScrollHeldAcrossResizes(scrollRef, order, folds);

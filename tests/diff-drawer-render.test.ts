@@ -198,7 +198,7 @@ test('in All files a staged deletion and the untracked file of the same path are
 
 test('All files and the drawer find, observe, anchor, fold and focus a file by its listed key, never by its path alone', async () => {
   for (const line of [
-    '  const orderKey = files.map(listedFileKey).join(PATH_SEPARATOR);\n',
+    "  const orderKey = files.map(listedFileKey).join(KEY_SEPARATOR);\n  const order = useMemo(() => (orderKey === '' ? [] : orderKey.split(KEY_SEPARATOR)), [orderKey]);\n",
     '          const key = (entry.target as HTMLElement).dataset.key;\n          return key === undefined ? [] : [{ key, near: entry.isIntersecting, height: entry.boundingClientRect.height }];\n',
     '    const anchored = sections.find((section) => section.dataset.key === anchor.key);\n',
     '      const key = section.dataset.key;\n      return key === undefined ? [] : [{ key, top: section.offsetTop, height: section.offsetHeight, folded: isDrawnFolded(section) }];\n',
@@ -238,4 +238,22 @@ test('the drawer opens, re-reads and shows in full the listed entry by its path 
 
 test('a summary that could not be read is drawn with its invisible characters as code points', () => {
   assert.match(SOURCE, /\n {8}Diff could not be read: \{withUnseenEscaped\(summary\.error\)\}\n/);
+});
+
+test('when an open row closes because its entry is listed no more, focus that was in the row goes to the row of the same path, else the first row', async () => {
+  const { rowAfterClose } = await import('../src/renderer/state/diffSections.ts');
+  const first = listedFile('a.txt');
+  const staged = listedFile('kept.txt', { stage: 'staged' });
+  assert.equal(rowAfterClose([first, staged], 'kept.txt'), staged);
+  assert.equal(rowAfterClose([first, staged], 'gone.txt'), first);
+  assert.equal(rowAfterClose([], 'gone.txt'), null);
+  const { shownFiles } = await import('../src/renderer/state/diffList.ts');
+  const many = [first, ...Array.from({ length: 12 }, (_, index) => listedFile(`b${index}.txt`))];
+  assert.equal(rowAfterClose(shownFiles(many, 'b'), 'gone.txt'), many[1], 'the first row the filter shows, not the first listed');
+  assert.ok(SOURCE.includes('    summaryRef.current = summary;\n    queryRef.current = query;\n  }, [expanded, summary, query]);\n'));
+  assert.ok(
+    SOURCE.includes(
+      "    const focused = rowRefs.current.get(listedFileKey(closed))?.closest('li')?.contains(document.activeElement) ?? false;\n    setExpanded(null);\n    const row = focused && read.kind === 'read' ? rowAfterClose(shownFiles(read.files, queryRef.current), closed.path) : null;\n    if (row !== null) setFocusRequest({ key: listedFileKey(row) });\n",
+    ),
+  );
 });

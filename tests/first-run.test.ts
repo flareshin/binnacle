@@ -446,6 +446,7 @@ test('a failed Add project says which folder on one line, and an already added p
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /\(worktreeId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
   assert.match(app, /setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(target\.worktreeId\);/);
+  assert.match(app, /async \(project: ProjectView\) => \{\n\s+setAddProjectError\(null\);\n\s+setSheet\(null\);\n\s+setOwnCollapsedRoots/);
   assert.match(app, /const showSession = \(worktreeId: string, sessionId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
   assert.match(app, /else showSession\(action\.worktreeId, action\.sessionId\);/);
   assert.match(app, /const existingWorktreeId = alreadyAddedWorktreeId\(projects, result\.projectId\);\n\s+setAddProjectError\(addProjectErrorText\(result, existingWorktreeId !== null\)\);\n\s+if \(existingWorktreeId !== null\) setSelectedWorktreeId\(existingWorktreeId\);/);

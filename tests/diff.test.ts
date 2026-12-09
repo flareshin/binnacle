@@ -367,7 +367,7 @@ test('a listed path with an empty, dot or dot-dot part is never stat-ed and gets
 
 test('the drawer re-reads an open file only on the refresh decision', () => {
   const source = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
-  assert.match(source, /const next = openFileOnRefresh\(\{ key: listedFileKey\(current\), diff: current\.diff \}, previous, read\);\n\s+if \(next === 'close'\) setExpanded\(null\);\n\s+if \(next === 'read'\) await readFile\(current, current\.full, request\);/);
+  assert.match(source, /const next = openFileOnRefresh\(\{ key: listedFileKey\(current\), diff: current\.diff \}, previous, read\);\n\s+if \(next === 'close'\) closeUnlisted\(current, read\);\n\s+if \(next === 'read'\) await readFile\(current, current\.full, request\);/);
 });
 
 test('a listed file counts as changed when its counts, kind or body stamp differ', () => {

@@ -31,6 +31,10 @@ export function openFileOnRefresh(open: OpenBody, previous: DiffSummary | null, 
   return 'read';
 }
 
+export function rowAfterClose(files: readonly DiffFile[], closedPath: string): DiffFile | null {
+  return files.find((file) => file.path === closedPath) ?? files[0] ?? null;
+}
+
 function listedFile(summary: DiffSummary | null, key: string): DiffFile | undefined {
   return summary?.kind === 'read' ? summary.files.find((file) => listedFileKey(file) === key) : undefined;
 }
