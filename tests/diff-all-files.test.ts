@@ -38,7 +38,7 @@ function cssRule(selector: string): string {
 }
 
 function file(path: string, overrides: Partial<DiffFile> = {}): DiffFile {
-  return { path, change: 'diffed', stage: 'unstaged', added: 3, deleted: 1, binary: false, bodyStamp: '10:1:1', ...overrides };
+  return { path, change: 'diffed', stage: 'unstaged', deletion: false, added: 3, deleted: 1, binary: false, bodyStamp: '10:1:1', ...overrides };
 }
 
 function summaryOf(files: DiffFile[]): DiffSummary {

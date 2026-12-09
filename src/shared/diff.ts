@@ -33,6 +33,7 @@ export interface DiffFile {
   path: string;
   change: 'diffed' | 'untracked';
   stage: FileStage;
+  deletion: boolean;
   added: number;
   deleted: number;
   binary: boolean;

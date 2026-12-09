@@ -141,6 +141,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A file whose deletion is staged or unstaged, or the old name of a rename, staged or made in the working tree, is marked `deleted` in its diff row and section header (`partly staged · deleted` when a staged change is under the deletion), and a screen reader reads the mark with the path. A deletion already committed on the branch is still not marked.
 - A folded file's header in `All files` says only `folded` unless the file is past the 2000-line cut (`folded · 1996-line preview`); before, it claimed an estimated count, such as `folded · 8 lines` for a change that draws 3. The docs now say that an untracked file starts open whatever its size, as it always has, since its lines are not counted before it is read.
 - The New worktree sheet with no base branch left no longer speaks of a remote in a repository that has none: `No branch to start from. Create or rename a branch in the place named beside Base branch, so its name is one binnacle starts from; then open this sheet again.`
 - Choosing `keel Setup and Updates…` while the New worktree, Remove project or another app sheet is open no longer draws a second sheet over it; the command palette leaves the entry out there, and the menu's request waits until that sheet closes, as `Settings…` does. Choosing `New Worktree in <project>` from the palette over the sheet of another project opens an empty sheet instead of keeping the branch name and first message typed for the first.

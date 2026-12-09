@@ -78,7 +78,7 @@ test('[ and ] step to the previous and next listed file, wrapping, and a key wit
   const key = (value: string, modifiers: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey', boolean>> = {}) => drawer.fileStepForKey({ key: value, metaKey: false, ctrlKey: false, altKey: false, ...modifiers });
   assert.deepEqual([key(']'), key('['), key('j'), key(']', { metaKey: true }), key('[', { altKey: true }), key(']', { ctrlKey: true })], [1, -1, null, null, null, null]);
 
-  const file = (path: string): DiffFile => ({ path, change: 'diffed', stage: 'unstaged', added: 1, deleted: 0, binary: false, bodyStamp: null });
+  const file = (path: string): DiffFile => ({ path, change: 'diffed', stage: 'unstaged', deletion: false, added: 1, deleted: 0, binary: false, bodyStamp: null });
   const files = [file('a'), file('b'), file('c')];
   assert.deepEqual(
     [drawer.steppedFilePath(files, null, 1), drawer.steppedFilePath(files, null, -1), drawer.steppedFilePath(files, 'b', 1), drawer.steppedFilePath(files, 'c', 1), drawer.steppedFilePath(files, 'a', -1)],
@@ -142,7 +142,7 @@ test('on a worktree whose folder is gone the drawer says so in one plain line li
   assert.match(APP, /<DiffDrawer[^>]*folderGone=\{goneFolder !== null\}/);
 });
 
-const listedFile = (path: string, overrides: Partial<DiffFile> = {}): DiffFile => ({ path, change: 'diffed', stage: 'unstaged', added: 5, deleted: 1, binary: false, bodyStamp: '1:2:3', ...overrides });
+const listedFile = (path: string, overrides: Partial<DiffFile> = {}): DiffFile => ({ path, change: 'diffed', stage: 'unstaged', deletion: false, added: 5, deleted: 1, binary: false, bodyStamp: '1:2:3', ...overrides });
 
 test('Show in Finder names its file in the accessible name with the visible text kept whole, and is not drawn for a file no longer on disk', async () => {
   const { ShowInFinderButton } = await importTsx<{ ShowInFinderButton: Component }>('src/renderer/components/DiffFileList.tsx');
@@ -161,6 +161,14 @@ test('a conflicted file says conflicted inside its row button, so a screen reade
   const html = renderToStaticMarkup(createElement(DiffFileList, { files: [listedFile('keep.txt', { stage: 'conflicted' })], expanded: null, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: () => {}, onShowFull: () => {}, onShowInFinder: () => {} }));
   assert.match(html, /<h3 class="diff-group-heading">Unstaged <span class="diff-group-count">1<\/span><\/h3>/);
   assert.match(html, /<button type="button" class="diff-file-row" aria-expanded="false"><span aria-hidden="true">▸<\/span><span class="diff-file-path">keep\.txt<\/span><span class="diff-file-mark">conflicted<\/span><span class="diff-file-count">\+5 −1<\/span><\/button>/);
+});
+
+test('a deleted file says deleted inside its row button, beside partly staged when both apply, so a screen reader reads it with the path', async () => {
+  const { DiffFileList } = await importTsx<{ DiffFileList: Component }>('src/renderer/components/DiffFileList.tsx');
+  const files = [listedFile('gone.txt', { stage: 'staged', deletion: true, added: 0, deleted: 2 }), listedFile('half.txt', { stage: 'partly-staged', deletion: true })];
+  const html = renderToStaticMarkup(createElement(DiffFileList, { files, expanded: null, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: () => {}, onShowFull: () => {}, onShowInFinder: () => {} }));
+  assert.match(html, /<button type="button" class="diff-file-row" aria-expanded="false"><span aria-hidden="true">▸<\/span><span class="diff-file-path">gone\.txt<\/span><span class="diff-file-mark">deleted<\/span><span class="diff-file-count">\+0 −2<\/span><\/button>/);
+  assert.match(html, /<span class="diff-file-path">half\.txt<\/span><span class="diff-file-mark">partly staged · deleted<\/span>/);
 });
 
 test('a summary that could not be read is drawn with its invisible characters as code points', () => {

@@ -67,7 +67,7 @@ test('the past chats title draws the branch with its code point', () => {
 });
 
 function diffFile(path: string): DiffFile {
-  return { path, change: 'diffed', stage: 'unstaged', added: 1, deleted: 0, binary: false, bodyStamp: null };
+  return { path, change: 'diffed', stage: 'unstaged', deletion: false, added: 1, deleted: 0, binary: false, bodyStamp: null };
 }
 
 test('a diff path with a direction-changing character is drawn and named with its code point, while the path kept on the row and read back stays raw', () => {

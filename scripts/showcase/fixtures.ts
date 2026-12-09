@@ -416,16 +416,16 @@ export const DIFF_SUMMARY: DiffSummary = {
   kind: 'read',
   base: 'refs/remotes/origin/main',
   files: [
-    { path: LOGIN_PATH, change: 'diffed', stage: 'unstaged', added: 4, deleted: 1, binary: false, bodyStamp: '412:1' },
-    { path: RATE_LIMIT_PATH, change: 'diffed', stage: 'unstaged', added: 46, deleted: 0, binary: false, bodyStamp: '1380:1' },
-    { path: 'tests/auth/rateLimit.test.ts', change: 'diffed', stage: 'unstaged', added: 58, deleted: 0, binary: false, bodyStamp: '1904:1' },
-    { path: 'docs/login-flow.png', change: 'diffed', stage: 'unstaged', added: 0, deleted: 0, binary: true, bodyStamp: null },
+    { path: LOGIN_PATH, change: 'diffed', stage: 'unstaged', added: 4, deleted: 1, binary: false, bodyStamp: '412:1', deletion: false },
+    { path: RATE_LIMIT_PATH, change: 'diffed', stage: 'unstaged', added: 46, deleted: 0, binary: false, bodyStamp: '1380:1', deletion: false },
+    { path: 'tests/auth/rateLimit.test.ts', change: 'diffed', stage: 'unstaged', added: 58, deleted: 0, binary: false, bodyStamp: '1904:1', deletion: false },
+    { path: 'docs/login-flow.png', change: 'diffed', stage: 'unstaged', added: 0, deleted: 0, binary: true, bodyStamp: null, deletion: false },
   ],
   added: 108,
   deleted: 1,
 };
 
-const BIG_FILE = { path: 'big.txt', change: 'diffed', stage: 'unstaged', added: 2999, deleted: 2999, binary: false, bodyStamp: '61000:1' } as const;
+const BIG_FILE = { path: 'big.txt', change: 'diffed', stage: 'unstaged', added: 2999, deleted: 2999, binary: false, bodyStamp: '61000:1', deletion: false } as const;
 
 export function sceneDiffSummary(focus: SceneFocus): DiffSummary {
   if (!focus.bigFileFirst || DIFF_SUMMARY.kind !== 'read') return DIFF_SUMMARY;

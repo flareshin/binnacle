@@ -44,8 +44,11 @@ const STAGE_MARKS: ReadonlyMap<FileStage, string> = new Map([
   ['conflicted', 'conflicted'],
 ]);
 
+const DELETION_MARK = 'deleted';
+
 export function stageMarkText(file: DiffFile): string | null {
-  return STAGE_MARKS.get(file.stage) ?? null;
+  const marks = [STAGE_MARKS.get(file.stage), file.deletion ? DELETION_MARK : undefined].filter((mark) => mark !== undefined);
+  return marks.length === 0 ? null : marks.join(' · ');
 }
 
 export function fileCountText(file: DiffFile): string {

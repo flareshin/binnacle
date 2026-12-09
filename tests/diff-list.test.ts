@@ -12,7 +12,7 @@ const DRAWER = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx',
 const LIST = readFileSync(new URL('../src/renderer/components/DiffFileList.tsx', import.meta.url), 'utf8');
 
 function file(path: string, stage: DiffFile['stage'] = 'unstaged'): DiffFile {
-  return { path, change: stage === 'untracked' ? 'untracked' : 'diffed', stage, added: 2, deleted: 1, binary: false, bodyStamp: null };
+  return { path, change: stage === 'untracked' ? 'untracked' : 'diffed', stage, deletion: false, added: 2, deleted: 1, binary: false, bodyStamp: null };
 }
 
 function manyFiles(count: number): DiffFile[] {

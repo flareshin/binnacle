@@ -72,7 +72,8 @@ export class DiffReader {
     if (!status.ok) return { kind: 'failed', base, error: gitFailureText('git status failed', status) };
 
     const stages = statusStages(status.stdout);
-    const tracked = parseNumstatZ(numstat.stdout).map((entry) => ({ ...entry, stage: stages.get(entry.path) ?? ('committed' as const) }));
+    const deletions = deletedPaths(status.stdout);
+    const tracked = parseNumstatZ(numstat.stdout).map((entry) => ({ ...entry, stage: stages.get(entry.path) ?? ('committed' as const), deletion: deletions.has(entry.path) }));
     const entries = [...tracked, ...untrackedPaths(status.stdout).map(untrackedEntry)];
     const files = inListOrder(await Promise.all(entries.map((entry) => withBodyStamp(target.worktreePath, entry))));
     this.#listed.set(worktreeId, { base, files: new Map(files.map((file) => [file.path, file])) });
@@ -165,7 +166,7 @@ async function originBase(git: GitRunner, projectRoot: string, remoteBases: read
 }
 
 type ListedEntry = Omit<DiffFile, 'bodyStamp'>;
-type NumstatEntry = Omit<ListedEntry, 'stage'>;
+type NumstatEntry = Omit<ListedEntry, 'stage' | 'deletion'>;
 
 export function parseNumstatZ(stdout: string): NumstatEntry[] {
   return stdout
@@ -188,6 +189,8 @@ interface StatusRecord {
 const UNTRACKED_CODE = '??';
 const UNMERGED_CODES: ReadonlySet<string> = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
 const UNCHANGED_COLUMN = ' ';
+const DELETED_CODE = 'D';
+const RENAMED_CODE = 'R';
 
 export function untrackedPaths(porcelainZ: string): string[] {
   return statusRecords(porcelainZ)
@@ -200,9 +203,25 @@ export function statusStages(porcelainZ: string): Map<string, TrackedStage> {
   for (const record of statusRecords(porcelainZ)) {
     if (record.code === UNTRACKED_CODE) continue;
     stages.set(record.path, stageOfCode(record.code));
-    if (record.source !== null && record.code.startsWith('R')) stages.set(record.source, 'staged');
+    const oldName = renamedFrom(record);
+    if (oldName !== null) stages.set(oldName, record.code.startsWith(RENAMED_CODE) ? 'staged' : 'unstaged');
   }
   return stages;
+}
+
+export function deletedPaths(porcelainZ: string): Set<string> {
+  const deleted = new Set<string>();
+  for (const record of statusRecords(porcelainZ)) {
+    if (UNMERGED_CODES.has(record.code)) continue;
+    if (record.code.includes(DELETED_CODE)) deleted.add(record.path);
+    const oldName = renamedFrom(record);
+    if (oldName !== null) deleted.add(oldName);
+  }
+  return deleted;
+}
+
+function renamedFrom(record: StatusRecord): string | null {
+  return record.code.includes(RENAMED_CODE) ? record.source : null;
 }
 
 function stageOfCode(code: string): TrackedStage {
@@ -226,7 +245,7 @@ function statusRecords(porcelainZ: string): StatusRecord[] {
 }
 
 function untrackedEntry(path: string): ListedEntry {
-  return { path, change: 'untracked', stage: 'untracked', added: 0, deleted: 0, binary: false };
+  return { path, change: 'untracked', stage: 'untracked', deletion: false, added: 0, deleted: 0, binary: false };
 }
 
 export const UNSTAMPED_PATH = 'no stat: path not inside the worktree';

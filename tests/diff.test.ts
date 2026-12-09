@@ -53,8 +53,8 @@ test('a repo without a remote diffs against its local main, listing tracked chan
     kind: 'read',
     base: 'refs/heads/main',
     files: [
-      { path: 'README.md', change: 'diffed', stage: 'unstaged', added: 1, deleted: 0, binary: false },
-      { path: 'notes.txt', change: 'untracked', stage: 'untracked', added: 0, deleted: 0, binary: false },
+      { path: 'README.md', change: 'diffed', stage: 'unstaged', deletion: false, added: 1, deleted: 0, binary: false },
+      { path: 'notes.txt', change: 'untracked', stage: 'untracked', deletion: false, added: 0, deleted: 0, binary: false },
     ],
     added: 1,
     deleted: 0,
@@ -76,7 +76,7 @@ test('a staged binary file is listed as binary and its diff is the binary line, 
   const reader = readerFor(box, repo);
   const summary = await reader.summary('w1');
   assert.ok(summary.kind === 'read');
-  assert.deepEqual(summary.files, [{ path: 'logo.bin', change: 'diffed', stage: 'staged', added: 0, deleted: 0, binary: true, bodyStamp: null }]);
+  assert.deepEqual(summary.files, [{ path: 'logo.bin', change: 'diffed', stage: 'staged', deletion: false, added: 0, deleted: 0, binary: true, bodyStamp: null }]);
   assert.deepEqual(await reader.file('w1', 'logo.bin', false), { kind: 'binary', path: 'logo.bin' });
 });
 
@@ -251,7 +251,7 @@ test('a worktree with a recorded base diffs against that base, not the default b
   assert.deepEqual(withoutStamps(summary), {
     kind: 'read',
     base: 'refs/heads/release',
-    files: [{ path: 'later.txt', change: 'diffed', stage: 'committed', added: 1, deleted: 0, binary: false }],
+    files: [{ path: 'later.txt', change: 'diffed', stage: 'committed', deletion: false, added: 1, deleted: 0, binary: false }],
     added: 1,
     deleted: 0,
   });
@@ -332,7 +332,7 @@ test('a deleted tracked file is listed with its deletions and a fixed stamp, so 
   const reader = readerFor(box, repo);
   const first = await reader.summary('w1');
   const second = await reader.summary('w1');
-  assert.deepEqual(first, { kind: 'read', base: 'refs/heads/main', files: [{ path: 'README.md', change: 'diffed', stage: 'unstaged', added: 0, deleted: 1, binary: false, bodyStamp: 'no stat: ENOENT' }], added: 0, deleted: 1 });
+  assert.deepEqual(first, { kind: 'read', base: 'refs/heads/main', files: [{ path: 'README.md', change: 'diffed', stage: 'unstaged', deletion: true, added: 0, deleted: 1, binary: false, bodyStamp: 'no stat: ENOENT' }], added: 0, deleted: 1 });
   const fullyShown = { path: 'README.md', full: true, diff: { kind: 'lines' as const, path: 'README.md', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } } };
   assert.equal(openFileOnRefresh(fullyShown, first, second), 'keep');
 });
@@ -341,7 +341,7 @@ test('a file main found missing on disk reads as missing whether it is text or b
   const box = gitSandbox();
   t.after(box.cleanup);
   const repo = box.initRepo('missing');
-  const entry = (listed: string, binary: boolean) => ({ path: listed, change: 'diffed' as const, stage: 'unstaged' as const, added: 0, deleted: 0, binary });
+  const entry = (listed: string, binary: boolean) => ({ path: listed, change: 'diffed' as const, stage: 'unstaged' as const, deletion: false, added: 0, deleted: 0, binary });
   const goneText = await withBodyStamp(repo, entry('gone.txt', false));
   const goneBinary = await withBodyStamp(repo, entry('gone.bin', true));
   const underAFile = await withBodyStamp(repo, entry('README.md/inner.bin', true));
@@ -357,7 +357,7 @@ test('a listed path with an empty, dot or dot-dot part is never stat-ed and gets
   t.after(box.cleanup);
   const repo = box.initRepo('inside');
   writeFileSync(path.join(box.dir, 'outside.txt'), 'outside\n');
-  const entry = (listed: string) => ({ path: listed, change: 'diffed' as const, stage: 'unstaged' as const, added: 1, deleted: 0, binary: false });
+  const entry = (listed: string) => ({ path: listed, change: 'diffed' as const, stage: 'unstaged' as const, deletion: false, added: 1, deleted: 0, binary: false });
   for (const listed of ['../outside.txt', path.join(box.dir, 'outside.txt'), './README.md', 'a//README.md']) {
     assert.deepEqual(await withBodyStamp(repo, entry(listed)), { ...entry(listed), bodyStamp: UNSTAMPED_PATH }, listed);
   }
@@ -370,7 +370,7 @@ test('the drawer re-reads an open file only on the refresh decision', () => {
 });
 
 test('a listed file counts as changed when its counts, kind or body stamp differ', () => {
-  const file = { path: 'a.ts', change: 'diffed' as const, stage: 'unstaged' as const, added: 3, deleted: 1, binary: false, bodyStamp: '10:1:1' };
+  const file = { path: 'a.ts', change: 'diffed' as const, stage: 'unstaged' as const, deletion: false, added: 3, deleted: 1, binary: false, bodyStamp: '10:1:1' };
   assert.equal(listedFileChanged(file, { ...file }), false);
   assert.equal(listedFileChanged(file, { ...file, stage: 'staged' }), false);
   assert.equal(listedFileChanged(file, { ...file, added: 4 }), true);
