@@ -7,7 +7,7 @@ export const CHECKING_TEXT = 'checking…';
 export const GATE_TERM_TIPS = {
   risk: "The registry's label for how strict keel's gate is for this repo",
   gated: "A gated repo is listed in keel's registry: keel checks its pushes and merges",
-  signed: 'Your approval of a passed review chain, signed in Terminal.app and confirmed with Touch ID',
+  signed: 'An approval of a passed review chain, which keel records without a signature',
   review: "The latest review's result: PASS or NEEDS_FIXES",
   chain: 'The id of the review chain: one code review and its follow-up re-reviews',
 } as const;
@@ -24,7 +24,7 @@ const BADGE_TIPS: Record<GateBadge, string> = {
   ungated: "This repo is not in keel's registry, so keel does not check its pushes and merges",
   NEEDS_FIXES: 'The latest review asks for fixes',
   'needs approval': 'The review passed and you have not approved it yet',
-  'signed approved': 'keel reports your signed approval',
+  'signed approved': 'keel reports an approval for this chain',
   'auto-merge PASS*': 'The review passed in an auto_merge repo, which needs no approval from you',
   'push-ready*': 'keel evidence check says this worktree is ready to push',
   'not ready': 'keel evidence check says this worktree is not ready to push',
@@ -86,4 +86,4 @@ const BADGE_STYLES: Record<GateBadge, BadgeStyle> = {
   'ungated (keel link drift)': 'dim',
 };
 
-export const EMPTY_QUEUE_TEXT = 'Nothing needs your approval. A review that passed and waits for your signature is listed here.';
+export const EMPTY_QUEUE_TEXT = 'Nothing needs your approval. A review that passed and waits for your approval is listed here.';

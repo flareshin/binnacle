@@ -7,6 +7,8 @@ import {
   TERMINAL_FONT_FAMILY_MAX_CHARS,
   TERMINAL_FONT_SIZE_RANGE,
   TERMINAL_SCROLLBACK_RANGE,
+  EDITOR_CHOICES,
+  editorLabel,
   type Preferences,
   type PreferencesPatch,
 } from '../../shared/preferences.ts';
@@ -79,6 +81,26 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
         </label>
         <p className="sheet-text">{SCREEN_READER_NOTE}</p>
       </div>
+      <h2 className="sheet-section">Worktree</h2>
+      <div className="sheet-form">
+        <label className="field">
+          <span>Editor</span>
+          <select value={preferences.editor} onChange={(event) => changeSelect('editor', event.target.value)}>
+            {EDITOR_CHOICES.map((choice) => (
+              <option key={choice} value={choice}>
+                {editorLabel(choice)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="sheet-text">{EDITOR_NOTE}</p>
+      </div>
+      <h2 className="sheet-section">Notices</h2>
+      <label className="update-toggle">
+        <input type="checkbox" checked={preferences.noticeSound} onChange={(event) => onChange({ noticeSound: event.target.checked })} />
+        <span>Play a sound when a chat needs you while binnacle is in front</span>
+      </label>
+      <p className="sheet-text">{NOTICE_SOUND_NOTE}</p>
       <h2 className="sheet-section">Updates</h2>
       <label className="update-toggle">
         <input type="checkbox" checked={preferences.checkForUpdates} onChange={(event) => onChange({ checkForUpdates: event.target.checked })} />
@@ -201,6 +223,8 @@ function FontFamilyField({ family, onCommit }: { family: string; onCommit: (fami
 }
 
 const SCREEN_READER_NOTE = 'Lets VoiceOver read the text of each terminal. Applies to open terminals at once.';
+const EDITOR_NOTE = 'Adds Open in <editor> beside Open in Terminal for the selected worktree. The editor may run tasks and extensions the folder configures, outside binnacle and keel.';
+const NOTICE_SOUND_NOTE = 'A chat in a tab you are not looking at shows a notice in the window when it finishes a turn or needs a decision, and plays the system alert sound. An agent terminal shows the notice without the sound, because its waiting is estimated. While binnacle is not in front, macOS shows the notification and decides its sound.';
 
 const FONT_FAMILY_RULE = `Use one installed font name: letters, digits, spaces, dots, hyphens and underscores, up to ${TERMINAL_FONT_FAMILY_MAX_CHARS} characters.`;
 

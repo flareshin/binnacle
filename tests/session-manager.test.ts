@@ -132,11 +132,14 @@ test('output marks the session working and silence marks it waiting (estimated)'
   advance(3000);
   manager.refreshEstimates();
   assert.deepEqual(states.at(-1)?.[1], { phase: 'waiting', estimated: true });
+  manager.write(result.session.id, '\u001b[O');
+  assert.equal(manager.ownerTypedInto(result.session.id), false);
   manager.write(result.session.id, 'y');
+  assert.equal(manager.ownerTypedInto(result.session.id), true);
   advance(100);
   ptys[0]!.emit('y');
   assert.deepEqual(states.at(-1)?.[1], { phase: 'waiting', estimated: true });
-  assert.deepEqual(ptys[0]!.written, ['y']);
+  assert.deepEqual(ptys[0]!.written, ['\u001b[O', 'y']);
 });
 
 test('closing a tab kills its process tree and removes it', async () => {

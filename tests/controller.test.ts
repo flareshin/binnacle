@@ -26,6 +26,7 @@ import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { SessionManager } from '../src/main/sessionManager.ts';
 import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
+import { sessionIsOnScreen } from '../src/main/notices.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { FakePty } from './helpers/fakePty.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
@@ -1134,6 +1135,16 @@ test('opening a worktree runs the fixed open command on the path main holds, and
   assert.deepEqual(await controller.openWorktree(worktree.id, 'terminal'), { ok: true });
   assert.deepEqual(await controller.openWorktree(worktree.id, 'finder'), { ok: true });
   assert.deepEqual(openedInMacOs, [['/usr/bin/open', '-a', 'Terminal', worktree.path], ['/usr/bin/open', '-R', worktree.path]]);
+  assert.deepEqual(await controller.openWorktree(worktree.id, 'editor'), { ok: false, error: 'No editor is chosen in Settings' });
+  assert.equal(openedInMacOs.length, 2);
+  controller.setPreferences({ editor: 'cursor' });
+  assert.deepEqual(await controller.openWorktree(worktree.id, 'editor'), { ok: true });
+  assert.deepEqual(openedInMacOs.at(-1), ['/usr/bin/open', '-a', 'Cursor', worktree.path]);
+  openedInMacOs.length = 2;
+  macOsOpen.exitCode = 1;
+  assert.deepEqual(await controller.openWorktree(worktree.id, 'editor'), { ok: false, error: 'macOS could not open the editor chosen in Settings. Check that it is installed.' });
+  macOsOpen.exitCode = 0;
+  openedInMacOs.length = 2;
   assert.deepEqual(await controller.openWorktree('w999', 'terminal'), { ok: false, error: 'Unknown worktree' });
   assert.equal(openedInMacOs.length, 2);
   macOsOpen.exitCode = 1;
@@ -1177,8 +1188,8 @@ test('a start or a resume in a worktree whose folder is gone is refused with the
 
 test('saved preferences persist, apply the theme and tell the renderer; a change to one field keeps the others', (t) => {
   const { controller, dataDir, appliedThemes, changeNotices } = controllerFor(t);
-  assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true });
-  const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: false };
+  assert.deepEqual(controller.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true, noticeSound: true, editor: 'none' });
+  const chosen: Preferences = { theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: false, noticeSound: true, editor: 'none' };
   const noticesBefore = changeNotices.count;
   assert.equal(controller.setPreferences(chosen), true);
   assert.deepEqual(controller.snapshot().preferences, chosen);
@@ -1193,7 +1204,7 @@ test('saved preferences persist, apply the theme and tell the renderer; a change
   assert.deepEqual(appliedThemes, ['dark', 'light', 'light', 'light', 'light']);
   const reloaded = new AppStateStore(dataDir);
   reloaded.load();
-  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: true });
+  assert.deepEqual(reloaded.state().preferences, { theme: 'light', terminalFontFamily: 'Monaco', terminalFontSize: 18, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: true, noticeSound: true, editor: 'none' });
 });
 
 test('a selection is stored by worktree path and comes back in the snapshot, and none is taken once quitting has begun', async (t) => {
@@ -1206,6 +1217,7 @@ test('a selection is stored by worktree path and comes back in the snapshot, and
   assert.ok(started.ok);
   assert.equal(controller.setSelection(worktree.id, started.session.id), true);
   assert.deepEqual(appState.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
+  assert.equal(sessionIsOnScreen(started.session.id, appState.state().selection?.sessionId ?? null, true), true);
   assert.deepEqual(controller.snapshot().lastSelection, { kind: 'restored', worktreeId: worktree.id, sessionId: started.session.id });
   assert.equal(controller.setSelection('w999', null), false);
 

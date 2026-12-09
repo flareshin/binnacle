@@ -60,7 +60,7 @@ test('a worktree row with no session title keeps its branch-only label and draws
   assert.doesNotMatch(html, /wt-title/);
   assert.doesNotMatch(html, /session title/);
   assert.doesNotMatch(html, /No other worktrees yet/);
-  assert.match(html, /<div class="placeholder-note">Nothing needs your approval\. A review that passed and waits for your signature is listed here\.<\/div>/);
+  assert.match(html, /<div class="placeholder-note">Nothing needs your approval\. A review that passed and waits for your approval is listed here\.<\/div>/);
   assert.match(html, /aria-label="main, project folder, [^",]+, [^",]+"/);
 });
 

@@ -25,7 +25,7 @@ import { oneReadAtATime, readWorktreeFiles } from './worktreeFiles.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { AgentMemoryReader, memoryReport, type SessionRoot } from './memory.ts';
 import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
-import { KeelUpdateNotices, VerdictNotices, WaitingNotices } from './notices.ts';
+import { chimesInApp, KeelUpdateNotices, sessionIsOnScreen, VerdictNotices, WaitingNotices } from './notices.ts';
 import appCss from '../renderer/styles/app.css?raw';
 import { openApprovalDialog } from './approvalDialog.ts';
 import { askInOwnerWindow } from './ownerWindow.ts';
@@ -254,9 +254,12 @@ async function startServices(
         if (state.phase === 'waiting' || state.phase === 'ended') void gate?.refresh(worktreeId, 'turn_end');
         const worktree = projects.locate(worktreeId)?.worktree;
         const windowFocused = currentWindow()?.isFocused() ?? false;
+        const onScreen = sessionIsOnScreen(sessionId, appState.state().selection?.sessionId ?? null, windowFocused);
         const awaitsDecision = sessions.chatItems(sessionId).some(isAwaitingOwner);
-        const notice = waitingNotices.onState({ sessionId, worktreeId, worktreeName: waitingNoticeName(worktree?.path ?? worktreeId), state, awaitsDecision, windowFocused, now: performance.now() });
-        if (notice) void noticeCenter.send(notice);
+        const notice = waitingNotices.onState({ sessionId, worktreeId, worktreeName: waitingNoticeName(worktree?.path ?? worktreeId), state, awaitsDecision, onScreen, windowFocused, ownerTyped: sessions.ownerTypedInto(sessionId), now: performance.now() });
+        if (notice === null) return;
+        void noticeCenter.sendWhereTheOwnerLooks(notice, windowFocused);
+        if (chimesInApp({ windowFocused, state, noticeSound: appState.state().preferences.noticeSound })) shell.beep();
       },
     },
   );

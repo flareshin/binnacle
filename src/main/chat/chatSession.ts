@@ -8,7 +8,7 @@ import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { hideSecrets } from '../ownerConfirm.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
-import { assistantParts, chatCommands, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, usageFrom } from './chatItems.ts';
+import { assistantParts, chatCommands, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, contextUseFrom, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuery.ts';
 import { DeliveryTracker } from './deliveryTracker.ts';
@@ -103,6 +103,8 @@ export class ChatSession {
   #turnRunning = false;
   readonly #queued: QueuedMessage[] = [];
   #closed = false;
+  #usage: ChatUsage | null = null;
+  #turnsWithUsage = 0;
   #pid: number | null = null;
   #exitCode: number | null = null;
   #stderrTail = '';
@@ -529,8 +531,29 @@ export class ChatSession {
   }
 
   #onUsage(totalCostUsd: unknown, modelUsage: unknown): void {
-    const usage = usageFrom(totalCostUsd, modelUsage);
-    if (usage !== null) this.#events.usage?.(usage);
+    const spent = usageFrom(totalCostUsd, modelUsage);
+    if (spent === null) return;
+    this.#reportUsage({ ...spent, ...(this.#usage?.context ? { context: this.#usage.context } : {}) });
+    this.#turnsWithUsage += 1;
+    void this.#readContextUse(this.#turnsWithUsage);
+  }
+
+  async #readContextUse(turn: number): Promise<void> {
+    let reported: unknown;
+    try {
+      reported = await this.#query.getContextUsage({ detail: 'summary' });
+    } catch (error) {
+      if (!this.#closed) this.#deps.log('chat.context_unread', { sessionId: this.#request.sessionId, message: loggedErrorText(error) });
+      return;
+    }
+    const context = contextUseFrom(reported);
+    if (this.#closed || context === null || this.#usage === null || turn !== this.#turnsWithUsage) return;
+    this.#reportUsage({ ...this.#usage, context });
+  }
+
+  #reportUsage(usage: ChatUsage): void {
+    this.#usage = usage;
+    this.#events.usage?.(usage);
   }
 
   #askOwner(tool: string, input: Record<string, unknown>, ask: OwnerAsk): Promise<PermissionResult> {

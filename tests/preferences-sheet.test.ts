@@ -36,8 +36,9 @@ function selectedOptions(html: string): string[] {
 }
 
 test('the sheet shows the stored theme, font, size and scrollback as the current choices', () => {
-  const html = renderSheet({ theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: true });
-  assert.deepEqual(selectedOptions(html), ['dark', '16', '10000']);
+  const html = renderSheet({ theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 16, terminalScrollback: 10_000, terminalScreenReader: false, checkForUpdates: true, noticeSound: true, editor: 'none' });
+  assert.deepEqual(selectedOptions(html), ['dark', '16', '10000', 'none']);
+  assert.deepEqual(selectedOptions(renderSheet({ ...DEFAULT_PREFERENCES, editor: 'cursor' })).at(-1), 'cursor');
   assert.match(html, /<input[^>]* value="JetBrains Mono"/);
   assert.match(html, /<h1[^>]*>Settings<\/h1>/);
 });
@@ -47,9 +48,9 @@ test('the fixed values are shown as text with no control: binary paths and the c
   assert.match(html, /claude<\/span><span class="kv-v">\/Users\/owner\/\.local\/bin\/claude</);
   assert.match(html, /keel<\/span><span class="kv-v">not found</);
   assert.match(html, /chat permission mode<\/span><span class="kv-v">default</);
-  assert.equal([...html.matchAll(/<input/g)].length, 3);
-  assert.equal([...html.matchAll(/<input type="checkbox"/g)].length, 2);
-  assert.equal([...html.matchAll(/<select/g)].length, 3);
+  assert.equal([...html.matchAll(/<input/g)].length, 4);
+  assert.equal([...html.matchAll(/<input type="checkbox"/g)].length, 3);
+  assert.equal([...html.matchAll(/<select/g)].length, 4);
 });
 
 test('Reset to defaults is disabled only while every preference is the default', () => {
@@ -103,10 +104,16 @@ function sheetElements(preferences: Preferences, onChange: (patch: PreferencesPa
 test('picking a theme, a font size or a scrollback sends that one field, in the order of the selects', () => {
   const sent: PreferencesPatch[] = [];
   const selects = sheetElements(DEFAULT_PREFERENCES, (patch) => sent.push(patch)).filter((element) => element.type === 'select');
-  assert.equal(selects.length, 3);
-  const picks = ['dark', '18', '10000'];
+  assert.equal(selects.length, 4);
+  const picks = ['dark', '18', '10000', 'vscode'];
   selects.forEach((select, index) => (select.props.onChange as (event: unknown) => void)({ target: { value: picks[index] } }));
-  assert.deepEqual(sent, [{ theme: 'dark' }, { terminalFontSize: 18 }, { terminalScrollback: 10_000 }]);
+  assert.deepEqual(sent, [{ theme: 'dark' }, { terminalFontSize: 18 }, { terminalScrollback: 10_000 }, { editor: 'vscode' }]);
+  const refused: PreferencesPatch[] = [];
+  const editorSelect = sheetElements(DEFAULT_PREFERENCES, (patch) => refused.push(patch)).filter((element) => element.type === 'select').at(-1)!;
+  (editorSelect.props.onChange as (event: unknown) => void)({ target: { value: '/Applications/Calculator.app' } });
+  assert.deepEqual(refused, []);
+  assert.equal(isPreferencesPatch({ editor: 'sublime' }), false);
+  assert.match(renderSheet(DEFAULT_PREFERENCES), /<span>Editor<\/span><select><option value="none" selected="">None<\/option><option value="vscode">Visual Studio Code<\/option><option value="cursor">Cursor<\/option><option value="xcode">Xcode<\/option><\/select>/);
 });
 
 test('a committed font name sends only the font, and Reset to defaults sends every default', () => {
@@ -118,7 +125,7 @@ test('a committed font name sends only the font, and Reset to defaults sends eve
   (reset!.props.onClick as () => void)();
   assert.deepEqual(sent, [
     { terminalFontFamily: 'JetBrains Mono' },
-    { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true },
+    { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true, noticeSound: true, editor: 'none' },
   ]);
 });
 
@@ -257,4 +264,19 @@ test('terminal screen reader support is an unchecked box beside the terminal set
   assert.deepEqual(sent, [{ terminalScreenReader: true }]);
   assert.equal(DEFAULT_PREFERENCES.terminalScreenReader, false);
   assert.equal(isPreferencesPatch({ terminalScreenReader: 'yes' }), false);
+});
+
+test('Settings has a switch for the sound of an in-app notice, on by default, and only a boolean is taken for it', () => {
+  assert.match(renderSheet(DEFAULT_PREFERENCES), /<input type="checkbox" checked=""\/><span>Play a sound when a chat needs you while binnacle is in front/);
+  assert.match(renderSheet({ ...DEFAULT_PREFERENCES, noticeSound: false }), /<input type="checkbox"\/><span>Play a sound when a chat needs you while binnacle is in front/);
+  assert.equal(DEFAULT_PREFERENCES.noticeSound, true);
+  const notes = renderSheet(DEFAULT_PREFERENCES);
+  assert.match(notes, /<p class="sheet-text">Adds Open in &lt;editor&gt; beside Open in Terminal for the selected worktree\. The editor may run tasks and extensions the folder configures, outside binnacle and keel\.<\/p>/);
+  assert.match(notes, /<p class="sheet-text">A chat in a tab you are not looking at shows a notice in the window when it finishes a turn or needs a decision, and plays the system alert sound\. An agent terminal shows the notice without the sound, because its waiting is estimated\. While binnacle is not in front, macOS shows the notification and decides its sound\.<\/p>/);
+  const sent: PreferencesPatch[] = [];
+  const checkbox = checkboxLabelled(sheetElements(DEFAULT_PREFERENCES, (patch) => sent.push(patch)), 'Play a sound when a chat needs you while binnacle is in front');
+  (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: false } });
+  assert.deepEqual(sent, [{ noticeSound: false }]);
+  assert.equal(isPreferencesPatch({ noticeSound: false }), true);
+  assert.equal(isPreferencesPatch({ noticeSound: 'off' }), false);
 });

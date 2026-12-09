@@ -1,3 +1,4 @@
+import { sessionOnScreen } from '../shared/onScreen.ts';
 import { awaitsApproval, type GateView, type Verdict } from '../shared/gate.ts';
 import type { SessionState } from '../shared/ipc.ts';
 import type { KeelUpdateResult } from '../shared/keelSetup.ts';
@@ -11,29 +12,55 @@ export interface SessionStateEvent {
   worktreeName: string;
   state: SessionState;
   awaitsDecision: boolean;
+  onScreen: boolean;
   windowFocused: boolean;
+  ownerTyped: boolean;
   now: number;
+}
+
+export function sessionIsOnScreen(sessionId: string, selectedSessionId: string | null, windowFocused: boolean): boolean {
+  return sessionOnScreen(selectedSessionId, windowFocused) === sessionId;
+}
+
+export interface ChimeQuestion {
+  windowFocused: boolean;
+  state: SessionState;
+  noticeSound: boolean;
+}
+
+export function chimesInApp({ windowFocused, state, noticeSound }: ChimeQuestion): boolean {
+  return windowFocused && noticeSound && isExactWaiting(state);
 }
 
 export class WaitingNotices {
   readonly #inWaitingEpisode = new Set<string>();
   readonly #lastNotice = new Map<string, { at: number; kind: WaitingKind }>();
   readonly #ranATurn = new Set<string>();
+  readonly #waitedSinceStart = new Set<string>();
 
   onState(event: SessionStateEvent): Notice | null {
     const { sessionId, worktreeId, state, now } = event;
     if (state.phase === 'working') this.#ranATurn.add(sessionId);
+    if (state.phase === 'starting') this.#forgetRun(sessionId);
     if (state.phase !== 'waiting') {
       this.#inWaitingEpisode.delete(sessionId);
       return null;
     }
     if (this.#inWaitingEpisode.has(sessionId)) return null;
     this.#inWaitingEpisode.add(sessionId);
-    if (event.windowFocused) return null;
+    const firstWaitSinceStart = !this.#waitedSinceStart.has(sessionId);
+    this.#waitedSinceStart.add(sessionId);
+    if (event.onScreen) return null;
     const kind = this.#waitingKind(event);
+    if (event.windowFocused && cameUpReady(state, kind, firstWaitSinceStart && !event.ownerTyped)) return null;
     if (this.#coolingDown(sessionId, kind, now)) return null;
     this.#lastNotice.set(sessionId, { at: now, kind });
-    return { text: waitingNoticeText(event.worktreeName, kind), target: { kind: 'session', worktreeId, sessionId } };
+    return { text: waitingNoticeText(event.worktreeName, kind), target: { kind: 'session', worktreeId, sessionId }, goesWhenViewed: true };
+  }
+
+  #forgetRun(sessionId: string): void {
+    this.#ranATurn.delete(sessionId);
+    this.#waitedSinceStart.delete(sessionId);
   }
 
   #coolingDown(sessionId: string, kind: WaitingKind, now: number): boolean {
@@ -45,9 +72,17 @@ export class WaitingNotices {
 
   #waitingKind({ sessionId, state, awaitsDecision }: SessionStateEvent): WaitingKind {
     if (awaitsDecision) return 'decision';
-    const estimated = state.phase === 'waiting' && state.estimated;
-    return !estimated && this.#ranATurn.has(sessionId) ? 'finished_turn' : 'waiting';
+    return isExactWaiting(state) && this.#ranATurn.has(sessionId) ? 'finished_turn' : 'waiting';
   }
+}
+
+function cameUpReady(state: SessionState, kind: WaitingKind, quietBeforeAnyInput: boolean): boolean {
+  if (kind !== 'waiting') return false;
+  return isExactWaiting(state) || quietBeforeAnyInput;
+}
+
+function isExactWaiting(state: SessionState): boolean {
+  return state.phase === 'waiting' && !state.estimated;
 }
 
 export class KeelUpdateNotices {

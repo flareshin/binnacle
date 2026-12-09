@@ -1598,12 +1598,12 @@
     restartlimit: 'Chat 1 hit its restart limit: tab ▲ "restart limit reached", sidebar ▲ (no session waits for input), history read-only.',
     registrychanged: "web-app's registry row changed (auto_merge false → true). Until keel's show reports the flag, web-app is treated as not auto_merge: feat-login keeps needs approval, gains the registry ! mark and its chain stays in the queue. The gate panel shows the old and new values.",
     unknown: 'keel evidence check failed: only gated and the badge turn unknown; the review row keeps what show reported.',
-    signed: 'show reports a signed approval for r-11c0a9f2: tier 1 gets the key glyph and outline, and feat-login leaves the approval queue.',
+    signed: 'show reports an approval for r-11c0a9f2: tier 1 gets the key glyph and outline, and feat-login leaves the approval queue.',
     noprojects: 'No projects yet: no tabs, no diff and no gate data.',
     noworktrees: 'Projects exist but have no worktrees: each project offers + New worktree. No tabs, no diff and no gate data.',
     nosessions: 'feat-login has no sessions: the center offers Open Agent Terminal or Chat through [+]. Diff and gate data stay.',
     noselect: 'Sessions keep running; nothing is selected, so the center and the gate panel wait for a choice.',
-    emptyqueue: 'show reports signed approvals for r-11c0a9f2 and r-52d9e417, so nothing needs approval. Sessions, diff and gate data stay.',
+    emptyqueue: 'show reports approvals for r-11c0a9f2 and r-52d9e417, so nothing needs approval. Sessions, diff and gate data stay.',
     emptydiff: 'The worktree has no changes against its integration base.',
   };
 
@@ -1747,7 +1747,6 @@
       '',
       'First check: keel evidence show --root ' + entry.chain,
       'Then type in Terminal.app: keel approve ' + entry.chain,
-      'Touch ID will show: approve merging review chain ' + entry.chain + ' in ' + entry.repos,
       '',
       'binnacle never runs approve, push or merge.',
     ].join('\n');

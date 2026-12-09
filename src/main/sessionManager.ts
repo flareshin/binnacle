@@ -296,10 +296,14 @@ export class SessionManager {
     return session !== undefined && isLive(session);
   }
 
+  ownerTypedInto(sessionId: string): boolean {
+    return this.#sessions.get(sessionId)?.activity.ownerTyped() ?? false;
+  }
+
   write(sessionId: string, data: string): void {
     const session = this.#sessions.get(sessionId);
     if (!session?.pty) return;
-    session.activity.noteKeystroke(this.#deps.now());
+    session.activity.noteWritten(data, this.#deps.now());
     session.pty.write(data);
   }
 

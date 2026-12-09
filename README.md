@@ -21,6 +21,15 @@
 
 <p align="center"><sub>Every screenshot on this page is the real renderer filled with sample data by <code>scripts/showcase</code>. No live session is in them.</sub></p>
 
+**In short**
+
+- **One folder and one branch per task.** Several Claude Code sessions work on the same repository, each in its own folder, so they do not overwrite each other's files.
+- **You see who needs you.** The session that stopped to ask, or finished while you were elsewhere, is marked, and `⌘J` takes you to it.
+- **Each worktree's diff sits under its sessions.**
+- **keel is optional.** Without it the three points above work the same and each repository reads `ungated (keel not installed)` (one exception: a repository that keel's registry lists gets no session while keel is missing). With it, a branch of a repository keel gates also shows its review and your approval.
+
+How this differs from terminal tabs: [Compared with `claude` in terminal tabs](#compared-with-claude-in-terminal-tabs). What the dots and badges in the screenshots mean: [Reading the marks](#reading-the-marks). No release is published yet; to try binnacle today you [build it from source](#build-from-source).
+
 ## Contents
 
 - [Why binnacle](#why-binnacle)
@@ -65,12 +74,12 @@ Other agent workspaces show what an agent is doing. binnacle also shows what it 
 | **A worktree per task** | Projects hold worktrees, and worktrees hold sessions. Create a worktree from a base branch in a form; it goes in a sibling folder `<repo>-<branch>`. A worktree with uncommitted changes cannot be removed, because binnacle never forces git. |
 | **Terminal and chat, side by side** | A session is an agent terminal (a real PTY running `claude` directly), a chat built on the Claude Agent SDK, or a shell tab (your login shell in the worktree folder, for your own commands). Several run at once, each with its own state: working, waiting for input, ended or error (a shell tab is just open or ended). A chat can read the recent output of the shell tabs in its worktree, with your permission each time; it cannot type into them. |
 | **The gate where you work** | A gate panel per worktree, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies. When a keel hook denies a tool call, the chat shows a blocked card with the guard, the rule and the command, and no buttons. |
-| **Approval an agent cannot press** | The approval queue lists passed review chains that wait for you. Picking one opens an owner window that binnacle's main process draws and the app page cannot reach; it shows the `keel approve <id>` command and the Touch ID prompt to expect, with only a Close button. You type the command yourself in Terminal.app. |
+| **Approval an agent cannot press** | The approval queue lists passed review chains that wait for you. Picking one opens an owner window that binnacle's main process draws and the app page cannot reach; it shows the `keel approve <id>` command, with only a Close button. You type the command yourself in Terminal.app. |
 | **Delivery and diff** | The Delivery tab shows where the worktree's work stands (Tests, Review, Approval, Push check), what needs you, its sessions, and the active chat's plan and subagents. A read-only diff drawer against the integration base sits under the session that produced it. |
 
 Passed review is not owner approval, and the two never look alike: gate data carries no success green and no check mark. binnacle reads keel; it never runs `push`, `merge` or `keel approve`, never writes keel evidence, and its own process never edits settings or hooks.
 
-- **Three trust levels.** A signed owner approval is a neutral outline with a key glyph. Other keel verdicts are plain pills: rose, amber or gray where they need attention, plain text otherwise. Values that only a session or a commit reported are italic, muted and tagged `unverified`.
+- **Three trust levels.** An owner approval (labelled `signed`, a name kept from when keel signed approvals) is a neutral outline with a key glyph. Other keel verdicts are plain pills: rose, amber or gray where they need attention, plain text otherwise. Values that only a session or a commit reported are italic, muted and tagged `unverified`.
 - **Shape as well as colour.** Blocked cards, permission cards and question cards differ by border weight, glyph and header pattern, so they stay distinct in grayscale.
 - **Two marks per worktree.** The activity mark says a session is working or waiting for input; the gate badge says what keel knows. They never share a word, a colour or a shape.
 
@@ -81,10 +90,10 @@ Also in the box:
 - **Sessions survive a relaunch.** Open Chat and Agent Terminal tabs come back read-only with the chat history claude saved. `Resume` continues the same conversation, and only when you press it, so a relaunch never spends tokens.
 - **Find and palette.** `⌘F` finds text in a chat; `⇧⌘P` opens a command palette for commands, worktrees and tabs, listing first the sessions that need you and why.
 - **Which session needs you.** A tab whose turn finished, raised a card, or ended or was refused while you were elsewhere shows `◆` (unseen) until you look at it, on the tab, its worktree row and a collapsed project. `⌘J` goes to the next session needing you: open cards first, then unseen sessions, then refused ones. Notifications say `needs your decision` or `finished a turn`.
-- **Open in Terminal and Show in Finder** for the selected worktree, and a usage note per chat (claude's own cost estimate and token counts, not a bill).
+- **Open in Terminal and Show in Finder** for the selected worktree, plus **Open in Visual Studio Code, Cursor or Xcode** once you pick one in Settings, and a usage note per chat (claude's own cost estimate and token counts, not a bill, and how full its context window is).
 - **Artifacts tab** in the side panel: the new or changed reports, text files and images of the selected worktree, read in place. Markdown is drawn without HTML, links or remote images; HTML and SVG are shown as a picture drawn with scripts off and every request refused, with their source one click away.
 - **Git state** for the selected worktree: branch, upstream, changed-file counts and the last five commits, also for repositories keel does not gate. It is marked unverified, since anyone who commits writes it.
-- **Notices** when a session waits for input or a review verdict lands, with an in-app banner when a system notification cannot be shown.
+- **Notices** when a session waits for input or a review verdict lands. While binnacle is not in front it is a macOS notification; while you are in another tab or worktree of binnacle it is a banner in the window, with the system alert sound for a chat (Settings can switch the sound off). The session you are looking at never notifies. A banner also stands in when a system notification cannot be shown.
 - **Dark and light themes**, resizable side panes, and rails below 1100 px and 900 px of window width.
 
 keel is optional. Without it every repository runs with the badge `ungated (keel not installed)`, and a setup sheet offers the install steps. A repository listed in keel's registry gets no session until keel is present.
@@ -98,6 +107,42 @@ keel is optional. Without it every repository runs with the badge `ungated (keel
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-session-light.png"><img src="docs/images/feature-session.png" alt="An agent terminal session above the diff drawer with one file expanded" width="420"></picture> | **Agent terminal over the diff.** The real `claude` CLI in a terminal tab, with the read-only diff against `origin/main` below it. |
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-cards-light.png"><img src="docs/images/feature-cards.png" alt="Chat cards: tool calls, a blocked card with a striped header and no buttons, a permission request with three equal buttons, and a question card with answer chips" width="420"></picture> | **Cards that say what happened.** A blocked card has no buttons. A permission request offers Allow once, Allow for this session and Deny. There is no "Always allow". |
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/gate-and-approval-light.png"><img src="docs/images/gate-and-approval.png" alt="The workspace at a narrower window width: the approval queue at the bottom of the sidebar and the gate panel on the right" width="420"></picture> | **Approval queue.** "Needs your approval in Terminal.app" lists chains by repo and id. A row opens the owner window; it never starts anything. |
+
+### Reading the marks
+
+Session marks. A tab shows its own state. A worktree row shows one mark for all its sessions (`●` first, then `▲`, then `◌`), so `○` and `■` appear on tabs only. `◆` sits beside the state mark, on a tab, its worktree row and a collapsed project.
+
+| Mark | Meaning |
+|---|---|
+| `●` | Waiting for your input |
+| `◌` | Working |
+| `○` | Open (a Shell tab; binnacle does not read its work) |
+| `■` | Ended |
+| `▲` | Failed, or refused at start; hover for the reason |
+| `◆` | Unseen: something happened here while you were looking elsewhere |
+
+Gate badges, under a worktree's name (an `ungated` badge that every worktree of a project shares is shown once, on the project row). They say what keel knows about the branch, never what a session is doing:
+
+| Badge | Meaning |
+|---|---|
+| `ungated` | The repository is not in keel's registry, so keel does not check its pushes and merges. With `(keel not installed)` or `(keel link drift)`: nothing checks them on this Mac |
+| `not ready` | keel says the branch is not ready to push; the Gate tab lists why |
+| `NEEDS_FIXES` | The latest review asks for fixes |
+| `needs approval` | The review passed and you have not approved it yet |
+| `signed approved` | keel reports an approval for this chain |
+| `push-ready*` | keel says the branch is ready to push |
+| `unknown` | keel could not be read for this worktree |
+
+A `*` marks a value keel cannot fully vouch for yet; hover it for the reason (for example, keel checks push readiness, not merge readiness). Italic text tagged `unverified` comes from what an agent or a commit could have written (scores, counts, git state, plans); binnacle shows it and never relies on it.
+
+In the title bar: once a Chat has started, `claude: max` names the plan of the account it runs under (with an API key or a cloud provider it names that instead), `data: …` is the folder keel's records are read from, and `412 MB` is binnacle's own memory.
+
+With keel, a branch goes through these steps. The Delivery tab's Stages rows (Tests, Review, Approval, Push check) show where it stands, and the Gate tab shows the details:
+
+1. **Tests** ran and keel recorded the run.
+2. **Review**: a separate agent reviews the change and gives `PASS` or `NEEDS_FIXES`. A review and its re-reviews form a **review chain**, named by an id such as `rv-2026…`.
+3. **Approval**: you approve a passed chain by typing `keel approve <id>` in Terminal.app yourself; keel refuses that command when an agent types it (it does not sign the approval, so this is a check of the command, not proof). A `PASS` is an agent's judgment; the approval is yours, which is why the two never look alike. The badge for it reads `signed approved`.
+4. **Push and merge**: keel's hooks let claude push once the review passed and tests ran, and merge once you also approved (a repository can drop the approval, or require it for pushes too).
 
 ## Install
 
@@ -141,14 +186,14 @@ On first run binnacle asks you once to confirm the three data directories it rea
 ## Your first task
 
 1. **Add a project.** Press **Add project…** in the empty window, or `+` at the top of the sidebar, and pick a folder that is a git repository. The repository's own folder is its first row, marked `project folder`.
-2. **Make a worktree for the task.** Press `+` on the project's row (New worktree). Choose the base branch, which starts on the remote's default branch (the current branch when there is no remote), and type a name for the new branch. binnacle shows the folder it will make, `<repo>-<branch>` beside the repository.
+2. **Make a worktree for the task.** Press `+` on the project's row (New worktree). Choose the base branch, which starts on the remote's default branch (the current branch when there is no remote), and type a name for the new branch. binnacle shows the folder it will make, `<repo>-<branch>` beside the repository. The new folder is a fresh checkout: it has no `node_modules` and none of your untracked or ignored files such as `.env`, so install dependencies and copy those files there first (open a Shell tab there with `⌥⌘T`).
 3. **Start a session.** Either type the task in **First message for claude** on that sheet, and binnacle opens a Chat in the new worktree and sends it; or select the worktree and press one of the three buttons (once a tab is open, `+` on the tab bar offers the same three):
-   - **New Chat** is the one to start with. Permission requests and blocked calls show as cards, and the Delivery tab reads the session's plan.
+   - **New Chat** is the one to start with. Permission requests and blocked calls show as cards, and the Delivery tab reads the session's plan. It is the same `claude` underneath, started with your user, project and local settings; see the [FAQ](#faq) for what that covers.
    - **New Agent Terminal** is the `claude` command line as you know it, in a tab.
    - **New Shell** is your own shell in the worktree folder, for your own commands.
 4. **Answer when it asks.** A permission card offers Allow once, Allow for this session and Deny. If you are in another worktree, the waiting session's worktree carries a mark and `⌘J` takes you there.
 5. **Read what changed.** The diff drawer under the session lists what changed (`⇧⌘D` hides or shows it). With a running Chat in the worktree (a restored chat counts once you press `Resume chat`), select lines and press **Add to chat**: the lines go into the chat box with their file and line numbers, and nothing is sent until you add your remark and press Send.
-6. **Commit and push.** binnacle itself never pushes. Ask claude to commit and push, or commit yourself and push from Terminal.app (**Open in Terminal** opens the worktree there), then open the pull request as you always do. A new branch tracks nothing yet, so the first push is `git push -u origin <branch>`. In a repository keel gates, keel's hooks check a push claude makes, not one you type yourself, and the Gate tab says what is still missing.
+6. **Commit and push.** binnacle itself never pushes. Ask claude to commit and push, or commit yourself and push from Terminal.app (**Open in Terminal** opens the worktree there), then open the pull request as you always do. A new branch tracks nothing yet, so the first push is `git push -u origin <branch>`. In a repository keel gates, keel's hooks check a push claude makes, not one you type yourself, and the Gate tab says what is still missing. Without keel nothing checks the push. Sessions run with a fixed environment that leaves out `SSH_AUTH_SOCK`, so a push over SSH that needs your ssh-agent fails from a session; push from Terminal.app in that case.
 7. **Clean up.** When the branch is merged, remove the worktree with `×` on its row (shown when you point at or select the row). Its sessions stop first, and the branch itself stays; binnacle does not delete branches.
 
 Run a second task by repeating steps 2 and 3 while the first one works. Up to eight sessions run at once, Shell tabs included.
@@ -219,7 +264,7 @@ External links open in your browser only after a confirmation that shows the ful
 ### Trust model
 
 - **The app page is untrusted.** It draws agent content, so it runs sandboxed with context isolation and reaches the main process only through a typed preload and an allowlist of IPC calls.
-- **No approve, push or merge function exists.** Approval is `keel approve <id>`, typed by you in Terminal.app and confirmed with Touch ID. The owner window that shows it runs no script and has no copy button, because an agent can rewrite the clipboard.
+- **No approve, push or merge function exists.** Approval is `keel approve <id>`, typed by you in Terminal.app. The owner window that shows it runs no script and has no copy button, because an agent can rewrite the clipboard.
 - **Sessions start in a fixed environment.** Settings files are scanned against an allowlist of environment variables; a session is refused, or stopped while it runs, when a forbidden one appears. Credential helpers in project settings refuse the start; in user settings they are pinned to the value you confirmed.
 - **Git runs from a fixed table.** Read-only subcommands plus worktree add and remove, with no push, merge or force. binnacle's own git calls do not run hooks, pagers, external diffs or SSH commands a repository's config names.
 - **Updates are trusted by the release key, not by Apple.** A packaged app has Electron's `RunAsNode`, `NODE_OPTIONS` and inspector fuses off, and refuses to start with a remote-debugging, inspector, extension or web-security switch.
@@ -297,7 +342,18 @@ binnacle itself does not. Its only own request is the update check, which carrie
 [keel](https://github.com/flareshin/keel) is the review and approval harness binnacle reports on: it checks pushes and merges, records review chains and signs the owner's approvals. It is optional. Without it every repository runs as `ungated (keel not installed)`, except repositories listed in keel's registry, which get no session until keel is present. The keel sheet (app menu → keel Setup and Updates…) can install it in Terminal.app.
 
 **Can an agent approve its own work through binnacle?**
-No. binnacle has no approve, push or merge function. The approval window only shows the command; you type it in Terminal.app and confirm with Touch ID. Run `keel evidence show --root <id>` there first for more certainty.
+No. binnacle has no approve, push or merge function. The approval window only shows the command; you type it in Terminal.app. keel asks for no Touch ID. Run `keel evidence show --root <id>` there first for more certainty.
+
+**Does a Chat use my `CLAUDE.md`, hooks, MCP servers and plugins?**
+A Chat starts your installed `claude` through the Claude Agent SDK with Claude Code's own system prompt and your user, project and local settings. keel's plugin hooks were seen working in a Chat (a keel hook blocked a call there); other hooks and plugins load the same way but were not checked. `CLAUDE.md` is loaded according to the SDK's documentation, and MCP servers are left to claude; neither has been checked in a running Chat yet.
+
+Some things differ from a terminal, for a Chat and an Agent Terminal alike:
+
+- Sessions get a fixed environment: `HOME`, `USER`, `SHELL`, `TMPDIR`, `LANG`, `TERM`, the three data directories, and a `PATH` that binnacle builds. A token, `SSH_AUTH_SOCK` or a `PATH` entry from your shell profile does not reach a hook or an MCP server, so one started through a tool in a folder only your profile adds may not be found.
+- A session is refused when a settings `env` block sets a variable outside binnacle's allowlist, when a settings file does not parse, when project or local settings name a credential helper, or when user settings name a credential helper or a `CLAUDE_CODE_PLUGIN_DIRS` value you have not confirmed in binnacle.
+- `disableAllHooks`, or keel's plugin switched off in settings, counts as keel missing: a repository keel's registry lists then gets no session.
+
+A Chat also always starts in permission mode `default` and closes if claude switches to another mode such as plan, and it adds binnacle's own permission hook and the Shell tab reader. See [Trust model](#trust-model).
 
 **Which Claude account does it use?**
 The one your `claude` CLI is signed in to. binnacle has no login screen. When no account is found it says: "Not signed in to Claude. In Terminal.app run `claude`, then `/login`."

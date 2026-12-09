@@ -130,6 +130,13 @@ test('when the last tab closes in a worktree whose folder is gone, focus lands o
   assert.match(bar, /else if \(target === 'empty-state-action'\) emptyStateFocusTarget\(barRef\.current\?\.parentElement\)\?\.focus\(\);/);
 });
 
+test('Open in <editor> is offered only when an editor is chosen in Settings, after Open in Terminal and Show in Finder', () => {
+  assert.doesNotMatch(tabBar({}), />Open in (?!Terminal)/);
+  assert.match(tabBar({ editor: 'vscode' }), />Open in Terminal<\/button><button type="button" class="link-btn">Show in Finder<\/button><button type="button" class="link-btn">Open in Visual Studio Code<\/button>/);
+  assert.match(tabBar({ editor: 'xcode' }), />Open in Xcode<\/button>/);
+  assert.doesNotMatch(tabBar({ worktreeSelected: false, editor: 'xcode' }), /worktree-openers|Open in|Show in Finder|Past chats/);
+});
+
 test('Open in Terminal and Show in Finder are disabled with the reason when the folder is gone', () => {
   const gone = tabBar({ folderGone: true, refusedReason: 'The folder is not there' });
   assert.equal([...gone.matchAll(/<button type="button" class="link-btn" disabled="" data-tip="The folder is not there" aria-description="The folder is not there">(Open in Terminal|Show in Finder)<\/button>/g)].length, 2);

@@ -33,9 +33,7 @@ export function unseenAfter(current: UnseenSessions, event: UnseenEvent): Unseen
   return { ids: missed ? new Set(current.ids).add(event.sessionId) : current.ids, lastPhases };
 }
 
-export function sessionOnScreen(activeSessionId: string | null, windowFocused: boolean): string | null {
-  return windowFocused ? activeSessionId : null;
-}
+export { sessionOnScreen } from '../../shared/onScreen.ts';
 
 function asksForALook(previous: SessionPhase | undefined, next: SessionPhase): boolean {
   if (next === 'waiting') return previous === 'working';

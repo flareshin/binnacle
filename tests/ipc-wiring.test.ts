@@ -235,7 +235,7 @@ test('a pane width reaches the services only for a known side and an integer wit
 test('a preferences change reaches the services only as known fields, each within its limits', async () => {
   const { handlers, calls } = wired();
   const invoke = (preferences: unknown) => handlers.get(INVOKE_CHANNELS.setPreferences)!(APP_FRAME, preferences);
-  const valid = { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 14, terminalScrollback: 8000, terminalScreenReader: false, checkForUpdates: false };
+  const valid = { theme: 'dark', terminalFontFamily: 'JetBrains Mono', terminalFontSize: 14, terminalScrollback: 8000, terminalScreenReader: false, checkForUpdates: false, noticeSound: true, editor: 'none' };
   const rejected: unknown[] = [
     undefined,
     'dark',

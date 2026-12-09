@@ -53,6 +53,8 @@ const CHAT_NOMINAL_ROWS = 32;
 export const NOTHING_SAVED_ERROR = 'Nothing to resume: claude saved no conversation for this session';
 export const OPEN_FAILED_ERROR = 'macOS could not open the worktree';
 const UNKNOWN_WORKTREE_ERROR = 'Unknown worktree';
+export const NO_EDITOR_CHOSEN_ERROR = 'No editor is chosen in Settings';
+export const EDITOR_OPEN_FAILED_ERROR = 'macOS could not open the editor chosen in Settings. Check that it is installed.';
 export const PAST_CHATS_LIMIT = 30;
 export const PAST_CHAT_NOT_LISTED_ERROR = 'This chat is not among the saved chats of this worktree';
 const DATA_DIRS_UNCONFIRMED_ERROR = 'Confirm the data directories first';
@@ -308,12 +310,14 @@ export class AppController {
 
   async openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult> {
     const location = this.#deps.projects.locate(worktreeId);
-    const command = location ? openWorktreeCommand(opener, location.worktree.path) : null;
-    if (!location || command === null) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    const command = openWorktreeCommand(opener, location.worktree.path, this.#deps.appState.state().preferences.editor);
+    if (command === null) return { ok: false, error: NO_EDITOR_CHOSEN_ERROR };
     const run = await this.#deps.openInMacOs(command);
     this.#deps.log('worktree.opened_in', { worktreeId, opener, exitCode: run.exitCode, failure: run.failure ?? null });
     if (run.exitCode === 0) return { ok: true };
-    return { ok: false, error: folderPresence(location.worktree.path) === 'gone' ? FOLDER_GONE_TEXT : OPEN_FAILED_ERROR };
+    if (folderPresence(location.worktree.path) === 'gone') return { ok: false, error: FOLDER_GONE_TEXT };
+    return { ok: false, error: opener === 'editor' ? EDITOR_OPEN_FAILED_ERROR : OPEN_FAILED_ERROR };
   }
 
   async #startShell(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult> {

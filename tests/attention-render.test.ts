@@ -86,6 +86,13 @@ test('the window feeds session states, window focus and the selected tab into th
   assert.match(app, /const onScreenSessionId = sessionOnScreen\(activeSessionId, windowFocused\);/);
   assert.match(app, /api\.onSessionState\(\(sessionId, state\) => \{\n[^\n]*\n {6}notePhase\(sessionId, state\);/);
   assert.match(app, /if \(onScreenSessionId !== null\) noteUnseen\(\{ kind: 'viewed', sessionId: onScreenSessionId \}\);/);
+  assert.match(app, /if \(onScreenSessionId !== null\) setNoticeBanners\(\(current\) => withoutViewedNotices\(current, onScreenSessionId\)\);/);
+  assert.match(app, /const showBanner = useEffectEvent\(\(notice: Notice\) => setNoticeBanners\(\(shown\) => bannersWith\(shown, notice, onScreenSessionId\)\)\);/);
+  assert.match(app, /const stopBanner = api\.onNoticeBanner\(showBanner\);/);
+  assert.match(app, /editor=\{preferences\.editor\}\n\s+onOpenWorktree=/);
+  assert.match(readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8'), /editor=\{props\.editor\}\n\s+onOpenWorktree=\{props\.onOpenWorktree\}/);
+  assert.match(app, /className="global-banner notice-banner" key=\{noticeKey\(notice\)\}/);
+  assert.doesNotMatch(app, /MAX_NOTICE_BANNERS|key=\{notice\.text\}/);
   assert.match(app, /window\.addEventListener\('focus', onFocus\);\n {4}window\.addEventListener\('blur', onBlur\);/);
   assert.match(app, /command === 'next-session-needing-you'\) \{\n {6}const next = nextSessionNeedingYou\(needingYou, activeSessionId\);\n {6}if \(next === null\) setNothingNeedsYouShown\(true\);\n {6}else showSession\(next\.session\.worktreeId, next\.session\.id\);/);
   assert.match(app, /needingYou=\{needingYouEntries\(projects, needingYou\)\}/);
@@ -98,4 +105,10 @@ test('the window feeds session states, window focus and the selected tab into th
 test('main tells the waiting notice whether the chat holds an open card, read from the same items the window shows', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   assert.match(main, /const awaitsDecision = sessions\.chatItems\(sessionId\)\.some\(isAwaitingOwner\);\n {8}const notice = waitingNotices\.onState\(\{[^}]*awaitsDecision,/);
+});
+
+test('main sends a waiting notice for a session that is not the selected tab of the focused window, to the window while it is focused, and sounds only when the chime rule says so', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.match(main, /const windowFocused = currentWindow\(\)\?\.isFocused\(\) \?\? false;\n {8}const onScreen = sessionIsOnScreen\(sessionId, appState\.state\(\)\.selection\?\.sessionId \?\? null, windowFocused\);/);
+  assert.match(main, /waitingNotices\.onState\(\{[^}]*onScreen, windowFocused, ownerTyped: sessions\.ownerTypedInto\(sessionId\), now: [^}]*\}\);\n {8}if \(notice === null\) return;\n {8}void noticeCenter\.sendWhereTheOwnerLooks\(notice, windowFocused\);\n {8}if \(chimesInApp\(\{ windowFocused, state, noticeSound: appState\.state\(\)\.preferences\.noticeSound \}\)\) shell\.beep\(\);/);
 });

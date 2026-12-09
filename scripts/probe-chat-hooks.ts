@@ -52,6 +52,7 @@ const tapped: ChatQueryStarter = (prompt, request) => {
     accountInfo: () => query.accountInfo(),
     supportedModels: () => query.supportedModels(),
     supportedCommands: () => query.supportedCommands(),
+    getContextUsage: (opts) => query.getContextUsage(opts),
     setModel: (model) => query.setModel(model),
     applyFlagSettings: (settings) => query.applyFlagSettings(settings),
     async *[Symbol.asyncIterator]() {

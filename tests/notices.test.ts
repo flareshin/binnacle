@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChainReading, GateView } from '../src/shared/gate.ts';
 import type { SessionState } from '../src/shared/ipc.ts';
-import { settingsChangedNoticeText, waitingNoticeName, waitingNoticeText, type Notice, type NoticeTarget } from '../src/shared/notice.ts';
+import { settingsChangedNoticeText, waitingNoticeName, waitingNoticeText, bannersWith, MAX_BANNERS_OF_A_KIND, noticeKey, withoutViewedNotices, type Notice, type NoticeTarget } from '../src/shared/notice.ts';
 import { NoticeCenter, type NativeNotice } from '../src/main/noticeCenter.ts';
-import { KeelUpdateNotices, VerdictNotices, WAITING_NOTICE_COOLDOWN_MS, WaitingNotices } from '../src/main/notices.ts';
+import { KeelUpdateNotices, VerdictNotices, WAITING_NOTICE_COOLDOWN_MS, WaitingNotices, chimesInApp, sessionIsOnScreen } from '../src/main/notices.ts';
 
 const SESSION = '00000000-0000-4000-8000-000000000001';
 const WAITING: SessionState = { phase: 'waiting', estimated: true };
@@ -12,25 +12,71 @@ const WORKING: SessionState = { phase: 'working' };
 
 const FINISHED: SessionState = { phase: 'waiting', estimated: false };
 
-function waitingEvent(state: SessionState, now: number, windowFocused = false, awaitsDecision = false) {
-  return { sessionId: SESSION, worktreeId: 'w2', worktreeName: 'feat-login', state, awaitsDecision, windowFocused, now };
+const OTHER_SESSION = '00000000-0000-4000-8000-000000000002';
+
+function waitingEvent(state: SessionState, now: number, onScreen = false, awaitsDecision = false, windowFocused = onScreen, ownerTyped = false) {
+  return { sessionId: SESSION, worktreeId: 'w2', worktreeName: 'feat-login', state, awaitsDecision, onScreen, windowFocused, ownerTyped, now };
 }
+
+test('a chat that only came up ready, with no turn run, sends nothing into the focused window, and its first finished turn is not held back by a cooldown', () => {
+  const notices = new WaitingNotices();
+  assert.equal(notices.onState(waitingEvent(FINISHED, 0, false, false, true)), null);
+  notices.onState(waitingEvent(WORKING, 1_000, false, false, true));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 2_000, false, false, true))?.text, 'feat-login: finished a turn');
+});
+
+test('a chat that came up ready while the window is not focused still sends its waiting notice', () => {
+  const notices = new WaitingNotices();
+  assert.equal(notices.onState(waitingEvent(FINISHED, 0, false, false, false))?.text, 'feat-login: waiting for your input');
+});
+
+test('a turn the owner watched finish leaves no cooldown: the next turn that finishes off screen within the minute notifies', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 1_000, true)), null);
+  notices.onState(waitingEvent(WORKING, 2_000));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 40_000, false, false, true))?.text, 'feat-login: finished a turn');
+});
+
+test('a session is on screen only while the window is focused and its tab is the selected one', () => {
+  assert.equal(sessionIsOnScreen(SESSION, SESSION, true), true);
+  assert.equal(sessionIsOnScreen(SESSION, OTHER_SESSION, true), false);
+  assert.equal(sessionIsOnScreen(SESSION, null, true), false);
+  assert.equal(sessionIsOnScreen(SESSION, SESSION, false), false);
+});
+
+test('a session that waits while the owner looks at another tab of the focused window gets its notice', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0));
+  const onScreen = sessionIsOnScreen(SESSION, OTHER_SESSION, true);
+  assert.equal(notices.onState(waitingEvent(FINISHED, 1, onScreen))?.text, 'feat-login: finished a turn');
+});
+
+test('the in-app sound plays for a chat notice shown in the focused window, and only with the sound switch on', () => {
+  assert.equal(chimesInApp({ windowFocused: true, state: FINISHED, noticeSound: true }), true);
+  assert.equal(chimesInApp({ windowFocused: true, state: FINISHED, noticeSound: false }), false);
+  assert.equal(chimesInApp({ windowFocused: false, state: FINISHED, noticeSound: true }), false);
+});
+
+test('an agent terminal, whose waiting is only estimated, never plays the in-app sound', () => {
+  assert.equal(chimesInApp({ windowFocused: true, state: WAITING, noticeSound: true }), false);
+});
 
 test('a chat that stops at an open permission or question card says it needs a decision, and one that only finished its turn says so', () => {
   const target = { kind: 'session', worktreeId: 'w2', sessionId: SESSION };
   const decision = new WaitingNotices();
   decision.onState(waitingEvent(WORKING, 0));
-  assert.deepEqual(decision.onState(waitingEvent(FINISHED, 1, false, true)), { text: 'feat-login: needs your decision', target });
+  assert.deepEqual(decision.onState(waitingEvent(FINISHED, 1, false, true)), { text: 'feat-login: needs your decision', target, goesWhenViewed: true });
   const finished = new WaitingNotices();
   finished.onState(waitingEvent(WORKING, 0));
-  assert.deepEqual(finished.onState(waitingEvent(FINISHED, 1)), { text: 'feat-login: finished a turn', target });
+  assert.deepEqual(finished.onState(waitingEvent(FINISHED, 1)), { text: 'feat-login: finished a turn', target, goesWhenViewed: true });
 });
 
 test('a chat that only came up ready, with no turn run yet, does not claim a finished turn', () => {
   assert.equal(new WaitingNotices().onState(waitingEvent(FINISHED, 0))?.text, 'feat-login: waiting for your input');
 });
 
-test('both texts follow the existing rule: none while the window is focused, one per waiting episode', () => {
+test('both texts follow the existing rule: none while the session is on screen, one per waiting episode', () => {
   const notices = new WaitingNotices();
   assert.equal(notices.onState(waitingEvent(FINISHED, 0, true, true)), null);
   assert.equal(notices.onState(waitingEvent(FINISHED, 10, false, true)), null);
@@ -49,6 +95,7 @@ test('an agent terminal, whose waiting is estimated and cannot tell a card from 
   assert.deepEqual(notices.onState(waitingEvent(WAITING, 0)), {
     text: 'feat-login: waiting for your input',
     target: { kind: 'session', worktreeId: 'w2', sessionId: SESSION },
+    goesWhenViewed: true,
   });
   assert.equal(notices.onState(waitingEvent(WAITING, 500)), null);
 });
@@ -281,4 +328,96 @@ test('the settings banner names the worktree, the session and the settings file 
     settingsChangedNoticeText('feat-login', 'Chat 1', '/repos/feat-login/.claude/settings.local.json'),
     'feat-login Chat 1: settings changed: permissions/hooks in settings.local.json',
   );
+});
+
+test('looking at a session takes its waiting banners away and leaves its settings warning and the banners of other sessions, the gate and keel setup', () => {
+  const waiting = new WaitingNotices();
+  waiting.onState(waitingEvent(WORKING, 0));
+  const mine = waiting.onState(waitingEvent(FINISHED, 1))!;
+  const warning: Notice = { text: settingsChangedNoticeText('feat-login', 'Chat 1', '/repo/.claude/settings.json'), target: { kind: 'session', worktreeId: 'w2', sessionId: SESSION } };
+  const other: Notice = { text: 'fix-cart: finished a turn', target: { kind: 'session', worktreeId: 'w3', sessionId: OTHER_SESSION }, goesWhenViewed: true };
+  const gate: Notice = { text: 'web-app r-1: review NEEDS_FIXES', target: { kind: 'gate', worktreeId: 'w2' } };
+  const keel: Notice = { text: 'keel was updated', target: { kind: 'keel_setup' } };
+  assert.deepEqual(withoutViewedNotices([mine, warning, other, gate, keel], SESSION), [warning, other, gate, keel]);
+});
+
+function finishedBanner(sessionId: string, worktreeName = 'feat-login'): Notice {
+  return { text: `${worktreeName}: finished a turn`, target: { kind: 'session', worktreeId: 'w2', sessionId }, goesWhenViewed: true };
+}
+
+test('waiting banners never push a settings warning out: each kind keeps its own newest three', () => {
+  const warning: Notice = { text: settingsChangedNoticeText('feat-login', 'Chat 1', '/repo/.claude/settings.json'), target: { kind: 'session', worktreeId: 'w2', sessionId: SESSION } };
+  const sessionIds = [3, 4, 5, 6].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
+  const shown = sessionIds.reduce((banners, sessionId) => bannersWith(banners, finishedBanner(sessionId), null), [warning]);
+  assert.equal(MAX_BANNERS_OF_A_KIND, 3);
+  assert.deepEqual(shown, [finishedBanner(sessionIds[3]!), finishedBanner(sessionIds[2]!), finishedBanner(sessionIds[1]!), warning]);
+});
+
+test('a waiting banner that arrives for the session on screen is not shown; its settings warning is', () => {
+  const warning: Notice = { text: 'feat-login Chat 1: settings changed: permissions/hooks in settings.json', target: { kind: 'session', worktreeId: 'w2', sessionId: SESSION } };
+  assert.deepEqual(bannersWith([], finishedBanner(SESSION), SESSION), []);
+  assert.deepEqual(bannersWith([], finishedBanner(SESSION), OTHER_SESSION), [finishedBanner(SESSION)]);
+  assert.deepEqual(bannersWith([], warning, SESSION), [warning]);
+});
+
+test('two sessions of one worktree with the same banner text both keep their banner, and a repeat for one session replaces only its own', () => {
+  const both = bannersWith(bannersWith([], finishedBanner(SESSION), null), finishedBanner(OTHER_SESSION), null);
+  assert.deepEqual(both, [finishedBanner(OTHER_SESSION), finishedBanner(SESSION)]);
+  assert.deepEqual(bannersWith(both, finishedBanner(SESSION), null), [finishedBanner(SESSION), finishedBanner(OTHER_SESSION)]);
+  assert.notEqual(noticeKey(finishedBanner(SESSION)), noticeKey(finishedBanner(OTHER_SESSION)));
+});
+
+const STARTING: SessionState = { phase: 'starting' };
+
+test('an agent terminal that goes quiet for the first time after it started sends nothing into the focused window; its later waits do, without a sound', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0, false, false, true));
+  assert.equal(notices.onState(waitingEvent(WAITING, 3_000, false, false, true)), null);
+  notices.onState(waitingEvent(WORKING, 4_000, false, false, true));
+  assert.equal(notices.onState(waitingEvent(WAITING, 9_000, false, false, true))?.text, 'feat-login: waiting for your input');
+  assert.equal(chimesInApp({ windowFocused: true, state: WAITING, noticeSound: true }), false);
+});
+
+test('an agent terminal the owner typed into before its first quiet is not held back: that quiet may be the end of a real turn', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0, false, false, true, true));
+  assert.equal(notices.onState(waitingEvent(WAITING, 30_000, false, false, true, true))?.text, 'feat-login: waiting for your input');
+});
+
+test('a resumed chat that only comes up ready says nothing into the focused window, though it ran a turn before it ended', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0, true));
+  notices.onState(waitingEvent(FINISHED, 1_000, true));
+  notices.onState(waitingEvent({ phase: 'ended', exitCode: 0 } as SessionState, 2_000, true));
+  notices.onState(waitingEvent(STARTING, 3_000, false, false, true));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 4_000, false, false, true)), null);
+  notices.onState(waitingEvent(WORKING, 5_000, false, false, true));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 6_000, false, false, true))?.text, 'feat-login: finished a turn');
+});
+
+test('lasting banners keep only their newest three', () => {
+  const warning = (n: number): Notice => ({ text: `warning ${n}`, target: { kind: 'gate', worktreeId: `w${n}` } });
+  const shown = [1, 2, 3, 4].reduce<Notice[]>((banners, n) => bannersWith(banners, warning(n), null), []);
+  assert.deepEqual(shown, [warning(4), warning(3), warning(2)]);
+});
+
+test('an agent terminal started again under the same id is quiet for its first wait again', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0, false, false, true));
+  notices.onState(waitingEvent(WAITING, 3_000, false, false, true));
+  notices.onState(waitingEvent({ phase: 'ended', exitCode: 0 } as SessionState, 4_000, false, false, true));
+  notices.onState(waitingEvent(STARTING, 5_000, false, false, true));
+  notices.onState(waitingEvent(WORKING, 6_000, false, false, true));
+  assert.equal(notices.onState(waitingEvent(WAITING, 9_000, false, false, true)), null);
+});
+
+test('a chat that came up ready stays quiet in the focused window whatever was typed elsewhere, and the chime never sounds for a session that is working', () => {
+  const notices = new WaitingNotices();
+  assert.equal(notices.onState(waitingEvent(FINISHED, 0, false, false, true, true)), null);
+  assert.equal(chimesInApp({ windowFocused: true, state: WORKING, noticeSound: true }), false);
+});
+
+test('a waiting banner dropped because its session is on screen leaves the banners already shown', () => {
+  const shown = [finishedBanner(OTHER_SESSION)];
+  assert.deepEqual(bannersWith(shown, finishedBanner(SESSION), SESSION), shown);
 });

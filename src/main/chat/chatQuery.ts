@@ -33,7 +33,7 @@ export interface ChatQueryRequest {
   readShellTabs: ShellTabsReader;
 }
 
-export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'close' | 'accountInfo' | 'supportedModels' | 'supportedCommands' | 'setModel' | 'applyFlagSettings'>;
+export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'close' | 'accountInfo' | 'supportedModels' | 'supportedCommands' | 'getContextUsage' | 'setModel' | 'applyFlagSettings'>;
 
 export type ChatQueryStarter = (prompt: AsyncIterable<SDKUserMessage>, request: ChatQueryRequest) => ChatQuery;
 
@@ -56,6 +56,7 @@ export function deferredChatQuery(started: Promise<ChatQuery>): ChatQuery {
     accountInfo: async () => (await started).accountInfo(),
     supportedModels: async () => (await started).supportedModels(),
     supportedCommands: async () => (await started).supportedCommands(),
+    getContextUsage: async (opts) => (await started).getContextUsage(opts),
     setModel: async (model) => (await started).setModel(model),
     applyFlagSettings: async (settings) => (await started).applyFlagSettings(settings),
   };

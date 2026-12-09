@@ -80,17 +80,29 @@ export function effortLevelsFor(controls: ChatControls): EffortLevel[] {
   return running ? running.effortLevels : [...EFFORT_LEVELS];
 }
 
+export interface ChatContextUse {
+  usedTokens: number;
+  maxTokens: number;
+}
+
 export interface ChatUsage {
   costUsd: number;
   inputTokens: number;
   outputTokens: number;
+  context?: ChatContextUse;
 }
 
 export function usageText(usage: ChatUsage): string {
-  return `$${usage.costUsd.toFixed(2)} est. · ${compactCount(usage.inputTokens)} in · ${compactCount(usage.outputTokens)} out`;
+  const spent = `$${usage.costUsd.toFixed(2)} est. · ${compactCount(usage.inputTokens)} in · ${compactCount(usage.outputTokens)} out`;
+  return usage.context ? `${spent} · context ${contextPercent(usage.context)}%` : spent;
 }
 
-export const USAGE_TOOLTIP = "claude's own estimate at list prices for this chat, not a bill; input counts cached tokens";
+export const USAGE_TOOLTIP = "claude's own estimate at list prices for this chat, not a bill; input counts cached tokens; context is how full claude's window was when claude last reported it";
+
+function contextPercent({ usedTokens, maxTokens }: ChatContextUse): number {
+  if (usedTokens === 0) return 0;
+  return Math.min(100, Math.max(1, Math.round((usedTokens / maxTokens) * 100)));
+}
 
 function compactCount(count: number): string {
   if (count < 1000) return String(count);

@@ -74,6 +74,15 @@ export class FakeQuery implements ChatQuery {
     this.accountReads += 1;
     return this.account();
   }
+  contextUsage: unknown = null;
+  contextUsageFailure: Error | null = null;
+  contextReads: unknown[] = [];
+  contextUsageAfter: Promise<unknown> | null = null;
+  getContextUsage(opts?: unknown): Promise<never> {
+    this.contextReads.push(opts);
+    if (this.contextUsageAfter) return this.contextUsageAfter as Promise<never>;
+    return this.contextUsageFailure ? Promise.reject(this.contextUsageFailure) : Promise.resolve(this.contextUsage as never);
+  }
   supportedModels(): Promise<ModelInfo[]> {
     return Promise.resolve(this.models);
   }

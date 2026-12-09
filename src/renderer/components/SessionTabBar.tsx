@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { WORKTREE_OPENER_LABELS, WORKTREE_OPENERS, type SessionKind, type SessionView, type WorktreeOpener } from '../../shared/ipc.ts';
+import { worktreeOpenerLinks, type SessionKind, type SessionView, type WorktreeOpener } from '../../shared/ipc.ts';
+import type { EditorChoice } from '../../shared/preferences.ts';
 import { scrollEdges, type ScrollEdges } from '../state/layout.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 import { SESSION_KIND_GLYPHS, SHELL_UNCHECKED_TIP } from '../state/shortcuts.ts';
@@ -21,6 +22,7 @@ interface SessionTabBarProps {
   activeSessionId: string | null;
   worktreeSelected: boolean;
   folderGone: boolean;
+  editor?: EditorChoice;
   refusedReason: string | null;
   pendingNote: string | null;
   createError: string | null;
@@ -33,7 +35,7 @@ interface SessionTabBarProps {
   onDismissError: () => void;
 }
 
-export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, worktreeSelected, folderGone, refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onShowPastChats, onDismissError }: SessionTabBarProps) {
+export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, worktreeSelected, folderGone, editor = 'none', refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onShowPastChats, onDismissError }: SessionTabBarProps) {
   const focusableTabId = tabs.some((session) => session.id === activeSessionId) ? activeSessionId : (tabs[0]?.id ?? null);
   const startsFromTabBar = worktreeSelected && tabs.length > 0;
   const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\n'));
@@ -77,9 +79,9 @@ export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, w
             <button type="button" className="link-btn" onClick={onShowPastChats}>
               {PAST_CHATS_LABEL}
             </button>
-            {WORKTREE_OPENERS.map((opener) => (
+            {worktreeOpenerLinks(editor).map(({ opener, label }) => (
               <button key={opener} type="button" className="link-btn" disabled={folderGone} {...(folderGone ? describedTip(FOLDER_GONE_TEXT) : {})} onClick={() => onOpenWorktree(opener)}>
-                {WORKTREE_OPENER_LABELS[opener]}
+                {label}
               </button>
             ))}
           </span>

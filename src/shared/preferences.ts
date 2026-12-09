@@ -7,6 +7,22 @@ export interface Preferences {
   terminalScrollback: number;
   terminalScreenReader: boolean;
   checkForUpdates: boolean;
+  noticeSound: boolean;
+  editor: EditorChoice;
+}
+
+export const EDITOR_APP_NAMES = { vscode: 'Visual Studio Code', cursor: 'Cursor', xcode: 'Xcode' } as const;
+export type Editor = keyof typeof EDITOR_APP_NAMES;
+export type EditorChoice = Editor | 'none';
+export const EDITOR_CHOICES: readonly EditorChoice[] = ['none', 'vscode', 'cursor', 'xcode'];
+export const NO_EDITOR_LABEL = 'None';
+
+export function isEditorChoice(value: unknown): value is EditorChoice {
+  return (EDITOR_CHOICES as readonly unknown[]).includes(value);
+}
+
+export function editorLabel(choice: EditorChoice): string {
+  return choice === 'none' ? NO_EDITOR_LABEL : EDITOR_APP_NAMES[choice];
 }
 
 export interface IntegerRange {
@@ -27,6 +43,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalScrollback: 5000,
   terminalScreenReader: false,
   checkForUpdates: true,
+  noticeSound: true,
+  editor: 'none',
 };
 
 export function isTerminalFontFamily(value: unknown): value is string {
@@ -49,6 +67,10 @@ export function isCheckForUpdates(value: unknown): value is boolean {
   return typeof value === 'boolean';
 }
 
+export function isNoticeSound(value: unknown): value is boolean {
+  return typeof value === 'boolean';
+}
+
 export type PreferencesPatch = Partial<Preferences>;
 
 const FIELD_VALIDATORS: { [Field in keyof Preferences]: (value: unknown) => value is Preferences[Field] } = {
@@ -58,6 +80,8 @@ const FIELD_VALIDATORS: { [Field in keyof Preferences]: (value: unknown) => valu
   terminalScrollback: isTerminalScrollback,
   terminalScreenReader: isTerminalScreenReader,
   checkForUpdates: isCheckForUpdates,
+  noticeSound: isNoticeSound,
+  editor: isEditorChoice,
 };
 const FIELDS = Object.keys(FIELD_VALIDATORS) as Array<keyof Preferences>;
 

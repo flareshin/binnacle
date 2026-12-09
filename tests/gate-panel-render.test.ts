@@ -78,6 +78,6 @@ test('only a NEEDS_FIXES review is drawn in the warning tone, and the chain row 
 
 test('the signed group and the chain row carry their glossary meaning', () => {
   const html = render(gatedView(false));
-  assert.match(html, /aria-label="Signed by the owner" data-tip="Your approval of a passed review chain, signed in Terminal\.app and confirmed with Touch ID"/);
+  assert.match(html, /aria-label="Owner approval" data-tip="An approval of a passed review chain, which keel records without a signature"/);
   assert.match(html, /data-tip="The id of the review chain: one code review and its follow-up re-reviews"[^>]*><span class="gp-label">chain</);
 });

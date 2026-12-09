@@ -8,6 +8,9 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Added
 
+- Settings has **Editor** (None, Visual Studio Code, Cursor, Xcode). With one chosen, the selected worktree gets **Open in <editor>** beside Open in Terminal and Show in Finder. Main runs `/usr/bin/open -a <fixed app name> <worktree path>`; no path, command or flag is taken from the window. An editor that is not installed shows a message saying so.
+- A chat's usage line also shows how full claude's context window was after the last turn, for example `· context 42%`, read from claude after each turn. It is left out when claude does not report it.
+- A session that finishes a turn or needs a decision while you are in another tab or worktree of binnacle now shows a banner in the window with `Show`, and a chat also plays the system alert sound. Before, nothing but the `◆` mark appeared while the window was focused. An agent terminal gets the banner without the sound, the session on screen never notifies, and the banner goes away once you look at that session. A chat that only came up ready (new or resumed, no turn run) and an agent terminal's first quiet before anything was typed send nothing into a focused window. Settings has **Play a sound when a chat needs you while binnacle is in front**, on by default.
 - Chat: a message sent while claude is working is queued and goes when the turn ends, with `Send now` and `Withdraw` on it. `Stop` holds what was queued before it.
 - New worktree sheet: an optional first message opens a chat in the new worktree and sends it, and suggests the branch name.
 - Sidebar: a worktree whose commits are all in origin's default branch shows `in origin/<branch>`.
@@ -55,6 +58,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Changed
 
+- The approval window no longer shows a `Touch ID text` row, and the `signed` tooltip, README, SECURITY and design notes no longer say an approval is confirmed with Touch ID. keel dropped approval signing, so no such prompt appears. The empty approval queue now reads `waits for your approval`, and the `signed approved` and `signed` tooltips say keel reports an approval it records without a signature.
 - In a window narrower than 900 px, each worktree in the sidebar rail shows a short form of its name above its gate code (`w10`, `main`, `up…70` for `claude/upbeat-saha-e9f770`); before, a row showed only the code, so rows with the same gate state could not be told apart without the tooltip.
 - With no tab open, the empty session area puts the session-cap line directly under the two buttons, before the descriptions of Agent Terminal and Chat, and its top padding is 16 px instead of 24 px, at every drawer height. With the diff drawer at Tallest it leaves out those descriptions whole when they do not fit, instead of drawing their first line cut by the drawer edge; its heading, warning, buttons and session-cap line stay in view.
 - An open file in the diff drawer is read again on a refresh only when its counts or its file on disk changed, or the merge base moved; before, a file shown up to the 2000-line cut was read again every 15 s.

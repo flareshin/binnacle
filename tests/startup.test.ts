@@ -111,7 +111,7 @@ test('a preferences change is dropped while starting and reaches the controller 
   const saved: unknown[] = [];
   const services = servicesWhileStarting(starting.promise, shell());
   assert.equal(services.setPreferences({ terminalFontSize: 16 }), false);
-  assert.deepEqual(services.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true });
+  assert.deepEqual(services.snapshot().preferences, { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true, noticeSound: true, editor: 'none' });
 
   const started = fakeStarted([]);
   starting.resolve({ ...started, controller: { ...started.controller, setPreferences: (patch: unknown) => saved.push(patch) > 0 } } as StartedApp);

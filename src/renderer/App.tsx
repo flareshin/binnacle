@@ -9,7 +9,7 @@ import { needingYouEntries, paletteEntries, type PaletteEntry } from './state/pa
 import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
 import { addProjectErrorText, alreadyAddedWorktreeId } from './state/sheetText.ts';
-import type { Notice, NoticeTarget } from '../shared/notice.ts';
+import { bannersWith, noticeKey, withoutViewedNotices, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { DeliveryPanel } from './components/DeliveryPanel.tsx';
@@ -50,7 +50,6 @@ import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
 const WORKTREE_TITLES_POLL_MS = 10000;
-const MAX_NOTICE_BANNERS = 3;
 
 type OpenSheet =
   | { kind: 'newWorktree'; project: ProjectView }
@@ -111,6 +110,10 @@ export function App({ api }: { api: BinnacleApi }) {
 
   useEffect(() => {
     if (onScreenSessionId !== null) noteUnseen({ kind: 'viewed', sessionId: onScreenSessionId });
+  }, [onScreenSessionId]);
+  const showBanner = useEffectEvent((notice: Notice) => setNoticeBanners((shown) => bannersWith(shown, notice, onScreenSessionId)));
+  useEffect(() => {
+    if (onScreenSessionId !== null) setNoticeBanners((current) => withoutViewedNotices(current, onScreenSessionId));
   }, [onScreenSessionId]);
 
   useEffect(() => {
@@ -268,9 +271,7 @@ export function App({ api }: { api: BinnacleApi }) {
   }, []);
 
   useEffect(() => {
-    const stopBanner = api.onNoticeBanner((notice) =>
-      setNoticeBanners((current) => [notice, ...current.filter((shown) => shown.text !== notice.text)].slice(0, MAX_NOTICE_BANNERS)),
-    );
+    const stopBanner = api.onNoticeBanner(showBanner);
     const stopFocus = api.onNoticeFocus(focusTarget);
     return () => {
       stopBanner();
@@ -720,7 +721,7 @@ export function App({ api }: { api: BinnacleApi }) {
           </div>
         )}
         {noticeBanners.map((notice) => (
-          <div className="global-banner notice-banner" key={notice.text}>
+          <div className="global-banner notice-banner" key={noticeKey(notice)}>
             <span>{notice.text}</span>
             <button
               type="button"
@@ -809,6 +810,7 @@ export function App({ api }: { api: BinnacleApi }) {
             onCreateSession={(kind, size, focusCreated) => void createSession(kind, size, focusCreated)}
             onCloseSession={requestCloseTab}
             onResumeSession={(sessionId, size) => void resumeSession(sessionId, size)}
+            editor={preferences.editor}
             onOpenWorktree={(opener) => void openWorktree(opener)}
             onShowPastChats={() => {
               if (selectedWorktree) setSheet({ kind: 'pastChats', worktree: selectedWorktree });

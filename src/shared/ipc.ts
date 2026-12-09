@@ -8,7 +8,7 @@ import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
 import type { MenuCommand } from './menu.ts';
 import type { PaneSide, StoredPaneWidths } from './paneWidths.ts';
-import type { Preferences, PreferencesPatch } from './preferences.ts';
+import { editorLabel, type EditorChoice, type Preferences, type PreferencesPatch } from './preferences.ts';
 import type { Notice, NoticeTarget } from './notice.ts';
 import type { UpdateView } from './update.ts';
 
@@ -280,9 +280,14 @@ export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; ch
 
 export type WorktreeTitles = Record<string, string>;
 
-export const WORKTREE_OPENERS = ['terminal', 'finder'] as const;
+export const WORKTREE_OPENERS = ['terminal', 'finder', 'editor'] as const;
 export type WorktreeOpener = (typeof WORKTREE_OPENERS)[number];
-export const WORKTREE_OPENER_LABELS: Record<WorktreeOpener, string> = { terminal: 'Open in Terminal', finder: 'Show in Finder' };
+export const WORKTREE_OPENER_LABELS: Record<Exclude<WorktreeOpener, 'editor'>, string> = { terminal: 'Open in Terminal', finder: 'Show in Finder' };
+
+export function worktreeOpenerLinks(editor: EditorChoice): Array<{ opener: WorktreeOpener; label: string }> {
+  const fixed = (['terminal', 'finder'] as const).map((opener) => ({ opener, label: WORKTREE_OPENER_LABELS[opener] }));
+  return editor === 'none' ? fixed : [...fixed, { opener: 'editor', label: `Open in ${editorLabel(editor)}` }];
+}
 
 export function isWorktreeOpener(value: unknown): value is WorktreeOpener {
   return typeof value === 'string' && (WORKTREE_OPENERS as readonly string[]).includes(value);

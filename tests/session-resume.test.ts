@@ -6,13 +6,13 @@ import test from 'node:test';
 import { AppStateStore, STATE_FILE, type OpenSessionRecord } from '../src/main/appStateStore.ts';
 import { historyItems, NO_SAVED_RESULT } from '../src/main/chat/chatHistory.ts';
 import { chatQueryOptions } from '../src/main/chat/chatQuery.ts';
-import { usageFrom } from '../src/main/chat/chatItems.ts';
+import { contextUseFrom, usageFrom } from '../src/main/chat/chatItems.ts';
 import { ChatSession } from '../src/main/chat/chatSession.ts';
 import { openWorktreeCommand } from '../src/main/openWorktree.ts';
 import { NOT_RESUMABLE_ERROR, SESSION_CAP, SessionManager, type OpenTab } from '../src/main/sessionManager.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { usageText, type ChatItem, type ChatUsage } from '../src/shared/chat.ts';
-import type { SessionState } from '../src/shared/ipc.ts';
+import { isWorktreeOpener, type SessionState } from '../src/shared/ipc.ts';
 import { CLAUDE, fakeChatStarter, FakeQuery, flush } from './helpers/fakeChat.ts';
 import { FakePty } from './helpers/fakePty.ts';
 
@@ -232,6 +232,84 @@ test('a chat reports the usage of each finished turn, and the tab view carries t
   await flush();
   assert.deepEqual(view(created.session.id)?.usage, { costUsd: 1.5, inputTokens: 7, outputTokens: 3 });
   assert.deepEqual(usageChanges, [created.session.id]);
+  chats.started[0]!.query.contextUsage = { totalTokens: 50_000, maxTokens: 200_000 };
+  chats.started[0]!.query.emit({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 2, modelUsage: { m: { inputTokens: 7, outputTokens: 3 } } });
+  await flush();
+  assert.deepEqual(view(created.session.id)?.usage, { costUsd: 2, inputTokens: 7, outputTokens: 3, context: { usedTokens: 50_000, maxTokens: 200_000 } });
+});
+
+test('context use is read from the totals claude reports, and unreadable or impossible numbers report nothing', () => {
+  assert.deepEqual(contextUseFrom({ totalTokens: 84_000, maxTokens: 200_000, percentage: 99 }), { usedTokens: 84_000, maxTokens: 200_000 });
+  assert.equal(contextUseFrom({ totalTokens: 84_000, maxTokens: 0 }), null);
+  assert.equal(contextUseFrom({ totalTokens: -1, maxTokens: 200_000 }), null);
+  assert.equal(contextUseFrom({ totalTokens: '84000', maxTokens: 200_000 }), null);
+  assert.equal(contextUseFrom(null), null);
+  assert.equal(contextUseFrom({ totalTokens: 84_000, maxTokens: '200000' }), null);
+  assert.equal(contextUseFrom({ totalTokens: 84_000 }), null);
+  assert.equal(contextUseFrom({ maxTokens: 200_000 }), null);
+  assert.equal(usageText({ costUsd: 0.25, inputTokens: 10, outputTokens: 4, context: { usedTokens: 84_000, maxTokens: 200_000 } }), '$0.25 est. · 10 in · 4 out · context 42%');
+  assert.equal(usageText({ costUsd: 0.25, inputTokens: 10, outputTokens: 4, context: { usedTokens: 1, maxTokens: 200_000 } }), '$0.25 est. · 10 in · 4 out · context 1%');
+  assert.equal(usageText({ costUsd: 0.25, inputTokens: 10, outputTokens: 4, context: { usedTokens: 250_000, maxTokens: 200_000 } }), '$0.25 est. · 10 in · 4 out · context 100%');
+  assert.equal(usageText({ costUsd: 0.25, inputTokens: 10, outputTokens: 4, context: { usedTokens: 0, maxTokens: 200_000 } }), '$0.25 est. · 10 in · 4 out · context 0%');
+});
+
+test('after a turn the chat asks claude how full its context is and reports it with the usage; a failed read keeps the usage and is logged', async () => {
+  const usages: ChatUsage[] = [];
+  const logged: string[] = [];
+  let query: FakeQuery | null = null;
+  const session = new ChatSession(
+    {
+      startQuery: (prompt, request) => (query = new FakeQuery(prompt, request)),
+      now: () => 0,
+      log: (event) => logged.push(event),
+      readDenies: () => Promise.resolve([]),
+      permissionPromptsDeniedIn: () => null,
+    },
+    { item: () => {}, state: () => {}, started: () => {}, auth: () => {}, delivery: () => {}, usage: (usage) => usages.push(usage) },
+    { sessionId: RESTORED_ID, cwd: '/repos/scratch', claudePath: CLAUDE, env: { HOME: '/Users/owner' }, readShellTabs: () => [] },
+  );
+  const turn = { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.25, modelUsage: { m: { inputTokens: 10, outputTokens: 4 } } };
+  query!.contextUsage = { totalTokens: 84_000, maxTokens: 200_000 };
+  query!.emit(turn);
+  await flush();
+  assert.deepEqual(usages, [
+    { costUsd: 0.25, inputTokens: 10, outputTokens: 4 },
+    { costUsd: 0.25, inputTokens: 10, outputTokens: 4, context: { usedTokens: 84_000, maxTokens: 200_000 } },
+  ]);
+  assert.deepEqual(query!.contextReads, [{ detail: 'summary' }]);
+
+  query!.contextUsageFailure = new Error('control request failed');
+  query!.emit({ ...turn, total_cost_usd: 0.5 });
+  await flush();
+  assert.deepEqual(usages.slice(2), [{ costUsd: 0.5, inputTokens: 10, outputTokens: 4, context: { usedTokens: 84_000, maxTokens: 200_000 } }]);
+  assert.deepEqual(logged.filter((event) => event === 'chat.context_unread'), ['chat.context_unread']);
+
+  query!.emit({ type: 'result', subtype: 'success', is_error: false });
+  await flush();
+  assert.equal(query!.contextReads.length, 2);
+
+  query!.contextUsageFailure = null;
+  let answerFirstRead: (reported: unknown) => void = () => {};
+  query!.contextUsageAfter = new Promise((resolve) => (answerFirstRead = resolve));
+  query!.emit({ ...turn, total_cost_usd: 0.75 });
+  await flush();
+  query!.contextUsageAfter = null;
+  query!.contextUsage = { totalTokens: 100_000, maxTokens: 200_000 };
+  query!.emit({ ...turn, total_cost_usd: 1 });
+  await flush();
+  answerFirstRead({ totalTokens: 1, maxTokens: 200_000 });
+  await flush();
+  assert.deepEqual(usages.at(-1), { costUsd: 1, inputTokens: 10, outputTokens: 4, context: { usedTokens: 100_000, maxTokens: 200_000 } });
+
+  let answerLateRead: (reported: unknown) => void = () => {};
+  query!.contextUsageAfter = new Promise((resolve) => (answerLateRead = resolve));
+  query!.emit({ ...turn, total_cost_usd: 2 });
+  await flush();
+  const reportedBeforeClose = usages.length;
+  session.close();
+  answerLateRead({ totalTokens: 150_000, maxTokens: 200_000 });
+  await flush();
+  assert.equal(usages.length, reportedBeforeClose);
 });
 
 test('open session records persist, replace by id, and a malformed record is dropped on load', (t) => {
@@ -267,6 +345,13 @@ test('a worktree opens through /usr/bin/open only: Terminal by name or a Finder 
   assert.deepEqual(openWorktreeCommand('finder', '/repos/web-app-feat'), ['/usr/bin/open', '-R', '/repos/web-app-feat']);
   assert.equal(openWorktreeCommand('terminal', '-a Calculator'), null);
   assert.equal(openWorktreeCommand('finder', 'repos/x'), null);
+  assert.deepEqual(openWorktreeCommand('editor', '/repos/web-app-feat', 'vscode'), ['/usr/bin/open', '-a', 'Visual Studio Code', '/repos/web-app-feat']);
+  assert.deepEqual(openWorktreeCommand('editor', '/repos/web-app-feat', 'cursor'), ['/usr/bin/open', '-a', 'Cursor', '/repos/web-app-feat']);
+  assert.deepEqual(openWorktreeCommand('editor', '/repos/web-app-feat', 'xcode'), ['/usr/bin/open', '-a', 'Xcode', '/repos/web-app-feat']);
+  assert.equal(openWorktreeCommand('editor', '/repos/web-app-feat', 'none'), null);
+  assert.equal(openWorktreeCommand('editor', '/repos/web-app-feat'), null);
+  assert.equal(openWorktreeCommand('editor', 'repos/x', 'vscode'), null);
+  assert.deepEqual(['terminal', 'finder', 'editor', 'vscode', '', null].map(isWorktreeOpener), [true, true, true, false, false, false]);
 });
 
 test('the chat footer offers Resume only on an ended chat main marked resumable, and a live chat shows its usage note', async () => {

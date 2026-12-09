@@ -1,5 +1,5 @@
 import { isThemeChoice, type MenuCommand } from '../../shared/menu.ts';
-import { isTerminalFontFamily, type PreferencesPatch } from '../../shared/preferences.ts';
+import { isEditorChoice, isTerminalFontFamily, type PreferencesPatch } from '../../shared/preferences.ts';
 
 export type RequestedSheet = 'keel-setup' | 'preferences';
 
@@ -19,10 +19,11 @@ export function preferencesSheetOpen({ requested, dataDirsConfirmed, anotherShee
   return requested && dataDirsConfirmed && !anotherSheetOpen;
 }
 
-export type SelectField = 'theme' | 'terminalFontSize' | 'terminalScrollback';
+export type SelectField = 'theme' | 'editor' | 'terminalFontSize' | 'terminalScrollback';
 
 export function selectPatch(field: SelectField, optionValue: string): PreferencesPatch | null {
   if (field === 'theme') return isThemeChoice(optionValue) ? { theme: optionValue } : null;
+  if (field === 'editor') return isEditorChoice(optionValue) ? { editor: optionValue } : null;
   return { [field]: Number(optionValue) };
 }
 

@@ -16,4 +16,4 @@
 
 ## What was not checked
 
-<!-- Anything you could not run: a live claude turn, the packaged app, a real Touch ID approval. -->
+<!-- Anything you could not run: a live claude turn, the packaged app, a real `keel approve`. -->

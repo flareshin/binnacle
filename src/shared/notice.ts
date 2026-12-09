@@ -6,6 +6,30 @@ export type NoticeTarget = { kind: 'session'; worktreeId: string; sessionId: str
 export interface Notice {
   text: string;
   target: NoticeTarget;
+  goesWhenViewed?: true;
+}
+
+export const MAX_BANNERS_OF_A_KIND = 3;
+
+export function bannersWith(shown: readonly Notice[], arriving: Notice, onScreenSessionId: string | null): Notice[] {
+  if (isWaitingNoticeOf(arriving, onScreenSessionId)) return [...shown];
+  const newestFirst = [arriving, ...shown.filter((notice) => noticeKey(notice) !== noticeKey(arriving))];
+  const waiting = newestFirst.filter((notice) => notice.goesWhenViewed === true).slice(0, MAX_BANNERS_OF_A_KIND);
+  const lasting = newestFirst.filter((notice) => notice.goesWhenViewed !== true).slice(0, MAX_BANNERS_OF_A_KIND);
+  return newestFirst.filter((notice) => waiting.includes(notice) || lasting.includes(notice));
+}
+
+export function withoutViewedNotices(notices: readonly Notice[], viewedSessionId: string): Notice[] {
+  return notices.filter((notice) => !isWaitingNoticeOf(notice, viewedSessionId));
+}
+
+export function noticeKey(notice: Notice): string {
+  const session = notice.target.kind === 'session' ? notice.target.sessionId : notice.target.kind;
+  return `${session} ${notice.text}`;
+}
+
+function isWaitingNoticeOf(notice: Notice, sessionId: string | null): boolean {
+  return notice.goesWhenViewed === true && notice.target.kind === 'session' && notice.target.sessionId === sessionId;
 }
 
 const NOTICE_NAME_MAX_CHARS = 40;

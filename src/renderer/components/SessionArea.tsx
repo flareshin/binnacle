@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import type { ChatItem } from '../../shared/chat.ts';
 import type { BinnacleApi, SessionKind, SessionView, WorktreeOpener } from '../../shared/ipc.ts';
 import type { DraftNote } from '../state/diffNote.ts';
-import type { Preferences } from '../../shared/preferences.ts';
+import type { EditorChoice, Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { sessionPanelId, sessionTabId, spawnSize, type TerminalSize } from '../state/sessionList.ts';
 import { isLiveSession, newSessionRefusal, pendingConfirmationNote, refusalNextStep, resumeOffered, type GoneFolder, type PendingConfirmations } from '../state/viewModel.ts';
@@ -41,6 +41,7 @@ interface SessionAreaProps {
   onCreateSession: (kind: SessionKind, size: TerminalSize, focusCreated: boolean) => void;
   onCloseSession: (sessionId: string) => void;
   onResumeSession: (sessionId: string, size: TerminalSize) => void;
+  editor?: EditorChoice;
   onOpenWorktree: (opener: WorktreeOpener) => void;
   onShowPastChats: () => void;
   onAddProject: () => void;
@@ -98,6 +99,7 @@ export function SessionArea(props: SessionAreaProps) {
         onCreate={create}
         onSelectSession={props.onSelectSession}
         onCloseSession={props.onCloseSession}
+        editor={props.editor}
         onOpenWorktree={props.onOpenWorktree}
         onShowPastChats={props.onShowPastChats}
         onDismissError={props.onDismissError}

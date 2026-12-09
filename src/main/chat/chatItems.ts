@@ -1,5 +1,5 @@
 import { canonicalJson } from '../canonicalJson.ts';
-import { isNewConversationCommand, MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_HINT_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
+import { isNewConversationCommand, MAX_CHAT_COMMANDS, MAX_COMMAND_DESCRIPTION_CHARS, MAX_COMMAND_HINT_CHARS, MAX_COMMAND_NAME_CHARS, MAX_TOOL_TEXT_CHARS, PERMISSION_INPUT_PREVIEW_CHARS, type ChatCommand, type ChatContextUse, type ChatItem, type ChatQuestion, type ChatUsage } from '../../shared/chat.ts';
 import type { FileEdit, FileEditLine, FileEditLineKind } from '../../shared/fileEdit.ts';
 import { shownText } from '../../shared/shownText.ts';
 import { kindsMixingLineEndings, lineEndingNotes, withoutLineEndCarriageReturn, type EditSideTexts } from './lineEndings.ts';
@@ -204,6 +204,11 @@ export function usageFrom(totalCostUsd: unknown, modelUsage: unknown): ChatUsage
   const sumOf = (field: string) => models.reduce((sum, model) => sum + (isCount(model[field]) ? model[field] : 0), 0);
   const inputTokens = INPUT_TOKEN_FIELDS.reduce((sum, field) => sum + sumOf(field), 0);
   return { costUsd: totalCostUsd, inputTokens, outputTokens: sumOf('outputTokens') };
+}
+
+export function contextUseFrom(reported: unknown): ChatContextUse | null {
+  if (!isRecord(reported) || !isCount(reported.totalTokens) || !isCount(reported.maxTokens) || reported.maxTokens === 0) return null;
+  return { usedTokens: reported.totalTokens, maxTokens: reported.maxTokens };
 }
 
 const SENDABLE_COMMAND_NAME = /^[^\s/]+$/;

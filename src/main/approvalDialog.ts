@@ -29,10 +29,6 @@ export async function openApprovalDialog(deps: ApprovalDialogDeps, chainId: stri
   return { ok: true };
 }
 
-export function touchIdPromptText(chainId: string, repos: readonly string[]): string {
-  return `approve merging review chain ${chainId} in ${[...repos].sort().join(', ')}`;
-}
-
 export function approvalDialogText(confirmed: ConfirmedChain): ApprovalDialogText {
   const { chainId, heads, unread } = confirmed;
   const repos = heads.map((head) => head.repo);
@@ -41,8 +37,7 @@ export function approvalDialogText(confirmed: ConfirmedChain): ApprovalDialogTex
     ...heads.map((head) => ({ key: head.repo, value: `head verdict ${head.verdict}, evidence id ${head.headEvidenceId}` })),
     { key: 'first check', value: `keel evidence show --root ${chainId}` },
     { key: 'then type', value: `keel approve ${chainId}` },
-    { key: 'Touch ID text', value: touchIdPromptText(chainId, repos) },
-    'binnacle read only the repos open in it. If Touch ID names other repos, a chain with this id exists there too.',
+    'binnacle read only the repos open in it. A chain with this id may also exist in a repo that is not open here; keel asks for no Touch ID or signature when you approve.',
     ...unread.map((repo) => ({ key: 'not read', value: `${repo.root} (${repo.failure})` })),
   );
   return { message: `Approve review chain ${chainId} in Terminal.app`, blocks };

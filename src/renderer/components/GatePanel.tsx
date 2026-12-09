@@ -134,7 +134,7 @@ function EvidenceRows({ view }: { view: GateView }) {
   }
   return (
     <>
-      <div className="gp-group" aria-label="Signed by the owner" {...describedTip(GATE_TERM_TIPS.signed)}>
+      <div className="gp-group" aria-label="Owner approval" {...describedTip(GATE_TERM_TIPS.signed)}>
         <SignedRow chain={show.chain} />
       </div>
       <div className="gp-group" aria-label="keel's judgment">

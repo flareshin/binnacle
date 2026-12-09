@@ -12,7 +12,7 @@ This file lists the screen content and the rules any visual design must keep. Th
 - **verdict**: a review's result, `PASS` or `NEEDS_FIXES`.
 - **evidence**: records keel keeps (test runs, reviews, approvals). **evidence id** names one record.
 - **`check`** / **`show`**: the two keel commands binnacle reads. `check` says whether a worktree is ready to push and why not. `show` lists review chains and their approval.
-- **approval**: the owner's signed `keel approve <id>`, typed in Terminal.app and confirmed with Touch ID. Only approval and promote evidence are signed; `show` reports both as `approved`.
+- **approval**: the owner's `keel approve <id>`, typed in Terminal.app. keel no longer signs it and asks for no Touch ID (keel@9a67f72d); the `signed` label in binnacle marks approval and promote evidence, which `show` reports as `approved`, and is a name kept from when keel signed them.
 - **auto_merge repo**: a repo where PASS plus tests is enough to merge. It never needs the owner's approval.
 - **integration base**: the branch a worktree will merge into, such as `origin/main`.
 - **hook** / **rule id**: the keel hook that blocked a command (`git-guard`) and the rule it applied (`F-force-push`).
@@ -70,7 +70,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
     - `ungated`: the repo is not in the registry;
     - `NEEDS_FIXES`: the latest review asks for fixes;
     - `needs approval`: the review passed and the owner has not approved yet. This worktree's chain is in the approval queue;
-    - `signed approved`: `show` reports the owner's signed approval (the signed level, rule 4);
+    - `signed approved`: `show` reports an approval for the chain (the level labelled signed, rule 4; keel no longer signs it);
     - `auto-merge PASS*`: the review passed in an auto_merge repo. It does not enter the approval queue. Until the `show` prerequisite lands, a repo whose registry row changed since binnacle first saw it is treated as not auto_merge: its chains stay in the queue, its badge stays `needs approval`, and a `registry !` mark shows in the sidebar and the panel. An agent's registry edit never changes a badge to `auto-merge PASS*`;
     - `push-ready*`: `check` says ready, push readiness only;
     - `not ready`: none of the above.
@@ -108,7 +108,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 | Permission card | What the tool wants to do (for a file edit, its path and removed and added lines, with the input text under `Show raw input`; an invisible or direction-changing character in the path or a line is drawn as its code point, such as `U+202E`, and a line says the edit holds one); with `Allow for this session` offered, a line saying it lets only this exact call (same tool, same input) run again without asking | `Allow once`, `Allow for this session`, `Deny`. There is no "always allow"; nothing is stored past the session. | Read-only line: "Allowed once", "Allowed for this session" or "Denied" |
 | Question card | Header "Question from Claude", the question, its options | Pick an option, or type an answer; a typed answer is kept while the card scrolls away and back | Read-only line: "Answered: <text>" |
 | Blocked card | keel rule id, hook, and the blocked command | None | — |
-| Input | One box: pasted image thumbnails, the message text, then a footer with `model` and `effort` selects, the usage note (`$0.85 est. · 141.1k in · 260 out`, claude's own estimate) and the sign-in chip | `Send`; `Stop` while a turn runs; pick a model or effort; paste or remove an image | — |
+| Input | One box: pasted image thumbnails, the message text, then a footer with `model` and `effort` selects, the usage note (`$0.85 est. · 141.1k in · 260 out`, claude's own estimate; after a turn it also ends with `· context 42%`, how full claude's context window is) and the sign-in chip | `Send`; `Stop` while a turn runs; pick a model or effort; paste or remove an image | — |
 
 ### 4. Diff (bottom of the center, collapsible)
 - Shows the changes against the integration base: a file list, then line diffs.
@@ -153,11 +153,11 @@ Rows use words for state, never `✓` or green, as on the Gate tab.
   - the repos, the head verdict and the evidence id;
   - the check to run first in Terminal.app, `keel evidence show --root <id>`;
   - the command to type in Terminal.app, `keel approve <id>`;
-  - the Touch ID prompt text to expect, exactly as keel shows it: `approve merging review chain <id> in <repos>`, where keel sorts the repos and joins them with ", " (keel `lib/approver/keel-approve-signer.swift`). The evidence id and the chain id are separate fields; samples use different values.
+  - a note that binnacle read only the repos open in it and that keel asks for no Touch ID or signature. The repos are sorted by code unit and joined with ", ". The evidence id and the chain id are separate fields; samples use different values.
 
   Its only button is Close. It has no copy button and no run button. Only its wording needs design.
 - **External link confirm.** A native dialog that shows the full URL before opening.
-- **Notifications.** macOS notifications, sent only while the window is not focused, one per waiting episode and at most one a minute per session, except that "needs your decision" still comes within that minute after a notice that said something else. Clicking one only brings that tab or panel to the front.
+- **Notifications.** A session that starts waiting gets one notice unless it is on screen (the selected tab of the focused window): one per waiting episode and at most one a minute per session, except that "needs your decision" still comes within that minute after a notice that said something else. While the window is not focused it is a macOS notification. While the window is focused and another tab or worktree is selected, it is a banner in the window with `Show`, and for a chat the system alert sound plays (owner decision 2026-12-09); an agent terminal, whose waiting is estimated, gets the banner without the sound, and Settings has a switch for the sound, on by default. A waiting banner goes away when its session comes on screen; a settings-changed banner does not. A chat that only came up ready, with no turn run since it started or was resumed, sends nothing into a focused window, and neither does an agent terminal the first time it goes quiet after it started, unless something was typed into it (replies the terminal sends by itself, such as focus and mode reports, do not count). Waiting banners and lasting banners (settings changed, gate, keel) each keep their newest three, so waiting banners never push a warning out; banners are told apart by session and text, and a waiting banner that arrives for the session on screen is not shown. Clicking a notification or `Show` only brings that tab or panel to the front.
   - "feat-login: needs your decision" (a chat stopped at a permission card or a question)
   - "feat-login: finished a turn" (a chat finished its turn)
   - "feat-login: waiting for your input" (an agent terminal, whose waiting is estimated and cannot tell the two apart, or a chat that has run no turn yet)
@@ -230,7 +230,7 @@ These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or th
 - notification wording and that a click only focuses;
 - the approval dialog showing `keel evidence show --root <id>` and only a Close button;
 - auto_merge chains staying in the queue while the registry row has changed;
-- the Settings sheet (`⌘,`): theme, terminal font, font size, scrollback and terminal screen reader support, with the binary paths and the chat permission mode shown read-only (DESIGN §10).
+- the Settings sheet (`⌘,`): theme, terminal font, font size, scrollback, terminal screen reader support, the editor for Open in <editor> (None, Visual Studio Code, Cursor or Xcode) and the in-app notice sound, with the binary paths and the chat permission mode shown read-only (DESIGN §10).
 
 ## Rules the visual design must keep
 
