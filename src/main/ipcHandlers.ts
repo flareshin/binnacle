@@ -2,7 +2,7 @@ import { isArtifactFilter, isArtifactId, isRenderWidthHint, type ArtifactContent
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQueuedChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice, type QueuedChoice } from '../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../shared/delivery.ts';
-import type { DiffSummary, FileDiff, ShowInFinderResult } from '../shared/diff.ts';
+import type { DiffSummary, FileChange, FileDiff, ShowInFinderResult } from '../shared/diff.ts';
 import { isStoredDrawerHeight } from '../shared/drawerHeight.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
@@ -36,6 +36,7 @@ import {
   isSessionId,
   isTerminalDimension,
   isDiffFileArg,
+  isFileChange,
   isTerminalInput,
   isWorktreeId,
 } from './ipcArgs.ts';
@@ -88,7 +89,7 @@ export interface AppServices {
   focusWorktree(worktreeId: string): void;
   openApproval(chainId: string): Promise<OpenApprovalResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
-  diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
+  diffFile(worktreeId: string, path: string, change: FileChange, full: boolean): Promise<FileDiff>;
   diffShowInFinder(worktreeId: string, path: string): Promise<ShowInFinderResult>;
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   artifactsList(worktreeId: string, filter: string): Promise<ArtifactList>;
@@ -217,11 +218,11 @@ export function registerIpc(
     if (!isWorktreeId(worktreeId)) return { kind: 'failed', base: null, error: INVALID_REQUEST } satisfies DiffSummary;
     return services.diffSummary(worktreeId);
   });
-  handle(INVOKE_CHANNELS.diffFile, (worktreeId, path, full) => {
-    if (!isWorktreeId(worktreeId) || !isDiffFileArg(path) || typeof full !== 'boolean') {
+  handle(INVOKE_CHANNELS.diffFile, (worktreeId, path, change, full) => {
+    if (!isWorktreeId(worktreeId) || !isDiffFileArg(path) || !isFileChange(change) || typeof full !== 'boolean') {
       return { kind: 'failed', path: typeof path === 'string' ? path.slice(0, 200) : '', error: INVALID_REQUEST } satisfies FileDiff;
     }
-    return services.diffFile(worktreeId, path, full);
+    return services.diffFile(worktreeId, path, change, full);
   });
   handle(INVOKE_CHANNELS.diffShowInFinder, (worktreeId, path) => {
     if (!isWorktreeId(worktreeId) || !isDiffFileArg(path)) return { ok: false, error: INVALID_REQUEST } satisfies ShowInFinderResult;

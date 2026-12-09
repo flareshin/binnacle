@@ -72,7 +72,7 @@ function diffFile(path: string): DiffFile {
 
 test('a diff path with a direction-changing character is drawn and named with its code point, while the path kept on the row and read back stays raw', () => {
   const diff: FileDiff = { kind: 'lines', path: SPOOF_PATH, lines: ['@@ -0,0 +1 @@', '+x'], totalLines: 2, limit: null, notShown: { added: 0, deleted: 0 } };
-  const list = renderToStaticMarkup(createElement(DiffFileList, { files: [diffFile(SPOOF_PATH)], expanded: { path: SPOOF_PATH, full: false, diff }, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: ignore, onShowFull: ignore, onShowInFinder: ignore }));
+  const list = renderToStaticMarkup(createElement(DiffFileList, { files: [diffFile(SPOOF_PATH)], expanded: { path: SPOOF_PATH, change: 'diffed', full: false, diff }, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: ignore, onShowFull: ignore, onShowInFinder: ignore }));
   assert.ok(list.includes(`<span class="diff-file-path">${ESCAPED_PATH}</span>`));
   assert.ok(list.includes(`aria-label="Diff of ${ESCAPED_PATH}"`));
   assert.ok(list.includes(`data-path="${SPOOF_PATH}"`));
@@ -81,7 +81,7 @@ test('a diff path with a direction-changing character is drawn and named with it
   const allFiles = readFileSync(new URL('../src/renderer/components/DiffAllFiles.tsx', import.meta.url), 'utf8');
   assert.match(allFiles, /data-path=\{file\.path\} aria-label=\{withUnseenEscaped\(file\.path\)\} style=\{minHeight === undefined \? undefined : \{ minHeight \}\}>/);
   const drawer = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
-  assert.match(drawer, /const diff = await limitedDiffRead\(\(\) => api\.diffFile\(worktreeId, path, full\)\);/);
+  assert.match(drawer, /const diff = await limitedDiffRead\(\(\) => api\.diffFile\(worktreeId, file\.path, file\.change, full\)\);/);
 });
 
 test('the diff filter finds a path by its raw text and by the code point text drawn on screen', () => {

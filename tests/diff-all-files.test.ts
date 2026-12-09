@@ -300,7 +300,7 @@ test('the Unstaged heading says how many of its files are partly staged, in the 
 test('All files reads bodies through one planned call, watches sections with one observer and drops bodies past the limits', () => {
   for (const source of [ALL_FILES, DRAWER]) {
     assert.equal(source.split('api.diffFile(').length - 1, 1);
-    assert.match(source, /const diff = await limitedDiffRead\(\(\) => api\.diffFile\(worktreeId, path, full\)\);/);
+    assert.match(source, /const diff = await limitedDiffRead\(\(\) => api\.diffFile\(worktreeId, file\.path, file\.change, full\)\);/);
   }
   assert.match(LINES, /export const FileLines = memo\(function FileLines\(/);
   assert.match(cssRule('.diff-section-header'), /\n  position: sticky;\n  top: 0;/);

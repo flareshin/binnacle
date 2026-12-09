@@ -78,11 +78,12 @@ export function DiffAllFiles({ api, worktreeId, summary, files, folds, wrapped, 
   const scrollRef = useRef<HTMLDivElement>(null);
   const orderKey = files.map((file) => file.path).join(PATH_SEPARATOR);
   const order = useMemo(() => (orderKey === '' ? [] : orderKey.split(PATH_SEPARATOR)), [orderKey]);
+  const listed = useMemo(() => new Map(files.map((file) => [file.path, file])), [files]);
   const { near, heights } = useNearSections(scrollRef, order);
   const { onSectionRedrawn, keepPlace } = useScrollHeldAcrossResizes(scrollRef, order, folds);
   const folded = useMemo(() => foldedPaths(folds, files), [folds, files]);
   const wanted = useMemo(() => wantedSections(order, near, folded), [order, near, folded]);
-  const { bodies, showFull } = useSectionBodies(api, worktreeId, summary, order, wanted);
+  const { bodies, showFull } = useSectionBodies(api, worktreeId, summary, listed, order, wanted);
   const lastStep = useRef<SectionStep | null>(null);
   const foldKeepingPlace = useCallback(
     (path: string, folded: boolean) => {
@@ -295,7 +296,7 @@ function afterCrossings(current: NearSections, crossings: readonly SectionCrossi
   return { near, heights };
 }
 
-function useSectionBodies(api: Pick<BinnacleApi, 'diffFile'>, worktreeId: string, summary: DiffSummary, order: readonly string[], wanted: readonly string[]) {
+function useSectionBodies(api: Pick<BinnacleApi, 'diffFile'>, worktreeId: string, summary: DiffSummary, listed: ReadonlyMap<string, DiffFile>, order: readonly string[], wanted: readonly string[]) {
   const [bodies, setBodies] = useState<SectionBodies>(() => new Map());
   const [settledReads, setSettledReads] = useState(0);
   const inFlight = useRef(0);
@@ -316,16 +317,17 @@ function useSectionBodies(api: Pick<BinnacleApi, 'diffFile'>, worktreeId: string
 
   const readBody = useCallback(
     async (path: string, full: boolean, readId: number) => {
+      const file = listed.get(path)!;
       inFlight.current += 1;
       try {
-        const diff = await limitedDiffRead(() => api.diffFile(worktreeId, path, full));
+        const diff = await limitedDiffRead(() => api.diffFile(worktreeId, file.path, file.change, full));
         setBodies((current) => withReadDone(current, path, readId, diff));
       } finally {
         inFlight.current -= 1;
         setSettledReads((count) => count + 1);
       }
     },
-    [api, worktreeId],
+    [api, worktreeId, listed],
   );
 
   useEffect(() => {

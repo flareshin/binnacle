@@ -5,11 +5,13 @@ import {
   DIFF_FULL_LINE_CEILING,
   DIFF_LINE_CAP,
   fileGroupRank,
+  listedFileKey,
   patchLineKinds,
   UNTRACKED_DIFF_MAX_BYTES,
   untrackedPatchLines,
   type DiffFile,
   type DiffSummary,
+  type FileChange,
   type FileDiff,
   type ShowInFinderResult,
   type TrackedStage,
@@ -76,15 +78,15 @@ export class DiffReader {
     const tracked = parseNumstatZ(numstat.stdout).map((entry) => ({ ...entry, stage: stages.get(entry.path) ?? ('committed' as const), deletion: deletions.has(entry.path) }));
     const entries = [...tracked, ...untrackedPaths(status.stdout).map(untrackedEntry)];
     const files = inListOrder(await Promise.all(entries.map((entry) => withBodyStamp(target.worktreePath, entry))));
-    this.#listed.set(worktreeId, { base, files: new Map(files.map((file) => [file.path, file])) });
+    this.#listed.set(worktreeId, { base, files: new Map(files.map((file) => [listedFileKey(file), file])) });
     const added = files.reduce((sum, file) => sum + file.added, 0);
     const deleted = files.reduce((sum, file) => sum + file.deleted, 0);
     return { kind: 'read', base, files, added, deleted };
   }
 
-  async file(worktreeId: string, path: string, full: boolean): Promise<FileDiff> {
+  async file(worktreeId: string, path: string, change: FileChange, full: boolean): Promise<FileDiff> {
     const listed = this.#listed.get(worktreeId);
-    const file = listed?.files.get(path);
+    const file = listed?.files.get(listedFileKey({ path, change }));
     const target = this.#target(worktreeId);
     if (!listed || !file || target === null) return { kind: 'failed', path, error: NOT_LISTED };
     if (file.change === 'untracked') return untrackedDiff(target.worktreePath, path, full);
@@ -97,7 +99,8 @@ export class DiffReader {
 
   listedFilePath(worktreeId: string, path: string): string | null {
     const target = this.#target(worktreeId);
-    if (target === null || !this.#listed.get(worktreeId)?.files.has(path) || hasDotOrEmptyPart(path)) return null;
+    const listedFiles = [...(this.#listed.get(worktreeId)?.files.values() ?? [])];
+    if (target === null || !listedFiles.some((file) => file.path === path) || hasDotOrEmptyPart(path)) return null;
     return join(target.worktreePath, path);
   }
 }

@@ -3,7 +3,7 @@ import type { ChatAuth } from './auth.ts';
 import type { WorktreeFiles } from './worktreeFiles.ts';
 import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice, QueuedChoice } from './chat.ts';
 import type { SessionDelivery } from './delivery.ts';
-import type { DiffSummary, FileDiff, ShowInFinderResult } from './diff.ts';
+import type { DiffSummary, FileChange, FileDiff, ShowInFinderResult } from './diff.ts';
 import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
 import type { MenuCommand } from './menu.ts';
@@ -337,7 +337,7 @@ export interface BinnacleApi {
   focusWorktree(worktreeId: string): Promise<void>;
   openApproval(chainId: string): Promise<OpenApprovalResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
-  diffFile(worktreeId: string, path: string, full: boolean): Promise<FileDiff>;
+  diffFile(worktreeId: string, path: string, change: FileChange, full: boolean): Promise<FileDiff>;
   diffShowInFinder(worktreeId: string, path: string): Promise<ShowInFinderResult>;
   worktreeFiles(worktreeId: string): Promise<WorktreeFiles>;
   artifactsList(worktreeId: string, filter: string): Promise<ArtifactList>;

@@ -135,12 +135,12 @@ test('real git: with ignore-submodules=dirty and the submodule=short pin, binnac
   const reader = diffReader(fixture, git);
   const summary = await reader.summary('w1');
   assert.deepEqual(summary.kind === 'read' && summary.files.map((file) => [file.path, file.change, file.added, file.deleted]), [['README.md', 'diffed', 1, 0], [SUBMODULE, 'diffed', 1, 1], ...SUPERPROJECT_FILES.map((file) => [file, 'diffed', 1, 0])]);
-  const pointer = await reader.file('w1', SUBMODULE, false);
+  const pointer = await reader.file('w1', SUBMODULE, 'diffed', false);
   assert.equal(pointer.kind, 'lines');
   const changed = pointer.kind === 'lines' ? pointer.lines.filter((line) => /^[-+][^-+]/.test(line)) : [];
   assert.equal(changed.length, 2);
   for (const line of changed) assert.match(line, SUBMODULE_COMMIT_LINE);
-  for (const file of ['README.md', ...SUPERPROJECT_FILES]) assert.equal((await reader.file('w1', file, false)).kind, 'lines', file);
+  for (const file of ['README.md', ...SUPERPROJECT_FILES]) assert.equal((await reader.file('w1', file, 'diffed', false)).kind, 'lines', file);
   const artifacts = await new ArtifactReader(git, () => fixture.superproject).list('w1');
   assert.deepEqual(artifacts.kind === 'read' && artifacts.items.map((item) => item.name), ['README.md']);
 
@@ -238,7 +238,7 @@ test('real git: a staged pointer, a pointer committed on the branch, a submodule
   const added = await readGitStatus(box.git, superproject);
   assert.deepEqual(added.kind === 'read' && [added.staged, added.unstaged], [2, 0]);
   assert.deepEqual(await listed(), [['.gitmodules', 'staged', 3, 0], ['other', 'staged', 1, 0], [SUBMODULE, 'committed', 1, 1]]);
-  const addedFile = await reader.file('w1', 'other', false);
+  const addedFile = await reader.file('w1', 'other', 'diffed', false);
   assert.deepEqual(addedFile.kind === 'lines' && addedFile.lines.filter((line) => /^[-+][^-+]/.test(line)).map((line) => line.slice(0, 18)), ['+Subproject commit']);
 
   const clone = path.join(box.dir, 'clone');

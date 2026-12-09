@@ -29,15 +29,24 @@ export function fileGroupRank(stage: FileStage): number {
   return FILE_GROUP_ORDER.indexOf(fileGroup(stage));
 }
 
+export const FILE_CHANGES = ['diffed', 'untracked'] as const;
+export type FileChange = (typeof FILE_CHANGES)[number];
+
 export interface DiffFile {
   path: string;
-  change: 'diffed' | 'untracked';
+  change: FileChange;
   stage: FileStage;
   deletion: boolean;
   added: number;
   deleted: number;
   binary: boolean;
   bodyStamp: string | null;
+}
+
+export type ListedFile = Pick<DiffFile, 'path' | 'change'>;
+
+export function listedFileKey(file: ListedFile): string {
+  return `${file.change}:${file.path}`;
 }
 
 const MISSING_FILE_STAMPS: readonly (string | null)[] = ['no stat: ENOENT', 'no stat: ENOTDIR'];

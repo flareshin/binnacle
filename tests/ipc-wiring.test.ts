@@ -75,18 +75,23 @@ test('an approval request with an invalid chain id never reaches main and is log
   assert.deepEqual(calls, ['openApproval("rv-20261207T101712Z-f58ac8")']);
 });
 
-test('diff requests need a worktree id, a repo-relative path and a boolean before reaching the diff reader', async () => {
+test('diff requests need a worktree id, a repo-relative path, a change of diffed or untracked and a boolean before reaching the diff reader', async () => {
   const { handlers, calls } = wired();
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
   assert.deepEqual(await invoke(INVOKE_CHANNELS.diffSummary, '/Users/owner/git/keel'), { kind: 'failed', base: null, error: 'Invalid request' });
-  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', '/etc/passwd', false), { kind: 'failed', path: '/etc/passwd', error: 'Invalid request' });
-  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'a\0b', false), { kind: 'failed', path: 'a\0b', error: 'Invalid request' });
-  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'src/a.ts', 'yes'), { kind: 'failed', path: 'src/a.ts', error: 'Invalid request' });
-  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', 42, true), { kind: 'failed', path: '', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', '/etc/passwd', 'diffed', false), { kind: 'failed', path: '/etc/passwd', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'a\0b', 'diffed', false), { kind: 'failed', path: 'a\0b', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'src/a.ts', 'diffed', 'yes'), { kind: 'failed', path: 'src/a.ts', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', 42, 'diffed', true), { kind: 'failed', path: '', error: 'Invalid request' });
+  for (const change of ['staged', 'Diffed', '', undefined, true]) {
+    assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'src/a.ts', change, true), { kind: 'failed', path: 'src/a.ts', error: 'Invalid request' }, String(change));
+  }
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.diffFile, 'p1', 'src/a.ts', 'diffed', true), { kind: 'failed', path: 'src/a.ts', error: 'Invalid request' });
   assert.deepEqual(calls, []);
   await invoke(INVOKE_CHANNELS.diffSummary, 'w1');
-  await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'src/a.ts', true);
-  assert.deepEqual(calls, ['diffSummary("w1")', 'diffFile("w1","src/a.ts",true)']);
+  await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'src/a.ts', 'diffed', true);
+  await invoke(INVOKE_CHANNELS.diffFile, 'w1', 'src/a.ts', 'untracked', false);
+  assert.deepEqual(calls, ['diffSummary("w1")', 'diffFile("w1","src/a.ts","diffed",true)', 'diffFile("w1","src/a.ts","untracked",false)']);
 });
 
 test('Show in Finder for a diff file takes a worktree id and a repo-relative path, never an absolute one', async () => {

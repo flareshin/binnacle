@@ -1,4 +1,4 @@
-import { DIFF_LINE_CAP, listedFileChanged, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
+import { DIFF_LINE_CAP, listedFileChanged, type DiffFile, type DiffSummary, type FileChange, type FileDiff } from '../../shared/diff.ts';
 import { DIFF_CONCURRENT_READS } from './diffReads.ts';
 
 export type FileStep = 1 | -1;
@@ -20,19 +20,20 @@ export type SectionBodies = ReadonlyMap<string, SectionBody>;
 
 export interface OpenBody {
   path: string;
+  change?: FileChange;
   diff: FileDiff | null;
 }
 
 export function openFileOnRefresh(open: OpenBody, previous: DiffSummary | null, read: DiffSummary): 'close' | 'keep' | 'read' {
-  const listed = listedFile(read, open.path);
+  const listed = listedFile(read, open);
   if (listed === undefined) return 'close';
   const sameBase = previous?.base === read.base;
-  if (open.diff !== null && sameBase && !listedFileChanged(listedFile(previous, open.path), listed)) return 'keep';
+  if (open.diff !== null && sameBase && !listedFileChanged(listedFile(previous, open), listed)) return 'keep';
   return 'read';
 }
 
-function listedFile(summary: DiffSummary | null, path: string): DiffFile | undefined {
-  return summary?.kind === 'read' ? summary.files.find((file) => file.path === path) : undefined;
+function listedFile(summary: DiffSummary | null, open: OpenBody): DiffFile | undefined {
+  return summary?.kind === 'read' ? summary.files.find((file) => file.path === open.path && (open.change ?? file.change) === file.change) : undefined;
 }
 
 const NONE_FOLDED: ReadonlySet<string> = new Set();

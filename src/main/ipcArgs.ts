@@ -1,3 +1,4 @@
+import { FILE_CHANGES, type FileChange } from '../shared/diff.ts';
 import { isTerminalDimension, MAX_INPUT_CHARS, MAX_TERMINAL_DIMENSION } from '../shared/ipc.ts';
 import { isRepoFilePath } from './git.ts';
 
@@ -36,4 +37,8 @@ export function isRefArg(value: unknown): value is string {
 
 export function isDiffFileArg(value: unknown): value is string {
   return typeof value === 'string' && isRepoFilePath(value);
+}
+
+export function isFileChange(value: unknown): value is FileChange {
+  return FILE_CHANGES.some((change) => change === value);
 }

@@ -24,6 +24,7 @@ import {
 } from '../src/shared/diff.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 import { openFileOnRefresh } from '../src/renderer/state/diffSections.ts';
+import type { GitRunner } from '../src/main/git.ts';
 
 function readerFor(box: GitSandbox, worktreePath: string, projectRoot = worktreePath, mainBranch: string | null = 'main') {
   return new DiffReader(box.git, (worktreeId) => (worktreeId === 'w1' ? { worktreePath, projectRoot, mainBranch, recordedBase: null } : null));
@@ -61,10 +62,10 @@ test('a repo without a remote diffs against its local main, listing tracked chan
   });
   assert.equal(diffHeaderText(summary), 'DIFF vs main · 2 files +1 −0 · 1 untracked, lines not counted');
 
-  const file = await reader.file('w1', 'README.md', false);
+  const file = await reader.file('w1', 'README.md', 'diffed', false);
   assert.equal(file.kind, 'lines');
   assert.ok(file.kind === 'lines' && file.lines.includes('+changed'));
-  assert.deepEqual(await reader.file('w1', 'notes.txt', false), { kind: 'lines', path: 'notes.txt', lines: ['@@ -0,0 +1 @@', '+new'], totalLines: 2, limit: null, notShown: { added: 0, deleted: 0 } });
+  assert.deepEqual(await reader.file('w1', 'notes.txt', 'untracked', false), { kind: 'lines', path: 'notes.txt', lines: ['@@ -0,0 +1 @@', '+new'], totalLines: 2, limit: null, notShown: { added: 0, deleted: 0 } });
 });
 
 test('a staged binary file is listed as binary and its diff is the binary line, not bytes', async (t) => {
@@ -77,7 +78,7 @@ test('a staged binary file is listed as binary and its diff is the binary line, 
   const summary = await reader.summary('w1');
   assert.ok(summary.kind === 'read');
   assert.deepEqual(summary.files, [{ path: 'logo.bin', change: 'diffed', stage: 'staged', deletion: false, added: 0, deleted: 0, binary: true, bodyStamp: null }]);
-  assert.deepEqual(await reader.file('w1', 'logo.bin', false), { kind: 'binary', path: 'logo.bin' });
+  assert.deepEqual(await reader.file('w1', 'logo.bin', 'diffed', false), { kind: 'binary', path: 'logo.bin' });
 });
 
 test('a clean worktree reads as an empty list, and the empty text names the base', async (t) => {
@@ -185,17 +186,17 @@ test('only a file from the last list can be diffed, and its name is a literal pa
   writeFileSync(path.join(repo, 'other.txt'), 'two\nmore\n');
   const reader = readerFor(box, repo);
 
-  assert.deepEqual(await reader.file('w1', 'other.txt', false), {
+  assert.deepEqual(await reader.file('w1', 'other.txt', 'diffed', false), {
     kind: 'failed',
     path: 'other.txt',
     error: 'This file is not in the last diff list; refresh the diff',
   });
   await reader.summary('w1');
-  const magic = await reader.file('w1', ':(glob)*', false);
+  const magic = await reader.file('w1', ':(glob)*', 'diffed', false);
   assert.ok(magic.kind === 'lines');
   assert.equal(magic.lines.filter((line) => line.startsWith('diff --git ')).length, 1);
   assert.equal(magic.lines.some((line) => line.includes('other.txt')), false);
-  assert.deepEqual(await reader.file('w1', '/etc/passwd', false), { kind: 'failed', path: '/etc/passwd', error: 'This file is not in the last diff list; refresh the diff' });
+  assert.deepEqual(await reader.file('w1', '/etc/passwd', 'diffed', false), { kind: 'failed', path: '/etc/passwd', error: 'This file is not in the last diff list; refresh the diff' });
 });
 
 test('a file diff longer than the cap shows the first 2000 lines until the full diff is asked for', async (t) => {
@@ -207,14 +208,14 @@ test('a file diff longer than the cap shows the first 2000 lines until the full 
   const reader = readerFor(box, repo);
   await reader.summary('w1');
 
-  const capped = await reader.file('w1', 'big.txt', false);
+  const capped = await reader.file('w1', 'big.txt', 'diffed', false);
   assert.ok(capped.kind === 'lines');
   assert.equal(DIFF_LINE_CAP, 2000);
   assert.equal(capped.lines.length, 2000);
   assert.equal(capped.limit, 'preview');
   assert.ok(capped.totalLines > 2500);
 
-  const full = await reader.file('w1', 'big.txt', true);
+  const full = await reader.file('w1', 'big.txt', 'diffed', true);
   assert.ok(full.kind === 'lines');
   assert.equal(full.limit, null);
   assert.equal(full.lines.length, capped.totalLines);
@@ -265,7 +266,7 @@ test('the full file diff stops at a hard ceiling of 20000 lines and says so', as
   box.fixtureGit(repo, 'add', 'huge.txt');
   const reader = readerFor(box, repo);
   await reader.summary('w1');
-  const full = await reader.file('w1', 'huge.txt', true);
+  const full = await reader.file('w1', 'huge.txt', 'diffed', true);
   assert.ok(full.kind === 'lines');
   assert.equal(DIFF_FULL_LINE_CEILING, 20000);
   assert.equal(full.lines.length, 20000);
@@ -285,7 +286,7 @@ test('a big file whose every line was rewritten says in the preview that the cut
   const reader = readerFor(box, repo);
   await reader.summary('w1');
 
-  const preview = await reader.file('w1', 'big.txt', false);
+  const preview = await reader.file('w1', 'big.txt', 'diffed', false);
   assert.ok(preview.kind === 'lines');
   const shownBody = withoutFileHeader(preview.lines).kinds.slice(1);
   assert.ok(shownBody.every((kind) => kind === 'deleted'), 'every shown body line is a deletion');
@@ -366,7 +367,7 @@ test('a listed path with an empty, dot or dot-dot part is never stat-ed and gets
 
 test('the drawer re-reads an open file only on the refresh decision', () => {
   const source = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
-  assert.match(source, /const next = openFileOnRefresh\(current, previous, read\);\n\s+if \(next === 'close'\) setExpanded\(null\);\n\s+if \(next === 'read'\) await readFile\(current\.path, current\.full, request\);/);
+  assert.match(source, /const next = openFileOnRefresh\(current, previous, read\);\n\s+if \(next === 'close'\) setExpanded\(null\);\n\s+if \(next === 'read'\) await readFile\(current, current\.full, request\);/);
 });
 
 test('a listed file counts as changed when its counts, kind or body stamp differ', () => {
@@ -449,7 +450,7 @@ test('line numbers match where each line sits in the old and new file, across hu
   const reader = readerFor(box, repo);
   await reader.summary('w1');
 
-  const full = await reader.file('w1', 'numbered.txt', true);
+  const full = await reader.file('w1', 'numbered.txt', 'diffed', true);
   assert.ok(full.kind === 'lines' && full.limit === null);
   const { rows } = patchRows(full.lines);
   assert.ok(rows.length > DIFF_LINE_CAP, `the full view holds ${rows.length} lines`);
@@ -468,7 +469,7 @@ test('line numbers match where each line sits in the old and new file, across hu
   const pastCut = rows.slice(DIFF_LINE_CAP).find((row) => row.kind === 'added');
   assert.ok(pastCut && pastCut.newNumber === newNumberOf(pastCut.text.slice(1)));
 
-  const preview = await reader.file('w1', 'numbered.txt', false);
+  const preview = await reader.file('w1', 'numbered.txt', 'diffed', false);
   assert.ok(preview.kind === 'lines' && preview.limit === 'preview');
   const numbersOf = (shown: typeof rows) => shown.map(({ text, oldNumber, newNumber }) => ({ text, oldNumber, newNumber }));
   const previewRows = patchRows(preview.lines).rows;
@@ -541,10 +542,10 @@ test('an untracked file shows its lines with the 2000 and 20000 limits, numbered
   const reader = readerFor(box, repo);
   await reader.summary('w1');
 
-  const preview = await reader.file('w1', 'big.txt', false);
+  const preview = await reader.file('w1', 'big.txt', 'untracked', false);
   assert.ok(preview.kind === 'lines');
   assert.deepEqual([preview.lines.length, preview.totalLines, preview.limit, preview.notShown], [DIFF_LINE_CAP, 2501, 'preview', { added: 501, deleted: 0 }]);
-  const full = await reader.file('w1', 'big.txt', true);
+  const full = await reader.file('w1', 'big.txt', 'untracked', true);
   assert.ok(full.kind === 'lines' && full.limit === null && full.lines.length === 2501);
   const numbered = patchRows(full.lines).rows.filter((row) => row.kind === 'added');
   assert.deepEqual(
@@ -570,10 +571,10 @@ test('an untracked file the artifact guards refuse says why, and nothing outside
   assert.ok(summary.kind === 'read');
   assert.deepEqual(summary.files.map((file) => `${file.change} ${file.path}`), ['untracked blob.bin', 'untracked huge.txt', 'untracked link.txt', 'untracked nested/']);
 
-  assert.deepEqual(await reader.file('w1', 'link.txt', false), { kind: 'refused', path: 'link.txt', reason: ARTIFACT_REFUSALS.symlink });
-  assert.deepEqual(await reader.file('w1', 'blob.bin', false), { kind: 'refused', path: 'blob.bin', reason: ARTIFACT_REFUSALS.binary });
-  assert.deepEqual(await reader.file('w1', 'huge.txt', true), { kind: 'refused', path: 'huge.txt', reason: "The file is larger than 8 MB; binnacle shows a new file's lines up to that size." });
-  assert.deepEqual(await reader.file('w1', 'nested/', false), { kind: 'refused', path: 'nested/', reason: 'This is a folder git does not go into (a repository of its own), so it has no lines to show.' });
+  assert.deepEqual(await reader.file('w1', 'link.txt', 'untracked', false), { kind: 'refused', path: 'link.txt', reason: ARTIFACT_REFUSALS.symlink });
+  assert.deepEqual(await reader.file('w1', 'blob.bin', 'untracked', false), { kind: 'refused', path: 'blob.bin', reason: ARTIFACT_REFUSALS.binary });
+  assert.deepEqual(await reader.file('w1', 'huge.txt', 'untracked', true), { kind: 'refused', path: 'huge.txt', reason: "The file is larger than 8 MB; binnacle shows a new file's lines up to that size." });
+  assert.deepEqual(await reader.file('w1', 'nested/', 'untracked', false), { kind: 'refused', path: 'nested/', reason: 'This is a folder git does not go into (a repository of its own), so it has no lines to show.' });
 });
 
 test('an open untracked file is read again when the agent changes it, and kept while it is unchanged', async (t) => {
@@ -629,4 +630,17 @@ test('Show in Finder reveals only a file of the last list, through open -R on it
 
   exitCode = 1;
   assert.deepEqual(await showDiffFileInFinder(reader, reveal, 'w1', 'x.command'), { ok: false, error: FINDER_FAILED });
+});
+
+test('a listed path is given to Finder only for a known worktree and only when no part of it is a dot part, whatever git listed', async () => {
+  const git: GitRunner = async (command) => ({ ok: true, stdout: command === 'diffNumstat' ? '1\t0\tok.txt\x001\t0\tdir/../escaped.txt\0' : '' });
+  let known = true;
+  const reader = new DiffReader(git, () => (known ? { worktreePath: '/work/tree', projectRoot: '/work/tree', mainBranch: 'main', recordedBase: 'main' } : null));
+  const summary = await reader.summary('w1');
+  assert.ok(summary.kind === 'read', JSON.stringify(summary));
+  assert.deepEqual(summary.files.map((file) => file.path), ['dir/../escaped.txt', 'ok.txt']);
+  assert.equal(reader.listedFilePath('w1', 'ok.txt'), '/work/tree/ok.txt');
+  assert.equal(reader.listedFilePath('w1', 'dir/../escaped.txt'), null);
+  known = false;
+  assert.equal(reader.listedFilePath('w1', 'ok.txt'), null);
 });

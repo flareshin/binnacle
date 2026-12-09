@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react';
-import { isMissingOnDisk, type DiffFile, type FileDiff } from '../../shared/diff.ts';
+import { isMissingOnDisk, listedFileKey, type DiffFile, type FileDiff, type ListedFile } from '../../shared/diff.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { fileCountText, fileGroups, filterCountText, groupCountText, showInFinderLabel, stageMarkText, type FileGroupView } from '../state/diffList.ts';
 import { FileLines } from './DiffFileLines.tsx';
@@ -9,8 +9,7 @@ export interface FinderNote {
   error: string;
 }
 
-export interface ExpandedFile {
-  path: string;
+export interface ExpandedFile extends ListedFile {
   full: boolean;
   diff: FileDiff | null;
 }
@@ -22,14 +21,14 @@ interface DiffFileListProps {
   finderNote: FinderNote | null;
   rowRefs: Map<string, HTMLButtonElement>;
   onToggleFile: (file: DiffFile) => void;
-  onShowFull: (path: string) => void;
+  onShowFull: (file: ListedFile) => void;
   onShowInFinder: (path: string) => void;
 }
 
 export function DiffFileList({ files, expanded, wrapped, finderNote, rowRefs, onToggleFile, onShowFull, onShowInFinder }: DiffFileListProps) {
-  const rememberRow = (path: string) => (row: HTMLButtonElement | null) => {
-    if (row === null) rowRefs.delete(path);
-    else rowRefs.set(path, row);
+  const rememberRow = (key: string) => (row: HTMLButtonElement | null) => {
+    if (row === null) rowRefs.delete(key);
+    else rowRefs.set(key, row);
   };
   return (
     <div className="diff-body diff-files">
@@ -38,17 +37,18 @@ export function DiffFileList({ files, expanded, wrapped, finderNote, rowRefs, on
           <GroupHeading group={group} />
           <ul>
             {group.files.map((file) => {
-              const isOpen = expanded?.path === file.path;
+              const key = listedFileKey(file);
+              const isOpen = expanded !== null && listedFileKey(expanded) === key;
               return (
-                <li key={file.path}>
-                  <button ref={rememberRow(file.path)} type="button" className="diff-file-row" aria-expanded={isOpen} onClick={() => onToggleFile(file)}>
+                <li key={key}>
+                  <button ref={rememberRow(key)} type="button" className="diff-file-row" aria-expanded={isOpen} onClick={() => onToggleFile(file)}>
                     <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
                     <FileFacts file={file} />
                   </button>
                   {isOpen && (
                     <>
                       <FileActions file={file} finderError={finderErrorFor(finderNote, file.path)} onShowInFinder={onShowInFinder} />
-                      <FileLines diff={expanded.diff} wrapped={wrapped} onShowFull={onShowFull} />
+                      <FileLines diff={expanded.diff} wrapped={wrapped} onShowFull={() => onShowFull(file)} />
                     </>
                   )}
                 </li>

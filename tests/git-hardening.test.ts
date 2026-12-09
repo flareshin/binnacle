@@ -95,7 +95,7 @@ test('real git: a clean filter the repo config sets does not run when binnacle r
   const reader = new DiffReader(box.git, () => ({ worktreePath: repo, projectRoot: repo, mainBranch: 'main', recordedBase: null }));
   const summary = await reader.summary('w1');
   assert.deepEqual(summary.kind === 'read' && summary.files.map((file) => [file.path, file.added]), [['notes.txt', 1]]);
-  const file = await reader.file('w1', 'notes.txt', false);
+  const file = await reader.file('w1', 'notes.txt', 'diffed', false);
   assert.equal(file.kind, 'lines');
   assert.equal(existsSync(marker), false);
 
@@ -246,7 +246,7 @@ test('real git: a clean filter a submodule\'s own config sets does not run when 
   const reader = new DiffReader(box.git, () => ({ worktreePath: superproject, projectRoot: superproject, mainBranch: 'main', recordedBase: null }));
   const summary = await reader.summary('w1');
   assert.deepEqual(summary.kind === 'read' && summary.files.map((file) => [file.path, file.added]), [['README.md', 1]]);
-  assert.equal((await reader.file('w1', 'README.md', false)).kind, 'lines');
+  assert.equal((await reader.file('w1', 'README.md', 'diffed', false)).kind, 'lines');
   assert.deepEqual(await box.git('diffFile', superproject, { base: 'main', file: 'lib' }), { ok: true, stdout: '' });
   assert.equal(existsSync(marker), false);
 

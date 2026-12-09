@@ -140,7 +140,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),
     openApproval: async (chainId) => window.openApproval((await ready()).gate, chainId),
     diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
-    diffFile: async (worktreeId, path, full) => (await ready()).diff.file(worktreeId, path, full),
+    diffFile: async (worktreeId, path, change, full) => (await ready()).diff.file(worktreeId, path, change, full),
     diffShowInFinder: async (worktreeId, path) => (await ready()).showDiffFileInFinder(worktreeId, path),
     worktreeFiles: async (worktreeId) => (await ready()).worktreeFiles(worktreeId),
     artifactsList: async (worktreeId, filter) => (await ready()).artifacts.list(worktreeId, filter),

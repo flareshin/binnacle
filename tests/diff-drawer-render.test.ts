@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { DiffFile, FileDiff } from '../src/shared/diff.ts';
+import { listedFileKey, type DiffFile, type DiffSummary, type FileDiff, type ListedFile } from '../src/shared/diff.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 type Component = FunctionComponent<Record<string, unknown>>;
 type FileStep = 1 | -1 | null;
 const drawer = await importTsx<{
   fileStepForKey: (event: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }) => FileStep;
-  steppedFilePath: (files: readonly DiffFile[], current: string | null, step: 1 | -1) => string | null;
+  steppedFile: (files: readonly DiffFile[], current: ListedFile | null, step: 1 | -1) => DiffFile | null;
 }>('src/renderer/components/DiffDrawer.tsx');
 const { FileLines } = await importTsx<{ FileLines: Component }>('src/renderer/components/DiffFileLines.tsx');
 
@@ -80,18 +80,20 @@ test('[ and ] step to the previous and next listed file, wrapping, and a key wit
 
   const file = (path: string): DiffFile => ({ path, change: 'diffed', stage: 'unstaged', deletion: false, added: 1, deleted: 0, binary: false, bodyStamp: null });
   const files = [file('a'), file('b'), file('c')];
-  assert.deepEqual(
-    [drawer.steppedFilePath(files, null, 1), drawer.steppedFilePath(files, null, -1), drawer.steppedFilePath(files, 'b', 1), drawer.steppedFilePath(files, 'c', 1), drawer.steppedFilePath(files, 'a', -1)],
-    ['a', 'c', 'c', 'a', 'c'],
-  );
-  assert.equal(drawer.steppedFilePath([], null, 1), null);
+  const stepped = (current: string | null, step: 1 | -1) => drawer.steppedFile(files, current === null ? null : { path: current, change: 'diffed' }, step)?.path;
+  assert.deepEqual([stepped(null, 1), stepped(null, -1), stepped('b', 1), stepped('c', 1), stepped('a', -1)], ['a', 'c', 'c', 'a', 'c']);
+  assert.equal(drawer.steppedFile([], null, 1), null);
+
+  const twins = [file('kept.txt'), { ...file('kept.txt'), change: 'untracked' as const, stage: 'untracked' as const }, file('z.txt')];
+  assert.equal(drawer.steppedFile(twins, { path: 'kept.txt', change: 'diffed' }, 1), twins[1], 'the untracked entry of the same path is the next file');
+  assert.equal(drawer.steppedFile(twins, { path: 'kept.txt', change: 'untracked' }, 1), twins[2]);
 });
 
 test('the drawer steps from the keyboard and from two header controls, and the stepped-to row scrolls into view and takes focus', () => {
   assert.match(SOURCE, /onKeyDown=\{stepByKey\}/);
   assert.match(SOURCE, /aria-keyshortcuts="\[" [^>]*onClick=\{\(\) => stepFile\(-1\)\}>\n\s+Prev file/);
   assert.match(SOURCE, /aria-keyshortcuts="\]" [^>]*onClick=\{\(\) => stepFile\(1\)\}>\n\s+Next file/);
-  assert.match(SOURCE, /openFile\(next\);\n\s+setFocusRequest\(\{ path: next \}\);/);
+  assert.match(SOURCE, /openFile\(next\);\n\s+setFocusRequest\(\{ key: listedFileKey\(next\) \}\);/);
   assert.match(SOURCE, /row\?\.focus\(\{ preventScroll: true \}\);\n\s+row\?\.scrollIntoView\(\{ block: 'nearest' \}\);/);
 });
 
@@ -171,6 +173,43 @@ test('a deleted file says deleted inside its row button, beside partly staged wh
   assert.match(html, /<span class="diff-file-path">half\.txt<\/span><span class="diff-file-mark">partly staged · deleted<\/span>/);
 });
 
+test('a staged deletion and the untracked file of the same path are two rows: each expands alone and shows its own body', async () => {
+  const { DiffFileList } = await importTsx<{ DiffFileList: Component }>('src/renderer/components/DiffFileList.tsx');
+  const files = [listedFile('kept.txt', { stage: 'staged', deletion: true, added: 0, deleted: 2 }), listedFile('kept.txt', { change: 'untracked', stage: 'untracked', added: 0, deleted: 0 })];
+  const untrackedBody: FileDiff = { kind: 'lines', path: 'kept.txt', lines: ['@@ -0,0 +1 @@', '+kept on disk'], totalLines: 2, limit: null, notShown: { added: 0, deleted: 0 } };
+  const html = renderToStaticMarkup(createElement(DiffFileList, { files, expanded: { path: 'kept.txt', change: 'untracked', full: false, diff: untrackedBody }, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: () => {}, onShowFull: () => {}, onShowInFinder: () => {} }));
+  assert.deepEqual([...html.matchAll(/aria-expanded="(true|false)"><span aria-hidden="true">.<\/span><span class="diff-file-path">kept\.txt<\/span>/g)].map(([, open]) => open), ['false', 'true']);
+  assert.equal(html.split('class="diff-lines').length - 1, 1);
+  assert.match(html, /Untracked <span class="diff-group-count">1<\/span><\/h3><ul><li><button[^>]*aria-expanded="true"[\s\S]*kept on disk/);
+  assert.ok(LIST.includes('    if (row === null) rowRefs.delete(key);\n    else rowRefs.set(key, row);\n'));
+  assert.match(LIST, /\n {14}const key = listedFileKey\(file\);\n {14}const isOpen = expanded !== null && listedFileKey\(expanded\) === key;\n {14}return \(\n {16}<li key=\{key\}>\n {18}<button ref=\{rememberRow\(key\)\}/);
+});
+
+test('the drawer opens, re-reads and shows in full the listed entry by its path and change, not by its path alone', () => {
+  assert.equal(listedFileKey({ path: 'kept.txt', change: 'diffed' }), 'diffed:kept.txt');
+  assert.equal(listedFileKey({ path: 'kept.txt', change: 'untracked' }), 'untracked:kept.txt');
+  assert.ok(SOURCE.includes('    if (isExpanded(file)) setExpanded(null);\n    else openFile(file);\n'));
+  assert.ok(SOURCE.includes('    if (isExpanded(file)) return;\n    setExpanded({ path: file.path, change: file.change, full: false, diff: null });\n    setFinderNote(null);\n    void readFile(file, false, latestRequest.current);\n'));
+  assert.ok(SOURCE.includes('    const row = rowRefs.current.get(focusRequest.key);\n'));
+  assert.match(SOURCE, /const isExpanded = \(file: ListedFile\) => expanded !== null && listedFileKey\(expanded\) === listedFileKey\(file\);/);
+  assert.match(SOURCE, /if \(latestRequest\.current === request\) setExpanded\(\(current\) => \(current !== null && listedFileKey\(current\) === listedFileKey\(file\) \? \{ \.\.\.current, full, diff \} : current\)\);/);
+  assert.match(LIST, /<FileLines diff=\{expanded\.diff\} wrapped=\{wrapped\} onShowFull=\{\(\) => onShowFull\(file\)\} \/>/);
+  assert.match(SOURCE, /setExpanded\(\{ path: file\.path, change: file\.change, full: true, diff: expanded\?\.diff \?\? null \}\);\n\s+void readFile\(file, true, latestRequest\.current\);/);
+});
+
 test('a summary that could not be read is drawn with its invisible characters as code points', () => {
   assert.match(SOURCE, /\n {8}Diff could not be read: \{withUnseenEscaped\(summary\.error\)\}\n/);
+});
+
+test('an open row follows its own entry over a refresh: a twin of the same path changing leaves it be, and it closes when its entry is listed no more, as when an untracked file is staged', async () => {
+  const { openFileOnRefresh } = await import('../src/renderer/state/diffSections.ts');
+  const body = { kind: 'lines' as const, path: 'kept.txt', lines: [], totalLines: 0, limit: null, notShown: { added: 0, deleted: 0 } };
+  const summaryOf = (files: DiffFile[]): DiffSummary => ({ kind: 'read', base: 'refs/heads/main', files, added: 0, deleted: 0 });
+  const untracked = listedFile('kept.txt', { change: 'untracked', stage: 'untracked', added: 0, deleted: 0 });
+  const twins = (stagedDeleted: number) => summaryOf([listedFile('kept.txt', { stage: 'staged', deletion: true, added: 0, deleted: stagedDeleted }), untracked]);
+  assert.equal(openFileOnRefresh({ path: 'kept.txt', change: 'untracked', diff: body }, twins(2), twins(3)), 'keep');
+  assert.equal(openFileOnRefresh({ path: 'kept.txt', change: 'diffed', diff: body }, twins(2), twins(3)), 'read');
+  const staged = summaryOf([listedFile('kept.txt', { stage: 'staged', added: 1, deleted: 0 })]);
+  assert.equal(openFileOnRefresh({ path: 'kept.txt', change: 'untracked', diff: body }, summaryOf([untracked]), staged), 'close');
+  assert.equal(openFileOnRefresh({ path: 'kept.txt', diff: body }, summaryOf([untracked]), staged), 'read');
 });

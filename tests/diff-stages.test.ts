@@ -130,10 +130,32 @@ test('a file asked for while the next summary is still being read is diffed from
   holdStatus = true;
   const next = reader.summary('w1');
   await statusHeld;
-  const during = await reader.file('w1', 'README.md', false);
+  const during = await reader.file('w1', 'README.md', 'diffed', false);
   releaseStatus();
   await next;
   assert.equal(during.kind, 'lines', JSON.stringify(during));
+});
+
+test('real git: a file removed from the index but kept on disk is listed as a staged deletion and as untracked, and each entry reads its own body', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('kept');
+  box.commitFile(repo, 'kept.txt', 'one\ntwo\n');
+  box.fixtureGit(repo, 'checkout', '-q', '-b', 'feature');
+  box.fixtureGit(repo, 'rm', '-q', '--cached', 'kept.txt');
+  writeFileSync(path.join(repo, 'kept.txt'), 'one\ntwo\nthree\n');
+  const reader = readerFor(box.git, repo);
+  const summary = await reader.summary('w1');
+  assert.ok(summary.kind === 'read', JSON.stringify(summary));
+  assert.deepEqual(
+    summary.files.map((file) => `${file.stage} ${file.change} ${file.path}`),
+    ['staged diffed kept.txt', 'untracked untracked kept.txt'],
+  );
+
+  const staged = await reader.file('w1', 'kept.txt', 'diffed', false);
+  assert.ok(staged.kind === 'lines', JSON.stringify(staged));
+  assert.deepEqual(staged.lines.slice(-3), ['@@ -1,2 +0,0 @@', '-one', '-two']);
+  assert.deepEqual(await reader.file('w1', 'kept.txt', 'untracked', false), { kind: 'lines', path: 'kept.txt', lines: ['@@ -0,0 +1,3 @@', '+one', '+two', '+three'], totalLines: 4, limit: null, notShown: { added: 0, deleted: 0 } });
 });
 
 test('real git: a deleted file is marked a deletion whether the deletion is staged, unstaged or under a staged change, and a staged rename marks its source', async (t) => {

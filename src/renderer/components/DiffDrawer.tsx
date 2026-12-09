@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
-import { diffHeaderText, emptyDiffText, type DiffFile, type DiffSummary } from '../../shared/diff.ts';
+import { diffHeaderText, emptyDiffText, listedFileKey, type DiffFile, type DiffSummary, type ListedFile } from '../../shared/diff.ts';
 import { DRAWER_MIN_PX } from '../../shared/drawerHeight.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
@@ -58,12 +58,9 @@ export function entersText(target: EventTarget | null): boolean {
   return target !== null && 'tagName' in target && TEXT_ENTRY_TAGS.has(String(target.tagName));
 }
 
-export function steppedFilePath(files: readonly DiffFile[], current: string | null, step: FileStep): string | null {
-  return neighborId(
-    files.map((file) => file.path),
-    current,
-    step,
-  );
+export function steppedFile(files: readonly DiffFile[], current: ListedFile | null, step: FileStep): DiffFile | null {
+  const next = neighborId(files.map(listedFileKey), current === null ? null : listedFileKey(current), step);
+  return files.find((file) => listedFileKey(file) === next) ?? null;
 }
 
 export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, storedHeight, onToggle, chatTakesNote, onAddToChat }: DiffDrawerProps) {
@@ -77,7 +74,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const [containerHeight, setContainerHeight] = useState(0);
   const [listedFilesBefore, setListedFilesBefore] = useState(false);
   const [finderNote, setFinderNote] = useState<FinderNote | null>(null);
-  const [focusRequest, setFocusRequest] = useState<{ path: string } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ key: string } | null>(null);
   const [folds, setFolds] = useState<WorktreeFolds>(() => new Map());
   const latestRequest = useRef(0);
   const expandedRef = useRef<ExpandedFile | null>(null);
@@ -114,7 +111,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
 
   useEffect(() => {
     if (focusRequest === null) return;
-    const row = rowRefs.current.get(focusRequest.path);
+    const row = rowRefs.current.get(focusRequest.key);
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: 'nearest' });
   }, [focusRequest]);
@@ -127,10 +124,10 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   );
 
   const readFile = useCallback(
-    async (path: string, full: boolean, request: number) => {
+    async (file: ListedFile, full: boolean, request: number) => {
       if (worktreeId === null) return;
-      const diff = await limitedDiffRead(() => api.diffFile(worktreeId, path, full));
-      if (latestRequest.current === request) setExpanded((current) => (current?.path === path ? { path, full, diff } : current));
+      const diff = await limitedDiffRead(() => api.diffFile(worktreeId, file.path, file.change, full));
+      if (latestRequest.current === request) setExpanded((current) => (current !== null && listedFileKey(current) === listedFileKey(file) ? { ...current, full, diff } : current));
     },
     [api, worktreeId],
   );
@@ -148,7 +145,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     if (current === null) return;
     const next = openFileOnRefresh(current, previous, read);
     if (next === 'close') setExpanded(null);
-    if (next === 'read') await readFile(current.path, current.full, request);
+    if (next === 'read') await readFile(current, current.full, request);
   }, [api, worktreeId, readFile]);
 
   useEffect(() => {
@@ -187,16 +184,18 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     return () => clearInterval(timer);
   }, [open, worktreeId, folderGone, refresh, refreshSignal]);
 
-  const openFile = (path: string) => {
-    if (expanded?.path === path) return;
-    setExpanded({ path, full: false, diff: null });
+  const isExpanded = (file: ListedFile) => expanded !== null && listedFileKey(expanded) === listedFileKey(file);
+
+  const openFile = (file: ListedFile) => {
+    if (isExpanded(file)) return;
+    setExpanded({ path: file.path, change: file.change, full: false, diff: null });
     setFinderNote(null);
-    void readFile(path, false, latestRequest.current);
+    void readFile(file, false, latestRequest.current);
   };
 
   const toggleFile = (file: DiffFile) => {
-    if (expanded?.path === file.path) setExpanded(null);
-    else openFile(file.path);
+    if (isExpanded(file)) setExpanded(null);
+    else openFile(file);
   };
 
   const stepFile = (step: FileStep) => {
@@ -204,15 +203,15 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
       allFilesView.current?.step(step);
       return;
     }
-    const next = steppedFilePath(shown, expanded?.path ?? null, step);
+    const next = steppedFile(shown, expanded, step);
     if (next === null) return;
     openFile(next);
-    setFocusRequest({ path: next });
+    setFocusRequest({ key: listedFileKey(next) });
   };
 
-  const showFull = (path: string) => {
-    setExpanded({ path, full: true, diff: expanded?.diff ?? null });
-    void readFile(path, true, latestRequest.current);
+  const showFull = (file: ListedFile) => {
+    setExpanded({ path: file.path, change: file.change, full: true, diff: expanded?.diff ?? null });
+    void readFile(file, true, latestRequest.current);
   };
 
   const showInFinder = async (path: string) => {
@@ -362,7 +361,7 @@ interface DiffBodyProps {
   rowRefs: Map<string, HTMLButtonElement>;
   onFold: (path: string, folded: boolean) => void;
   onToggleFile: (file: DiffFile) => void;
-  onShowFull: (path: string) => void;
+  onShowFull: (file: ListedFile) => void;
   onShowInFinder: (path: string) => void;
 }
 
