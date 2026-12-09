@@ -1,8 +1,9 @@
 import type { WorktreeView } from './ipc.ts';
+import { shownText, withUnseenEscaped } from './shownText.ts';
 import { STATUS_MARK_PATTERN, withStatusMarksEscaped } from './statusMarks.ts';
 
 export function shownWorktreeName(worktree: Pick<WorktreeView, 'branch' | 'head'>): string {
-  return withStatusMarksEscaped(worktreeName(worktree));
+  return withStatusMarksEscaped(withUnseenEscaped(worktreeName(worktree)));
 }
 
 export function worktreeName(worktree: Pick<WorktreeView, 'branch' | 'head'>): string {
@@ -67,11 +68,16 @@ function lastSegment(name: string): string {
 }
 
 function railCut(text: string): string {
-  const characters = Array.from(CHARACTERS.segment(text.replace(STATUS_MARK_PATTERN, TYPED_MARK_IN_RAIL)), (part) => part.segment);
+  const characters = Array.from(CHARACTERS.segment(railText(text)), (part) => part.segment);
   if (cellsOf(characters) <= RAIL_NAME_CELLS) return characters.join('');
   const start = fitting(characters, RAIL_NAME_END_CELLS);
   const end = fitting(characters.toReversed(), RAIL_NAME_END_CELLS).toReversed();
   return `${start.join('')}…${end.join('')}`;
+}
+
+function railText(text: string): string {
+  const unseenMarked = shownText(text).map((part) => (part.kind === 'text' ? part.text : TYPED_MARK_IN_RAIL));
+  return unseenMarked.join('').replace(STATUS_MARK_PATTERN, TYPED_MARK_IN_RAIL);
 }
 
 function fitting(characters: readonly string[], cells: number): string[] {

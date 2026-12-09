@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref, type RefObject } from 'react';
 import type { DiffFile, DiffSummary } from '../../shared/diff.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
+import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { foldAllAction, foldedPaths, foldedText, isFolded, type SectionFolds } from '../state/diffFolds.ts';
 import { fileGroups } from '../state/diffList.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
@@ -157,7 +158,7 @@ function FileSection({ file, folded, body, rememberedHeight, wrapped, finderErro
   }, [loaded, onRedrawn]);
   const minHeight = sectionMinHeight({ folded, loaded }, rememberedHeight);
   return (
-    <section ref={sectionRef} className={folded ? `diff-section ${FOLDED_CLASS}` : 'diff-section'} data-path={file.path} aria-label={file.path} style={minHeight === undefined ? undefined : { minHeight }}>
+    <section ref={sectionRef} className={folded ? `diff-section ${FOLDED_CLASS}` : 'diff-section'} data-path={file.path} aria-label={withUnseenEscaped(file.path)} style={minHeight === undefined ? undefined : { minHeight }}>
       <header className="diff-section-header">
         <button type="button" className="diff-section-toggle" aria-expanded={!folded} onClick={() => onFold(file.path, !folded)}>
           <span aria-hidden="true">{folded ? '▸' : '▾'}</span>

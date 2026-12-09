@@ -36,7 +36,7 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['New Worktree in api…', ''],
     ['Go to worktree: web-app / main', ''],
     ['Go to worktree: web-app / web-app-detached', ''],
-    ['Go to worktree: api / feat/ login second line', ''],
+    ['Go to worktree: api / feat/[U+202E]login[U+000A]second line', ''],
     ['Go to tab: Chat 1 in web-app / main', ''],
   ]);
   assert.deepEqual(entries.at(-1)!.action, { kind: 'session', worktreeId: 'w1', sessionId: 's1' });

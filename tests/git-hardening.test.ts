@@ -147,6 +147,7 @@ test('real git: an upload-pack command the clone\'s config sets refuses binnacle
     ok: true,
     source: 'remote',
     bases: ['origin/main'],
+    notListed: 0,
     preferred: 'origin/main',
     fetchFailed: 'git refused: the repo config sets remote.<name>.uploadpack, a command git would run to fetch',
   });

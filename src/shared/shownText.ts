@@ -35,6 +35,10 @@ export function plainShownText(text: ShownText): string {
   return text.map((part) => (part.kind === 'text' ? part.text : `[${part.codePoint}]`)).join('');
 }
 
+export function withUnseenEscaped(text: string): string {
+  return plainShownText(shownText(text));
+}
+
 export function codePointName(char: string): string {
   return `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
 }

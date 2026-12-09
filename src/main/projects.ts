@@ -28,14 +28,10 @@ export class ProjectRegistry {
   }
 
   async addFromFolder(folder: string, git: GitRunner): Promise<AddProjectResult> {
-    const toplevel = await git('showToplevel', folder);
-    if (!toplevel.ok) {
-      const bare = await git('isBareRepository', folder);
-      if (bare.ok && bare.stdout.trim() === 'true') return { ok: false, error: BARE_REPOSITORY_ERROR };
-      return { ok: false, error: NOT_A_REPOSITORY, detail: folder };
-    }
-    const listedThere = await git('worktreeList', toplevel.stdout.trim());
-    const root = await this.#mainCheckoutOf(toplevel.stdout.trim(), listedThere, git);
+    const checkout = await checkoutOf(folder, git);
+    if (!checkout.ok) return checkout;
+    const listedThere = await git('worktreeList', checkout.toplevel);
+    const root = await this.#mainCheckoutOf(checkout.toplevel, listedThere, git);
     const existing = this.#projects.find((project) => project.root === root);
     if (existing) return { ok: false, error: 'Already added', detail: root, projectId: existing.id };
 
@@ -164,6 +160,26 @@ export class ProjectRegistry {
   #newId(prefix: string): string {
     return `${prefix}${this.#nextId++}`;
   }
+}
+
+type Checkout = { ok: true; toplevel: string } | Extract<AddProjectResult, { ok: false }>;
+
+async function checkoutOf(folder: string, git: GitRunner): Promise<Checkout> {
+  const toplevel = await git('showToplevel', folder);
+  if (toplevel.ok) return { ok: true, toplevel: toplevel.stdout.trim() };
+  const bare = await git('isBareRepository', folder);
+  if (bare.ok && bare.stdout.trim() === 'true') return { ok: false, error: BARE_REPOSITORY_ERROR };
+  const owner = bare.ok ? await checkoutOwningGitDir(folder, git) : null;
+  return owner === null ? { ok: false, error: NOT_A_REPOSITORY, detail: folder } : { ok: true, toplevel: owner };
+}
+
+async function checkoutOwningGitDir(folder: string, git: GitRunner): Promise<string | null> {
+  const pickedGitDir = await git('commonGitDir', folder);
+  if (!pickedGitDir.ok) return null;
+  const owner = await git('showToplevel', path.dirname(folder));
+  if (!owner.ok) return null;
+  const ownersGitDir = await git('commonGitDir', owner.stdout.trim());
+  return ownersGitDir.ok && ownersGitDir.stdout.trim() === pickedGitDir.stdout.trim() ? owner.stdout.trim() : null;
 }
 
 function firstWorktreeIn(listed: GitResult): string | null {

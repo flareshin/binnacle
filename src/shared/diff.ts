@@ -1,3 +1,5 @@
+import { BASE_SOURCE_PREFIXES } from './refName.ts';
+
 export const DIFF_LINE_CAP = 2000;
 export const DIFF_FULL_LINE_CEILING = 20000;
 export const UNTRACKED_DIFF_MAX_BYTES = 8 * 1024 * 1024;
@@ -196,10 +198,8 @@ export function withoutFileHeader(lines: readonly string[]): { lines: string[]; 
   return { lines: shown.map(({ line }) => line), kinds: shown.map(({ kind }) => kind), hidden: lines.length - shown.length };
 }
 
-const BASE_REF_PREFIXES = ['refs/heads/', 'refs/remotes/'] as const;
-
 export function baseLabel(baseRef: string): string {
-  const prefix = BASE_REF_PREFIXES.find((candidate) => baseRef.startsWith(candidate));
+  const prefix = Object.values(BASE_SOURCE_PREFIXES).find((candidate) => baseRef.startsWith(candidate));
   return prefix === undefined ? baseRef : baseRef.slice(prefix.length);
 }
 

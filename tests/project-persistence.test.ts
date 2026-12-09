@@ -259,8 +259,35 @@ test('real git: a bare repository is refused with its own text, a folder inside 
   assert.deepEqual(await registry.addFromFolder(bare, box.git), { ok: false, error: BARE_REPOSITORY_ERROR });
   assert.deepEqual(await registry.addFromFolder(path.join(bare, 'refs'), box.git), { ok: false, error: BARE_REPOSITORY_ERROR });
   assert.deepEqual(await registry.addFromFolder(plain, box.git), { ok: false, error: 'Not a git repository', detail: plain });
-  assert.deepEqual(await registry.addFromFolder(path.join(source, '.git'), box.git), { ok: false, error: 'Not a git repository', detail: path.join(source, '.git') });
   assert.equal(registry.views().length, 0);
   const added = await registry.addFromFolder(linked, box.git);
   assert.ok(added.ok);
+});
+
+test('real git: a repository\'s own .git folder adds the checkout that owns it, a submodule\'s git directory its checkout, and a folder git cannot tie to one checkout keeps Not a git repository', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  const linked = path.join(box.dir, 'web-app-feat');
+  box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', 'feat', linked);
+  const inner = box.initRepo('inner');
+  box.fixtureGit(repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', inner, 'inner');
+  const separateGitDir = path.join(box.dir, 'separate.git');
+  const separate = path.join(box.dir, 'separate');
+  box.fixtureGit(box.dir, 'init', '-q', '--separate-git-dir', separateGitDir, separate);
+
+  const registry = new ProjectRegistry(folderPresence);
+  const added = await registry.addFromFolder(path.join(repo, '.git'), box.git);
+  assert.ok(added.ok);
+  assert.equal(added.project.root, repo);
+  assert.deepEqual(added.project.worktrees.map((worktree) => worktree.path), [repo, linked]);
+  assert.deepEqual(await registry.addFromFolder(path.join(repo, '.git'), box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id });
+
+  for (const folder of [path.join(repo, '.git', 'refs'), path.join(repo, '.git', 'worktrees', 'web-app-feat'), separateGitDir]) {
+    assert.deepEqual(await registry.addFromFolder(folder, box.git), { ok: false, error: 'Not a git repository', detail: folder }, folder);
+  }
+  assert.equal(registry.views().length, 1);
+  const submodule = await registry.addFromFolder(path.join(repo, '.git', 'modules', 'inner'), box.git);
+  assert.ok(submodule.ok, 'git names the submodule checkout as the top level of its git directory');
+  assert.equal(submodule.project.root, path.join(repo, 'inner'));
 });

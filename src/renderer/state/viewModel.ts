@@ -205,6 +205,25 @@ export function capReachedText(cap: number): string {
   return `${cap} sessions are running, the most binnacle starts. Close a tab to start another.`;
 }
 
+export type StartError = { kind: 'cap'; text: string } | { kind: 'failed'; text: string };
+
+export function capRefusal(runningSessions: number, cap: number): StartError | null {
+  const note = shortcutRefusalNote(runningSessions, cap, false);
+  return note === null ? null : { kind: 'cap', text: note };
+}
+
+export function failedStart(text: string | null): StartError | null {
+  return text === null ? null : { kind: 'failed', text };
+}
+
+export function shownStartError(error: StartError | null, runningSessions: number, cap: number): string | null {
+  return withoutStaleCapRefusal(error, runningSessions, cap)?.text ?? null;
+}
+
+export function withoutStaleCapRefusal(error: StartError | null, runningSessions: number, cap: number): StartError | null {
+  return error?.kind === 'cap' && canCreateSession(runningSessions, cap, false, false).allowed ? null : error;
+}
+
 export function shortcutRefusalNote(runningSessions: number, cap: number, folderGone: boolean): string | null {
   if (folderGone || canCreateSession(runningSessions, cap, false, false).allowed) return null;
   return capReachedText(cap);

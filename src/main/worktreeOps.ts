@@ -1,10 +1,9 @@
 import type { BaseBranchList, BaseBranches, RemoveWorktreeResult } from '../shared/ipc.ts';
 import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts';
-import { isBranchName } from '../shared/refName.ts';
+import { BASE_SOURCE_PREFIXES, isBaseRefName, isBranchName, type BaseSource } from '../shared/refName.ts';
 import { isFolderGone, isWorktreeFolder, type FolderPresence, type GitResult, type GitRunner } from './git.ts';
+import { isRefArg } from './ipcArgs.ts';
 
-const REMOTE_PREFIX = 'refs/remotes/';
-const LOCAL_PREFIX = 'refs/heads/';
 const ORIGIN_HEAD = 'origin/HEAD';
 
 export const DEFAULT_BRANCHES = ['main', 'master'] as const;
@@ -12,6 +11,7 @@ export const DEFAULT_BRANCHES = ['main', 'master'] as const;
 export type PathExists = (file: string) => boolean;
 
 type ListedBases = Extract<BaseBranches, { ok: true }>;
+type ReadBases = Omit<ListedBases, 'notListed'> | Extract<BaseBranches, { ok: false }>;
 
 export async function fetchBaseBranches(git: GitRunner, root: string): Promise<BaseBranchList> {
   const fetched = await git('fetchAll', root);
@@ -35,18 +35,32 @@ function firstListed(candidates: readonly string[], bases: readonly string[]): s
 }
 
 export async function listBaseBranches(git: GitRunner, root: string): Promise<BaseBranches> {
+  const read = await readBaseBranches(git, root);
+  return read.ok ? startableBases(read.source, read.bases) : read;
+}
+
+export async function readBaseBranches(git: GitRunner, root: string): Promise<ReadBases> {
   const remote = await git('remoteBranches', root);
   if (!remote.ok) return { ok: false, error: gitFailureText('Git failed', remote) };
-  const remoteBases = refNames(remote.stdout, REMOTE_PREFIX);
+  const remoteBases = refNames(remote.stdout, BASE_SOURCE_PREFIXES.remote);
   if (remoteBases.length > 0) return { ok: true, source: 'remote', bases: remoteBases };
 
   const local = await git('localBranches', root);
   if (!local.ok) return { ok: false, error: gitFailureText('Git failed', local) };
-  return { ok: true, source: 'local', bases: refNames(local.stdout, LOCAL_PREFIX) };
+  return { ok: true, source: 'local', bases: refNames(local.stdout, BASE_SOURCE_PREFIXES.local) };
 }
 
-export function fullBaseRef(source: 'remote' | 'local', base: string): string {
-  return `${source === 'remote' ? REMOTE_PREFIX : LOCAL_PREFIX}${base}`;
+function startableBases(source: BaseSource, names: readonly string[]): ListedBases {
+  const bases = names.filter((name) => isStartableBase(source, name));
+  return { ok: true, source, bases, notListed: names.length - bases.length };
+}
+
+export function isStartableBase(source: BaseSource, name: string): boolean {
+  return isRefArg(name) && isBaseRefName(fullBaseRef(source, name));
+}
+
+export function fullBaseRef(source: BaseSource, base: string): string {
+  return `${BASE_SOURCE_PREFIXES[source]}${base}`;
 }
 
 export type CreatedWorktree = { ok: true; path: string; baseRef: string } | { ok: false; error: string };

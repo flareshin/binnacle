@@ -1,4 +1,5 @@
 import { FILE_GROUP_HEADINGS, fileGroup, type DiffFile, type FileGroup } from '../../shared/diff.ts';
+import { withUnseenEscaped } from '../../shared/shownText.ts';
 
 export const DIFF_FILTER_MIN_FILES = 12;
 
@@ -27,7 +28,7 @@ export function filterShown(listedCount: number): boolean {
 export function shownFiles(files: readonly DiffFile[], query: string): readonly DiffFile[] {
   if (!filterShown(files.length) || query === '') return files;
   const wanted = query.toLowerCase();
-  return files.filter((file) => file.path.toLowerCase().includes(wanted));
+  return files.filter((file) => [file.path, withUnseenEscaped(file.path)].some((text) => text.toLowerCase().includes(wanted)));
 }
 
 export function filterCountText(shown: number, listed: number): string {

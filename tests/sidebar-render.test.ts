@@ -609,7 +609,7 @@ test('the archived mark on a row explains that only the sidebar row is hidden', 
 test('the sentence for a bare repository is shown under Add project as it is, with no folder after it', async () => {
   const { addProjectErrorText } = await importTsx<{ addProjectErrorText: (failure: { error: string; detail?: string }, selectedExisting: boolean) => string }>('src/renderer/state/sheetText.ts');
   const html = render({}, null, new Map(), addProjectErrorText({ error: BARE_REPOSITORY_ERROR }, false));
-  assert.match(html, /<div class="inline-error" role="alert">This is a bare repository\. Add one of its worktree folders instead\.<\/div>/);
+  assert.match(html, /<div class="inline-error" role="alert">This is a bare repository\. binnacle needs a folder with checked-out files: add one of its worktree folders, or make one with git worktree add\.<\/div>/);
 });
 
 const OLD_AND_OLDER = ['/repo-old', '/repo-older'];

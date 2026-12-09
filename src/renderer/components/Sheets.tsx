@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
-import { BRANCH_NAME_RULE, isBranchName } from '../../shared/refName.ts';
+import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
+import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { singleLine } from '../../shared/singleLine.ts';
 import { unlistedChangedFilesText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
-import { closeTabText, goneWorktreeRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
+import { closeTabText, goneWorktreeRemovalText, NO_BASE_TEXT, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
@@ -141,6 +142,26 @@ function baseSourceLabel(bases: Extract<BaseBranchList, { ok: true }>): string {
   return bases.source === 'local' ? '(local, no remote)' : '(fetched remote)';
 }
 
+export function BaseBranchField({ bases, value, onChange }: { bases: Extract<BaseBranchList, { ok: true }>; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="field">
+      <span>Base branch {baseSourceLabel(bases)}</span>
+      {bases.bases.length === 0 ? (
+        <span className="inline-error">{NO_BASE_TEXT}</span>
+      ) : (
+        <select value={value} onChange={(event) => onChange(event.target.value)}>
+          {bases.bases.map((name) => (
+            <option key={name} value={name}>
+              {withUnseenEscaped(name)}
+            </option>
+          ))}
+        </select>
+      )}
+      {bases.notListed > 0 && <span className="field-note">{notListedBasesText(bases.notListed, bases.source)}</span>}
+    </label>
+  );
+}
+
 interface NewWorktreeSheetProps {
   api: BinnacleApi;
   project: ProjectView;
@@ -207,16 +228,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
             void create();
           }}
         >
-          <label className="field">
-            <span>Base branch {baseSourceLabel(bases)}</span>
-            <select value={base} onChange={(event) => setBase(event.target.value)}>
-              {bases.bases.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <BaseBranchField bases={bases} value={base} onChange={setBase} />
           <BranchNameField value={branch} onChange={editBranch} />
           <div className="field">
             <span>Folder</span>

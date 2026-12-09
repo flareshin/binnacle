@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from 'react';
 import type { DiffFile, FileDiff } from '../../shared/diff.ts';
+import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { fileCountText, fileGroups, filterCountText, groupCountText, stageMarkText, type FileGroupView } from '../state/diffList.ts';
 import { FileLines } from './DiffFileLines.tsx';
 
@@ -72,7 +73,7 @@ export function FileFacts({ file }: { file: DiffFile }) {
   const mark = stageMarkText(file);
   return (
     <>
-      <span className="diff-file-path">{file.path}</span>
+      <span className="diff-file-path">{withUnseenEscaped(file.path)}</span>
       {mark !== null && <span className="diff-file-mark">{mark}</span>}
       <span className="diff-file-count">{fileCountText(file)}</span>
     </>

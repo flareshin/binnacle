@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BinnacleApi, PastChatList, SessionView, WorktreeView } from '../../shared/ipc.ts';
+import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { agoText, PAST_CHATS_LABEL, PAST_CHATS_NOTE, pastChatsStatus } from '../state/pastChats.ts';
 import { initialFocus, Sheet } from './Sheet.tsx';
 
@@ -35,7 +36,7 @@ export function PastChatsSheet({ api, worktree, now, onOpened, onDone }: PastCha
   };
 
   return (
-    <Sheet title={`${PAST_CHATS_LABEL} · ${worktree.branch ?? worktree.path}`} onDismiss={onDone}>
+    <Sheet title={`${PAST_CHATS_LABEL} · ${withUnseenEscaped(worktree.branch ?? worktree.path)}`} onDismiss={onDone}>
       <PastChatsList list={list} now={now} opening={opening} onOpen={(sessionId) => void open(sessionId)} />
       {error !== null && (
         <p className="inline-error" role="alert">

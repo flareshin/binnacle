@@ -281,7 +281,7 @@ test('the window wires the first-use paths: the sheet effect opens through showS
   assert.match(app, /useEffect\(\(\) => \{\n    if \(keelSheetOpenedUnasked\) setKeelSheetRequested\(true\);\n  \}, \[keelSheetOpenedUnasked\]\);/);
   assert.match(app, /\(keelSheetRequested \|\| keelSheetOpenedUnasked\)\n      \? keelSetup/);
   assert.match(app, /onCreated=\{\(branch, firstMessage\) => \{\n            setSheet\(null\);\n            void selectCreatedWorktree\(sheet\.project\.id, branch, firstMessage\);/);
-  assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(!created\) \{\n        if \(firstMessage\.trim\(\) !== ''\) setCreateError\(worktreeNotListedError\(firstMessage\)\);\n        return;\n      \}\n      selectWorktree\(created\.id\);\n      if \(firstMessage\.trim\(\) === ''\) return;\n      const first = await startFirstChat\(api, created\.id, firstMessage\);/);
+  assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(!created\) \{\n        if \(firstMessage\.trim\(\) !== ''\) setStartError\(failedStart\(worktreeNotListedError\(firstMessage\)\)\);\n        return;\n      \}\n      selectWorktree\(created\.id\);\n      if \(firstMessage\.trim\(\) === ''\) return;\n      const first = await startFirstChat\(api, created\.id, firstMessage\);/);
   assert.match(app, /pendingConfirmations=\{\{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper \}\}\n            onOpenConfirmation=\{reopenConfirmSheets\}/);
   assert.match(sessionArea, /const nextStep = refusalNextStep\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{nextStep === 'confirm' \? props\.onOpenConfirmation : undefined\} onStartAgain=\{nextStep === 'start-again' && refusal === null \? \(\) => startAgain\(session\) : undefined\}/);
   assert.match(sessionArea, /props\.onStartAgain\(session\.id, session\.kind, spawnSize\(measured\)\);/);
@@ -312,6 +312,30 @@ test('the new worktree sheet shows only the fetching line until the base branche
   );
   assert.match(html, /Fetching branches…/);
   assert.doesNotMatch(html, /<form|<button/);
+});
+
+test('the base branch field draws an invisible character in a name as its code point but keeps the raw name as the value sent, says how many branches it leaves out, and offers no select when none is left', async () => {
+  const { BaseBranchField } = await importTsx<{ BaseBranchField: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const { notListedBasesText } = await import('../src/shared/refName.ts');
+  const { NO_BASE_TEXT } = await import('../src/renderer/state/sheetText.ts');
+  const field = (bases: Record<string, unknown>) => renderToStaticMarkup(createElement(BaseBranchField, { bases: { ok: true, source: 'remote', preferred: null, fetchFailed: null, notListed: 0, ...bases }, value: 'origin/main', onChange: () => {} }));
+
+  const listed = field({ bases: ['origin/main', 'origin/\u3164x'] });
+  assert.match(listed, /<option value="origin\/\u3164x">origin\/\[U\+3164\]x<\/option>/);
+  assert.match(listed, /<option value="origin\/main" selected="">origin\/main<\/option>/);
+  assert.doesNotMatch(listed, /field-note/);
+
+  const someLeftOut = field({ bases: ['origin/main'], notListed: 3 });
+  assert.ok(someLeftOut.includes(`<span class="field-note">${notListedBasesText(3, 'remote').replaceAll('"', '&quot;')}</span>`));
+
+  const noneLeft = field({ bases: [], notListed: 2 });
+  assert.doesNotMatch(noneLeft, /<select/);
+  assert.ok(noneLeft.includes(`<span class="inline-error">${NO_BASE_TEXT}</span>`));
+  assert.ok(noneLeft.includes(notListedBasesText(2, 'remote').replaceAll('"', '&quot;')));
+
+  const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.match(sheets, /<BaseBranchField bases=\{bases\} value=\{base\} onChange=\{setBase\} \/>/);
+  assert.match(sheets, /disabled=\{busy \|\| !nameIsValid \|\| !base \|\| chatRefusal !== null\}/);
 });
 
 test('the folder preview is the folder the worktree will get, and a dash until the branch name is one git takes', async () => {
@@ -392,7 +416,7 @@ test('a failed Add project says which folder on one line, and an already added p
   assert.equal(addProjectErrorText({ error: 'Already added', detail: '/repos/web-app' }, true), 'Already added: /repos/web-app. It is selected now.');
   assert.equal(addProjectErrorText({ error: 'Already added', detail: '/repos/web-app' }, false), 'Already added: /repos/web-app');
   assert.equal(addProjectErrorText({ error: 'Git failed' }, false), 'Git failed');
-  assert.equal(addProjectErrorText({ error: BARE_REPOSITORY_ERROR }, false), 'This is a bare repository. Add one of its worktree folders instead.');
+  assert.equal(addProjectErrorText({ error: BARE_REPOSITORY_ERROR }, false), 'This is a bare repository. binnacle needs a folder with checked-out files: add one of its worktree folders, or make one with git worktree add.');
   assert.equal(addProjectErrorText({ error: 'Not a git repository', detail: '/tmp/a\nGit failed\u202e' }, false), 'Not a git repository: /tmp/a Git failed');
 
   const listed = { id: 'p1', name: 'web-app', root: '/repos/web-app', problem: null, worktrees: [{ id: 'w1', path: '/repos/web-app', branch: 'main', head: null }] };

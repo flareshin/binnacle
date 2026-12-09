@@ -67,15 +67,37 @@ test('adding a folder resolves its toplevel, lists worktrees there and skips bar
   assert.equal(registry.worktreePath('w999'), null);
 });
 
-test('a folder that is no repository still says Not a git repository, after asking git once whether it is a bare one', async () => {
+test('a folder that is no repository still says Not a git repository, after asking git whether it is a bare one and, when git reads it as a git directory, which checkout owns it', async () => {
   const registry = new ProjectRegistry(() => 'folder');
+  const plain = fakeGit({});
+  assert.deepEqual(await registry.addFromFolder('/tmp/plain', plain.run), { ok: false, error: 'Not a git repository', detail: '/tmp/plain' });
+  assert.deepEqual(plain.calls, [
+    ['showToplevel', '/tmp/plain'],
+    ['isBareRepository', '/tmp/plain'],
+  ]);
   const git = fakeGit({ isBareRepository: { ok: true, stdout: 'false\n' } });
   assert.deepEqual(await registry.addFromFolder('/tmp/plain', git.run), { ok: false, error: 'Not a git repository', detail: '/tmp/plain' });
   assert.deepEqual(git.calls, [
     ['showToplevel', '/tmp/plain'],
     ['isBareRepository', '/tmp/plain'],
+    ['commonGitDir', '/tmp/plain'],
   ]);
   assert.deepEqual(await registry.addFromFolder('/tmp/plain', fakeGit({}).run), { ok: false, error: 'Not a git repository', detail: '/tmp/plain' });
+  assert.equal(registry.views().length, 0);
+});
+
+test('a git directory is added as a checkout only when the checkout around it names that same git directory', async () => {
+  const gitDirectoryIn = (ownersGitDir: GitResult) => async (name: GitCommandName, cwd: string): Promise<GitResult> => {
+    if (name === 'showToplevel' && cwd === '/repos/outer') return { ok: true, stdout: '/repos/outer\n' };
+    if (name === 'isBareRepository') return { ok: true, stdout: 'false\n' };
+    if (name === 'commonGitDir' && cwd === '/repos/outer/stray-git-dir') return { ok: true, stdout: '/repos/outer/stray-git-dir\n' };
+    if (name === 'commonGitDir' && cwd === '/repos/outer') return ownersGitDir;
+    return { ok: false, code: 128, stderr: 'fatal' };
+  };
+  const refused = { ok: false, error: 'Not a git repository', detail: '/repos/outer/stray-git-dir' };
+  const registry = new ProjectRegistry(() => 'folder');
+  assert.deepEqual(await registry.addFromFolder('/repos/outer/stray-git-dir', gitDirectoryIn({ ok: true, stdout: '/repos/outer/.git\n' })), refused);
+  assert.deepEqual(await registry.addFromFolder('/repos/outer/stray-git-dir', gitDirectoryIn({ ok: false, code: 128, stderr: 'fatal' })), refused);
   assert.equal(registry.views().length, 0);
 });
 
@@ -83,7 +105,7 @@ test('a bare repository is told apart from a folder that is no repository, with 
   const registry = new ProjectRegistry(() => 'folder');
   const git = fakeGit({ isBareRepository: { ok: true, stdout: 'true\n' } });
   assert.deepEqual(await registry.addFromFolder('/repos/web-app.git', git.run), { ok: false, error: BARE_REPOSITORY_ERROR });
-  assert.equal(BARE_REPOSITORY_ERROR, 'This is a bare repository. Add one of its worktree folders instead.');
+  assert.equal(BARE_REPOSITORY_ERROR, 'This is a bare repository. binnacle needs a folder with checked-out files: add one of its worktree folders, or make one with git worktree add.');
   assert.equal(registry.views().length, 0);
 });
 

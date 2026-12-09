@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { crc32, inflateSync } from 'node:zlib';
 import { artifactTypeOf, isArtifactId, MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_TEXT_BYTES, MAX_LISTED_ARTIFACTS, type ArtifactMeta } from '../src/shared/artifacts.ts';
-import { SCENES, WORKTREE } from '../scripts/showcase/fixtures.ts';
+import { BASES, SCENES, WORKTREE } from '../scripts/showcase/fixtures.ts';
+import { isStartableBase } from '../src/main/worktreeOps.ts';
 import { showcaseApi } from '../scripts/showcase/showcaseApi.ts';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -91,4 +92,12 @@ test('another worktree lists nothing, and an id that is not listed is refused as
   assert.ok(first);
   assert.deepEqual(await api.artifactsRead(WORKTREE.docsNav, first.id), { kind: 'refused', reason: 'This file is not in the current list; refresh the list.' });
   assert.deepEqual(await api.artifactsRead(workspace.worktreeId, `f${'0'.repeat(24)}`), { kind: 'refused', reason: 'This file is not in the current list; refresh the list.' });
+});
+
+test('the showcase offers only base branches the New worktree sheet would list', () => {
+  assert.ok(BASES.ok);
+  const { source, bases, notListed } = BASES;
+  assert.equal(bases.length, 3);
+  assert.deepEqual(bases.filter((base) => !isStartableBase(source, base)), []);
+  assert.equal(notListed, 0);
 });

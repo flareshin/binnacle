@@ -8,6 +8,7 @@ import type { GateSnapshot } from './gate.ts';
 import type { KeelInstallResult, KeelSetupView } from './keelSetup.ts';
 import type { MenuCommand } from './menu.ts';
 import type { PaneSide, StoredPaneWidths } from './paneWidths.ts';
+import type { BaseSource } from './refName.ts';
 import { editorLabel, type EditorChoice, type Preferences, type PreferencesPatch } from './preferences.ts';
 import type { Notice, NoticeTarget } from './notice.ts';
 import type { UpdateView } from './update.ts';
@@ -262,7 +263,7 @@ export interface AppMetrics {
   agents: AgentMemory;
 }
 
-export const BARE_REPOSITORY_ERROR = 'This is a bare repository. Add one of its worktree folders instead.';
+export const BARE_REPOSITORY_ERROR = 'This is a bare repository. binnacle needs a folder with checked-out files: add one of its worktree folders, or make one with git worktree add.';
 
 export type AddProjectError = 'Not a git repository' | typeof BARE_REPOSITORY_ERROR | 'Already added' | 'Cancelled' | 'Git failed';
 
@@ -270,7 +271,7 @@ export type AddProjectResult = { ok: true; project: ProjectView } | { ok: false;
 
 export type CreateSessionResult = { ok: true; session: SessionView } | { ok: false; error: string };
 
-export type BaseBranches = { ok: true; source: 'remote' | 'local'; bases: string[] } | { ok: false; error: string };
+export type BaseBranches = { ok: true; source: BaseSource; bases: string[]; notListed: number } | { ok: false; error: string };
 
 export type BaseBranchList = (Extract<BaseBranches, { ok: true }> & { preferred: string | null; fetchFailed: string | null }) | Extract<BaseBranches, { ok: false }>;
 

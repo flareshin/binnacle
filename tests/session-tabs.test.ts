@@ -102,8 +102,8 @@ test('a session error is a dismissible alert line under the tab bar, not an item
 
 test('an error from one worktree is cleared when another is selected, and the dismiss button clears it', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /useEffect\(\(\) => setCreateError\(null\), \[selectedWorktreeId\]\);/);
-  assert.match(app, /onDismissError=\{\(\) => setCreateError\(null\)\}/);
+  assert.match(app, /useEffect\(\(\) => setStartError\(null\), \[selectedWorktreeId\]\);/);
+  assert.match(app, /onDismissError=\{\(\) => setStartError\(null\)\}/);
 });
 
 test('keyboard selection follows focus in both tab lists', () => {

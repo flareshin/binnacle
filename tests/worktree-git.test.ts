@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { createWorktree, fetchBaseBranches, listBaseBranches, parseStatusEntries, parseStatusPaths, preferredBase, removeWorktree } from '../src/main/worktreeOps.ts';
+import { createWorktree, fetchBaseBranches, isStartableBase, listBaseBranches, parseStatusEntries, parseStatusPaths, preferredBase, removeWorktree } from '../src/main/worktreeOps.ts';
+import { isRefArg, MAX_REF_ARG_CHARS } from '../src/main/ipcArgs.ts';
+import { longestBaseName, notListedBasesText } from '../src/shared/refName.ts';
 import { worktreeFolder } from '../src/shared/worktreeFolder.ts';
 import { readOriginKey } from '../src/main/gatedRegistry.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
@@ -12,7 +14,7 @@ test('a repo without a remote offers its local branches as bases', async (t) => 
   t.after(box.cleanup);
   const repo = box.initRepo('solo');
   box.fixtureGit(repo, 'branch', 'develop');
-  assert.deepEqual(await fetchBaseBranches(box.git, repo), { ok: true, source: 'local', bases: ['develop', 'main'], preferred: 'main', fetchFailed: null });
+  assert.deepEqual(await fetchBaseBranches(box.git, repo), { ok: true, source: 'local', bases: ['develop', 'main'], notListed: 0, preferred: 'main', fetchFailed: null });
 });
 
 test('a cloned repo offers fetched remote branches without origin/HEAD', async (t) => {
@@ -22,7 +24,7 @@ test('a cloned repo offers fetched remote branches without origin/HEAD', async (
   box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
   box.fixtureGit(upstream, 'branch', 'release');
   const result = await fetchBaseBranches(box.git, path.join(box.dir, 'clone'));
-  assert.deepEqual(result, { ok: true, source: 'remote', bases: ['origin/main', 'origin/release'], preferred: 'origin/main', fetchFailed: null });
+  assert.deepEqual(result, { ok: true, source: 'remote', bases: ['origin/main', 'origin/release'], notListed: 0, preferred: 'origin/main', fetchFailed: null });
 });
 
 test('the preferred base is the branch origin/HEAD names, else origin main or master, else the remote copy of the checked-out branch, else none', async (t) => {
@@ -82,7 +84,7 @@ test('listing the bases for a diff or a new worktree asks git nothing about a pr
     asked.push(command);
     return box.git(command, cwd, params);
   }, repo);
-  assert.deepEqual(listed, { ok: true, source: 'local', bases: ['main'] });
+  assert.deepEqual(listed, { ok: true, source: 'local', bases: ['main'], notListed: 0 });
   assert.deepEqual(asked, ['remoteBranches', 'localBranches']);
 });
 
@@ -116,6 +118,60 @@ test('an unreachable remote still lists the branches already known, labelled not
   assert.equal(result.source, 'remote');
   assert.deepEqual(result.bases, ['origin/main']);
   assert.match(result.fetchFailed ?? '', /.+/);
+});
+
+test('real git: a branch git takes but Create would refuse is left out of the bases and counted, Create refuses it as unknown, and a checked-out one is not preferred', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('solo');
+  const longest = 'a'.repeat(longestBaseName('local'));
+  const tooLong = 'b'.repeat(longestBaseName('local') + 1);
+  for (const name of ['feat/a+b@c#1', 'release,1', 'feat/🚀rocket', longest, tooLong]) box.fixtureGit(repo, 'branch', name);
+  box.fixtureGit(repo, 'checkout', '-q', 'release,1');
+
+  const listed = await fetchBaseBranches(box.git, repo);
+  assert.deepEqual(listed, { ok: true, source: 'local', bases: [longest, 'main'], notListed: 4, preferred: null, fetchFailed: null });
+  assert.deepEqual(await createWorktree(box.git, existsSync, { root: repo, base: 'release,1', branch: 'feat/x' }), { ok: false, error: 'Unknown base branch' });
+  const fromLongest = await createWorktree(box.git, existsSync, { root: repo, base: longest, branch: 'feat/y' });
+  assert.equal(fromLongest.ok, true);
+});
+
+test('real git: a remote base is listed up to the longest name its full ref allows', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  const longest = 'a'.repeat(longestBaseName('remote') - 'origin/'.length);
+  box.fixtureGit(upstream, 'branch', longest);
+  box.fixtureGit(upstream, 'branch', `${longest}b`);
+  const clone = path.join(box.dir, 'clone');
+  box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
+
+  const listed = await listBaseBranches(box.git, clone);
+  assert.ok(listed.ok);
+  assert.deepEqual(listed.bases.toSorted(), [`origin/${longest}`, 'origin/main'].toSorted());
+  assert.equal(listed.notListed, 1);
+});
+
+test('a listed base is one the create request and git both take: the IPC length limit never cuts tighter than the full-ref limit, and the sentence names that limit', () => {
+  for (const source of ['remote', 'local'] as const) {
+    const longest = longestBaseName(source);
+    assert.ok(longest <= MAX_REF_ARG_CHARS);
+    assert.equal(isStartableBase(source, 'x'.repeat(longest)), true, source);
+    assert.equal(isRefArg('x'.repeat(longest)), true, source);
+    assert.equal(isStartableBase(source, 'x'.repeat(longest + 1)), false, source);
+  }
+  assert.equal(longestBaseName('remote'), 187);
+  assert.equal(longestBaseName('local'), 189);
+  for (const name of ['feat/a+b@c#1', 'release,1', 'feat/🚀rocket', 'a/-b', '-x']) assert.equal(isStartableBase('local', name), false, name);
+  for (const name of ['기능/테스트', 'origin/feat/login_v2']) assert.equal(isStartableBase('remote', name), true, name);
+  assert.equal(
+    notListedBasesText(3, 'remote'),
+    '3 branches are not listed: binnacle starts a worktree only from a name made of letters, digits, ".", "_", "-" and "/", with no part between slashes starting with "." or "-", 187 characters at most.',
+  );
+  assert.match(notListedBasesText(1, 'local'), /^1 branch is not listed: .*, 189 characters at most\.$/);
+  const source = readFileSync(new URL('../src/main/worktreeOps.ts', import.meta.url), 'utf8');
+  assert.match(source, /const bases = names\.filter\(\(name\) => isStartableBase\(source, name\)\);/);
+  assert.match(source, /return isRefArg\(name\) && isBaseRefName\(fullBaseRef\(source, name\)\);/);
 });
 
 test('a worktree is created next to the repo on a new branch from the chosen base', async (t) => {

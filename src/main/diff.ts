@@ -19,7 +19,7 @@ import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts'
 import type { CommandRun } from './keelSetup.ts';
 import type { Logger } from './log.ts';
 import { openWorktreeCommand } from './openWorktree.ts';
-import { DEFAULT_BRANCHES, fullBaseRef, gitFailureText, listBaseBranches } from './worktreeOps.ts';
+import { DEFAULT_BRANCHES, fullBaseRef, gitFailureText, readBaseBranches } from './worktreeOps.ts';
 
 const ORIGIN_PREFIX = 'origin/';
 const NOT_LISTED = 'This file is not in the last diff list; refresh the diff';
@@ -141,7 +141,7 @@ function cappedDiff(path: string, lines: string[], full: boolean): FileDiff {
 }
 
 export async function integrationBase(git: GitRunner, projectRoot: string, mainBranch: string | null): Promise<IntegrationBase> {
-  const listed = await listBaseBranches(git, projectRoot);
+  const listed = await readBaseBranches(git, projectRoot);
   if (!listed.ok) return listed;
   if (listed.source === 'remote') return originBase(git, projectRoot, listed.bases);
   const local = [...DEFAULT_BRANCHES, ...(mainBranch === null ? [] : [mainBranch])].find((name) => listed.bases.includes(name));

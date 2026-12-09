@@ -30,6 +30,8 @@ export function goneWorktreeRemovalText(branch: string | null): string {
   return branch ? `${record}; the branch ${branch} stays.` : `${record}.`;
 }
 
+export const NO_BASE_TEXT = 'No branch to start from.';
+
 export function startingBase(listed: { bases: readonly string[]; preferred: string | null }): string {
   return listed.preferred ?? listed.bases[0] ?? '';
 }

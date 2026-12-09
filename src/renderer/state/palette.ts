@@ -1,6 +1,7 @@
 import type { ProjectView, SessionView } from '../../shared/ipc.ts';
 import { MENU_ITEMS, shortcutText, type MenuCommand, type NamedMenuCommand } from '../../shared/menu.ts';
 import { singleLine } from '../../shared/singleLine.ts';
+import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { withStatusMarksEscaped } from '../../shared/statusMarks.ts';
 import { needText, type SessionNeedingYou } from './attention.ts';
 import { ARCHIVED_ROW_TEXT, isArchivedWorktree, NO_ARCHIVED_PATHS } from './viewModel.ts';
@@ -72,7 +73,7 @@ export function steppedIndex(current: number, count: number, step: 1 | -1): numb
 
 function textEntry(text: string, path?: string): Pick<PaletteEntry, 'label' | 'searchText'> {
   const searched = path === undefined ? text : `${text} ${path}`;
-  return { label: singleLine(withStatusMarksEscaped(text), MAX_LABEL_CHARS), searchText: singleLine(searched).toLowerCase() };
+  return { label: singleLine(withStatusMarksEscaped(withUnseenEscaped(text)), MAX_LABEL_CHARS), searchText: singleLine(searched).toLowerCase() };
 }
 
 function baseName(path: string): string {

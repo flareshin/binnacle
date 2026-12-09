@@ -117,6 +117,17 @@ test('without origin/HEAD the base falls back to origin/main', async (t) => {
   assert.deepEqual(await integrationBase(box.git, clone, 'main'), { ok: true, base: 'refs/remotes/origin/main' });
 });
 
+test('the diff base is read from every branch git lists, so an origin/HEAD naming a branch the New worktree sheet leaves out is still the base, not a silent fallback', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  box.fixtureGit(upstream, 'branch', 'release,1');
+  box.fixtureGit(box.dir, 'clone', '-q', upstream, 'clone');
+  const clone = path.join(box.dir, 'clone');
+  box.fixtureGit(clone, 'remote', 'set-head', 'origin', 'release,1');
+  assert.deepEqual(await integrationBase(box.git, clone, 'main'), { ok: true, base: 'refs/remotes/origin/release,1' });
+});
+
 test('a local repo whose only branch is the main worktree branch uses that branch, and none at all is a failure', async (t) => {
   const box = gitSandbox();
   t.after(box.cleanup);
