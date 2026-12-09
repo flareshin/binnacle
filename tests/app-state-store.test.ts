@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { AppStateStore, dataDirChanges, LEGACY_STATE_FILE, loggedDelayedSave, SELECTION_SAVE_DELAY_MS, STATE_FILE, type SaveTimer } from '../src/main/appStateStore.ts';
+import { AppStateStore, dataDirChanges, LEGACY_STATE_FILE, loggedDelayedSave, MAX_ARCHIVED_WORKTREES, SELECTION_SAVE_DELAY_MS, STATE_FILE, type SaveTimer } from '../src/main/appStateStore.ts';
 
 function tempDir(t: test.TestContext): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-state-'));
@@ -150,6 +150,51 @@ test('collapsed projects persist by root; a stored entry that is not an absolute
   const notAList = new AppStateStore(dir);
   notAList.load();
   assert.deepEqual(notAList.state().collapsedProjects, []);
+});
+
+test('archived worktrees persist by absolute path, read once each, and are bounded keeping the newest', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.deepEqual(store.state().archivedWorktrees, []);
+  store.setWorktreeArchived('/wt/a', true);
+  store.setWorktreeArchived('/wt/b', true);
+  store.setWorktreeArchived('/wt/a', true);
+  store.setWorktreeArchived('/wt/b', false);
+  store.setWorktreeArchived('/wt/never-listed', false);
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().archivedWorktrees, ['/wt/a']);
+
+  for (let index = 0; index < MAX_ARCHIVED_WORKTREES + 5; index++) store.setWorktreeArchived(`/wt/many-${index}`, true);
+  const kept = store.state().archivedWorktrees;
+  assert.equal(kept.length, MAX_ARCHIVED_WORKTREES);
+  assert.equal(kept.at(-1), `/wt/many-${MAX_ARCHIVED_WORKTREES + 4}`);
+  assert.equal(kept.includes('/wt/a'), false);
+});
+
+test('a stored archived list that is not a list of absolute paths is read defensively', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  store.setWorktreeArchived('/wt/a', true);
+  const stored = JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8'));
+  const readBack = (value: unknown) => {
+    writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ ...stored, archivedWorktrees: value }));
+    const tampered = new AppStateStore(dir);
+    tampered.load();
+    return tampered.state().archivedWorktrees;
+  };
+  assert.deepEqual(readBack(['/a', 'relative', 7, null, '/a', '/b', { path: '/c' }]), ['/a', '/b']);
+  assert.deepEqual(readBack({ '/a': true }), []);
+  assert.deepEqual(readBack('/a'), []);
+  assert.deepEqual(readBack(null), []);
+  const oversized = Array.from({ length: MAX_ARCHIVED_WORKTREES + 3 }, (_, index) => `/wt/${index}`);
+  assert.deepEqual(readBack(oversized), oversized.slice(-MAX_ARCHIVED_WORKTREES));
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify((({ archivedWorktrees: _omitted, ...rest }) => rest)(stored)));
+  const older = new AppStateStore(dir);
+  older.load();
+  assert.deepEqual(older.state().archivedWorktrees, []);
 });
 
 test('a stored credential helper pin with a bad digest, an unknown key or no file is dropped on load', (t) => {

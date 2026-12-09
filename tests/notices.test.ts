@@ -38,6 +38,16 @@ test('a turn the owner watched finish leaves no cooldown: the next turn that fin
   assert.equal(notices.onState(waitingEvent(FINISHED, 40_000, false, false, true))?.text, 'feat-login: finished a turn');
 });
 
+test('a banner shown in the focused window counts toward the cooldown: a turn that finishes within the minute after the window loses focus sends nothing, and one after the minute does', () => {
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 1_000, false, false, true))?.text, 'feat-login: finished a turn');
+  notices.onState(waitingEvent(WORKING, 5_000, true));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 30_000, false, false, false)), null);
+  notices.onState(waitingEvent(WORKING, 31_000));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 61_000, false, false, false))?.text, 'feat-login: finished a turn');
+});
+
 test('a session is on screen only while the window is focused and its tab is the selected one', () => {
   assert.equal(sessionIsOnScreen(SESSION, SESSION, true), true);
   assert.equal(sessionIsOnScreen(SESSION, OTHER_SESSION, true), false);

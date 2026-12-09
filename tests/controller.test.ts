@@ -11,7 +11,7 @@ import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { ThemeChoice } from '../src/shared/menu.ts';
 import type { Preferences } from '../src/shared/preferences.ts';
-import { AppController, NOTHING_SAVED_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
+import { AppController, MAIN_WORKTREE_ARCHIVE_ERROR, NOTHING_SAVED_ERROR, OPEN_TABS_ARCHIVE_ERROR, UNKNOWN_WORKTREE_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
 import type { SavedSessionInfo } from '../src/main/chat/sdkHistory.ts';
 import { PAST_CHAT_UNTITLED } from '../src/shared/ipc.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
@@ -507,6 +507,89 @@ test('a collapsed project is kept by its root, reaches the snapshot, and is forg
   assert.equal(controller.setProjectCollapsed('p999', true), false);
   await controller.removeProject(added.project.id);
   assert.deepEqual(appState.state().collapsedProjects, []);
+});
+
+test('archiving a worktree is kept by its path and reaches the snapshot; the project folder, an unknown id and a worktree with an open tab are refused; unarchiving needs none of that', async (t) => {
+  const { box, controller, appState, changeNotices } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const [main, feat] = controller.snapshot().projects[0]!.worktrees;
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
+
+  assert.deepEqual(controller.setWorktreeArchived('w999', true), { ok: false, error: UNKNOWN_WORKTREE_ERROR });
+  assert.deepEqual(controller.setWorktreeArchived(created.path, true), { ok: false, error: UNKNOWN_WORKTREE_ERROR });
+  assert.deepEqual(controller.setWorktreeArchived(main!.id, true), { ok: false, error: MAIN_WORKTREE_ARCHIVE_ERROR });
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
+
+  const tab = await controller.createSession(feat!.id, 80, 24);
+  assert.ok(tab.ok);
+  assert.deepEqual(controller.setWorktreeArchived(feat!.id, true), { ok: false, error: OPEN_TABS_ARCHIVE_ERROR });
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  await controller.closeSession(tab.session.id);
+
+  const noticesBefore = changeNotices.count;
+  assert.deepEqual(controller.setWorktreeArchived(feat!.id, true), { ok: true });
+  assert.ok(changeNotices.count > noticesBefore);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, [created.path]);
+  assert.deepEqual(appState.state().archivedWorktrees, [created.path]);
+  assert.equal(controller.snapshot().projects[0]!.worktrees.length, 2);
+  assert.equal(existsSync(created.path), true);
+
+  const reopened = await controller.createSession(feat!.id, 80, 24);
+  assert.ok(reopened.ok);
+  assert.deepEqual(controller.setWorktreeArchived(feat!.id, false), { ok: true });
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
+  assert.deepEqual(controller.setWorktreeArchived(main!.id, false), { ok: true });
+});
+
+test('a removed worktree, a removed project and a worktree git stops listing leave the archived list', async (t) => {
+  const { box, controller, appState, clock } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const paths: string[] = [];
+  for (const branch of ['one', 'two', 'three']) {
+    const created = await controller.createWorktree(added.project.id, 'main', branch);
+    assert.ok(created.ok);
+    paths.push(created.path);
+  }
+  const idOf = (worktreePath: string) => controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === worktreePath)!.id;
+  for (const worktreePath of paths) assert.deepEqual(controller.setWorktreeArchived(idOf(worktreePath), true), { ok: true });
+  assert.deepEqual(appState.state().archivedWorktrees, paths);
+
+  assert.deepEqual(await controller.removeWorktree(idOf(paths[0]!)), { ok: true });
+  assert.deepEqual(appState.state().archivedWorktrees, [paths[1], paths[2]]);
+
+  box.fixtureGit(repo, 'worktree', 'remove', paths[1]!);
+  clock.now = new Date(clock.now.getTime() + PROJECTS_REREAD_MIN_INTERVAL_MS);
+  await controller.rereadProjects('window_focus');
+  assert.deepEqual(appState.state().archivedWorktrees, [paths[2]]);
+
+  await controller.removeProject(added.project.id);
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+});
+
+test('a worktree created at a path whose archive mark outlived a removal outside binnacle is not archived', async (t) => {
+  const { box, controller, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const first = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(first.ok);
+  const id = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === first.path)!.id;
+  assert.deepEqual(controller.setWorktreeArchived(id, true), { ok: true });
+  box.fixtureGit(repo, 'worktree', 'remove', first.path);
+  box.fixtureGit(repo, 'branch', '-D', 'feat');
+  assert.deepEqual(appState.state().archivedWorktrees, [first.path]);
+
+  const again = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(again.ok);
+  assert.equal(again.path, first.path);
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
 });
 
 test('the dragged diff drawer height is stored and reaches the snapshot, so the next launch starts at it', (t) => {

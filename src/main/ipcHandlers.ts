@@ -26,6 +26,7 @@ import {
   type OpenWorktreeResult,
   type WorktreeOpener,
   type RemoveWorktreeResult,
+  type SetWorktreeArchivedResult,
   type WorktreeRemovalPlan,
   type WorktreeTitles,
 } from '../shared/ipc.ts';
@@ -70,6 +71,7 @@ export interface AppServices {
   setDiffDrawerHeight(px: number | null): boolean;
   setSelection(worktreeId: string, sessionId: string | null): boolean;
   setProjectCollapsed(projectId: string, collapsed: boolean): boolean;
+  setWorktreeArchived(worktreeId: string, archived: boolean): Promise<SetWorktreeArchivedResult>;
   setPreferences(patch: PreferencesPatch): boolean;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
@@ -181,6 +183,10 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.setPreferences, (patch) => isPreferencesPatch(patch) && services.setPreferences(patch));
   handle(INVOKE_CHANNELS.setSelection, (worktreeId, sessionId) => isWorktreeId(worktreeId) && (sessionId === null || isSessionId(sessionId)) && services.setSelection(worktreeId, sessionId));
   handle(INVOKE_CHANNELS.setProjectCollapsed, (projectId, collapsed) => isProjectId(projectId) && typeof collapsed === 'boolean' && services.setProjectCollapsed(projectId, collapsed));
+  handle(INVOKE_CHANNELS.setWorktreeArchived, (worktreeId, archived) => {
+    if (!isWorktreeId(worktreeId) || typeof archived !== 'boolean') return { ok: false, error: INVALID_REQUEST } satisfies SetWorktreeArchivedResult;
+    return services.setWorktreeArchived(worktreeId, archived);
+  });
   handle(INVOKE_CHANNELS.checkKeel, () => services.checkKeel());
   handle(INVOKE_CHANNELS.installKeel, () => services.installKeel());
   handle(INVOKE_CHANNELS.updateKeel, () => services.updateKeel());

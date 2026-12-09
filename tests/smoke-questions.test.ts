@@ -89,6 +89,10 @@ function fakeQuery(messages: readonly SDKMessage[] = []): FakeQuery {
       calls.push('supportedCommands');
       return [];
     },
+    getContextUsage: async (opts: unknown) => {
+      calls.push(`getContextUsage ${JSON.stringify(opts)}`);
+      return { totalTokens: 84_000, maxTokens: 200_000 };
+    },
     setModel: async (model?: string) => {
       calls.push(`setModel ${model}`);
     },
@@ -211,9 +215,10 @@ test('a deferred chat query passes iteration and every call through once its sta
   await deferred.interrupt();
   await deferred.accountInfo();
   await deferred.supportedCommands();
+  assert.deepEqual(await deferred.getContextUsage({ detail: 'summary' }), { totalTokens: 84_000, maxTokens: 200_000 });
   await deferred.setModel('opus');
   await deferred.applyFlagSettings({ effortLevel: 'high' });
-  assert.deepEqual(inner.calls, ['close', 'supportedModels', 'interrupt', 'accountInfo', 'supportedCommands', 'setModel opus', 'applyFlagSettings {"effortLevel":"high"}']);
+  assert.deepEqual(inner.calls, ['close', 'supportedModels', 'interrupt', 'accountInfo', 'supportedCommands', 'getContextUsage {"detail":"summary"}', 'setModel opus', 'applyFlagSettings {"effortLevel":"high"}']);
 });
 
 test('the questions step runs only against a repo strictly inside a scratch folder, compared after resolving links', (t) => {

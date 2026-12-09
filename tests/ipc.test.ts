@@ -27,6 +27,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'ui:preferences',
     'ui:selection',
     'ui:project-collapsed',
+    'worktree:archive',
     'keel-setup:check',
     'keel-setup:install',
     'keel-setup:update',

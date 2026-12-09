@@ -92,8 +92,16 @@ test('a submodule checkout is added under its own folder, not the git directory 
   const added = await registry.addFromFolder(checkout, box.git);
   assert.ok(added.ok);
   assert.equal(added.project.root, checkout);
+  assert.deepEqual(added.project.worktrees.map((worktree) => worktree.path), [checkout]);
+  assert.equal(registry.locate(added.project.worktrees[0]!.id)?.isMain, true);
   assert.equal(await registry.refresh(added.project.id, box.git), true);
   assert.equal(registry.project(added.project.id)?.problem, null);
+
+  const linked = path.join(box.dir, 'inner-feat');
+  box.fixtureGit(checkout, 'worktree', 'add', '-b', 'feat', linked);
+  assert.deepEqual(await registry.addFromFolder(linked, box.git), { ok: false, error: 'Already added', detail: checkout, projectId: added.project.id });
+  assert.equal(await registry.refresh(added.project.id, box.git), true);
+  assert.deepEqual(registry.project(added.project.id)?.worktrees.map((worktree) => worktree.path), [checkout, linked]);
 });
 
 test('a re-read of a project whose folder went away keeps its worktrees and says the folder is not there', async (t) => {
@@ -207,4 +215,30 @@ test('refreshing keeps worktree ids by path and removing a project drops only it
   assert.equal(registry.remove(added.project.id)?.root, '/repos/a');
   assert.deepEqual(registry.roots(), ['/repos/b']);
   assert.equal(registry.locate(mainId), null);
+});
+
+test('a linked worktree added while the main checkout folder cannot be read keeps the listing as git gave it, with no second row at the project root', async () => {
+  const listing = `worktree /repos/main-gone\nHEAD ${'a'.repeat(40)}\nbranch refs/heads/main\n\nworktree /repos/wt\nHEAD ${'b'.repeat(40)}\nbranch refs/heads/feat\n`;
+  const git = async (name: GitCommandName, cwd: string): Promise<GitResult> => {
+    if (name === 'showToplevel') return cwd === '/repos/main-gone' ? { ok: false, code: 128, stderr: 'fatal' } : { ok: true, stdout: '/repos/wt\n' };
+    if (name === 'worktreeList') return { ok: true, stdout: listing };
+    return { ok: false, code: 128, stderr: 'fatal' };
+  };
+  const registry = new ProjectRegistry(folderPresence);
+  const added = await registry.addFromFolder('/repos/wt', git);
+  assert.equal(added.ok, true);
+  if (!added.ok) return;
+  assert.equal(added.project.root, '/repos/wt');
+  assert.deepEqual(added.project.worktrees.map((worktree) => worktree.path), ['/repos/main-gone', '/repos/wt']);
+});
+
+test('a listing with no worktree entry gives the project no rows', async () => {
+  const git = async (name: GitCommandName): Promise<GitResult> => {
+    if (name === 'showToplevel') return { ok: true, stdout: '/repos/empty\n' };
+    if (name === 'worktreeList') return { ok: true, stdout: '' };
+    return { ok: false, code: 128, stderr: 'fatal' };
+  };
+  const added = await new ProjectRegistry(folderPresence).addFromFolder('/repos/empty', git);
+  assert.equal(added.ok, true);
+  if (added.ok) assert.deepEqual(added.project.worktrees, []);
 });

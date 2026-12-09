@@ -257,6 +257,41 @@ export function collapsedProjectMarks(project: ProjectView, sessions: readonly S
   };
 }
 
+export const ARCHIVED_ROW_TEXT = 'archived';
+export const ARCHIVED_ROW_TIP = 'Archived: hidden from the sidebar only. The folder, the branch and the approval queue are untouched.';
+export const NO_ARCHIVED_PATHS: readonly string[] = [];
+
+export function archivedCountText(count: number): string {
+  return `${count} archived`;
+}
+
+export function isArchivedWorktree(worktree: WorktreeView, projectRoot: string, archivedPaths: readonly string[]): boolean {
+  return worktree.path !== projectRoot && archivedPaths.includes(worktree.path);
+}
+
+export function ownFolderIdOfProjectWith(projects: readonly ProjectView[], worktreeId: string): string | null {
+  const owner = projects.find((project) => project.worktrees.some((worktree) => worktree.id === worktreeId));
+  return owner?.worktrees.find((worktree) => worktree.path === owner.root)?.id ?? null;
+}
+
+export function withToggledId(ids: readonly string[], id: string): string[] {
+  return ids.includes(id) ? ids.filter((listed) => listed !== id) : [...ids, id];
+}
+
+export function drawnWorktreeIds(projects: readonly ProjectView[], archivedPaths: readonly string[], archivedShownProjectIds: readonly string[], selectedWorktreeId: string | null): string[] {
+  return projects.flatMap((project) => drawnWorktrees(project, archivedPaths, archivedShownProjectIds.includes(project.id), selectedWorktreeId).map((worktree) => worktree.id));
+}
+
+export function archivedWorktreeCount(project: ProjectView, archivedPaths: readonly string[]): number {
+  return project.worktrees.filter((worktree) => isArchivedWorktree(worktree, project.root, archivedPaths)).length;
+}
+
+export function drawnWorktrees(project: ProjectView, archivedPaths: readonly string[], showArchived: boolean, selectedWorktreeId: string | null): WorktreeView[] {
+  const archived = (worktree: WorktreeView) => isArchivedWorktree(worktree, project.root, archivedPaths);
+  const drawnArchived = (worktree: WorktreeView) => showArchived || worktree.id === selectedWorktreeId;
+  return [...project.worktrees.filter((worktree) => !archived(worktree)), ...project.worktrees.filter((worktree) => archived(worktree) && drawnArchived(worktree))];
+}
+
 export function hasChangedDataDir(entries: readonly DataDirEntry[]): boolean {
   return entries.some((entry) => entry.previous !== undefined && entry.previous !== entry.current);
 }

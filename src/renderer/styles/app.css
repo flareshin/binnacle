@@ -684,6 +684,23 @@ button.tb-chip.warn[aria-expanded='true'] {
   gap: 2px;
 }
 
+.worktree-line.archived .worktree-row {
+  color: var(--text-muted);
+}
+
+.wt-unarchive {
+  margin: 0 4px;
+}
+
+.archived-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .worktree-row {
   flex: 1;
   min-width: 0;

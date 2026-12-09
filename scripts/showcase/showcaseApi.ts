@@ -92,6 +92,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     setPreferences: async () => true,
     setSelection: async () => true,
     setProjectCollapsed: async () => true,
+    setWorktreeArchived: async () => REFUSED,
     checkKeel: async () => SNAPSHOT.keelSetup,
     updateView: async () => ({ runningVersion: '0.1.0', automatic: true, state: { phase: 'off', reason: 'development_build' }, installFailure: null }),
     updateCheck: async () => undefined,

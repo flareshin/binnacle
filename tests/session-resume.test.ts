@@ -11,7 +11,7 @@ import { ChatSession } from '../src/main/chat/chatSession.ts';
 import { openWorktreeCommand } from '../src/main/openWorktree.ts';
 import { NOT_RESUMABLE_ERROR, SESSION_CAP, SessionManager, type OpenTab } from '../src/main/sessionManager.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
-import { usageText, type ChatItem, type ChatUsage } from '../src/shared/chat.ts';
+import { USAGE_TOOLTIP, usageText, type ChatItem, type ChatUsage } from '../src/shared/chat.ts';
 import { isWorktreeOpener, type SessionState } from '../src/shared/ipc.ts';
 import { CLAUDE, fakeChatStarter, FakeQuery, flush } from './helpers/fakeChat.ts';
 import { FakePty } from './helpers/fakePty.ts';
@@ -261,6 +261,7 @@ test('context use is read from the totals claude reports, and unreadable or impo
   assert.equal(contextUseFrom({ totalTokens: 84_000, maxTokens: '200000' }), null);
   assert.equal(contextUseFrom({ totalTokens: 84_000 }), null);
   assert.equal(contextUseFrom({ maxTokens: 200_000 }), null);
+  assert.match(USAGE_TOOLTIP, /context is how full claude's window was when claude last reported it/);
   assert.equal(usageText({ costUsd: 0.25, inputTokens: 10, outputTokens: 4, context: { usedTokens: 84_000, maxTokens: 200_000 } }), '$0.25 est. · 10 in · 4 out · context 42%');
   assert.equal(usageText({ costUsd: 0.25, inputTokens: 10, outputTokens: 4, context: { usedTokens: 1, maxTokens: 200_000 } }), '$0.25 est. · 10 in · 4 out · context 1%');
   assert.equal(usageText({ costUsd: 0.25, inputTokens: 10, outputTokens: 4, context: { usedTokens: 250_000, maxTokens: 200_000 } }), '$0.25 est. · 10 in · 4 out · context 100%');

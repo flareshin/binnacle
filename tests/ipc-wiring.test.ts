@@ -349,6 +349,19 @@ test('a project collapse carries only a project id and a boolean; anything else 
   assert.deepEqual(calls, ['setProjectCollapsed("p1",true)', 'setProjectCollapsed("p2",false)']);
 });
 
+test('archiving carries only a worktree id and a boolean; anything else is refused before any service runs', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (...args: unknown[]) => handlers.get(INVOKE_CHANNELS.setWorktreeArchived)!(APP_FRAME, ...args);
+  for (const [worktreeId, archived] of [['/Users/owner/git/keel', true], ['w1; rm -rf /', true], ['w1', 'true'], ['w1', 1], ['w1', undefined], [{ id: 'w1' }, true], [undefined, false]] as const) {
+    assert.deepEqual(await invoke(worktreeId, archived), { ok: false, error: 'Invalid request' }, JSON.stringify([worktreeId, archived]));
+  }
+  assert.deepEqual(await invoke('w1'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(calls, []);
+  await invoke('w1', true);
+  await invoke('w2', false);
+  assert.deepEqual(calls, ['setWorktreeArchived("w1",true)', 'setWorktreeArchived("w2",false)']);
+});
+
 test('Reload Window takes no argument and reaches the service only when called with none', async () => {
   const { handlers, calls } = wired();
   const reload = handlers.get(INVOKE_CHANNELS.reloadWindow)!;

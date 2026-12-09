@@ -44,7 +44,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { goneFolderOf, isLiveSession, latestChatAuth, worktreeOnBranch } from './state/viewModel.ts';
+import { drawnWorktreeIds, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ownFolderIdOfProjectWith, withToggledId, worktreeOnBranch } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -72,6 +72,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [selectionRestored, setSelectionRestored] = useState(false);
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [archivedShownProjectIds, setArchivedShownProjectIds] = useState<string[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<AppMetrics | null>(null);
   const mode = useLayoutMode();
@@ -190,6 +192,7 @@ export function App({ api }: { api: BinnacleApi }) {
   }, [api, selectedWorktreeId]);
 
   useEffect(() => setCreateError(null), [selectedWorktreeId]);
+  useEffect(() => setArchiveError(null), [selectedWorktreeId]);
 
   useEffect(() => {
     let pushed = false;
@@ -290,7 +293,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const runMenuCommand = useRef<(command: MenuCommand) => void>(() => undefined);
   runMenuCommand.current = (command) => {
     if (!tabCommandRuns(command, { ...openOverlays, modalDialog: modalDialogOpen(document) })) return;
-    const worktreeIds = projects.flatMap((project) => project.worktrees.map((worktree) => worktree.id));
+    const worktreeIds = drawnWorktreeIds(projects, snapshot?.archivedWorktrees ?? NO_ARCHIVED_PATHS, mode === 'compact' ? [] : archivedShownProjectIds, selectedWorktreeId);
     const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
     const tabIndex = tabIndexOf(command);
     const requestedSheet = sheetRequestedBy(command);
@@ -532,6 +535,14 @@ export function App({ api }: { api: BinnacleApi }) {
     setOwnCollapsedRoots(collapsed ? [...collapsedRoots, project.root] : collapsedRoots.filter((root) => root !== project.root));
     void api.setProjectCollapsed(project.id, collapsed);
   };
+  const archivedPaths = snapshot?.archivedWorktrees ?? NO_ARCHIVED_PATHS;
+  const toggleArchivedShown = (project: ProjectView) =>
+    setArchivedShownProjectIds((shown) => withToggledId(shown, project.id));
+  const setWorktreeArchivedFromRow = async (worktree: WorktreeView, archived: boolean) => {
+    const result = await api.setWorktreeArchived(worktree.id, archived);
+    setArchiveError(result.ok ? null : result.error);
+    if (result.ok && archived && worktree.id === selectedWorktreeId) setSelectedWorktreeId(ownFolderIdOfProjectWith(projects, worktree.id));
+  };
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
   const goneFolder = goneFolderOf(projects, selectedWorktreeId);
@@ -750,6 +761,7 @@ export function App({ api }: { api: BinnacleApi }) {
             queue={gate.queue}
             selectedWorktreeId={selectedWorktreeId}
             collapsedRoots={collapsedRoots}
+            archivedPaths={archivedPaths}
             onSelectWorktree={selectWorktree}
             onToggleProject={toggleProject}
             onAddProject={() => void addProject()}
@@ -762,6 +774,9 @@ export function App({ api }: { api: BinnacleApi }) {
             worktreeTitles={worktreeTitles}
             selectedWorktreeId={selectedWorktreeId}
             collapsedRoots={collapsedRoots}
+            archivedPaths={archivedPaths}
+            archivedShownProjectIds={archivedShownProjectIds}
+            archiveError={archiveError}
             addProjectError={addProjectError}
             gates={gatesByWorktree}
             keelLessBadge={keelLessBadge}
@@ -774,6 +789,8 @@ export function App({ api }: { api: BinnacleApi }) {
             onAddProject={() => void addProject()}
             onNewWorktree={(project) => setSheet({ kind: 'newWorktree', project })}
             onRemoveWorktree={(worktree) => setSheet({ kind: 'removeWorktree', worktree })}
+            onArchiveWorktree={(worktree, archived) => void setWorktreeArchivedFromRow(worktree, archived)}
+            onToggleArchivedShown={toggleArchivedShown}
             onRemoveProject={(project) => setSheet({ kind: 'removeProject', project })}
           />
         )}

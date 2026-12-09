@@ -165,6 +165,7 @@ export const SNAPSHOT: AppSnapshot = {
   },
   lastSelection: { kind: 'none' },
   collapsedProjects: [],
+  archivedWorktrees: [],
 };
 
 export const METRICS: AppMetrics = {

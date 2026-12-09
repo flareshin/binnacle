@@ -34,6 +34,7 @@ export const INVOKE_CHANNELS = {
   setPreferences: 'ui:preferences',
   setSelection: 'ui:selection',
   setProjectCollapsed: 'ui:project-collapsed',
+  setWorktreeArchived: 'worktree:archive',
   checkKeel: 'keel-setup:check',
   installKeel: 'keel-setup:install',
   updateKeel: 'keel-setup:update',
@@ -238,6 +239,7 @@ export interface AppSnapshot {
   keelSetup: KeelSetupView;
   lastSelection: LastSelection;
   collapsedProjects: string[];
+  archivedWorktrees: string[];
 }
 
 export type LastSelection = { kind: 'starting' } | { kind: 'none' } | { kind: 'restored'; worktreeId: string; sessionId: string | null };
@@ -276,6 +278,7 @@ export type WorktreeRemovalPlan =
   | { ok: true; folderGone: boolean; changedFiles: number; changedPaths: string[]; runningSessions: string[] }
   | { ok: false; error: string };
 
+export type SetWorktreeArchivedResult = { ok: true } | { ok: false; error: string };
 export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number };
 
 export type WorktreeTitles = Record<string, string>;
@@ -319,6 +322,7 @@ export interface BinnacleApi {
   setPreferences(patch: PreferencesPatch): Promise<boolean>;
   setSelection(worktreeId: string, sessionId: string | null): Promise<boolean>;
   setProjectCollapsed(projectId: string, collapsed: boolean): Promise<boolean>;
+  setWorktreeArchived(worktreeId: string, archived: boolean): Promise<SetWorktreeArchivedResult>;
   checkKeel(): Promise<KeelSetupView>;
   installKeel(): Promise<KeelInstallResult>;
   updateKeel(): Promise<KeelInstallResult>;

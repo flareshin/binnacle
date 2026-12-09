@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { AddProjectResult, ProjectView, WorktreeView } from '../shared/ipc.ts';
 import { isCommitId, isFolderGone, type FolderPresence, type GitResult, type GitRunner } from './git.ts';
 import { fullBaseRef } from './worktreeOps.ts';
-import { parseWorktreePorcelain } from './worktrees.ts';
+import { parseWorktreePorcelain, type WorktreeEntry } from './worktrees.ts';
 
 export type { GitRunner } from './git.ts';
 
@@ -45,7 +45,7 @@ export class ProjectRegistry {
     const first = firstWorktreeIn(listedThere);
     if (first === null || first === toplevel) return toplevel;
     const firstToplevel = await git('showToplevel', first);
-    return firstToplevel.ok && firstToplevel.stdout.trim() === first ? first : toplevel;
+    return firstToplevel.ok ? firstToplevel.stdout.trim() : toplevel;
   }
 
   async restore(root: string, git: GitRunner): Promise<ProjectView> {
@@ -123,7 +123,7 @@ export class ProjectRegistry {
   async #worktreesFrom(listed: GitResult, root: string, git: GitRunner, knownAfterRead: () => readonly WorktreeView[] = () => []): Promise<ListedWorktrees> {
     if (!listed.ok) return { ok: false, error: isFolderGone(listed) ? listed.stderr : 'Git failed' };
     const known = knownAfterRead();
-    const worktrees = parseWorktreePorcelain(listed.stdout)
+    const worktrees = mainEntryAt(root, parseWorktreePorcelain(listed.stdout))
       .filter((entry) => !entry.bare)
       .map((entry) =>
         this.#withFolderPresence({
@@ -164,4 +164,10 @@ export class ProjectRegistry {
 
 function firstWorktreeIn(listed: GitResult): string | null {
   return listed.ok ? (parseWorktreePorcelain(listed.stdout)[0]?.path ?? null) : null;
+}
+
+function mainEntryAt(root: string, entries: WorktreeEntry[]): WorktreeEntry[] {
+  const [main, ...linked] = entries;
+  if (main === undefined || entries.some((entry) => entry.path === root)) return entries;
+  return [{ ...main, path: root }, ...linked];
 }

@@ -42,6 +42,7 @@ export interface StartedApp {
     | 'setDiffDrawerHeight'
     | 'setSelection'
     | 'setProjectCollapsed'
+    | 'setWorktreeArchived'
     | 'setPreferences'
     | 'checkKeel'
     | 'installKeel'
@@ -122,6 +123,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     setDiffDrawerHeight: (px) => started?.controller.setDiffDrawerHeight(px) ?? false,
     setSelection: (worktreeId, sessionId) => started?.controller.setSelection(worktreeId, sessionId) ?? false,
     setProjectCollapsed: (projectId, collapsed) => started?.controller.setProjectCollapsed(projectId, collapsed) ?? false,
+    setWorktreeArchived: async (worktreeId, archived) => (await ready()).controller.setWorktreeArchived(worktreeId, archived),
     setPreferences: (patch) => started?.controller.setPreferences(patch) ?? false,
     checkKeel: async () => (await ready()).controller.checkKeel(),
     installKeel: async () => (await ready()).controller.installKeel(),
@@ -183,5 +185,6 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     keelSetup: { state: 'checking' },
     lastSelection: { kind: 'starting' },
     collapsedProjects: [],
+    archivedWorktrees: [],
   };
 }

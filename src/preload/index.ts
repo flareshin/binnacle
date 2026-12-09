@@ -34,6 +34,7 @@ const api: BinnacleApi = {
   setPreferences: (patch) => ipcRenderer.invoke(INVOKE_CHANNELS.setPreferences, patch),
   setSelection: (worktreeId, sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.setSelection, worktreeId, sessionId),
   setProjectCollapsed: (projectId, collapsed) => ipcRenderer.invoke(INVOKE_CHANNELS.setProjectCollapsed, projectId, collapsed),
+  setWorktreeArchived: (worktreeId, archived) => ipcRenderer.invoke(INVOKE_CHANNELS.setWorktreeArchived, worktreeId, archived),
   checkKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.checkKeel),
   installKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.installKeel),
   updateKeel: () => ipcRenderer.invoke(INVOKE_CHANNELS.updateKeel),

@@ -12,6 +12,7 @@ import type {
   LoginShellView,
   PluginDirsView,
   RemoveWorktreeResult,
+  SetWorktreeArchivedResult,
   PastChatList,
   PtySessionKind,
   RestorableSessionKind,
@@ -52,11 +53,13 @@ const CHAT_NOMINAL_COLS = 120;
 const CHAT_NOMINAL_ROWS = 32;
 export const NOTHING_SAVED_ERROR = 'Nothing to resume: claude saved no conversation for this session';
 export const OPEN_FAILED_ERROR = 'macOS could not open the worktree';
-const UNKNOWN_WORKTREE_ERROR = 'Unknown worktree';
+export const UNKNOWN_WORKTREE_ERROR = 'Unknown worktree';
 export const NO_EDITOR_CHOSEN_ERROR = 'No editor is chosen in Settings';
 export function editorOpenFailedError(editor: EditorChoice): string {
   return `macOS could not open ${editorLabel(editor)}, the editor chosen in Settings. Check that it is installed.`;
 }
+export const MAIN_WORKTREE_ARCHIVE_ERROR = 'The project folder cannot be archived';
+export const OPEN_TABS_ARCHIVE_ERROR = 'Close this worktree\'s tabs before archiving it';
 export const PAST_CHATS_LIMIT = 30;
 export const PAST_CHAT_NOT_LISTED_ERROR = 'This chat is not among the saved chats of this worktree';
 const DATA_DIRS_UNCONFIRMED_ERROR = 'Confirm the data directories first';
@@ -119,6 +122,7 @@ export class AppController {
       keelSetup: this.#deps.keelSetup.view(),
       lastSelection: restoredSelection(this.#deps.appState.state().selection, this.#knownWorktrees(), sessions.views()),
       collapsedProjects: this.#deps.appState.state().collapsedProjects,
+      archivedWorktrees: this.#deps.appState.state().archivedWorktrees,
     };
   }
 
@@ -203,6 +207,7 @@ export class AppController {
     projects.remove(projectId);
     this.#persistProjects();
     this.#deps.appState.setProjectCollapsed(project.root, false);
+    for (const worktree of project.worktrees) this.#deps.appState.setWorktreeArchived(worktree.path, false);
     log('project.removed', { root: project.root, running: sessions.runningCount() });
     this.#deps.notifyChanged();
   }
@@ -223,6 +228,7 @@ export class AppController {
     log('worktree.create', { root: project.root, base, branch, ...result });
     if (!result.ok) return result;
     this.#deps.appState.recordWorktreeBase(result.path, result.baseRef);
+    this.#deps.appState.setWorktreeArchived(result.path, false);
     await this.#refreshProject(projectId);
     this.#deps.notifyChanged();
     return { ok: true, path: result.path };
@@ -471,6 +477,19 @@ export class AppController {
     return true;
   }
 
+  setWorktreeArchived(worktreeId: string, archived: boolean): SetWorktreeArchivedResult {
+    const { projects, sessions, appState } = this.#deps;
+    const location = projects.locate(worktreeId);
+    if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    if (archived) {
+      if (location.isMain) return { ok: false, error: MAIN_WORKTREE_ARCHIVE_ERROR };
+      if (sessions.sessionsIn([worktreeId]).length > 0) return { ok: false, error: OPEN_TABS_ARCHIVE_ERROR };
+    }
+    appState.setWorktreeArchived(location.worktree.path, archived);
+    this.#deps.notifyChanged();
+    return { ok: true };
+  }
+
   #knownWorktrees(): KnownWorktree[] {
     return this.#deps.projects.views().flatMap((project) => project.worktrees.map((worktree) => ({ id: worktree.id, path: worktree.path })));
   }
@@ -539,7 +558,10 @@ export class AppController {
     await projects.refresh(projectId, git, (worktreeId) => sessions.sessionsIn([worktreeId]).some((view) => sessions.isRunning(view.id)));
     const gone = worktreesGoneFromList(before, projects.project(projectId)?.worktrees ?? before);
     await this.#closeSessionsIn(gone.map((worktree) => worktree.id));
-    for (const worktree of gone) appState.forgetWorktreeBase(worktree.path);
+    for (const worktree of gone) {
+      appState.forgetWorktreeBase(worktree.path);
+      appState.setWorktreeArchived(worktree.path, false);
+    }
     return gone;
   }
 

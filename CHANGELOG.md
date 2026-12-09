@@ -9,6 +9,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 ### Added
 
 - Settings has **Editor** (None, Visual Studio Code, Cursor, Xcode). With one chosen, the selected worktree gets **Open in <editor>** beside Open in Terminal and Show in Finder. Main runs `/usr/bin/open -a <fixed app name> <worktree path>`; no path, command or flag is taken from the window. An editor that is not installed shows a message saying so.
+- Archive a worktree: an `↓` button beside `×` on a worktree row hides the row, and a muted `N archived` line under the project's rows has `Show` and `Hide`. Shown rows say `archived` and offer `Unarchive`. Archiving only hides the row in binnacle's sidebar and narrow rail; git, the folder, the branch and keel's approval queue are untouched. The project folder and a worktree with an open tab cannot be archived. The list is kept in binnacle's state file, and a worktree that is removed or that git no longer lists leaves it.
 - A chat's usage line also shows how full claude's context window was after the last turn, for example `· context 42%`, read from claude after each turn. It is left out when claude does not report it.
 - A session that finishes a turn or needs a decision while you are in another tab or worktree of binnacle now shows a banner in the window with `Show`, and a chat also plays the system alert sound. Before, nothing but the `◆` mark appeared while the window was focused. An agent terminal gets the banner without the sound, the session on screen never notifies, and the banner goes away once you look at that session. A chat that only came up ready (new or resumed, no turn run) and an agent terminal's first quiet before anything was typed send nothing into a focused window. Settings has **Play a sound when a chat needs you while binnacle is in front**, on by default.
 - Chat: a message sent while claude is working is queued and goes when the turn ends, with `Send now` and `Withdraw` on it. `Stop` holds what was queued before it.
@@ -140,6 +141,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 ### Fixed
 
 - Adding a folder that is a linked worktree (or a folder inside one) adds the repository under its main checkout, or says Already added. It used to make a second project whose rows offered the main checkout for removal.
+- A project added from a submodule checkout, or from a repository made with a separate git directory, has its row at the checkout folder. The row used to point at the git directory, so a session or Shell tab started there and the row offered that directory for removal. A linked worktree of a submodule is added under the submodule's checkout.
 - The quit prompt says a Shell tab does not come back; it used to promise every tab would.
 - A failed Open in <editor> names the editor, and a refused new worktree names the branch that exists.
 - The bar beside deleted lines in the diff drawer and in Chat's file edits is solid, like the bar beside added lines; before, it was dotted, and each line started its own dots, so the bar looked broken at every line edge.

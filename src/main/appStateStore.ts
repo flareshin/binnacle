@@ -41,6 +41,7 @@ export interface SpawnRecord {
 export const MAX_SESSION_LABEL_CHARS = 80;
 export const MAX_OPEN_SESSION_RECORDS = 64;
 export const MAX_COLLAPSED_PROJECTS = 256;
+export const MAX_ARCHIVED_WORKTREES = 1024;
 
 export interface OpenSessionRecord {
   sessionId: string;
@@ -68,6 +69,7 @@ export interface AppState {
   preferences: Preferences;
   selection: StoredSelection | null;
   collapsedProjects: string[];
+  archivedWorktrees: string[];
 }
 
 type ConfirmedField = 'confirmedDataDirs' | 'confirmedPluginDirs' | 'confirmedCredentialHelpers';
@@ -104,6 +106,7 @@ const EMPTY_STATE: UnconfirmedState = {
   preferences: { ...DEFAULT_PREFERENCES },
   selection: null,
   collapsedProjects: [],
+  archivedWorktrees: [],
 };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -255,7 +258,14 @@ export class AppStateStore {
   setProjectCollapsed(projectRoot: string, collapsed: boolean): void {
     const current = this.#state.collapsedProjects;
     if (current.includes(projectRoot) === collapsed) return;
-    this.#state.collapsedProjects = collapsed ? [...current, projectRoot].slice(-MAX_COLLAPSED_PROJECTS) : current.filter((root) => root !== projectRoot);
+    this.#state.collapsedProjects = withPathListed(current, projectRoot, collapsed, MAX_COLLAPSED_PROJECTS);
+    this.#save();
+  }
+
+  setWorktreeArchived(worktreePath: string, archived: boolean): void {
+    const current = this.#state.archivedWorktrees;
+    if (current.includes(worktreePath) === archived) return;
+    this.#state.archivedWorktrees = withPathListed(current, worktreePath, archived, MAX_ARCHIVED_WORKTREES);
     this.#save();
   }
 
@@ -379,7 +389,8 @@ function parseUnconfirmedState(raw: Record<string, unknown>): UnconfirmedState {
     openSessions: Array.isArray(raw.openSessions) ? raw.openSessions.filter(isOpenSessionRecord).slice(-MAX_OPEN_SESSION_RECORDS) : [],
     preferences: preferencesFromStored(raw.preferences),
     selection: isStoredSelection(raw.selection) ? { worktreePath: raw.selection.worktreePath, sessionId: raw.selection.sessionId } : null,
-    collapsedProjects: parseCollapsedProjects(raw.collapsedProjects),
+    collapsedProjects: parseAbsolutePaths(raw.collapsedProjects, MAX_COLLAPSED_PROJECTS),
+    archivedWorktrees: parseAbsolutePaths(raw.archivedWorktrees, MAX_ARCHIVED_WORKTREES),
   };
 }
 
@@ -390,10 +401,14 @@ function parsePaneWidths(value: unknown): StoredPaneWidths {
   return Object.fromEntries(PANE_SIDES.map((side) => [side, width(side)])) as StoredPaneWidths;
 }
 
-function parseCollapsedProjects(value: unknown): string[] {
+function withPathListed(paths: readonly string[], listedPath: string, listed: boolean, cap: number): string[] {
+  return listed ? [...paths, listedPath].slice(-cap) : paths.filter((kept) => kept !== listedPath);
+}
+
+function parseAbsolutePaths(value: unknown, cap: number): string[] {
   if (!Array.isArray(value)) return [];
-  const roots = value.filter((root): root is string => typeof root === 'string' && path.isAbsolute(root));
-  return [...new Set(roots)].slice(-MAX_COLLAPSED_PROJECTS);
+  const paths = value.filter((listed): listed is string => typeof listed === 'string' && path.isAbsolute(listed));
+  return [...new Set(paths)].slice(-cap);
 }
 
 function parseDataDirs(value: unknown): DataDirValues | null {

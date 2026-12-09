@@ -444,3 +444,164 @@ test('the rail name is cut between whole characters: an accent stays on its lett
   assert.equal(worktreeRailName({ branch: 'x-longer-café', head: null }), 'x-…fé');
   assert.equal(worktreeRailName({ branch: '👨‍👩‍👧-family-team', head: null }), '👨‍👩‍👧…am');
 });
+
+const ARCHIVE_PROJECT: ProjectView = {
+  id: 'p1',
+  name: 'binnacle',
+  root: '/repo',
+  problem: null,
+  worktrees: [
+    { id: 'w1', path: '/repo', branch: 'main', head: 'a'.repeat(40) },
+    { id: 'w2', path: '/repo-old', branch: 'old', head: 'b'.repeat(40) },
+    { id: 'w3', path: '/repo-live', branch: 'live', head: 'c'.repeat(40) },
+    { id: 'w4', path: '/repo-older', branch: 'older', head: 'd'.repeat(40) },
+  ],
+};
+
+function renderArchive(overrides: Record<string, unknown> = {}): string {
+  const ignore = () => {};
+  return renderToStaticMarkup(
+    createElement(Sidebar, {
+      projects: [ARCHIVE_PROJECT],
+      sessions: [],
+      worktreeTitles: {},
+      selectedWorktreeId: 'w1',
+      collapsedRoots: [],
+      archivedPaths: ['/repo-old', '/repo-older'],
+      archivedShownProjectIds: [],
+      onToggleProject: ignore,
+      addProjectError: null,
+      gates: new Map(),
+      keelLessBadge: null,
+      queue: [],
+      showUnread: [],
+      approvalError: null,
+      onOpenApproval: ignore,
+      onSelectWorktree: ignore,
+      onAddProject: ignore,
+      onNewWorktree: ignore,
+      onRemoveWorktree: ignore,
+      onArchiveWorktree: ignore,
+      onToggleArchivedShown: ignore,
+      onRemoveProject: ignore,
+      ...overrides,
+    }),
+  );
+}
+
+test('archived worktrees are not drawn; one muted line counts them with a Show button, and only live rows get an Archive button next to Remove', () => {
+  const html = renderArchive();
+  assert.doesNotMatch(html, /repo-old|>old</);
+  assert.doesNotMatch(html, /Unarchive/);
+  assert.match(html, /<div class="archived-line"><span>2 archived<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle">Show<\/button><\/div>/);
+  assert.equal(html.match(/aria-label="Archive worktree /g)?.length, 1);
+  assert.match(html, /<button type="button" class="icon-btn wt-remove" data-tip="Archive worktree" aria-label="Archive worktree live">↓<\/button><button type="button" class="icon-btn wt-remove" data-tip="Remove worktree" aria-label="Remove worktree live">×<\/button>/);
+  assert.doesNotMatch(html, /aria-label="Archive worktree binnacle|aria-label="Archive worktree main/);
+  assert.doesNotMatch(html, /aria-label="Remove worktree main/);
+});
+
+test('a project with nothing archived draws no archived line, and a stored path that is the project folder is never treated as archived', () => {
+  assert.doesNotMatch(renderArchive({ archivedPaths: [] }), /archived/);
+  assert.doesNotMatch(renderArchive({ archivedPaths: undefined }), /archived/);
+  const html = renderArchive({ archivedPaths: ['/repo'] });
+  assert.doesNotMatch(html, /archived/);
+  assert.match(html, /aria-label="main, [^"]*"/);
+});
+
+test('shown archived rows come after the live ones, muted with the word archived in the label, and offer Unarchive and Remove but not Archive', () => {
+  const html = renderArchive({ archivedShownProjectIds: ['p1'] });
+  assert.ok(html.indexOf('aria-label="live') < html.indexOf('aria-label="old'));
+  assert.match(html, /<div class="worktree-line  archived">/);
+  assert.match(html, /aria-label="old, [^"]*archived[^"]*"/);
+  assert.match(html, /<span class="wt-unlisted" data-tip="[^"]*approval queue are untouched\." aria-hidden="true">archived<\/span>/);
+  assert.match(html, /<button type="button" class="link-btn wt-unarchive" data-tip="[^"]*" aria-label="Unarchive worktree old">Unarchive<\/button>/);
+  assert.equal(html.match(/>Unarchive</g)?.length, 2);
+  assert.match(html, /aria-label="Remove worktree old"/);
+  assert.doesNotMatch(html, /aria-label="Archive worktree old/);
+  assert.match(html, /<span>2 archived<\/span><button type="button" class="link-btn" aria-expanded="true" aria-label="Hide archived worktrees of binnacle">Hide<\/button>/);
+});
+
+test('a selected archived worktree is drawn even while the archived rows are hidden, so a notice can still select it', () => {
+  const html = renderArchive({ selectedWorktreeId: 'w2' });
+  assert.match(html, /aria-current="true" aria-label="old, [^"]*archived/);
+  assert.doesNotMatch(html, /aria-label="older/);
+  assert.match(html, /aria-label="Unarchive worktree old"/);
+  assert.match(html, /<span>2 archived<\/span>/);
+});
+
+test('an archived worktree of a collapsed project is not drawn and the archived line goes with the rows', () => {
+  const html = renderArchive({ collapsedRoots: ['/repo'] });
+  assert.doesNotMatch(html, /archived-line|Archive worktree/);
+});
+
+test('a worktree git no longer lists has no Archive button', () => {
+  const unlisted = { ...ARCHIVE_PROJECT, worktrees: [ARCHIVE_PROJECT.worktrees[0]!, { ...ARCHIVE_PROJECT.worktrees[2]!, unlisted: true }] };
+  assert.doesNotMatch(renderArchive({ projects: [unlisted], archivedPaths: [] }), /Archive worktree/);
+});
+
+test('a refused archive is shown as an alert under the sidebar header', () => {
+  const html = renderArchive({ archiveError: "Close this worktree's tabs before archiving it" });
+  assert.match(html, /<div class="inline-error" role="alert">Close this worktree&#x27;s tabs before archiving it<\/div>/);
+  assert.doesNotMatch(renderArchive(), /role="alert"/);
+});
+
+test('the narrow rail hides archived worktrees except the selected one', async () => {
+  const { SidebarRail } = await importTsx<{ SidebarRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const rail = (selectedWorktreeId: string, archivedPaths: string[]) =>
+    renderToStaticMarkup(createElement(SidebarRail, { projects: [ARCHIVE_PROJECT], sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId, collapsedRoots: [], archivedPaths, onSelectWorktree: () => {}, onToggleProject: () => {}, onAddProject: () => {} }));
+  const hidden = rail('w1', ['/repo-old', '/repo-older']);
+  assert.equal(hidden.match(/class="rail-row/g)?.length, 2);
+  assert.doesNotMatch(hidden, /aria-label="old|aria-label="older/);
+  assert.match(hidden, /aria-label="live/);
+  const selected = rail('w2', ['/repo-old', '/repo-older']);
+  assert.equal(selected.match(/class="rail-row/g)?.length, 3);
+  assert.match(selected, /aria-current="true" aria-label="old, archived/);
+  assert.doesNotMatch(selected, /aria-label="older/);
+  assert.equal(rail('w1', []).match(/class="rail-row/g)?.length, 4);
+  assert.equal(rail('w1', ['/repo']).match(/class="rail-row/g)?.length, 4);
+});
+
+test('App passes the snapshot archived list to both sidebars and moves the selection off a worktree it just archived', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /const archivedPaths = snapshot\?\.archivedWorktrees \?\? NO_ARCHIVED_PATHS;/);
+  assert.equal(app.match(/archivedPaths=\{archivedPaths\}/g)?.length, 2);
+  assert.match(app, /await api\.setWorktreeArchived\(worktree\.id, archived\);\n\s+setArchiveError\(result\.ok \? null : result\.error\);\n\s+if \(result\.ok && archived && worktree\.id === selectedWorktreeId\) setSelectedWorktreeId\(ownFolderIdOfProjectWith\(projects, worktree\.id\)\);/);
+  assert.match(app, /useEffect\(\(\) => setArchiveError\(null\), \[selectedWorktreeId\]\);/);
+  assert.match(app, /onArchiveWorktree=\{\(worktree, archived\) => void setWorktreeArchivedFromRow\(worktree, archived\)\}/);
+});
+
+test('archiving the selected worktree moves the selection to the own folder of the same project, not to another project', async () => {
+  const { ownFolderIdOfProjectWith } = await import('../src/renderer/state/viewModel.ts');
+  const other: ProjectView = { id: 'p0', name: 'other', root: '/other', problem: null, worktrees: [{ id: 'o1', path: '/other', branch: 'main', head: 'c'.repeat(40) }] };
+  assert.equal(ownFolderIdOfProjectWith([other, PROJECT], 'w2'), 'w1');
+  assert.equal(ownFolderIdOfProjectWith([other, PROJECT], 'gone'), null);
+  const bareFirst: ProjectView = { ...PROJECT, root: '/repo-wt', worktrees: [{ id: 'b1', path: '/repo-other', branch: 'x', head: 'd'.repeat(40) }, { id: 'b2', path: '/repo-wt', branch: 'main', head: 'e'.repeat(40) }] };
+  assert.equal(ownFolderIdOfProjectWith([bareFirst], 'b1'), 'b2');
+});
+
+test('next and previous worktree step over hidden archived rows, and over shown or selected ones they do not', async () => {
+  const { drawnWorktreeIds } = await import('../src/renderer/state/viewModel.ts');
+  const third = { id: 'w3', path: '/repo-three', branch: 'three', head: 'f'.repeat(40) };
+  const project: ProjectView = { ...PROJECT, worktrees: [...PROJECT.worktrees, third] };
+  const archived = [PROJECT.worktrees[1]!.path];
+  assert.deepEqual(drawnWorktreeIds([project], archived, [], 'w1'), ['w1', 'w3']);
+  assert.deepEqual(drawnWorktreeIds([project], archived, [project.id], 'w1'), ['w1', 'w3', 'w2']);
+  assert.deepEqual(drawnWorktreeIds([project], archived, [], 'w2'), ['w1', 'w3', 'w2']);
+  assert.deepEqual(drawnWorktreeIds([project], [], [], 'w1'), ['w1', 'w2', 'w3']);
+});
+
+test('Show and Hide of the archived rows of one project toggle that project only', async () => {
+  const { withToggledId } = await import('../src/renderer/state/viewModel.ts');
+  assert.deepEqual(withToggledId(['p0'], 'p1'), ['p0', 'p1']);
+  assert.deepEqual(withToggledId(['p0', 'p1'], 'p1'), ['p0']);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /setArchivedShownProjectIds\(\(shown\) => withToggledId\(shown, project\.id\)\)/);
+  assert.match(app, /const worktreeIds = drawnWorktreeIds\(projects, snapshot\?\.archivedWorktrees \?\? NO_ARCHIVED_PATHS, mode === 'compact' \? \[\] : archivedShownProjectIds, selectedWorktreeId\);/);
+  const rails = readFileSync(new URL('../src/renderer/components/Rails.tsx', import.meta.url), 'utf8');
+  assert.match(rails, /drawnWorktrees\(project, archivedPaths, false, selectedWorktreeId\)/);
+});
+
+test('the archived mark on a row explains that only the sidebar row is hidden', async () => {
+  const { ARCHIVED_ROW_TIP } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(ARCHIVED_ROW_TIP, 'Archived: hidden from the sidebar only. The folder, the branch and the approval queue are untouched.');
+});

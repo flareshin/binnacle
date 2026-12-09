@@ -8,7 +8,7 @@ import { SIGNED_MARK, WAITING_MARK } from '../../shared/statusMarks.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
-import { COLLAPSED_WAITING_TEXT, collapsedProjectMarks, projectToggleLabel, worktreeActivityMark } from '../state/viewModel.ts';
+import { archivedCountText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, worktreeActivityMark } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -21,6 +21,9 @@ interface SidebarProps {
   worktreeTitles: WorktreeTitles;
   selectedWorktreeId: string | null;
   collapsedRoots: readonly string[];
+  archivedPaths?: readonly string[];
+  archivedShownProjectIds?: readonly string[];
+  archiveError?: string | null;
   addProjectError: string | null;
   gates: ReadonlyMap<string, GateView>;
   keelLessBadge: GateBadge | null;
@@ -33,11 +36,13 @@ interface SidebarProps {
   onAddProject: () => void;
   onNewWorktree: (project: ProjectView) => void;
   onRemoveWorktree: (worktree: WorktreeView) => void;
+  onArchiveWorktree: (worktree: WorktreeView, archived: boolean) => void;
+  onToggleArchivedShown: (project: ProjectView) => void;
   onRemoveProject: (project: ProjectView) => void;
 }
 
 export function Sidebar(props: SidebarProps) {
-  const { projects, sessions, unseen = NO_UNSEEN_IDS, selectedWorktreeId, addProjectError, onAddProject } = props;
+  const { projects, sessions, unseen = NO_UNSEEN_IDS, selectedWorktreeId, addProjectError, archivedPaths = NO_ARCHIVED_PATHS, archivedShownProjectIds = [], archiveError = null, onAddProject } = props;
   return (
     <aside className="sidebar" aria-label="Projects">
       <div className="sidebar-header">
@@ -49,6 +54,11 @@ export function Sidebar(props: SidebarProps) {
       {addProjectError && (
         <div className="inline-error" role="alert">
           {addProjectError}
+        </div>
+      )}
+      {archiveError && (
+        <div className="inline-error" role="alert">
+          {archiveError}
         </div>
       )}
       <div className="project-tree">
@@ -68,6 +78,10 @@ export function Sidebar(props: SidebarProps) {
               keelLessBadge={props.keelLessBadge}
               selectedWorktreeId={selectedWorktreeId}
               collapsed={props.collapsedRoots.includes(project.root)}
+              archivedPaths={archivedPaths}
+              showArchived={archivedShownProjectIds.includes(project.id)}
+              onToggleArchivedShown={() => props.onToggleArchivedShown(project)}
+              onArchiveWorktree={props.onArchiveWorktree}
               onToggle={() => props.onToggleProject(project, !props.collapsedRoots.includes(project.root))}
               onSelectWorktree={props.onSelectWorktree}
               onNewWorktree={() => props.onNewWorktree(project)}
@@ -145,6 +159,10 @@ interface ProjectGroupProps {
   keelLessBadge: GateBadge | null;
   selectedWorktreeId: string | null;
   collapsed: boolean;
+  archivedPaths: readonly string[];
+  showArchived: boolean;
+  onToggleArchivedShown: () => void;
+  onArchiveWorktree: (worktree: WorktreeView, archived: boolean) => void;
   onToggle: () => void;
   onSelectWorktree: (worktreeId: string) => void;
   onNewWorktree: () => void;
@@ -153,8 +171,9 @@ interface ProjectGroupProps {
 }
 
 
-function ProjectGroup({ project, sessions, unseen, worktreeTitles, gates, keelLessBadge, selectedWorktreeId, collapsed, onToggle, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
+function ProjectGroup({ project, sessions, unseen, worktreeTitles, gates, keelLessBadge, selectedWorktreeId, collapsed, archivedPaths, showArchived, onToggleArchivedShown, onArchiveWorktree, onToggle, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
   const linkedWorktrees = project.worktrees.filter((worktree) => worktree.path !== project.root);
+  const archivedCount = archivedWorktreeCount(project, archivedPaths);
   const badges = project.worktrees.filter(rowShowsGate).map((worktree) => worktreeBadge(gates.get(worktree.id) ?? null, keelLessBadge));
   const projectBadge = projectWideBadge(badges);
   const [settledBefore, setSettled] = useState(false);
@@ -214,11 +233,12 @@ function ProjectGroup({ project, sessions, unseen, worktreeTitles, gates, keelLe
           {project.problem}
         </div>
       )}
-      {!collapsed && project.worktrees.map((worktree) => (
+      {!collapsed && drawnWorktrees(project, archivedPaths, showArchived, selectedWorktreeId).map((worktree) => (
         <WorktreeRow
           key={worktree.id}
           worktree={worktree}
           isMain={worktree.path === project.root}
+          archived={isArchivedWorktree(worktree, project.root, archivedPaths)}
           sessionTitle={worktreeTitles[worktree.id] ?? null}
           sessions={sessions.filter((session) => session.worktreeId === worktree.id)}
           unseen={unseen}
@@ -229,8 +249,17 @@ function ProjectGroup({ project, sessions, unseen, worktreeTitles, gates, keelLe
           selected={worktree.id === selectedWorktreeId}
           onSelect={() => onSelectWorktree(worktree.id)}
           onRemove={() => onRemoveWorktree(worktree)}
+          onArchive={(archived) => onArchiveWorktree(worktree, archived)}
         />
       ))}
+      {!collapsed && archivedCount > 0 && (
+        <div className="archived-line">
+          <span>{archivedCountText(archivedCount)}</span>
+          <button type="button" className="link-btn" aria-expanded={showArchived} aria-label={`${showArchived ? 'Hide' : 'Show'} archived worktrees of ${project.name}`} onClick={onToggleArchivedShown}>
+            {showArchived ? 'Hide' : 'Show'}
+          </button>
+        </div>
+      )}
       {!collapsed && !project.problem && linkedWorktrees.length === 0 && (
         <div className="empty-wt">
           <span>No other worktrees yet</span>
@@ -246,6 +275,7 @@ function ProjectGroup({ project, sessions, unseen, worktreeTitles, gates, keelLe
 interface WorktreeRowProps {
   worktree: WorktreeView;
   isMain: boolean;
+  archived: boolean;
   sessionTitle: string | null;
   sessions: SessionView[];
   unseen: ReadonlySet<string>;
@@ -256,9 +286,10 @@ interface WorktreeRowProps {
   selected: boolean;
   onSelect: () => void;
   onRemove: () => void;
+  onArchive: (archived: boolean) => void;
 }
 
-function WorktreeRow({ worktree, isMain, sessionTitle, sessions, unseen, gate, keelLessBadge, projectBadge, badgesSettled, selected, onSelect, onRemove }: WorktreeRowProps) {
+function WorktreeRow({ worktree, isMain, archived, sessionTitle, sessions, unseen, gate, keelLessBadge, projectBadge, badgesSettled, selected, onSelect, onRemove, onArchive }: WorktreeRowProps) {
   const activity = worktreeActivityMark(sessions.map((session) => session.state));
   const hasUnseen = anyUnseen(sessions, unseen);
   const name = shownWorktreeName(worktree);
@@ -266,12 +297,12 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, unseen, gate, k
   const badge = worktreeBadge(gate, keelLessBadge);
   const parts = badgeParts(badge);
   return (
-    <div className={`worktree-line ${selected ? 'selected' : ''}`}>
+    <div className={`worktree-line ${selected ? 'selected' : ''} ${archived ? 'archived' : ''}`}>
       <button
         type="button"
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
-        aria-label={`${name}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${worktree.unlisted ? `, ${UNLISTED_WORKTREE_TEXT}` : ''}${worktree.containedIn === undefined ? '' : `, ${containedText(worktree.containedIn)}`}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
+        aria-label={`${name}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${worktree.unlisted ? `, ${UNLISTED_WORKTREE_TEXT}` : ''}${archived ? `, ${ARCHIVED_ROW_TEXT}` : ''}${worktree.containedIn === undefined ? '' : `, ${containedText(worktree.containedIn)}`}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
         {...tip(worktreeRowTip(name, worktree.path))}
         aria-description={worktree.path}
         onClick={onSelect}
@@ -298,6 +329,11 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, unseen, gate, k
             {UNLISTED_WORKTREE_TEXT}
           </span>
         )}
+        {archived && (
+          <span className="wt-unlisted" {...tip(ARCHIVED_ROW_TIP)} aria-hidden="true">
+            {ARCHIVED_ROW_TEXT}
+          </span>
+        )}
         {worktree.containedIn !== undefined && (
           <span className="wt-contained" {...tip(containedTip(worktree.containedIn))} aria-hidden="true">
             {containedText(worktree.containedIn)}
@@ -322,6 +358,16 @@ function WorktreeRow({ worktree, isMain, sessionTitle, sessions, unseen, gate, k
           </span>
         )}
       </button>
+      {!isMain && !worktree.unlisted && !archived && (
+        <button type="button" className="icon-btn wt-remove" {...tip('Archive worktree')} aria-label={`Archive worktree ${name}`} onClick={() => onArchive(true)}>
+          ↓
+        </button>
+      )}
+      {archived && (
+        <button type="button" className="link-btn wt-unarchive" {...tip('Show this worktree in the sidebar again')} aria-label={`Unarchive worktree ${name}`} onClick={() => onArchive(false)}>
+          Unarchive
+        </button>
+      )}
       {!isMain && !worktree.unlisted && (
         <button type="button" className="icon-btn wt-remove" {...tip('Remove worktree')} aria-label={`Remove worktree ${name}`} onClick={onRemove}>
           ×

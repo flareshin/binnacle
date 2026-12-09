@@ -92,3 +92,10 @@ test('a chain without an approval reads no approval recorded, and an unread chai
   assert.match(unread, />approval<\/[a-z]+><[^>]+>unknown</);
   assert.match(unread, /<div class="gp-detail">keel evidence show failed<\/div>/);
 });
+
+test('no badge tooltip says an approval is signed or asks for Touch ID, and the approval badge says keel reports it', async () => {
+  const { gateBadgeTip } = await import('../src/renderer/state/gateText.ts');
+  const { GATE_BADGES } = await import('../src/shared/types.ts');
+  assert.equal(gateBadgeTip('approval recorded'), 'keel reports an approval for this chain');
+  for (const badge of GATE_BADGES) assert.doesNotMatch(gateBadgeTip(badge), /sign|touch id/i, badge);
+});
