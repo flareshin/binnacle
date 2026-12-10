@@ -45,7 +45,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { closedTabFocus, createdSessionToFocus, selectedTabAfter, sessionPanelId, tabShownOnReturn, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
+import { archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, movedSelectionFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -270,8 +270,9 @@ export function App({ api }: { api: BinnacleApi }) {
       setSelectedWorktreeId(worktreeId);
       const tabIds = sessions.filter((session) => session.worktreeId === worktreeId).map((session) => session.id);
       setActiveSessionId(tabShownOnReturn(lastTabOfWorktree.current.get(worktreeId), tabIds));
+      setSidebarFocusRequest((pending) => pending ?? movedSelectionFocusRequest(worktreeId, selectedWorktreeId, projects, snapshot?.archivedWorktrees ?? NO_ARCHIVED_PATHS));
     },
-    [sessions],
+    [sessions, selectedWorktreeId, projects, snapshot],
   );
 
   useEffect(() => setGateExpanded(mode === 'full'), [mode]);
@@ -357,6 +358,7 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (action.kind === 'new-worktree') openNewWorktreeSheet(action.projectId);
     else if (action.kind === 'worktree') selectWorktree(action.worktreeId);
     else showSession(action.worktreeId, action.sessionId);
+    if (action.kind === 'session') setSidebarFocusRequest((pending) => pending ?? movedSelectionFocusRequest(action.worktreeId, selectedWorktreeId, projects, archivedPaths));
   };
 
   const readPendingConfirmations = useCallback(() => {
@@ -387,7 +389,7 @@ export function App({ api }: { api: BinnacleApi }) {
         return;
       }
       selectWorktree(created.id);
-      if (firstMessage.trim() === '') return;
+      if (firstMessage.trim() === '') return setSidebarFocusRequest({ worktreeId: created.id, archived: false });
       const first = await startFirstChat(api, created.id, firstMessage);
       setStartError(failedStart(first.error));
       const session = first.session;
@@ -653,6 +655,9 @@ export function App({ api }: { api: BinnacleApi }) {
   useEffect(() => {
     if (panelShowSignal > 0) focusShownTabOnCommand();
   }, [panelShowSignal]);
+  useEffect(() => {
+    overlayOpener.current = null;
+  }, [activeSessionId, selectedWorktreeId]);
   const closeOverlayOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) return;
     event.preventDefault();

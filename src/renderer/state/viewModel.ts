@@ -446,10 +446,19 @@ function requestForKey(key: string | null, projects: readonly ProjectView[], arc
 const PROJECT_FOCUS_KINDS = ['project-toggle', 'archived-toggle'] as const;
 
 export function selectionFocusRequest(projects: readonly ProjectView[], selectedWorktreeId: string | null, archivedPaths: readonly string[]): SidebarFocusRequest | null {
-  if (projects.length === 0) return ADD_PROJECT_FOCUS;
-  const selected = projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === selectedWorktreeId);
-  if (selected === undefined) return null;
-  return { worktreeId: selected.worktree.id, archived: isArchivedWorktree(selected.worktree, selected.project.root, archivedPaths) };
+  return projects.length === 0 ? ADD_PROJECT_FOCUS : rowFocusRequest(projects, selectedWorktreeId, archivedPaths);
+}
+
+function rowFocusRequest(projects: readonly ProjectView[], worktreeId: string | null, archivedPaths: readonly string[]): { worktreeId: string; archived: boolean } | null {
+  const owned = projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === worktreeId);
+  if (owned === undefined) return null;
+  return { worktreeId: owned.worktree.id, archived: isArchivedWorktree(owned.worktree, owned.project.root, archivedPaths) };
+}
+
+export function movedSelectionFocusRequest(targetWorktreeId: string, selectedWorktreeId: string | null, projects: readonly ProjectView[], archivedPaths: readonly string[]): SidebarFocusRequest | null {
+  if (targetWorktreeId === selectedWorktreeId) return null;
+  const row = rowFocusRequest(projects, targetWorktreeId, archivedPaths);
+  return row === null ? null : { ...row, carried: true };
 }
 
 export function hasChangedDataDir(entries: readonly DataDirEntry[]): boolean {
