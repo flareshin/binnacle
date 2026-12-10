@@ -1,5 +1,6 @@
 import type { WorktreeRemovalPlan } from './ipc.ts';
 import { isBranchName } from './refName.ts';
+import { withUnseenEscaped } from './shownText.ts';
 
 const NO_FOLDER_YET = '—';
 
@@ -36,7 +37,7 @@ export const UNLISTED_WORKTREE_NOTE = `${UNLISTED_WORKTREE_TEXT}. Its sessions k
 
 export const REMOVAL_PATHS_SHOWN = 5;
 export const IGNORED_PATHS_SHOWN = 8;
-export const IGNORED_CHANGED_ERROR = 'The git-ignored files changed. Check the list again.';
+export const IGNORED_CHANGED_ERROR = 'The git-ignored files changed. Check the list.';
 const IGNORED_TOKEN = /^[0-9a-f]{64}$/;
 
 export function isIgnoredToken(value: unknown): value is string | null {
@@ -61,7 +62,19 @@ export function seenIgnoredToken(plan: WorktreeRemovalPlan | null): string | nul
   return plan?.ok ? (plan.ignored?.token ?? null) : null;
 }
 
-export const IGNORED_ACCEPT_LABEL = 'Delete these git-ignored files too';
+export function ignoredAcceptLabel(count: number, shown: number, countCut: boolean): string {
+  if (unlistedIgnoredText(count, shown, countCut) !== null || countCut) return 'Delete all of them too, including the ones not listed here';
+  return count === 1 ? 'Delete this git-ignored file or folder too' : 'Delete these git-ignored files and folders too';
+}
+
+const IGNORED_NAME_CHARS = 120;
+
+export function ignoredNameShown(name: string): string {
+  const shown = [...withUnseenEscaped(name)];
+  if (shown.length <= IGNORED_NAME_CHARS) return shown.join('');
+  const folderMark = shown.at(-1) === '/' ? '/' : '';
+  return `${shown.slice(0, IGNORED_NAME_CHARS - 1 - folderMark.length).join('')}…${folderMark}`;
+}
 
 export function changedFilesMessage(count: number): string {
   return `Commit or discard the ${count} changed ${count === 1 ? 'file' : 'files'} first`;

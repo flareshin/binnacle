@@ -383,6 +383,10 @@ button.tb-chip.warn[aria-expanded='true'] {
   margin: 0 0 6px;
 }
 
+dialog.sheet .ignored-files .inline-error {
+  margin: 0 0 10px;
+}
+
 .session-kind-notes {
   margin: 0;
   max-width: 60ch;

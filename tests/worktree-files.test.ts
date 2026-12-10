@@ -131,7 +131,7 @@ test('the git-ignored list is one fixed read with folders collapsed; an empty li
   assert.notEqual(ignoredEntriesToken(['a', 'b']), ignoredEntriesToken(['ab']));
   assert.notEqual(ignoredEntriesToken(['.env']), ignoredEntriesToken(['.env', 'dist/']));
 
-  const changed = { ok: false, error: 'The git-ignored files changed. Check the list again.', ignoredChanged: true };
+  const changed = { ok: false, error: 'The git-ignored files changed. Check the list.', ignoredChanged: true };
   assert.equal(ignoredRefusal({ kind: 'read', entries: [], cut: false }, null), null);
   assert.equal(ignoredRefusal({ kind: 'read', entries: [], cut: false }, 'f'.repeat(64)), null);
   assert.deepEqual(ignoredRefusal({ kind: 'read', entries: ['.env'], cut: false }, null), changed);
@@ -141,7 +141,20 @@ test('the git-ignored list is one fixed read with folders collapsed; an empty li
 });
 
 test('the wording for git-ignored files counts entries, says more than when the list was cut, and a token is 64 lowercase hex characters or null', async () => {
-  const { ignoredFilesText, isIgnoredToken, seenIgnoredToken, unlistedIgnoredText } = await import('../src/shared/worktreeFolder.ts');
+  const { ignoredAcceptLabel, ignoredFilesText, ignoredNameShown, isIgnoredToken, seenIgnoredToken, unlistedIgnoredText } = await import('../src/shared/worktreeFolder.ts');
+  assert.equal(ignoredAcceptLabel(1, 1, false), 'Delete this git-ignored file or folder too');
+  assert.equal(ignoredAcceptLabel(2, 2, false), 'Delete these git-ignored files and folders too');
+  assert.equal(ignoredAcceptLabel(8, 8, false), 'Delete these git-ignored files and folders too');
+  assert.equal(ignoredAcceptLabel(9, 8, false), 'Delete all of them too, including the ones not listed here');
+  assert.equal(ignoredAcceptLabel(1, 1, true), 'Delete all of them too, including the ones not listed here');
+  assert.equal(ignoredNameShown('node_modules/'), 'node_modules/');
+  assert.equal(ignoredNameShown('a  b/'), 'a  b/');
+  assert.notEqual(ignoredNameShown('cache-a b/'), ignoredNameShown('cache-a\nb/'));
+  assert.equal(ignoredNameShown(`${'x'.repeat(119)}/`), `${'x'.repeat(119)}/`);
+  assert.equal(ignoredNameShown(`${'x'.repeat(120)}/`), `${'x'.repeat(118)}…/`);
+  assert.equal(ignoredNameShown('y'.repeat(121)), `${'y'.repeat(119)}…`);
+  assert.equal(ignoredNameShown(`${'a'.repeat(117)}😀${'b'.repeat(40)}/`), `${'a'.repeat(117)}😀…/`);
+  assert.equal(ignoredNameShown(`${'😀'.repeat(119)}/`), `${'😀'.repeat(119)}/`);
   const seenPlan = { ok: true as const, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: { count: 1, paths: ['.env'], countCut: false, token: 'b'.repeat(64) } };
   assert.equal(seenIgnoredToken(seenPlan), 'b'.repeat(64));
   assert.equal(seenIgnoredToken({ ...seenPlan, ignored: null }), null);

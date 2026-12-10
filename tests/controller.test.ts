@@ -256,7 +256,7 @@ test('a worktree with git-ignored files is removed only with the token of the li
   assert.deepEqual({ count: plan.ignored?.count, paths: plan.ignored?.paths, countCut: plan.ignored?.countCut }, { count: 2, paths: ['.env', 'node_modules/'], countCut: false });
   assert.match(plan.ignored!.token, /^[0-9a-f]{64}$/);
 
-  const refused = { ok: false, error: 'The git-ignored files changed. Check the list again.', ignoredChanged: true };
+  const refused = { ok: false, error: 'The git-ignored files changed. Check the list.', ignoredChanged: true };
   assert.deepEqual(await controller.removeWorktree(worktree.id, null), refused);
   assert.deepEqual(await controller.removeWorktree(worktree.id, 'f'.repeat(64)), refused);
   writeFileSync(path.join(created.path, '.env'), 'KEY=2\n');

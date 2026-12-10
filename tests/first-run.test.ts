@@ -255,11 +255,15 @@ test('the removal sheet lists git-ignored files with a box to tick, holds Remove
   const ignored = { count: 11, paths: ['.env', 'node_modules/', 'bad\nname/'], countCut: false, token: 'a'.repeat(64) };
   const plan = { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored };
   const confirm = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(sheets.IgnoredFilesConfirm, { ignored, changed: false, accepted: false, busy: false, onAccept: () => {}, ...props }));
-  assert.equal(confirm({}), '<div class="sheet-text ignored-files"><p>11 git-ignored files or folders are deleted with the worktree. Git keeps no copy.</p><ul class="mono changed-paths" aria-label="Git-ignored files"><li>.env</li><li>node_modules/</li><li>bad name/</li><li class="changed-paths-more">and 8 more</li></ul><label class="update-toggle"><input type="checkbox"/><span>Delete these git-ignored files too</span></label></div>');
+  assert.equal(confirm({}), '<div class="sheet-text ignored-files"><p>11 git-ignored files or folders are deleted with the worktree. Git keeps no copy.</p><ul class="mono changed-paths" aria-label="Git-ignored files"><li>.env</li><li>node_modules/</li><li>bad[U+000A]name/</li><li class="changed-paths-more">and 8 more</li></ul><label class="update-toggle"><input type="checkbox"/><span>Delete all of them too, including the ones not listed here</span></label></div>');
+  assert.match(confirm({ ignored: { ...ignored, count: 3 } }), /<span>Delete these git-ignored files and folders too<\/span>/);
+  assert.doesNotMatch(confirm({ changed: true, accepted: true }), /role="alert"/);
+  const odd = { count: 2, paths: ['cache-\u202etxt.exe/', `cache-${'L'.repeat(150)}/`], countCut: false, token: 'a'.repeat(64) };
+  assert.match(confirm({ ignored: odd }), new RegExp(`<li>cache-\\[U\\+202E\\]txt\\.exe/</li><li>cache-L{112}…/</li>`));
   assert.match(confirm({ accepted: true, busy: true }), /<input type="checkbox" disabled="" checked=""\/>/);
-  assert.match(confirm({ changed: true }), /^<div class="sheet-text ignored-files"><p class="inline-error" role="alert">The git-ignored files changed\. Check the list again\.<\/p><p>11 /);
+  assert.match(confirm({ changed: true }), /^<div class="sheet-text ignored-files"><p class="inline-error" role="alert">The git-ignored files changed\. Check the list\.<\/p><p>11 /);
   assert.equal(confirm({ ignored: { ...ignored, count: 3 } }).includes('changed-paths-more'), false);
-  assert.match(confirm({ ignored: { ...ignored, count: 3 } }), /<li>bad name\/<\/li><\/ul>/);
+  assert.match(confirm({ ignored: { ...ignored, count: 3 } }), /<li>bad\[U\+000A\]name\/<\/li><\/ul>/);
   assert.equal(sheets.ignoredToConfirm(plan), ignored);
   assert.equal(sheets.ignoredToConfirm({ ...plan, ignored: null }), null);
   assert.equal(sheets.ignoredToConfirm({ ...plan, changedFiles: 2 }), null);
@@ -272,6 +276,10 @@ test('the removal sheet lists git-ignored files with a box to tick, holds Remove
   assert.match(actions({ plan: { ...plan, ignored: null } }), /<button type="button" class="btn-ui danger">Remove worktree<\/button>/);
   const source = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.ok(source.includes('  const ignored = error === null ? ignoredToConfirm(plan) : null;\n'));
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('dialog.sheet .inline-error {\n  margin: 8px 0 0;\n'));
+  assert.ok(css.includes('dialog.sheet .ignored-files .inline-error {\n  margin: 0 0 10px;\n}\n'));
+  assert.ok(css.includes('.ignored-files p {\n  margin: 0 0 6px;\n}\n'));
   assert.ok(source.includes('      {ignored !== null && <IgnoredFilesConfirm ignored={ignored} changed={ignoredChanged} accepted={ignoredAccepted} busy={busy} onAccept={setIgnoredAccepted} />}\n      <RemovalActions plan={plan} error={error} busy={busy} ignoredAccepted={ignoredAccepted} remove={remove} onDone={onDone} />\n'));
 });
 

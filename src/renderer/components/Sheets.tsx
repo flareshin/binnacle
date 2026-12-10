@@ -5,7 +5,7 @@ import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { singleLine } from '../../shared/singleLine.ts';
-import { IGNORED_ACCEPT_LABEL, IGNORED_CHANGED_ERROR, ignoredFilesText, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
+import { IGNORED_CHANGED_ERROR, ignoredAcceptLabel, ignoredFilesText, ignoredNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
 import { closeTabText, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
@@ -386,7 +386,7 @@ export function IgnoredFilesConfirm({ ignored, changed, accepted, busy, onAccept
   const unlisted = unlistedIgnoredText(ignored.count, ignored.paths.length, ignored.countCut);
   return (
     <div className="sheet-text ignored-files">
-      {changed && (
+      {changed && !accepted && (
         <p className="inline-error" role="alert">
           {IGNORED_CHANGED_ERROR}
         </p>
@@ -394,13 +394,13 @@ export function IgnoredFilesConfirm({ ignored, changed, accepted, busy, onAccept
       <p>{ignoredFilesText(ignored.count, ignored.countCut)}</p>
       <ul className="mono changed-paths" aria-label="Git-ignored files">
         {ignored.paths.map((ignoredPath) => (
-          <li key={ignoredPath}>{singleLine(ignoredPath, CHANGED_PATH_CHARS)}</li>
+          <li key={ignoredPath}>{ignoredNameShown(ignoredPath)}</li>
         ))}
         {unlisted !== null && <li className="changed-paths-more">{unlisted}</li>}
       </ul>
       <label className="update-toggle">
         <input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} />
-        <span>{IGNORED_ACCEPT_LABEL}</span>
+        <span>{ignoredAcceptLabel(ignored.count, ignored.paths.length, ignored.countCut)}</span>
       </label>
     </div>
   );
