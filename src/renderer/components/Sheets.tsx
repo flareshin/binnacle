@@ -4,15 +4,12 @@ import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
-import { singleLine } from '../../shared/singleLine.ts';
-import { IGNORED_CHANGED_ERROR, ignoredAcceptLabel, ignoredFilesText, ignoredNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
+import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, ignoredAcceptLabel, ignoredFilesText, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
 import { closeTabText, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { focusInitial, initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
-
-const CHANGED_PATH_CHARS = 120;
 
 interface DataDirsSheetProps {
   loginShell: LoginShellView;
@@ -358,6 +355,7 @@ export function RemovalActions({ plan, error, busy, ignoredAccepted, remove, onD
   const awaitsIgnored = ignoredToConfirm(plan) !== null && !ignoredAccepted;
   return (
     <div className="sheet-actions">
+      {!blocked && awaitsIgnored && <span className="sheet-actions-note">{REMOVE_AWAITS_BOX}</span>}
       <button type="button" className="btn-ui" {...initialFocus()} {...heldWhile(busy, onDone)}>
         {blocked ? 'Close' : 'Cancel'}
       </button>
@@ -394,7 +392,7 @@ export function IgnoredFilesConfirm({ ignored, changed, accepted, busy, onAccept
       <p>{ignoredFilesText(ignored.count, ignored.countCut)}</p>
       <ul className="mono changed-paths" aria-label="Git-ignored files">
         {ignored.paths.map((ignoredPath) => (
-          <li key={ignoredPath}>{ignoredNameShown(ignoredPath)}</li>
+          <li key={ignoredPath}>{removalNameShown(ignoredPath)}</li>
         ))}
         {unlisted !== null && <li className="changed-paths-more">{unlisted}</li>}
       </ul>
@@ -420,7 +418,7 @@ export function RemovalPlanText({ worktree, plan, error }: { worktree: WorktreeV
       {plan?.ok && plan.changedPaths.length > 0 && (
         <ul className="sheet-text mono changed-paths" aria-label="Changed files">
           {plan.changedPaths.map((changedPath) => (
-            <li key={changedPath}>{singleLine(changedPath, CHANGED_PATH_CHARS)}</li>
+            <li key={changedPath}>{removalNameShown(changedPath)}</li>
           ))}
           {unlistedChangedFilesText(plan.changedFiles, plan.changedPaths.length) !== null && <li className="changed-paths-more">{unlistedChangedFilesText(plan.changedFiles, plan.changedPaths.length)}</li>}
         </ul>
@@ -431,7 +429,7 @@ export function RemovalPlanText({ worktree, plan, error }: { worktree: WorktreeV
           {plan.runningSessions.length > 0 && (
             <div className="sheet-text">
               These sessions stop first:
-              <ul>
+              <ul className="stopping-sessions">
                 {plan.runningSessions.map((label) => (
                   <li key={label}>{label}</li>
                 ))}
@@ -453,7 +451,7 @@ export function RemoveProjectSheet({ project, runningSessions, archivedCount, on
       {runningSessions.length > 0 && (
         <div className="sheet-text">
           These sessions stop first:
-          <ul>
+          <ul className="stopping-sessions">
             {runningSessions.map((label) => (
               <li key={label}>{label}</li>
             ))}

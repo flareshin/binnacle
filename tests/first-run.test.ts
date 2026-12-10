@@ -215,6 +215,8 @@ test('the Remove project sheet says the archive marks of its worktrees are forgo
   const ignore = () => {};
   const project = { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] };
   const sheet = (archivedCount: number) => renderToStaticMarkup(createElement(RemoveProjectSheet!, { project, runningSessions: [], archivedCount, onRemove: ignore, onDone: ignore }));
+  assert.doesNotMatch(sheet(0), /These sessions stop first/);
+  assert.match(renderToStaticMarkup(createElement(RemoveProjectSheet!, { project, runningSessions: ['Shell 1', 'Chat 2'], archivedCount: 0, onRemove: ignore, onDone: ignore })), /<div class="sheet-text">These sessions stop first:<ul class="stopping-sessions"><li>Shell 1<\/li><li>Chat 2<\/li><\/ul><\/div>/);
   assert.ok(sheet(2).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay. Archive marks of its worktrees are forgotten.</p>'));
   assert.ok(sheet(0).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay.</p>'));
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
@@ -228,11 +230,12 @@ test('the removal sheet of a worktree whose folder is gone says so, says the bra
   const worktree = { id: 'w2', path: '/repo-feat', branch: 'feat', head: null };
   const gone = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Chat 1'], ignored: null }, error: null }));
   assert.match(gone, /<p class="sheet-text">The folder is not there\. Removing drops git&#x27;s record of this worktree; the branch feat stays\.<\/p>/);
-  assert.match(gone, /These sessions stop first:<ul><li>Chat 1<\/li><\/ul>/);
+  assert.match(gone, /These sessions stop first:<ul class="stopping-sessions"><li>Chat 1<\/li><\/ul>/);
   assert.doesNotMatch(gone, /role="alert"/);
   const detached = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree: { ...worktree, branch: null }, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null }, error: null }));
   assert.match(detached, /The folder is not there\. Removing drops git&#x27;s record of this worktree\.<\/p>/);
   const present = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null }, error: null }));
+  assert.doesNotMatch(present, /These sessions stop first/);
   assert.match(present, /The folder is removed; the branch feat stays\./);
   const unreadable = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: false, error: 'Could not read the worktree status' }, error: null }));
   assert.match(unreadable, /<p class="inline-error" role="alert">Could not read the worktree status<\/p>/);
@@ -271,8 +274,11 @@ test('the removal sheet lists git-ignored files with a box to tick, holds Remove
   assert.equal(sheets.ignoredToConfirm({ ok: false, error: 'Unknown worktree' }), null);
 
   const actions = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(sheets.RemovalActions, { plan, error: null, busy: false, ignoredAccepted: false, remove: async () => {}, onDone: () => {}, ...props }));
-  assert.match(actions({}), /<button type="button" class="btn-ui danger" disabled="">Remove worktree<\/button>/);
-  assert.match(actions({ ignoredAccepted: true }), /<button type="button" class="btn-ui danger">Remove worktree<\/button>/);
+  assert.match(actions({}), /^<div class="sheet-actions"><span class="sheet-actions-note">Tick the box to remove<\/span><button type="button" class="btn-ui"[^>]*>Cancel<\/button><button type="button" class="btn-ui danger" disabled="">Remove worktree<\/button><\/div>$/);
+  assert.match(actions({ ignoredAccepted: true }), /^<div class="sheet-actions"><button type="button" class="btn-ui"[^>]*>Cancel<\/button><button type="button" class="btn-ui danger">Remove worktree<\/button><\/div>$/);
+  assert.doesNotMatch(actions({ plan: { ...plan, ignored: null } }), /sheet-actions-note/);
+  assert.doesNotMatch(actions({ plan: { ...plan, changedFiles: 2 } }), /sheet-actions-note/);
+  assert.doesNotMatch(actions({ error: 'git worktree remove failed' }), /sheet-actions-note/);
   assert.match(actions({ plan: { ...plan, ignored: null } }), /<button type="button" class="btn-ui danger">Remove worktree<\/button>/);
   const source = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.ok(source.includes('  const ignored = error === null ? ignoredToConfirm(plan) : null;\n'));
@@ -507,9 +513,15 @@ test('the removal sheet names the changed files it stops on, and says how many m
   assert.equal(unlistedChangedFilesText(5, 5), null);
   assert.equal(unlistedChangedFilesText(6, 5), 'and 1 more');
   assert.equal(unlistedChangedFilesText(12, 5), 'and 7 more');
-  const source = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
-  assert.match(source, /plan\.changedPaths\.map\(\(changedPath\) => \(\n\s+<li key=\{changedPath\}>\{singleLine\(changedPath, CHANGED_PATH_CHARS\)\}<\/li>/);
-  assert.match(source, /unlistedChangedFilesText\(plan\.changedFiles, plan\.changedPaths\.length\)/);
+  const { RemovalPlanText } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
+  const worktree = { id: 'w2', path: '/repo-feat', branch: 'feat', head: null };
+  const stopped = (changedFiles: number, changedPaths: string[]) => renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: false, changedFiles, changedPaths, runningSessions: ['Chat 1'], ignored: null }, error: null }));
+  assert.ok(stopped(7, ['src/a  b.ts', 'bad\nname.ts', `${'d'.repeat(130)}/`]).endsWith(`<p class="inline-error" role="alert">Commit or discard the 7 changed files first</p><ul class="sheet-text mono changed-paths" aria-label="Changed files"><li>src/a  b.ts</li><li>bad[U+000A]name.ts</li><li>${'d'.repeat(118)}…/</li><li class="changed-paths-more">and 4 more</li></ul>`));
+  assert.ok(stopped(1, ['only.ts']).endsWith('<p class="inline-error" role="alert">Commit or discard the 1 changed file first</p><ul class="sheet-text mono changed-paths" aria-label="Changed files"><li>only.ts</li></ul>'));
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('.changed-paths li {\n  white-space: pre-wrap;\n}\n'));
+  assert.ok(css.includes('.stopping-sessions {\n  margin: 2px 0 0;\n  padding: 0;\n  list-style: none;\n  color: var(--text-primary);\n  overflow-wrap: anywhere;\n}\n'));
+  assert.ok(css.includes('.sheet-actions-note {\n  margin-right: auto;\n  align-self: center;\n  font-size: 12px;\n  color: var(--text-muted);\n}\n'));
 });
 
 test('a failed Add project says which folder on one line, and an already added project is selected only when it has a worktree to select', async () => {

@@ -58,6 +58,8 @@ export function unlistedIgnoredText(count: number, shown: number, countCut: bool
   return countCut ? `and more than ${count - shown} more` : `and ${count - shown} more`;
 }
 
+export const REMOVE_AWAITS_BOX = 'Tick the box to remove';
+
 export function seenIgnoredToken(plan: WorktreeRemovalPlan | null): string | null {
   return plan?.ok ? (plan.ignored?.token ?? null) : null;
 }
@@ -67,13 +69,13 @@ export function ignoredAcceptLabel(count: number, shown: number, countCut: boole
   return count === 1 ? 'Delete this git-ignored file or folder too' : 'Delete these git-ignored files and folders too';
 }
 
-const IGNORED_NAME_CHARS = 120;
+const REMOVAL_NAME_CHARS = 120;
 
-export function ignoredNameShown(name: string): string {
+export function removalNameShown(name: string): string {
   const shown = [...withUnseenEscaped(name)];
-  if (shown.length <= IGNORED_NAME_CHARS) return shown.join('');
+  if (shown.length <= REMOVAL_NAME_CHARS) return shown.join('');
   const folderMark = shown.at(-1) === '/' ? '/' : '';
-  return `${shown.slice(0, IGNORED_NAME_CHARS - 1 - folderMark.length).join('')}…${folderMark}`;
+  return `${shown.slice(0, REMOVAL_NAME_CHARS - 1 - folderMark.length).join('')}…${folderMark}`;
 }
 
 export function changedFilesMessage(count: number): string {
