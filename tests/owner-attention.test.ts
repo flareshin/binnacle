@@ -72,6 +72,11 @@ test('the close sheet says why it asks and that closing stops the session', () =
   assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'a\u202eb' }), 'Shell 1 is running a[U+202E]b. Closing the tab stops it.');
   assert.equal(closeTabText('Shell 1', { kind: 'running', name: null }), 'Shell 1 is running a command. Closing the tab stops it.');
   assert.equal(closeTabText('Shell 2', { kind: 'unknown' }), 'Shell 2 may be running a command. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'background', name: 'sleep', count: 1 }), 'Shell 1 has sleep running in the background. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'background', name: 'a\u202eb', count: 1 }), 'Shell 1 has a[U+202E]b running in the background. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'background', name: null, count: 1 }), 'Shell 1 has a command running in the background. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'background', name: null, count: 3 }), 'Shell 1 has 3 commands running in the background. Closing the tab stops them.');
+  assert.equal(closeTabText('Shell 1', { kind: 'background', name: 'sleep', count: 2 }), 'Shell 1 has 2 commands running in the background. Closing the tab stops them.');
 });
 
 test('Show Next Tab and Show Previous Tab step through the selected worktree\'s tabs and wrap; Close Tab is not in the palette', () => {

@@ -72,7 +72,7 @@ test('every offered font size and scrollback choice is one main accepts', () => 
 });
 
 test('a font name is quoted into the stack with fixed fallbacks, and a name that could leave the quotes is refused', () => {
-  assert.equal(terminalFontStack('JetBrains Mono'), '"JetBrains Mono", ui-monospace, Menlo, monospace');
+  assert.equal(terminalFontStack('JetBrains Mono'), '"JetBrains Mono", ui-monospace, Menlo, "Symbols Nerd Font Mono", "MesloLGS NF", "MesloLGS Nerd Font Mono", monospace');
   for (const terminalFontFamily of ['Menlo"', 'a\\b', 'Menlo, serif', ' Menlo', 'Menlo ', '', 'x'.repeat(65)]) {
     assert.equal(isPreferencesPatch({ terminalFontFamily }), false, JSON.stringify(terminalFontFamily));
   }

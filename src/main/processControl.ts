@@ -2,14 +2,14 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parsePsMemoryRows, type PsMemoryRow } from './memory.ts';
-import { isNoSuchProcess, parsePsRows, type ProcessControl } from './processTree.ts';
+import { isNoSuchProcess, parsePsRows, sessionTree, type ProcessControl, type ProcessRow } from './processTree.ts';
 
 const PS_BINARY = '/bin/ps';
 const PS_FOREGROUND_TIMEOUT_MS = 1000;
 const PS_FOREGROUND_MAX_BYTES = 64 * 1024;
 const FOREGROUND_NAME_CHARS = 40;
 
-export type ForegroundRead = { kind: 'idle' } | { kind: 'running'; name: string | null } | { kind: 'unknown' };
+export type ForegroundRead = { kind: 'idle' } | { kind: 'running'; name: string | null } | { kind: 'background'; name: string | null; count: number } | { kind: 'unknown' };
 export type ForegroundReader = (shellPid: number) => Promise<ForegroundRead>;
 export type PsForegroundQuery = 'tpgid' | 'group-members';
 export type PsForeground = (query: PsForegroundQuery, id: number) => Promise<string | null>;
@@ -24,11 +24,31 @@ export const psForeground: PsForeground = (query, id) =>
     execFile(PS_BINARY, PS_FOREGROUND_ARGS[query](String(id)), { env: { LC_ALL: 'C' }, timeout: PS_FOREGROUND_TIMEOUT_MS, maxBuffer: PS_FOREGROUND_MAX_BYTES }, (error, stdout) => resolve(error ? null : String(stdout)));
   });
 
-export async function readForeground(shellPid: number, ps: PsForeground = psForeground): Promise<ForegroundRead> {
+export type ProcessLister = () => Promise<ProcessRow[]>;
+
+export async function readForeground(shellPid: number, ps: PsForeground = psForeground, list: ProcessLister = osProcessControl.list): Promise<ForegroundRead> {
   const group = foregroundGroup(await ps('tpgid', shellPid));
   if (group === null) return { kind: 'unknown' };
-  if (group === shellPid) return { kind: 'idle' };
+  if (group === shellPid) return readBackground(shellPid, ps, list);
   return { kind: 'running', name: groupCommandName(await ps('group-members', group), group) };
+}
+
+async function readBackground(shellPid: number, ps: PsForeground, list: ProcessLister): Promise<ForegroundRead> {
+  let rows: ProcessRow[];
+  try {
+    rows = await list();
+  } catch {
+    return { kind: 'unknown' };
+  }
+  const groups = backgroundGroups(rows, shellPid);
+  if (groups.length === 0) return { kind: 'idle' };
+  const named = groups.length === 1 ? groups.find((group) => group !== shellPid) : undefined;
+  return { kind: 'background', name: named === undefined ? null : groupCommandName(await ps('group-members', named), named), count: groups.length };
+}
+
+function backgroundGroups(rows: readonly ProcessRow[], shellPid: number): number[] {
+  const started = sessionTree(rows, shellPid).filter((row) => row.pid !== shellPid);
+  return [...new Set(started.map((row) => row.pgid))];
 }
 
 function foregroundGroup(psOutput: string | null): number | null {

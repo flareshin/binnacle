@@ -20,14 +20,22 @@ const CLOSE_TAB_WARNING_TEXT: Record<CloseTabWarning, string> = {
 
 export type CloseTabReason = CloseTabWarning | CloseHold;
 
+const STOPS_IT = 'Closing the tab stops it.';
+
 export function closeTabText(label: string, reason: CloseTabReason): string {
-  return `${label} ${closeTabReasonText(reason)} Closing the tab stops it.`;
+  return `${label} ${closeTabReasonText(reason)}`;
 }
 
 function closeTabReasonText(reason: CloseTabReason): string {
-  if (typeof reason === 'string') return CLOSE_TAB_WARNING_TEXT[reason];
-  if (reason.kind === 'unknown') return 'may be running a command.';
-  return reason.name === null ? 'is running a command.' : `is running ${withUnseenEscaped(reason.name)}.`;
+  if (typeof reason === 'string') return `${CLOSE_TAB_WARNING_TEXT[reason]} ${STOPS_IT}`;
+  if (reason.kind === 'unknown') return `may be running a command. ${STOPS_IT}`;
+  if (reason.kind === 'running') return `is running ${commandShown(reason.name)}. ${STOPS_IT}`;
+  if (reason.count > 1) return `has ${reason.count} commands running in the background. Closing the tab stops them.`;
+  return `has ${commandShown(reason.name)} running in the background. ${STOPS_IT}`;
+}
+
+function commandShown(name: string | null): string {
+  return name === null ? 'a command' : withUnseenEscaped(name);
 }
 
 export function worktreeRemovalText(branch: string | null): string {

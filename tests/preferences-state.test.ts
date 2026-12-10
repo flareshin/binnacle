@@ -36,7 +36,7 @@ test('a typed font name is trimmed and saved only when it is a valid name that d
 
 test('preferences map to the terminal font stack, size, scrollback and screen reader mode', () => {
   assert.deepEqual(terminalAppearance({ theme: 'dark', terminalFontFamily: 'Menlo', terminalFontSize: 15, terminalScrollback: 2000, terminalScreenReader: true, checkForUpdates: true, noticeSound: true, editor: 'none' }), {
-    fontFamily: '"Menlo", ui-monospace, Menlo, monospace',
+    fontFamily: '"Menlo", ui-monospace, Menlo, "Symbols Nerd Font Mono", "MesloLGS NF", "MesloLGS Nerd Font Mono", monospace',
     fontSize: 15,
     scrollback: 2000,
     screenReaderMode: true,
@@ -44,14 +44,14 @@ test('preferences map to the terminal font stack, size, scrollback and screen re
 });
 
 test('an open terminal takes the new font, size, scrollback and screen reader mode, and is refitted only while its host has a width', () => {
-  const appearance = { fontFamily: '"Menlo", ui-monospace, Menlo, monospace', fontSize: 18, scrollback: 10_000, screenReaderMode: true };
-  const shown = { options: { fontFamily: '"SF Mono", ui-monospace, Menlo, monospace', fontSize: 13, scrollback: 5000, screenReaderMode: false } };
+  const appearance = { fontFamily: '"Menlo", ui-monospace, Menlo, "Symbols Nerd Font Mono", "MesloLGS NF", "MesloLGS Nerd Font Mono", monospace', fontSize: 18, scrollback: 10_000, screenReaderMode: true };
+  const shown = { options: { fontFamily: '"SF Mono", ui-monospace, Menlo, "Symbols Nerd Font Mono", "MesloLGS NF", "MesloLGS Nerd Font Mono", monospace', fontSize: 13, scrollback: 5000, screenReaderMode: false } };
   let refits = 0;
   applyTerminalAppearance(shown, appearance, 640, () => void refits++);
   assert.deepEqual(shown.options, appearance);
   assert.equal(refits, 1);
 
-  const hidden = { options: { fontFamily: '"SF Mono", ui-monospace, Menlo, monospace', fontSize: 13, scrollback: 5000, screenReaderMode: false } };
+  const hidden = { options: { fontFamily: '"SF Mono", ui-monospace, Menlo, "Symbols Nerd Font Mono", "MesloLGS NF", "MesloLGS Nerd Font Mono", monospace', fontSize: 13, scrollback: 5000, screenReaderMode: false } };
   applyTerminalAppearance(hidden, appearance, 0, () => void refits++);
   assert.deepEqual(hidden.options, appearance);
   assert.equal(refits, 1);

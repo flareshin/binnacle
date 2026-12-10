@@ -34,7 +34,8 @@ export const TERMINAL_FONT_SIZE_RANGE: IntegerRange = { min: 11, max: 24 };
 export const TERMINAL_SCROLLBACK_RANGE: IntegerRange = { min: 1000, max: 20_000 };
 export const TERMINAL_FONT_FAMILY_MAX_CHARS = 64;
 const TERMINAL_FONT_FAMILY = /^[A-Za-z0-9](?:[A-Za-z0-9 ._-]*[A-Za-z0-9])?$/;
-const FALLBACK_FONT_STACK = 'ui-monospace, Menlo, monospace';
+const PROMPT_ICON_FONTS = ['Symbols Nerd Font Mono', 'MesloLGS NF', 'MesloLGS Nerd Font Mono'];
+const FALLBACK_FONT_STACK = ['ui-monospace', 'Menlo', ...PROMPT_ICON_FONTS.map((family) => `"${family}"`), 'monospace'].join(', ');
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'system',
