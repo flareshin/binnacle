@@ -563,6 +563,12 @@ export function App({ api }: { api: BinnacleApi }) {
     if (result.ok && archived && worktree.id === selectedWorktreeId) setSelectedWorktreeId(ownFolderIdOfProjectWith(projects, worktree.id));
     if (result.ok) setSidebarFocusRequest({ worktreeId: worktree.id, archived });
   };
+  const worktreeRemoved = (worktree: WorktreeView) => {
+    const ownFolderId = ownFolderIdOfProjectWith(projects, worktree.id);
+    if (worktree.id === selectedWorktreeId) setSelectedWorktreeId(ownFolderId);
+    if (ownFolderId !== null && ownFolderId !== worktree.id) setSidebarFocusRequest({ worktreeId: ownFolderId, archived: false });
+    setSheet(null);
+  };
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
   const goneFolder = goneFolderOf(projects, selectedWorktreeId);
@@ -691,7 +697,7 @@ export function App({ api }: { api: BinnacleApi }) {
           }}
           onDone={closeSheet}
         />}
-      {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onDone={closeSheet} />}
+      {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onRemoved={() => worktreeRemoved(sheet.worktree)} onDone={closeSheet} />}
       {sheet?.kind === 'pastChats' && (
         <PastChatsSheet
           api={api}

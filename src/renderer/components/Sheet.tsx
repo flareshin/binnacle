@@ -6,10 +6,14 @@ export function initialFocus(wanted = true): { autoFocus?: true; [INITIAL_FOCUS_
   return wanted ? { autoFocus: true, [INITIAL_FOCUS_ATTRIBUTE]: '' } : {};
 }
 
+export function focusInitial(dialog: Pick<HTMLDialogElement, 'querySelector'>): void {
+  dialog.querySelector<HTMLElement>(`[${INITIAL_FOCUS_ATTRIBUTE}]`)?.focus();
+}
+
 export function showSheetOnce(dialog: Pick<HTMLDialogElement, 'open' | 'showModal' | 'querySelector'>): void {
   if (dialog.open) return;
   dialog.showModal();
-  dialog.querySelector<HTMLElement>(`[${INITIAL_FOCUS_ATTRIBUTE}]`)?.focus();
+  focusInitial(dialog);
 }
 
 export function closeSheetLeftOpen(dialog: Pick<HTMLDialogElement, 'open' | 'close'>): void {

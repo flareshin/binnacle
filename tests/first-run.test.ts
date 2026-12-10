@@ -284,6 +284,21 @@ test('a sheet is opened once, and the marked element is focused only after the d
   steps.length = 0;
   showSheetOnce(dialogWith(false));
 
+  const sheets = await importTsx<{ refusalBesidePlan: (plan: Record<string, unknown>, refusal: string) => string | null }>('src/renderer/components/Sheets.tsx');
+  assert.equal(sheets.refusalBesidePlan({ ok: true, changedFiles: 1, changedPaths: ['late.txt'] }, 'Commit or discard the 1 changed file first'), null, 'the plan read again already says it and lists the file');
+  assert.equal(sheets.refusalBesidePlan({ ok: true, changedFiles: 0, changedPaths: [] }, 'git refused'), 'git refused');
+  assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'Could not read the worktree status' }, 'git refused'), 'git refused');
+  assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'Could not read the worktree status', changedFiles: 2 }, 'git refused'), 'git refused', 'a plan that could not be read shows no file count, so the refusal stays');
+  const sheetsSource = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.ok(sheetsSource.includes("    const sheet = document.activeElement?.closest('dialog') ?? null;\n    setBusy(true);\n    const result = await api.removeWorktree(worktree.id);\n    if (result.ok) {\n      setBusy(false);\n      onRemoved();\n      return;\n    }\n    const planNow = await api.removalPlan(worktree.id);\n    if (sheet !== null) focusInitial(sheet);\n    setBusy(false);\n    setPlan(planNow);\n    setError(refusalBesidePlan(planNow, result.error));\n"));
+  const appSource = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(appSource.includes('    const ownFolderId = ownFolderIdOfProjectWith(projects, worktree.id);\n    if (worktree.id === selectedWorktreeId) setSelectedWorktreeId(ownFolderId);\n    if (ownFolderId !== null && ownFolderId !== worktree.id) setSidebarFocusRequest({ worktreeId: ownFolderId, archived: false });\n    setSheet(null);\n'));
+  assert.ok(appSource.includes("      {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onRemoved={() => worktreeRemoved(sheet.worktree)} onDone={closeSheet} />}\n"));
+  const { focusInitial } = await importTsx<{ focusInitial: (dialog: { querySelector: (selector: string) => unknown }) => void }>('src/renderer/components/Sheet.tsx');
+  let focusedInitial = 0;
+  focusInitial({ querySelector: (selector: string) => (selector === '[data-initial-focus]' ? { focus: () => void (focusedInitial += 1) } : null) });
+  assert.equal(focusedInitial, 1);
+
   const { closeSheetLeftOpen } = await importTsx<{ closeSheetLeftOpen: (dialog: { open: boolean; close: () => void }) => void }>('src/renderer/components/Sheet.tsx');
   let closes = 0;
   closeSheetLeftOpen({ open: true, close: () => void (closes += 1) });

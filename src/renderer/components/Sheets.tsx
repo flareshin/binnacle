@@ -9,7 +9,7 @@ import { unlistedChangedFilesText, worktreeFolderPreview } from '../../shared/wo
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
 import { closeTabText, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
-import { initialFocus, Sheet } from './Sheet.tsx';
+import { focusInitial, initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
 const CHANGED_PATH_CHARS = 120;
@@ -288,7 +288,11 @@ export function BranchNameField({ value, onChange }: { value: string; onChange: 
   );
 }
 
-export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleApi; worktree: WorktreeView; onDone: () => void }) {
+export function refusalBesidePlan(plan: WorktreeRemovalPlan, refusal: string): string | null {
+  return plan.ok && plan.changedFiles > 0 ? null : refusal;
+}
+
+export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api: BinnacleApi; worktree: WorktreeView; onRemoved: () => void; onDone: () => void }) {
   const [plan, setPlan] = useState<WorktreeRemovalPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -303,11 +307,19 @@ export function RemoveWorktreeSheet({ api, worktree, onDone }: { api: BinnacleAp
   }, [api, worktree.id]);
 
   const remove = async () => {
+    const sheet = document.activeElement?.closest('dialog') ?? null;
     setBusy(true);
     const result = await api.removeWorktree(worktree.id);
+    if (result.ok) {
+      setBusy(false);
+      onRemoved();
+      return;
+    }
+    const planNow = await api.removalPlan(worktree.id);
+    if (sheet !== null) focusInitial(sheet);
     setBusy(false);
-    if (result.ok) onDone();
-    else setError(result.error);
+    setPlan(planNow);
+    setError(refusalBesidePlan(planNow, result.error));
   };
 
   return (
