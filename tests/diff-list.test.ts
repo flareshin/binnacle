@@ -60,5 +60,5 @@ test('the drawer filters both views from one list, and the filter shows only pas
   assert.equal(filterShown(DIFF_FILTER_MIN_FILES), false);
   assert.equal(filterShown(DIFF_FILTER_MIN_FILES + 1), true);
   assert.match(DRAWER, /files=\{shown\}/);
-  assert.match(DRAWER, /const next = steppedFile\(shown, expanded, step\);/);
+  assert.match(DRAWER, /const focusedRow = shown\.find\(\(file\) => rowRefs\.current\.get\(listedFileKey\(file\)\) === document\.activeElement\) \?\? null;\n\s+const next = steppedFile\(shown, expanded \?\? focusedRow, step\);/);
 });

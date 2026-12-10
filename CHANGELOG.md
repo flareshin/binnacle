@@ -141,6 +141,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A sheet or Settings closed by one of its own buttons (`Cancel`, `Close`, `Create`, `Remove`) gives keyboard focus back to the control that opened it when that control is still there, as Escape already did; before, focus was lost.
+- With no diff file open, `[` and `]` step from the row that holds keyboard focus instead of starting again at the first or last file.
 - When an open diff row closes on refresh because its entry is listed no more, keyboard focus that was in the row goes to the row now listed for the same path, or to the first row; before, focus was lost and `[` and `]` did nothing until the drawer was clicked.
 - The `Already added` line under Add project goes away when a project is removed; before, it stayed and could name the project just removed.
 - The command palette opened over Settings or a sheet no longer lists Add Project, `New Worktree in <project>…`, `Go to worktree`, `Go to tab`, the sessions that need you or Next Session Needing You, and `⌘J` does nothing there. Before, `New Worktree in <project>…` drew a second sheet, also over the first-launch data-folders sheet, where a worktree could be created before the folders were confirmed, and the others changed the selection behind the open sheet.

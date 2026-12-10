@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 const INITIAL_FOCUS_ATTRIBUTE = 'data-initial-focus';
 
@@ -12,6 +12,10 @@ export function showSheetOnce(dialog: Pick<HTMLDialogElement, 'open' | 'showModa
   dialog.querySelector<HTMLElement>(`[${INITIAL_FOCUS_ATTRIBUTE}]`)?.focus();
 }
 
+export function closeSheetLeftOpen(dialog: Pick<HTMLDialogElement, 'open' | 'close'>): void {
+  if (dialog.open) dialog.close();
+}
+
 interface SheetProps {
   title: string;
   onDismiss: () => void;
@@ -22,6 +26,15 @@ interface SheetProps {
 export function Sheet({ title, onDismiss, dismissible = true, children }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const unmounted = useRef(false);
+
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => {
+      unmounted.current = true;
+      if (dialog) closeSheetLeftOpen(dialog);
+    };
+  }, []);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -30,7 +43,9 @@ export function Sheet({ title, onDismiss, dismissible = true, children }: SheetP
     const onCancel = (event: Event) => {
       if (!dismissible) event.preventDefault();
     };
-    const onClose = () => onDismiss();
+    const onClose = () => {
+      if (!unmounted.current) onDismiss();
+    };
     dialog.addEventListener('cancel', onCancel);
     dialog.addEventListener('close', onClose);
     return () => {

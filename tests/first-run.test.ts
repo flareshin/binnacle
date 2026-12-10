@@ -283,6 +283,16 @@ test('a sheet is opened once, and the marked element is focused only after the d
 
   steps.length = 0;
   showSheetOnce(dialogWith(false));
+
+  const { closeSheetLeftOpen } = await importTsx<{ closeSheetLeftOpen: (dialog: { open: boolean; close: () => void }) => void }>('src/renderer/components/Sheet.tsx');
+  let closes = 0;
+  closeSheetLeftOpen({ open: true, close: () => void (closes += 1) });
+  assert.equal(closes, 1, 'a sheet unmounted by its own button is closed, so the browser gives focus back to what opened it');
+  closeSheetLeftOpen({ open: false, close: () => void (closes += 1) });
+  assert.equal(closes, 1, 'a sheet already closed by Escape is left alone');
+  const sheetSource = readFileSync(new URL('../src/renderer/components/Sheet.tsx', import.meta.url), 'utf8');
+  assert.ok(sheetSource.includes('  useLayoutEffect(() => {\n    const dialog = ref.current;\n    return () => {\n      unmounted.current = true;\n      if (dialog) closeSheetLeftOpen(dialog);\n    };\n  }, []);\n'));
+  assert.ok(sheetSource.includes('    const onClose = () => {\n      if (!unmounted.current) onDismiss();\n    };\n'));
   assert.deepEqual(steps, ['showModal', 'query [data-initial-focus] open=true']);
 });
 

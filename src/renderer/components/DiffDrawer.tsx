@@ -212,7 +212,8 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
       allFilesView.current?.step(step);
       return;
     }
-    const next = steppedFile(shown, expanded, step);
+    const focusedRow = shown.find((file) => rowRefs.current.get(listedFileKey(file)) === document.activeElement) ?? null;
+    const next = steppedFile(shown, expanded ?? focusedRow, step);
     if (next === null) return;
     openFile(next);
     setFocusRequest({ key: listedFileKey(next) });
