@@ -5,7 +5,7 @@ import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, Se
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
-import { gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, type GateRegion } from './state/focusLoss.ts';
+import { closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayJustOpened, panelTabSwitchedUnderFocus, type GateRegion } from './state/focusLoss.ts';
 import { needingYouEntries, paletteEntries, sheetCommandsNotReady, type PaletteEntry } from './state/palette.ts';
 import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
@@ -45,7 +45,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, selectedTabAfter, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
+import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -528,6 +528,14 @@ export function App({ api }: { api: BinnacleApi }) {
     pluginDirs: pluginDirsSheetOpen,
     credentialHelper: credentialHelperSheetOpen,
   };
+  const sheetShown = Object.values(openOverlays).some(Boolean);
+  const sheetWasShown = useRef(sheetShown);
+  const focusSelectedRow = useEffectEvent(() => setSidebarFocusRequest((pending) => pending ?? selectionFocusRequest(projects, selectedWorktreeId, archivedPaths)));
+  useEffect(() => {
+    const lost = closedWithFocusLost(sheetWasShown.current, sheetShown, document.activeElement === document.body);
+    sheetWasShown.current = sheetShown;
+    if (lost) focusSelectedRow();
+  }, [sheetShown]);
   const paletteList = () => paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, palette: true, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'));
   const dismissKeelSheet = () => {
     setKeelSheetRequested(false);
@@ -541,13 +549,28 @@ export function App({ api }: { api: BinnacleApi }) {
   const gateInColumn = mode === 'full' && gateExpanded;
   const heldGateRegion = useRef<GateRegion | null>(null);
   const railToggle = useRef<HTMLButtonElement>(null);
+  const overlayOpener = useRef<HTMLElement | null>(null);
+  const gateWasExpanded = useRef(gateExpanded);
   useEffect(() => {
     const drawn = gateRegionsDrawn(gateInColumn, gateExpanded);
     if (!leftWithFocus(drawn, heldGateRegion.current, document.activeElement === document.body)) return;
     heldGateRegion.current = null;
-    if (gateFocusAfterLoss(drawn) === 'rail-toggle') railToggle.current?.focus();
+    if (gateFocusAfterLoss(drawn) === 'rail-toggle') (overlayOpener.current?.isConnected ? overlayOpener.current : railToggle.current)?.focus();
     else document.getElementById(panelTabId(panelTab))?.focus();
   }, [gateInColumn, gateExpanded, panelTab]);
+  useEffect(() => {
+    const opened = overlayJustOpened(gateWasExpanded.current, gateExpanded, gateInColumn);
+    gateWasExpanded.current = gateExpanded;
+    if (!gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel')) overlayOpener.current = null;
+    if (!opened) return;
+    const focused = document.activeElement;
+    const fromToggle = focused === railToggle.current;
+    overlayOpener.current = !fromToggle && focused instanceof HTMLElement && focused !== document.body ? focused : null;
+    if (!fromToggle) document.getElementById(panelTabId(panelTab))?.focus();
+  }, [gateInColumn, gateExpanded, panelTab]);
+  useEffect(() => {
+    if (panelTabSwitchedUnderFocus(heldGateRegion.current, document.activeElement === document.body)) document.getElementById(panelTabId(panelTab))?.focus();
+  }, [panelTab]);
   const closeOverlayOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) return;
     event.preventDefault();

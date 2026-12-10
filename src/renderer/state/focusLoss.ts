@@ -17,3 +17,15 @@ export function gateFocusAfterLoss(drawn: readonly GateRegion[]): GateFocusTarge
 export function overlayClosesOn(key: string, typedText: string | null): boolean {
   return key === 'Escape' && (typedText === null || typedText === '');
 }
+
+export function panelTabSwitchedUnderFocus(held: GateRegion | null, focusOnBody: boolean): boolean {
+  return held !== null && held !== 'rail' && focusOnBody;
+}
+
+export function overlayJustOpened(wasExpanded: boolean, expanded: boolean, inColumn: boolean): boolean {
+  return !wasExpanded && expanded && !inColumn;
+}
+
+export function closedWithFocusLost(wasShown: boolean, shown: boolean, focusOnBody: boolean): boolean {
+  return wasShown && !shown && focusOnBody;
+}

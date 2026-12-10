@@ -548,7 +548,7 @@ test('the diff drawer draws no body and no size without a worktree, and takes it
   const source = readFileSync(new URL('../src/renderer/components/DiffDrawer.tsx', import.meta.url), 'utf8');
   assert.match(source, /const bodyShown = open && worktreeId !== null;\n\s+const sized = bodyShown && !folderGone && drawerTakesHeight\(summary, listedFilesBefore\);/);
   assert.match(source, /setSummary\(read\);\n\s+setListedFilesBefore\(listsFiles\(read\)\);/);
-  assert.match(source, /className=\{`diff-drawer \$\{bodyShown \? 'open' : 'collapsed'\}`\} aria-label="Diff" style=\{sized \? \{ height \} : undefined\} onKeyDown=\{stepByKey\}>\n\s+\{sized && \(/);
+  assert.match(source, /className=\{`diff-drawer \$\{bodyShown \? 'open' : 'collapsed'\}`\}\n\s+aria-label="Diff"\n\s+style=\{sized \? \{ height \} : undefined\}\n\s+onKeyDown=\{stepByKey\}\n[\s\S]+?\n    >\n\s+\{sized && \(/);
   assert.match(source, /aria-expanded=\{bodyShown\} disabled=\{worktreeId === null\}/);
   assert.match(source, /\{bodyShown && \(\n\s+<DiffBody/);
   const lines = readFileSync(new URL('../src/renderer/components/DiffFileLines.tsx', import.meta.url), 'utf8');

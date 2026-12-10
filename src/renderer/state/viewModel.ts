@@ -392,6 +392,13 @@ export function sidebarFocusTargets(request: SidebarFocusRequest | null, project
   return [{ kind: 'archived-toggle', projectId: project.id }, ...(ownFolderId === null ? [] : [{ kind: 'worktree' as const, worktreeId: ownFolderId }])];
 }
 
+export function selectionFocusRequest(projects: readonly ProjectView[], selectedWorktreeId: string | null, archivedPaths: readonly string[]): SidebarFocusRequest | null {
+  if (projects.length === 0) return ADD_PROJECT_FOCUS;
+  const selected = projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === selectedWorktreeId);
+  if (selected === undefined) return null;
+  return { worktreeId: selected.worktree.id, archived: isArchivedWorktree(selected.worktree, selected.project.root, archivedPaths) };
+}
+
 export function hasChangedDataDir(entries: readonly DataDirEntry[]): boolean {
   return entries.some((entry) => entry.previous !== undefined && entry.previous !== entry.current);
 }

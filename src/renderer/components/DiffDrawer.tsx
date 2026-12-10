@@ -7,6 +7,7 @@ import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { foldsOf, withFolds, withShownFolds, type SectionFolds, type WorktreeFolds } from '../state/diffFolds.ts';
 import { filterShown, noMatchText, shownFiles } from '../state/diffList.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
+import { leftWithFocus } from '../state/focusLoss.ts';
 import { focusAfterUnlisting, focusOnRowOrDrawer, openFileOnRefresh, rowAfterClose, stepOrigin, type DrawerFocus, type FileStep } from '../state/diffSections.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, neighborId, shownDrawerHeight } from '../state/layout.ts';
 import { KEY_COMMIT_DELAY_MS } from '../state/paneSplitterControl.ts';
@@ -62,6 +63,8 @@ export function steppedFile(files: readonly DiffFile[], current: ListedFile | nu
   const next = neighborId(files.map(listedFileKey), current === null ? null : listedFileKey(current), step);
   return files.find((file) => listedFileKey(file) === next) ?? null;
 }
+
+const DRAWER_BODY = 'drawer-body';
 
 export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, storedHeight, onToggle, chatTakesNote, onAddToChat }: DiffDrawerProps) {
   const [summary, setSummary] = useState<DiffSummary | null>(null);
@@ -277,6 +280,12 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
 
   const bodyShown = open && worktreeId !== null;
   const sized = bodyShown && !folderGone && drawerTakesHeight(summary, listedFilesBefore);
+  const heldBody = useRef<typeof DRAWER_BODY | null>(null);
+  useEffect(() => {
+    if (!leftWithFocus(bodyShown ? [DRAWER_BODY] : [], heldBody.current, document.activeElement === document.body)) return;
+    heldBody.current = null;
+    drawerRef.current?.querySelector<HTMLElement>('.diff-toggle')?.focus();
+  }, [bodyShown]);
   const listedCount = summary?.kind === 'read' ? summary.files.length : 0;
   const filterVisible = sized && filterShown(listedCount);
 
@@ -288,7 +297,19 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   };
 
   return (
-    <section ref={drawerRef} className={`diff-drawer ${bodyShown ? 'open' : 'collapsed'}`} aria-label="Diff" style={sized ? { height } : undefined} onKeyDown={stepByKey}>
+    <section
+      ref={drawerRef}
+      className={`diff-drawer ${bodyShown ? 'open' : 'collapsed'}`}
+      aria-label="Diff"
+      style={sized ? { height } : undefined}
+      onKeyDown={stepByKey}
+      onFocus={() => {
+        heldBody.current = DRAWER_BODY;
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.isConnected) heldBody.current = null;
+      }}
+    >
       {sized && (
         <div
           className="diff-resize"
