@@ -141,6 +141,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- While Settings, a sheet, the palette or a dialog is open, Find…, Toggle Diff, Toggle Side Panel, Show Gate, Show Delivery, Show Artifacts and Focus Input do nothing from the menu, the keyboard or the palette, and the palette does not open when it would list nothing (over every sheet but Settings, where it lists `keel Setup and Updates…`); before, they changed the view behind the open sheet or did nothing visible.
 - A worktree removal refused after `Remove worktree` was pressed (a file changed while the sheet was open) reads the worktree again, so the sheet lists the changed files, and keyboard focus goes to `Close`; before, the sheet named no file and focus was lost.
 - After a worktree is removed, keyboard focus goes to its project's own folder row, and when the removed worktree was the selected one that row is selected; before, focus was lost and the first worktree of the first project was selected.
 - `Cancel` or Escape on the Remove worktree sheet opened from a worktree row that is not selected gives keyboard focus back to the row's button; before, the button was hidden again and focus was lost.

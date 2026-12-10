@@ -316,7 +316,7 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (command === 'new-chat') setNewChatSignal((count) => count + 1);
     else if (command === 'new-shell') setNewShellSignal((count) => count + 1);
     else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
-    else if (command === 'command-palette') setPaletteOpen(true);
+    else if (command === 'command-palette') setPaletteOpen(paletteOpen || paletteList().length > 0);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
     else if (command === 'close-tab') {
       if (activeSessionId !== null) requestCloseTab(activeSessionId);
@@ -520,6 +520,7 @@ export function App({ api }: { api: BinnacleApi }) {
     pluginDirs: pluginDirsSheetOpen,
     credentialHelper: credentialHelperSheetOpen,
   };
+  const paletteList = () => paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, palette: true, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'));
   const dismissKeelSheet = () => {
     setKeelSheetRequested(false);
     void api.dismissKeelSetup();
@@ -733,7 +734,7 @@ export function App({ api }: { api: BinnacleApi }) {
           onDone={closeSheet}
         />
       )}
-      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'))} needingYou={needingYouEntries(projects, needingYou, { ...openOverlays, modalDialog: false })} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
+      {paletteOpen && <CommandPalette entries={paletteList()} needingYou={needingYouEntries(projects, needingYou, { ...openOverlays, modalDialog: false })} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div className="banners" role="status">
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {installFailure !== null && <InstallFailureBanner reason={installFailure} onDismiss={dismissInstallFailure} />}
