@@ -219,7 +219,7 @@ test('the Remove project sheet says the archive marks of its worktrees are forgo
   assert.ok(sheet(0).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay.</p>'));
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes('            .map((session) => session.label)}\n          archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}\n          onRemove={() => void removeProject(sheet.project, ownFolderIdBesideProject(projects, sheet.project.id))}\n'));
-  assert.ok(app.includes('      await api.removeProject(project.id);\n      if (ownFolderBeside !== null) setSidebarFocusRequest({ worktreeId: ownFolderBeside, archived: false });\n'));
+  assert.ok(app.includes('      await api.removeProject(project.id);\n      setSidebarFocusRequest(ownFolderBeside === null ? ADD_PROJECT_FOCUS : { worktreeId: ownFolderBeside, archived: false });\n'));
   assert.ok(app.includes("      {sheet?.kind === 'removeProject' && (\n        <RemoveProjectSheet\n          project={sheet.project}\n"));
 });
 
@@ -245,8 +245,9 @@ test('the removal sheet of a worktree whose folder is gone says so, says the bra
 
 test('the first project added, from the empty window whose Add project button then goes away, takes keyboard focus on its first listed row, unless the narrow window draws the rail, which has no such row; a later one leaves focus on the sidebar button', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes("      const firstListedId = result.project.worktrees[0]?.id ?? null;\n      setSelectedWorktreeId(firstListedId);\n      if (projects.length === 0 && mode !== 'compact' && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });\n    } else if (result.error === 'Cancelled') {\n"));
-  assert.ok(app.includes('  }, [api, projects, mode]);\n\n  const selectWorktree = useCallback(\n'));
+  assert.ok(app.includes("      const firstListedId = result.project.worktrees[0]?.id ?? null;\n      setSelectedWorktreeId(firstListedId);\n      if (projects.length === 0 && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });\n    } else if (result.error === 'Cancelled') {\n"));
+  assert.ok(app.includes('  }, [api, projects]);\n\n  const selectWorktree = useCallback(\n'));
+  assert.ok(app.includes("  useEffect(() => {\n    if (mode === 'compact') setSidebarFocusRequest(null);\n  }, [mode, sidebarFocusRequest]);\n"));
 });
 
 test('while a worktree is being created or removed its sheet cannot be dismissed: Escape is held and Cancel is shown held and does nothing', async () => {

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionState, SessionView, WorktreeOpener, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
+import { gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, type GateRegion } from './state/focusLoss.ts';
 import { needingYouEntries, paletteEntries, sheetCommandsNotReady, type PaletteEntry } from './state/palette.ts';
 import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
@@ -14,7 +15,7 @@ import { ArtifactsPanel } from './components/ArtifactsPanel.tsx';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { DeliveryPanel } from './components/DeliveryPanel.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
-import { panelTabAfterNotice, panelTabRequestedBy, SidePanel, type PanelTab } from './components/PanelTabs.tsx';
+import { panelTabAfterNotice, panelTabId, panelTabRequestedBy, SidePanel, type PanelTab } from './components/PanelTabs.tsx';
 import { withFetchedDelivery, withPushedDelivery, type DeliveriesBySession } from './state/deliveryView.ts';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
 import { SessionArea } from './components/SessionArea.tsx';
@@ -44,7 +45,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, selectedTabAfter, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ownFolderIdBesideProject, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
+import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -249,7 +250,7 @@ export function App({ api }: { api: BinnacleApi }) {
       setProjects((current) => [...current, result.project]);
       const firstListedId = result.project.worktrees[0]?.id ?? null;
       setSelectedWorktreeId(firstListedId);
-      if (projects.length === 0 && mode !== 'compact' && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });
+      if (projects.length === 0 && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });
     } else if (result.error === 'Cancelled') {
       setAddProjectError(null);
     } else {
@@ -257,7 +258,7 @@ export function App({ api }: { api: BinnacleApi }) {
       setAddProjectError(addProjectErrorText(result, existingWorktreeId !== null));
       if (existingWorktreeId !== null) setSelectedWorktreeId(existingWorktreeId);
     }
-  }, [api, projects, mode]);
+  }, [api, projects]);
 
   const selectWorktree = useCallback(
     (worktreeId: string) => {
@@ -269,6 +270,10 @@ export function App({ api }: { api: BinnacleApi }) {
   );
 
   useEffect(() => setGateExpanded(mode === 'full'), [mode]);
+
+  useEffect(() => {
+    if (mode === 'compact') setSidebarFocusRequest(null);
+  }, [mode, sidebarFocusRequest]);
 
   const focusTarget = useCallback((target: NoticeTarget) => {
     if (target.kind === 'keel_setup') return setKeelSheetRequested(true);
@@ -479,7 +484,7 @@ export function App({ api }: { api: BinnacleApi }) {
       setSheet(null);
       setOwnCollapsedRoots((own) => own?.filter((root) => root !== project.root) ?? null);
       await api.removeProject(project.id);
-      if (ownFolderBeside !== null) setSidebarFocusRequest({ worktreeId: ownFolderBeside, archived: false });
+      setSidebarFocusRequest(ownFolderBeside === null ? ADD_PROJECT_FOCUS : { worktreeId: ownFolderBeside, archived: false });
     },
     [api],
   );
@@ -534,6 +539,20 @@ export function App({ api }: { api: BinnacleApi }) {
   const installFailure = updateView?.installFailure ?? null;
   const dismissInstallFailure = () => void api.dismissInstallFailure();
   const gateInColumn = mode === 'full' && gateExpanded;
+  const heldGateRegion = useRef<GateRegion | null>(null);
+  const railToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const drawn = gateRegionsDrawn(gateInColumn, gateExpanded);
+    if (!leftWithFocus(drawn, heldGateRegion.current, document.activeElement === document.body)) return;
+    heldGateRegion.current = null;
+    if (gateFocusAfterLoss(drawn) === 'rail-toggle') railToggle.current?.focus();
+    else document.getElementById(panelTabId(panelTab))?.focus();
+  }, [gateInColumn, gateExpanded, panelTab]);
+  const closeOverlayOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) return;
+    event.preventDefault();
+    setGateExpanded(false);
+  };
   const storedPaneWidths = ownPaneWidths ?? snapshot?.paneWidths ?? DEFAULT_PANE_WIDTHS;
   const resizable: Record<PaneSide, boolean> = { sidebar: mode !== 'compact', gate: gateInColumn };
   const tracks = fitPaneWidths(storedPaneWidths, workspaceWidth, resizable);
@@ -591,8 +610,16 @@ export function App({ api }: { api: BinnacleApi }) {
   );
 
   const closePanel = mode === 'full' ? undefined : () => setGateExpanded(false);
+  const holdFocusIn = (region: GateRegion) => ({
+    onFocus: () => {
+      heldGateRegion.current = region;
+    },
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      if (event.currentTarget.isConnected) heldGateRegion.current = null;
+    },
+  });
   const gatePanel = (
-    <SidePanel active={panelTab} onSelect={setPanelTab} busy={panelTab === 'gate' && (selectedGate?.checking ?? false)}>
+    <SidePanel active={panelTab} onSelect={setPanelTab} busy={panelTab === 'gate' && (selectedGate?.checking ?? false)} {...holdFocusIn(gateInColumn ? 'column-panel' : 'overlay-panel')}>
       {panelTab === 'gate' ? (
         <GatePanel
           worktreeName={selectedWorktree ? shownWorktreeName(selectedWorktree) : null}
@@ -885,9 +912,13 @@ export function App({ api }: { api: BinnacleApi }) {
         {gateInColumn ? (
           gatePanel
         ) : (
-          <GateRail view={selectedGate} keelLessBadge={keelLessBadge} folderGone={goneFolder !== null} expanded={gateExpanded} onToggle={() => setGateExpanded((expanded) => !expanded)} />
+          <GateRail view={selectedGate} keelLessBadge={keelLessBadge} folderGone={goneFolder !== null} expanded={gateExpanded} toggleRef={railToggle} {...holdFocusIn('rail')} onToggle={() => setGateExpanded((expanded) => !expanded)} />
         )}
-        {!gateInColumn && gateExpanded && <div className="gate-overlay">{gatePanel}</div>}
+        {!gateInColumn && gateExpanded && (
+          <div className="gate-overlay" onKeyDown={closeOverlayOnEscape}>
+            {gatePanel}
+          </div>
+        )}
       </div>
     </div>
   );

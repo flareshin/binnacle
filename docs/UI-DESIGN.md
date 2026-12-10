@@ -200,7 +200,7 @@ Rows are grouped by trust tier and use words only:
 
 ### Side panel tabs
 
-The panel has three tabs, `Gate`, `Delivery` and `Artifacts`, in one tab list above the panel body (arrow keys move between them and show the one focused; one tab stop). `⇧⌘G` Toggle Side Panel opens or closes the panel on the tab shown last. View → Show Gate (`⌥⌘1`), Show Delivery (`⌥⌘2`) and Show Artifacts (`⌥⌘3`), also in the command palette, open the panel on that tab, as an overlay below `1100px` as the toggle does; with the panel already open on that tab they leave it open.
+The panel has three tabs, `Gate`, `Delivery` and `Artifacts`, in one tab list above the panel body (arrow keys move between them and show the one focused; one tab stop). `⇧⌘G` Toggle Side Panel opens or closes the panel on the tab shown last. View → Show Gate (`⌥⌘1`), Show Delivery (`⌥⌘2`) and Show Artifacts (`⌥⌘3`), also in the command palette, open the panel on that tab, as an overlay below `1100px` as the toggle does; with the panel already open on that tab they leave it open. Keyboard focus follows the panel: when it closes with focus inside it (the toggle, `Close`, or the window narrowed below `1100px`), focus goes to the rail's toggle; when the rail's toggle opens it into its own column, focus goes to the shown tab. `Escape` with focus inside the overlay closes it, after a file view has gone Back, a Larger view has closed, or a filter field has given up its text.
 
 ### Artifacts tab
 

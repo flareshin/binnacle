@@ -60,7 +60,7 @@ export function Sidebar(props: SidebarProps) {
     <aside className="sidebar" aria-label="Projects">
       <div className="sidebar-header">
         <span>PROJECTS</span>
-        <button type="button" className="icon-btn" {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
+        <button type="button" className="icon-btn" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'add-project' }), element)} {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
           +
         </button>
       </div>
@@ -204,7 +204,7 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
   return (
     <div className="project-group">
       <div className={`project-row ${heldSelection !== null ? 'holds-selection' : ''}`} {...describedTip(project.root)}>
-        <button type="button" className="project-toggle" aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} onClick={onToggle}>
+        <button type="button" className="project-toggle" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'project-toggle', projectId: project.id }), element)} aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} onClick={onToggle}>
           <span className="project-chevron" aria-hidden="true">
             {collapsed ? '▸' : '▾'}
           </span>

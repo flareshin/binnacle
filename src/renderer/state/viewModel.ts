@@ -365,24 +365,29 @@ function tabsKeyOf(sessions: readonly SessionView[], worktreeId: string): string
   return sessions.filter((session) => session.worktreeId === worktreeId).map((session) => session.id).join('\n');
 }
 
-export interface SidebarFocusRequest {
-  worktreeId: string;
-  archived: boolean;
-}
+export const ADD_PROJECT_FOCUS = 'add-project';
 
-export type SidebarFocusTarget = { kind: 'archived-toggle'; projectId: string } | { kind: 'worktree'; worktreeId: string };
+export type SidebarFocusRequest = { worktreeId: string; archived: boolean } | typeof ADD_PROJECT_FOCUS;
+
+export type SidebarFocusTarget =
+  | { kind: 'archived-toggle'; projectId: string }
+  | { kind: 'project-toggle'; projectId: string }
+  | { kind: 'worktree'; worktreeId: string }
+  | { kind: 'add-project' };
 
 export function sidebarFocusKey(target: SidebarFocusTarget): string {
-  return target.kind === 'archived-toggle' ? `archived-toggle:${target.projectId}` : `worktree:${target.worktreeId}`;
+  if (target.kind === 'add-project') return target.kind;
+  return target.kind === 'worktree' ? `worktree:${target.worktreeId}` : `${target.kind}:${target.projectId}`;
 }
 
 export function sidebarFocusTargets(request: SidebarFocusRequest | null, projects: readonly ProjectView[], archivedPaths: readonly string[]): SidebarFocusTarget[] | null {
   if (request === null) return null;
+  if (request === ADD_PROJECT_FOCUS) return [{ kind: 'add-project' }];
   const owned = projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === request.worktreeId);
   if (owned === undefined) return null;
   const { project, worktree } = owned;
   if (isArchivedWorktree(worktree, project.root, archivedPaths) !== request.archived) return null;
-  if (!request.archived) return [{ kind: 'worktree', worktreeId: worktree.id }];
+  if (!request.archived) return [{ kind: 'worktree', worktreeId: worktree.id }, { kind: 'project-toggle', projectId: project.id }];
   const ownFolderId = ownFolderIdOfProjectWith(projects, worktree.id);
   return [{ kind: 'archived-toggle', projectId: project.id }, ...(ownFolderId === null ? [] : [{ kind: 'worktree' as const, worktreeId: ownFolderId }])];
 }

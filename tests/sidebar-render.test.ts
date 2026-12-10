@@ -713,13 +713,27 @@ test('after Archive the focus goes to the project\'s archived Show button, then 
   const projects = [ARCHIVE_PROJECT];
   assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w3', archived: true }, projects, ['/repo-old', '/repo-live']), [{ kind: 'archived-toggle', projectId: 'p1' }, { kind: 'worktree', worktreeId: 'w1' }]);
   assert.equal(sidebarFocusTargets({ worktreeId: 'w3', archived: true }, projects, ['/repo-old']), null);
-  assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w2', archived: false }, projects, ['/repo-older']), [{ kind: 'worktree', worktreeId: 'w2' }]);
+  assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w2', archived: false }, projects, ['/repo-older']), [{ kind: 'worktree', worktreeId: 'w2' }, { kind: 'project-toggle', projectId: 'p1' }]);
   assert.equal(sidebarFocusTargets({ worktreeId: 'w2', archived: false }, projects, ['/repo-old']), null);
   assert.equal(sidebarFocusTargets({ worktreeId: 'gone', archived: false }, projects, []), null);
   assert.equal(sidebarFocusTargets(null, projects, []), null);
   const { sidebarFocusKey } = await import('../src/renderer/state/viewModel.ts');
   assert.equal(sidebarFocusKey({ kind: 'archived-toggle', projectId: 'p1' }), 'archived-toggle:p1');
   assert.equal(sidebarFocusKey({ kind: 'worktree', worktreeId: 'w2' }), 'worktree:w2');
+});
+
+test('a focus request for a row its collapsed project does not draw goes to that project\'s toggle, and the request made when the last project leaves goes to the sidebar\'s Add project button', async () => {
+  const { ADD_PROJECT_FOCUS, sidebarFocusKey, sidebarFocusTargets } = await import('../src/renderer/state/viewModel.ts');
+  assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w1', archived: false }, [ARCHIVE_PROJECT], []), [{ kind: 'worktree', worktreeId: 'w1' }, { kind: 'project-toggle', projectId: 'p1' }]);
+  assert.deepEqual(sidebarFocusTargets(ADD_PROJECT_FOCUS, [], []), [{ kind: 'add-project' }]);
+  assert.equal(sidebarFocusKey({ kind: 'project-toggle', projectId: 'p1' }), 'project-toggle:p1');
+  assert.equal(sidebarFocusKey({ kind: 'add-project' }), 'add-project');
+  const sidebar = readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
+  assert.ok(sidebar.includes(`className="project-toggle" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'project-toggle', projectId: project.id }), element)}`));
+  assert.ok(sidebar.includes(`className="icon-btn" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'add-project' }), element)} {...tip('Add project')}`));
+  const html = renderArchive({ collapsedRoots: [ARCHIVE_PROJECT.root] });
+  assert.match(html, /class="project-toggle" aria-expanded="false"/);
+  assert.doesNotMatch(html, /class="worktree-row/);
 });
 
 test('the sidebar finds the focus target through refs on the archived toggle and the worktree row, and App asks for it only after a successful archive or unarchive', () => {

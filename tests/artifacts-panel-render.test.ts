@@ -6,10 +6,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArtifactContent, ArtifactList, ArtifactMeta } from '../src/shared/artifacts.ts';
 import { markdownNestsTooDeep } from '../src/renderer/chat/markdown.ts';
 import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
-import { filterFindingFile, filterOf, folderAndStem, LatestRequest, leftListWithFocus, listFilterFor, modifiedText, nameParts, sizeText, withFilter } from '../src/renderer/state/artifactsView.ts';
+import { filterFindingFile, filterOf, folderAndStem, LatestRequest, listFilterFor, modifiedText, nameParts, sizeText, withFilter } from '../src/renderer/state/artifactsView.ts';
 import { MAX_ARTIFACT_FILTER_CHARS } from '../src/shared/artifacts.ts';
 import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
+import { leftWithFocus } from '../src/renderer/state/focusLoss.ts';
 
 type Component = FunctionComponent<Record<string, unknown>>;
 const { ArtifactsView } = await importTsx<{ ArtifactsView: Component }>('src/renderer/components/ArtifactsPanel.tsx');
@@ -312,13 +313,13 @@ test('in a narrow row the folders give way before the file name: the folder part
 });
 
 test('a row whose file leaves the list while it holds keyboard focus hands focus to the first row, or to Refresh when none is left, instead of the page body', () => {
-  assert.equal(leftListWithFocus(['a.md', 'b.md'], 'gone.md', true), true);
-  assert.equal(leftListWithFocus([], 'gone.md', true), true);
-  assert.equal(leftListWithFocus(['a.md', 'b.md'], 'a.md', true), false);
-  assert.equal(leftListWithFocus(['a.md'], 'gone.md', false), false);
-  assert.equal(leftListWithFocus(['a.md'], null, true), false);
+  assert.equal(leftWithFocus(['a.md', 'b.md'], 'gone.md', true), true);
+  assert.equal(leftWithFocus([], 'gone.md', true), true);
+  assert.equal(leftWithFocus(['a.md', 'b.md'], 'a.md', true), false);
+  assert.equal(leftWithFocus(['a.md'], 'gone.md', false), false);
+  assert.equal(leftWithFocus(['a.md'], null, true), false);
   const panel = readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8');
-  assert.ok(panel.includes("    if (list?.kind !== 'read') return;\n    const listed = list.items.map((item) => item.name);\n    if (!leftListWithFocus(listed, heldRow.current, document.activeElement === document.body)) return;\n    heldRow.current = null;\n    focusRowOrRefresh(null);\n  }, [list, focusRowOrRefresh]);\n"));
+  assert.ok(panel.includes("    if (list?.kind !== 'read') return;\n    const listed = list.items.map((item) => item.name);\n    if (!leftWithFocus(listed, heldRow.current, document.activeElement === document.body)) return;\n    heldRow.current = null;\n    focusRowOrRefresh(null);\n  }, [list, focusRowOrRefresh]);\n"));
   assert.ok(panel.includes('                onFocus={() => {\n                  heldRow.current = item.name;\n                  setStopName(item.name);\n                }}\n                onBlur={(event) => {\n                  if (event.currentTarget.isConnected) heldRow.current = null;\n                }}\n'));
   assert.ok(panel.includes('      onFocus={onFocus}\n      onBlur={onBlur}\n'));
 });

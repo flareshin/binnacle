@@ -131,7 +131,7 @@ test('the side panel tabs keep one tab stop and point the selected tab at the sh
 
 test('the tablist is drawn once outside the switched panel body, so the focused tab button survives an arrow press', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /<SidePanel active=\{panelTab\} onSelect=\{setPanelTab\} busy=\{panelTab === 'gate' && \(selectedGate\?\.checking \?\? false\)\}>\n\s+\{panelTab === 'gate' \? \(\n\s+<GatePanel/);
+  assert.match(app, /<SidePanel active=\{panelTab\} onSelect=\{setPanelTab\} busy=\{panelTab === 'gate' && \(selectedGate\?\.checking \?\? false\)\} \{\.\.\.holdFocusIn\(gateInColumn \? 'column-panel' : 'overlay-panel'\)\}>\n\s+\{panelTab === 'gate' \? \(\n\s+<GatePanel/);
   assert.doesNotMatch(app, /tabs=\{panelTabs\}/);
 });
 

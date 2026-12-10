@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { FocusEventHandler, ReactNode } from 'react';
 import type { MenuCommand } from '../../shared/menu.ts';
 import type { NoticeTarget } from '../../shared/notice.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
@@ -28,12 +28,14 @@ interface SidePanelProps {
   active: PanelTab;
   onSelect: (tab: PanelTab) => void;
   busy: boolean;
+  onFocus?: FocusEventHandler<HTMLElement>;
+  onBlur?: FocusEventHandler<HTMLElement>;
   children: ReactNode;
 }
 
-export function SidePanel({ active, onSelect, busy, children }: SidePanelProps) {
+export function SidePanel({ active, onSelect, busy, onFocus, onBlur, children }: SidePanelProps) {
   return (
-    <aside className="gate-panel" aria-label={TAB_LABELS[active]}>
+    <aside className="gate-panel" aria-label={TAB_LABELS[active]} onFocus={onFocus} onBlur={onBlur}>
       <PanelTabs active={active} onSelect={onSelect} />
       <div className="side-panel-body" role="tabpanel" id={SIDE_PANEL_ID} aria-labelledby={panelTabId(active)} aria-busy={busy}>
         {children}

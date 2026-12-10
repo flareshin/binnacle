@@ -12,7 +12,6 @@ import {
   ARTIFACTS_LISTED_TEXT,
   folderAndStem,
   LatestRequest,
-  leftListWithFocus,
   listFilterFor,
   matchingFilesText,
   modifiedTip,
@@ -28,6 +27,7 @@ import {
   type RequestTicket,
 } from '../state/artifactsView.ts';
 import { useArtifactRendering, type ArtifactRenderingView } from '../state/artifactRendering.ts';
+import { leftWithFocus } from '../state/focusLoss.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 import { LargerPictureDialog, RenderedArtifact } from './ArtifactPicture.tsx';
 import { tip } from './Tooltip.tsx';
@@ -256,7 +256,7 @@ function ArtifactListView({ list, filter, onFilter, now, focusName, onOpen, onRe
   useEffect(() => {
     if (list?.kind !== 'read') return;
     const listed = list.items.map((item) => item.name);
-    if (!leftListWithFocus(listed, heldRow.current, document.activeElement === document.body)) return;
+    if (!leftWithFocus(listed, heldRow.current, document.activeElement === document.body)) return;
     heldRow.current = null;
     focusRowOrRefresh(null);
   }, [list, focusRowOrRefresh]);
