@@ -1,4 +1,4 @@
-import { DIFF_LINE_CAP, listedFileChanged, listedFileKey, type DiffFile, type DiffSummary, type FileDiff } from '../../shared/diff.ts';
+import { DIFF_LINE_CAP, listedFileChanged, listedFileKey, type DiffFile, type DiffSummary, type FileDiff, type ListedFile } from '../../shared/diff.ts';
 import { DIFF_CONCURRENT_READS } from './diffReads.ts';
 
 export type FileStep = 1 | -1;
@@ -29,6 +29,11 @@ export function openFileOnRefresh(open: OpenBody, previous: DiffSummary | null, 
   const sameBase = previous?.base === read.base;
   if (open.diff !== null && sameBase && !listedFileChanged(listedFile(previous, open.key), listed)) return 'keep';
   return 'read';
+}
+
+export function rowAfterUnlisting(files: readonly DiffFile[], focused: ListedFile | null): DiffFile | null {
+  if (focused === null || files.some((file) => listedFileKey(file) === listedFileKey(focused))) return null;
+  return rowAfterClose(files, focused.path);
 }
 
 export function rowAfterClose(files: readonly DiffFile[], closedPath: string): DiffFile | null {

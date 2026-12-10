@@ -141,6 +141,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A diff row that holds keyboard focus without being open keeps it when a refresh lists its file as a different entry (an untracked file that was staged, a file that left the list): focus goes to the row now shown for the same path, else to the first row shown; before, focus was lost.
 - A sheet or Settings closed by one of its own buttons (`Cancel`, `Close`, `Create`, `Remove`) gives keyboard focus back to the control that opened it when that control is still there, as Escape already did; before, focus was lost.
 - With no diff file open, `[` and `]` step from the row that holds keyboard focus instead of starting again at the first or last file.
 - When an open diff row closes on refresh because its entry is listed no more, keyboard focus that was in the row goes to the row now listed for the same path, or to the first row; before, focus was lost and `[` and `]` did nothing until the drawer was clicked.

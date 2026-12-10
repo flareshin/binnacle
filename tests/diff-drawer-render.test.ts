@@ -247,6 +247,14 @@ test('when an open row closes because its entry is listed no more, focus that wa
   assert.equal(rowAfterClose([first, staged], 'kept.txt'), staged);
   assert.equal(rowAfterClose([first, staged], 'gone.txt'), first);
   assert.equal(rowAfterClose([], 'gone.txt'), null);
+  const { rowAfterUnlisting } = await import('../src/renderer/state/diffSections.ts');
+  assert.equal(rowAfterUnlisting([first, staged], null), null, 'no row held focus');
+  assert.equal(rowAfterUnlisting([first, staged], { path: staged.path, change: staged.change }), null, 'the focused row is still listed and keeps focus by itself');
+  assert.equal(rowAfterUnlisting([first, staged], { path: 'kept.txt', change: 'untracked' }), staged, 'the focused untracked row was staged: the row now shown for its path');
+  assert.equal(rowAfterUnlisting([first, staged], { path: 'gone.txt', change: 'untracked' }), first);
+  assert.equal(rowAfterUnlisting([], { path: 'gone.txt', change: 'untracked' }), null);
+  assert.ok(SOURCE.includes("    const focusedRow = previous?.kind === 'read' ? (previous.files.find((file) => rowRefs.current.get(listedFileKey(file)) === document.activeElement) ?? null) : null;\n"));
+  assert.ok(SOURCE.includes("    if (current === null) {\n      const row = read.kind === 'read' ? rowAfterUnlisting(shownFiles(read.files, queryRef.current), focusedRow) : null;\n      if (row !== null) setFocusRequest({ key: listedFileKey(row) });\n      return;\n    }\n"));
   const { shownFiles } = await import('../src/renderer/state/diffList.ts');
   const many = [first, ...Array.from({ length: 12 }, (_, index) => listedFile(`b${index}.txt`))];
   assert.equal(rowAfterClose(shownFiles(many, 'b'), 'gone.txt'), many[1], 'the first row the filter shows, not the first listed');
