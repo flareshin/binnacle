@@ -81,6 +81,13 @@ export function createdSessionToFocus(createdId: string | null, activeSessionId:
   return createdId !== null && createdId === activeSessionId && renderedIds.includes(createdId);
 }
 
+export type ClosedTabFocus = 'pending' | 'content' | 'none';
+
+export function closedTabFocus(closedId: string, activeSessionId: string | null, openIds: readonly string[]): ClosedTabFocus {
+  if (openIds.includes(closedId) || activeSessionId === closedId) return 'pending';
+  return openIds.some((id) => id === activeSessionId) ? 'content' : 'none';
+}
+
 export function sessionTabId(sessionId: string): string {
   return `session-tab-${sessionId}`;
 }

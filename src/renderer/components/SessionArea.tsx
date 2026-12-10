@@ -75,7 +75,7 @@ export function SessionArea(props: SessionAreaProps) {
   const createFromShortcut = useEffectEvent((kind: SessionKind) => {
     if (!worktreeSelected) return;
     if (refusal === null) {
-      create(kind);
+      create(kind, FOCUS_CREATED);
       return;
     }
     const note = shortcutRefusalNote(running, props.sessionCap, props.goneFolder !== null);

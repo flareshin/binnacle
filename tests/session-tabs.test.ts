@@ -135,8 +135,8 @@ test('the tablist is drawn once outside the switched panel body, so the focused 
   assert.doesNotMatch(app, /tabs=\{panelTabs\}/);
 });
 
-test('the shortcut signals create a session through an effect event, not a ref written during render', () => {
+test('the shortcut signals create a session through an effect event, not a ref written during render, and the session they create takes keyboard focus', () => {
   const source = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
-  assert.match(source, /const createFromShortcut = useEffectEvent\(\(kind: SessionKind\) => \{\n\s+if \(!worktreeSelected\) return;\n\s+if \(refusal === null\) \{\n\s+create\(kind\);\n\s+return;\n\s+\}\n\s+const note = shortcutRefusalNote\(running, props\.sessionCap, props\.goneFolder !== null\);\n\s+if \(note !== null\) props\.onStartRefused\(note\);\n\s+\}\);/);
+  assert.match(source, /const createFromShortcut = useEffectEvent\(\(kind: SessionKind\) => \{\n\s+if \(!worktreeSelected\) return;\n\s+if \(refusal === null\) \{\n\s+create\(kind, FOCUS_CREATED\);\n\s+return;\n\s+\}\n\s+const note = shortcutRefusalNote\(running, props\.sessionCap, props\.goneFolder !== null\);\n\s+if \(note !== null\) props\.onStartRefused\(note\);\n\s+\}\);/);
   assert.doesNotMatch(source, /\.current = /);
 });

@@ -44,7 +44,7 @@ import { paneWidthActions } from './state/paneWidthActions.ts';
 import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsView.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
-import { createdSessionToFocus, selectedTabAfter, withoutSession, type TerminalSize } from './state/sessionList.ts';
+import { closedTabFocus, createdSessionToFocus, selectedTabAfter, sessionPanelId, withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
@@ -57,7 +57,7 @@ type OpenSheet =
   | { kind: 'removeWorktree'; worktree: WorktreeView }
   | { kind: 'pastChats'; worktree: WorktreeView }
   | { kind: 'removeProject'; project: ProjectView }
-  | { kind: 'closeTab'; session: SessionView; reason: CloseTabReason };
+  | { kind: 'closeTab'; session: SessionView; reason: CloseTabReason; fromContent: boolean };
 
 export function App({ api }: { api: BinnacleApi }) {
   const router = useMemo(() => new TerminalOutputRouter(), []);
@@ -86,6 +86,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [newSessionSignal, setNewSessionSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
   const [focusCreated, setFocusCreated] = useState<string | null>(null);
+  const [closedFromContent, setClosedFromContent] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState<DraftNote | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [newShellSignal, setNewShellSignal] = useState(0);
@@ -271,10 +272,6 @@ export function App({ api }: { api: BinnacleApi }) {
 
   useEffect(() => setGateExpanded(mode === 'full'), [mode]);
 
-  useEffect(() => {
-    if (mode === 'compact') setSidebarFocusRequest(null);
-  }, [mode, sidebarFocusRequest]);
-
   const focusTarget = useCallback((target: NoticeTarget) => {
     if (target.kind === 'keel_setup') return setKeelSheetRequested(true);
     setAddProjectError(null);
@@ -427,6 +424,14 @@ export function App({ api }: { api: BinnacleApi }) {
     setFocusSignal((count) => count + 1);
   }, [focusCreated, activeSessionId, sessions]);
 
+  useEffect(() => {
+    if (closedFromContent === null) return;
+    const focus = closedTabFocus(closedFromContent, activeSessionId, sessions.map((session) => session.id));
+    if (focus === 'pending') return;
+    setClosedFromContent(null);
+    if (focus === 'content') setFocusSignal((count) => count + 1);
+  }, [closedFromContent, activeSessionId, sessions]);
+
   const resumeSession = useCallback(
     async (sessionId: string, size: TerminalSize) => {
       const refusedAtCap = capRefusal(runningSessions, sessionCap);
@@ -467,17 +472,22 @@ export function App({ api }: { api: BinnacleApi }) {
   );
 
   const closeSession = useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, fromContent = false) => {
+      if (fromContent) setClosedFromContent(sessionId);
       forgetSession(sessionId);
       await api.closeSession(sessionId, true);
     },
     [api, forgetSession],
   );
 
-  const closeUnlessHeld = async (session: SessionView) => {
+  const closeUnlessHeld = async (session: SessionView, fromContent: boolean) => {
     const closeAnswer = await api.closeSession(session.id, false);
-    if (closeAnswer.closed) forgetSession(session.id);
-    else if (sessionsNow.current.some((open) => open.id === session.id)) setSheet((shown) => shown ?? { kind: 'closeTab', session, reason: closeAnswer.hold });
+    if (!closeAnswer.closed) {
+      if (sessionsNow.current.some((open) => open.id === session.id)) setSheet((shown) => shown ?? { kind: 'closeTab', session, reason: closeAnswer.hold, fromContent });
+      return;
+    }
+    if (fromContent) setClosedFromContent(session.id);
+    forgetSession(session.id);
   };
 
   const startAgainAfterRefusal = useCallback(
@@ -491,10 +501,11 @@ export function App({ api }: { api: BinnacleApi }) {
   const requestCloseTab = (sessionId: string) => {
     const session = sessions.find((candidate) => candidate.id === sessionId);
     if (!session) return;
+    const fromContent = document.getElementById(sessionPanelId(session.id))?.contains(document.activeElement) ?? false;
     const warning = closeTabWarning(session.state, chatItems[session.id] ?? []);
-    if (warning !== null) setSheet({ kind: 'closeTab', session, reason: warning });
-    else if (session.kind === 'shell') void closeUnlessHeld(session);
-    else void closeSession(session.id);
+    if (warning !== null) setSheet({ kind: 'closeTab', session, reason: warning, fromContent });
+    else if (session.kind === 'shell') void closeUnlessHeld(session, fromContent);
+    else void closeSession(session.id, fromContent);
   };
 
   const removeProject = useCallback(
@@ -547,6 +558,7 @@ export function App({ api }: { api: BinnacleApi }) {
     pluginDirs: pluginDirsSheetOpen,
     credentialHelper: credentialHelperSheetOpen,
   };
+  const clearSidebarFocusRequest = useCallback(() => setSidebarFocusRequest(null), []);
   const sheetShown = Object.values(openOverlays).some(Boolean);
   const sheetWasShown = useRef(sheetShown);
   const focusSelectedRow = useEffectEvent(() => setSidebarFocusRequest((pending) => pending ?? selectionFocusRequest(projects, selectedWorktreeId, archivedPaths)));
@@ -801,7 +813,7 @@ export function App({ api }: { api: BinnacleApi }) {
           reason={sheet.reason}
           onClose={() => {
             setSheet(null);
-            void closeSession(sheet.session.id);
+            void closeSession(sheet.session.id, sheet.fromContent);
           }}
           onDone={closeSheet}
         />
@@ -863,6 +875,8 @@ export function App({ api }: { api: BinnacleApi }) {
             selectedWorktreeId={selectedWorktreeId}
             collapsedRoots={collapsedRoots}
             archivedPaths={archivedPaths}
+            focusRequest={sidebarFocusRequest}
+            onFocused={clearSidebarFocusRequest}
             onSelectWorktree={selectWorktree}
             onToggleProject={toggleProject}
             onAddProject={() => void addProject()}
@@ -879,7 +893,7 @@ export function App({ api }: { api: BinnacleApi }) {
             archivedShownProjectIds={archivedShownProjectIds}
             archiveError={shownArchiveError(archiveError, sessions)}
             focusRequest={sidebarFocusRequest}
-            onFocused={() => setSidebarFocusRequest(null)}
+            onFocused={clearSidebarFocusRequest}
             addProjectError={addProjectError}
             gates={gatesByWorktree}
             keelLessBadge={keelLessBadge}

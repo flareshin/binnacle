@@ -39,6 +39,7 @@ test('a shell whose terminal foreground group is its own is idle; another group 
 
 test('the running command is named by the group leader while it lives, else by the member with the lowest pid; nothing readable leaves it unnamed', async () => {
   assert.deepEqual(await nameRead('  613 cat\n  612 /bin/sleep\n'), { kind: 'running', name: 'sleep' });
+  assert.deepEqual(await nameRead('  600 cat\n  612 /bin/sleep\n'), { kind: 'running', name: 'sleep' });
   assert.deepEqual(await nameRead('  700 /usr/bin/less\n  613 /bin/sleep\n'), { kind: 'running', name: 'sleep' });
   assert.deepEqual(await nameRead('99999 tail\n    7 /usr/bin/less\n'), { kind: 'running', name: 'less' });
   assert.deepEqual(await nameRead('  612 -zsh\n'), { kind: 'running', name: 'zsh' });

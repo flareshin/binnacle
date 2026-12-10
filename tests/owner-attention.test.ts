@@ -52,8 +52,8 @@ test('the tab close button and Close Tab both go through the one close request i
   const app = readFileSync(path.join(import.meta.dirname, '../src/renderer/App.tsx'), 'utf8');
   assert.match(app, /onCloseSession=\{requestCloseTab\}/);
   assert.ok(app.includes("    else if (command === 'close-tab') {\n      const target = closeTabTarget(gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel'), activeSessionId);\n      if (target === 'overlay-panel') setGateExpanded(false);\n      else if (target === 'tab' && activeSessionId !== null) requestCloseTab(activeSessionId);\n    }"));
-  assert.ok(app.includes("    const warning = closeTabWarning(session.state, chatItems[session.id] ?? []);\n    if (warning !== null) setSheet({ kind: 'closeTab', session, reason: warning });\n    else if (session.kind === 'shell') void closeUnlessHeld(session);\n    else void closeSession(session.id);\n"));
-  assert.ok(app.includes("    const closeAnswer = await api.closeSession(session.id, false);\n    if (closeAnswer.closed) forgetSession(session.id);\n    else if (sessionsNow.current.some((open) => open.id === session.id)) setSheet((shown) => shown ?? { kind: 'closeTab', session, reason: closeAnswer.hold });\n"));
+  assert.ok(app.includes("    const fromContent = document.getElementById(sessionPanelId(session.id))?.contains(document.activeElement) ?? false;\n    const warning = closeTabWarning(session.state, chatItems[session.id] ?? []);\n    if (warning !== null) setSheet({ kind: 'closeTab', session, reason: warning, fromContent });\n    else if (session.kind === 'shell') void closeUnlessHeld(session, fromContent);\n    else void closeSession(session.id, fromContent);\n"));
+  assert.ok(app.includes("    const closeAnswer = await api.closeSession(session.id, false);\n    if (!closeAnswer.closed) {\n      if (sessionsNow.current.some((open) => open.id === session.id)) setSheet((shown) => shown ?? { kind: 'closeTab', session, reason: closeAnswer.hold, fromContent });\n      return;\n    }\n    if (fromContent) setClosedFromContent(session.id);\n    forgetSession(session.id);\n"));
   const main = readFileSync(path.join(import.meta.dirname, '../src/main/index.ts'), 'utf8');
   assert.ok(main.includes("import { listProcessMemory, osProcessControl, readForeground } from './processControl.ts';"));
   assert.ok(main.includes('    {\n      spawnPty: spawnNodePty,\n      killTree,\n      readForeground,\n'));
@@ -62,7 +62,7 @@ test('the tab close button and Close Tab both go through the one close request i
   const startup = readFileSync(path.join(import.meta.dirname, '../src/main/startup.ts'), 'utf8');
   assert.ok(startup.includes('    closeSession: async (sessionId, confirmed) => (await ready()).controller.closeSession(sessionId, confirmed),\n'));
   assert.ok(app.includes("      forgetSession(sessionId);\n      await api.closeSession(sessionId, true);\n"));
-  assert.ok(app.includes("      {sheet?.kind === 'closeTab' && (\n        <CloseTabSheet\n          session={sheet.session}\n          reason={sheet.reason}\n          onClose={() => {\n            setSheet(null);\n            void closeSession(sheet.session.id);\n          }}\n          onDone={closeSheet}\n        />\n      )}\n"));
+  assert.ok(app.includes("      {sheet?.kind === 'closeTab' && (\n        <CloseTabSheet\n          session={sheet.session}\n          reason={sheet.reason}\n          onClose={() => {\n            setSheet(null);\n            void closeSession(sheet.session.id, sheet.fromContent);\n          }}\n          onDone={closeSheet}\n        />\n      )}\n"));
 });
 
 test('the close sheet says why it asks and that closing stops the session', () => {

@@ -392,6 +392,22 @@ export function sidebarFocusTargets(request: SidebarFocusRequest | null, project
   return [{ kind: 'archived-toggle', projectId: project.id }, ...(ownFolderId === null ? [] : [{ kind: 'worktree' as const, worktreeId: ownFolderId }])];
 }
 
+export function railFocusKeys(request: SidebarFocusRequest | null, projects: readonly ProjectView[], archivedPaths: readonly string[]): string[] | null {
+  if (request === null) return null;
+  const addProject = sidebarFocusKey({ kind: 'add-project' });
+  if (request === ADD_PROJECT_FOCUS) return [addProject];
+  const sidebarKeys = (sidebarFocusTargets(request, projects, archivedPaths) ?? []).map(sidebarFocusKey);
+  return [...new Set([sidebarFocusKey({ kind: 'worktree', worktreeId: request.worktreeId }), ...sidebarKeys, addProject])];
+}
+
+export function firstKeyedElement<Keyed extends { dataset: { focusKey?: string } }>(keys: readonly string[], elements: readonly Keyed[]): Keyed | null {
+  for (const key of keys) {
+    const keyed = elements.find((element) => element.dataset.focusKey === key);
+    if (keyed !== undefined) return keyed;
+  }
+  return null;
+}
+
 export function selectionFocusRequest(projects: readonly ProjectView[], selectedWorktreeId: string | null, archivedPaths: readonly string[]): SidebarFocusRequest | null {
   if (projects.length === 0) return ADD_PROJECT_FOCUS;
   const selected = projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === selectedWorktreeId);

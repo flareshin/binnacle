@@ -145,6 +145,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Keyboard focus no longer falls to the window in three places. A tab closed with focus inside its terminal or chat (`⌘W`, also through the Close tab sheet) hands focus to the content of the tab selected next; closed by its close button, focus goes to that tab as before. A session started by `⌘T`, `⇧⌘T`, `⌥⌘T` or the command palette takes focus, as one started from the empty session area's buttons already did. A sheet closed while the narrow window draws the rail puts focus on the selected worktree's row in the rail (or the requested row, its project's toggle, or Add project); before, a focus request was dropped there.
+
 - In the Artifacts list a long path gives up its folders before its file name: the folder part shrinks to an ellipsis first; before, the folders kept their room and the file name was cut to its last characters.
 - A file that leaves the Artifacts list while its row holds keyboard focus hands focus to the first row, or to Refresh when the list is empty; before, focus was lost.
 - The tip of an Artifacts row shows the path and the modified time on two lines; before, they ran together as one sentence. The tips of a Gate commit row, a sidebar worktree row and a composer menu option, whose texts carry a line break too, show two lines as well.

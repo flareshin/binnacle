@@ -246,11 +246,13 @@ test('the removal sheet of a worktree whose folder is gone says so, says the bra
   assert.deepEqual(buttons({ ok: false, error: 'Could not read the worktree status' }), ['Close']);
 });
 
-test('the first project added, from the empty window whose Add project button then goes away, takes keyboard focus on its first listed row, unless the narrow window draws the rail, which has no such row; a later one leaves focus on the sidebar button', () => {
+test('the first project added, from the empty window whose Add project button then goes away, takes keyboard focus on its first listed row, in the sidebar or in the rail the narrow window draws; a later one leaves focus on the sidebar button', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes("      const firstListedId = result.project.worktrees[0]?.id ?? null;\n      setSelectedWorktreeId(firstListedId);\n      if (projects.length === 0 && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });\n    } else if (result.error === 'Cancelled') {\n"));
   assert.ok(app.includes('  }, [api, projects]);\n\n  const selectWorktree = useCallback(\n'));
-  assert.ok(app.includes("  useEffect(() => {\n    if (mode === 'compact') setSidebarFocusRequest(null);\n  }, [mode, sidebarFocusRequest]);\n"));
+  assert.doesNotMatch(app, /mode === 'compact'\) setSidebarFocusRequest/);
+  assert.ok(app.includes('            archivedPaths={archivedPaths}\n            focusRequest={sidebarFocusRequest}\n            onFocused={clearSidebarFocusRequest}\n            onSelectWorktree={selectWorktree}\n            onToggleProject={toggleProject}\n            onAddProject={() => void addProject()}\n          />\n        ) : (\n          <Sidebar\n'));
+  assert.equal(app.split('            focusRequest={sidebarFocusRequest}\n            onFocused={clearSidebarFocusRequest}\n').length, 3);
 });
 
 test('the removal sheet lists git-ignored files with a box to tick, holds Remove worktree until it is ticked, and shows nothing of it when there are none or changed files block the removal', async () => {

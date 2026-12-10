@@ -216,13 +216,13 @@ test('the rail groups worktrees under a short project marker named by its tip, w
 
   const expanded = rail([]);
   assert.equal(expanded.match(/<li class="rail-project">/g)?.length, 2);
-  assert.match(expanded, /<li class="rail-project"><button type="button" class="rail-project-toggle " aria-expanded="true" aria-label="binnacle" data-tip="binnacle"><span class="rail-project-marker" aria-hidden="true">▾bi<\/span><\/button><ul class="rail-worktrees">/);
+  assert.match(expanded, /<li class="rail-project"><button type="button" class="rail-project-toggle " data-focus-key="project-toggle:[^"]+" aria-expanded="true" aria-label="binnacle" data-tip="binnacle"><span class="rail-project-marker" aria-hidden="true">▾bi<\/span><\/button><ul class="rail-worktrees">/);
   assert.match(expanded, /aria-label="docs-site" data-tip="docs-site"><span class="rail-project-marker" aria-hidden="true">▾do<\/span>/);
   assert.equal(expanded.match(/class="rail-row/g)?.length, 4);
 
   const collapsed = rail(['/docs']);
   assert.equal(collapsed.match(/class="rail-row/g)?.length, 2);
-  assert.match(collapsed, /<button type="button" class="rail-project-toggle selected" aria-expanded="false" aria-label="docs-site, a worktree in this project waits for your input, holds the selected worktree nav" data-tip="docs-site"><span class="rail-project-marker" aria-hidden="true">▸do<\/span><span class="row-marks"><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><\/button><\/li>/);
+  assert.match(collapsed, /<button type="button" class="rail-project-toggle selected" data-focus-key="project-toggle:[^"]+" aria-expanded="false" aria-label="docs-site, a worktree in this project waits for your input, holds the selected worktree nav" data-tip="docs-site"><span class="rail-project-marker" aria-hidden="true">▸do<\/span><span class="row-marks"><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><\/button><\/li>/);
 
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\.rail-project \+ \.rail-project \{\n  padding-top: 6px;\n  border-top: 1px solid var\(--border\);\n\}/);
@@ -722,6 +722,27 @@ test('after Archive the focus goes to the project\'s archived Show button, then 
   assert.equal(sidebarFocusKey({ kind: 'worktree', worktreeId: 'w2' }), 'worktree:w2');
 });
 
+test('in the rail a focus request goes to the requested worktree row, then to what the sidebar would focus, then to Add project; the rail has no archived Show button', async () => {
+  const { railFocusKeys } = await import('../src/renderer/state/viewModel.ts');
+  const projects = [ARCHIVE_PROJECT];
+  assert.deepEqual(railFocusKeys({ worktreeId: 'w2', archived: false }, projects, []), ['worktree:w2', 'project-toggle:p1', 'add-project']);
+  assert.deepEqual(railFocusKeys({ worktreeId: 'w3', archived: true }, projects, ['/repo-old', '/repo-live']), ['worktree:w3', 'archived-toggle:p1', 'worktree:w1', 'add-project']);
+  assert.deepEqual(railFocusKeys({ worktreeId: 'gone', archived: false }, projects, []), ['worktree:gone', 'add-project']);
+  assert.deepEqual(railFocusKeys('add-project', projects, []), ['add-project']);
+  assert.equal(railFocusKeys(null, projects, []), null);
+
+  const { firstKeyedElement } = await import('../src/renderer/state/viewModel.ts');
+  const keyed = (focusKey?: string) => ({ dataset: { focusKey } });
+  const [addProject, toggle, row, unkeyed] = [keyed('add-project'), keyed('project-toggle:p1'), keyed('worktree:w1'), keyed()];
+  assert.equal(firstKeyedElement(['worktree:w2', 'project-toggle:p1', 'add-project'], [addProject, unkeyed, toggle, row]), toggle);
+  assert.equal(firstKeyedElement(['worktree:w1', 'project-toggle:p1'], [addProject, toggle, row]), row);
+  assert.equal(firstKeyedElement(['worktree:w9'], [addProject, toggle, row]), null);
+  assert.equal(firstKeyedElement([], [addProject]), null);
+  const rails = readFileSync(new URL('../src/renderer/components/Rails.tsx', import.meta.url), 'utf8');
+  assert.ok(rails.includes("  useEffect(() => {\n    const keys = railFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    firstKeyedElement(keys, [...(railRef.current?.querySelectorAll<HTMLElement>('[data-focus-key]') ?? [])])?.focus();\n    onFocused();\n  }, [focusRequest, projects, archivedPaths, onFocused]);\n"));
+  assert.ok(rails.includes('<aside ref={railRef} className="sidebar-rail"'));
+});
+
 test('a focus request for a row its collapsed project does not draw goes to that project\'s toggle, and the request made when the last project leaves goes to the sidebar\'s Add project button', async () => {
   const { ADD_PROJECT_FOCUS, sidebarFocusKey, sidebarFocusTargets } = await import('../src/renderer/state/viewModel.ts');
   assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w1', archived: false }, [ARCHIVE_PROJECT], []), [{ kind: 'worktree', worktreeId: 'w1' }, { kind: 'project-toggle', projectId: 'p1' }]);
@@ -745,7 +766,7 @@ test('the sidebar finds the focus target through refs on the archived toggle and
   assert.match(sidebar, /<button\n\s+type="button"\n\s+ref=\{rowRef\}/);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /if \(result\.ok\) setSidebarFocusRequest\(\{ worktreeId: worktree\.id, archived \}\);/);
-  assert.match(app, /focusRequest=\{sidebarFocusRequest\}\n\s+onFocused=\{\(\) => setSidebarFocusRequest\(null\)\}/);
+  assert.match(app, /focusRequest=\{sidebarFocusRequest\}\n\s+onFocused=\{clearSidebarFocusRequest\}/);
 });
 
 test('the narrow rail counts the archived worktrees it hides per project, with a name and a tooltip, and no Show button', async () => {

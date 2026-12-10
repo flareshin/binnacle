@@ -112,3 +112,10 @@ test('main sends a waiting notice for a session that is not the selected tab of 
   assert.match(main, /const windowFocused = currentWindow\(\)\?\.isFocused\(\) \?\? false;\n {8}const onScreen = sessionIsOnScreen\(sessionId, appState\.state\(\)\.selection\?\.sessionId \?\? null, windowFocused\);/);
   assert.match(main, /waitingNotices\.onState\(\{[^}]*onScreen, windowFocused, ownerTyped: sessions\.ownerTypedInto\(sessionId\), now: [^}]*\}\);\n {8}if \(notice === null\) return;\n {8}void noticeCenter\.sendWhereTheOwnerLooks\(notice, windowFocused\);\n {8}if \(chimesInApp\(\{ windowFocused, state, noticeSound: appState\.state\(\)\.preferences\.noticeSound \}\)\) shell\.beep\(\);/);
 });
+
+test('the rail marks Add project, each project toggle and each worktree row with the key a focus request names', () => {
+  const rail = renderToStaticMarkup(createElement(SidebarRail, { projects: PROJECTS, sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'w3', collapsedRoots: [], focusRequest: null, onFocused: ignore, onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore }));
+  assert.match(rail, /<button type="button" class="icon-btn" data-focus-key="add-project"/);
+  assert.match(rail, /class="rail-row selected" data-focus-key="worktree:w3"/);
+  for (const project of PROJECTS) assert.ok(rail.includes(`data-focus-key="project-toggle:${project.id}"`));
+});

@@ -1,5 +1,5 @@
 import { rowShowsGate, worktreeBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
-import type { FocusEventHandler, Ref } from 'react';
+import { useEffect, useRef, type FocusEventHandler, type Ref } from 'react';
 import { tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
@@ -7,7 +7,7 @@ import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMark
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
 import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
-import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, worktreeActionName, worktreeActivityMark } from '../state/viewModel.ts';
+import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, firstKeyedElement, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, railFocusKeys, sidebarFocusKey, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -21,16 +21,25 @@ interface SidebarRailProps {
   selectedWorktreeId: string | null;
   collapsedRoots: readonly string[];
   archivedPaths?: readonly string[];
+  focusRequest: SidebarFocusRequest | null;
+  onFocused: () => void;
   onSelectWorktree: (worktreeId: string) => void;
   onToggleProject: (project: ProjectView, collapsed: boolean) => void;
   onAddProject: () => void;
 }
 
-export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, archivedPaths = NO_ARCHIVED_PATHS, onSelectWorktree, onToggleProject, onAddProject }: SidebarRailProps) {
+export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, archivedPaths = NO_ARCHIVED_PATHS, focusRequest, onFocused, onSelectWorktree, onToggleProject, onAddProject }: SidebarRailProps) {
+  const railRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const keys = railFocusKeys(focusRequest, projects, archivedPaths);
+    if (keys === null) return;
+    firstKeyedElement(keys, [...(railRef.current?.querySelectorAll<HTMLElement>('[data-focus-key]') ?? [])])?.focus();
+    onFocused();
+  }, [focusRequest, projects, archivedPaths, onFocused]);
   const queueText = `Needs your approval in Terminal.app (${queue.length})`;
   return (
-    <aside className="sidebar-rail" aria-label="Projects">
-      <button type="button" className="icon-btn" {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
+    <aside ref={railRef} className="sidebar-rail" aria-label="Projects">
+      <button type="button" className="icon-btn" data-focus-key={sidebarFocusKey({ kind: 'add-project' })} {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
         +
       </button>
       <ul className="rail-list">
@@ -81,7 +90,7 @@ function RailProjectToggle({ project, sessions, unseen, selectedWorktreeId, coll
   const hasUnseen = collapsed && marks.unseen;
   const heldSelection = collapsed && marks.selectedWorktree !== null ? shownWorktreeName(marks.selectedWorktree) : null;
   return (
-    <button type="button" className={`rail-project-toggle ${heldSelection !== null ? 'selected' : ''}`} aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} {...tip(project.name)} onClick={onToggle}>
+    <button type="button" className={`rail-project-toggle ${heldSelection !== null ? 'selected' : ''}`} data-focus-key={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })} aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} {...tip(project.name)} onClick={onToggle}>
       <span className="rail-project-marker" aria-hidden="true">
         {collapsed ? '▸' : '▾'}
         {projectRailMarker(project.name)}
@@ -121,7 +130,7 @@ function RailWorktreeRow({ worktree, railName, actionName, isMain, archived, ses
   const label = `${actionName}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${archived ? `, ${ARCHIVED_ROW_TEXT}` : ''}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}`;
   return (
     <li>
-      <button type="button" className={`rail-row ${selected ? 'selected' : ''}`} aria-current={selected} aria-label={label} {...tip(label)} onClick={onSelect}>
+      <button type="button" className={`rail-row ${selected ? 'selected' : ''}`} data-focus-key={sidebarFocusKey({ kind: 'worktree', worktreeId: worktree.id })} aria-current={selected} aria-label={label} {...tip(label)} onClick={onSelect}>
         <span className="row-marks">
           <span className={`act-mark act-${activityClass(activity.mark)}`} aria-hidden="true">
             {activity.mark || '·'}
