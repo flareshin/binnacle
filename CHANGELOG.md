@@ -141,6 +141,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A locked worktree (`git worktree lock`) is refused before its sessions stop: the Remove worktree sheet says "This worktree is locked. Unlock it with git worktree unlock, then remove it." and offers only Close; before, Remove worktree stopped its running sessions and git then refused, so the sessions were lost and nothing was removed.
+- While a worktree is being removed or created, its sheet stays: Escape does nothing and Cancel is shown held; before, a sheet dismissed meanwhile let the finished removal close another open sheet (losing what was typed in it), move the selection and take keyboard focus, and a removal refused after the dismissal was shown nowhere.
 - While Settings, a sheet, the palette or a dialog is open, Find…, Toggle Diff, Toggle Side Panel, Show Gate, Show Delivery, Show Artifacts and Focus Input do nothing from the menu, the keyboard or the palette, and the palette does not open when it would list nothing (over every sheet but Settings, where it lists `keel Setup and Updates…`); before, they changed the view behind the open sheet or did nothing visible.
 - A worktree removal refused after `Remove worktree` was pressed (a file changed while the sheet was open) reads the worktree again, so the sheet lists the changed files, and keyboard focus goes to `Close`; before, the sheet named no file and focus was lost.
 - After a worktree is removed, keyboard focus goes to its project's own folder row, and when the removed worktree was the selected one that row is selected; before, focus was lost and the first worktree of the first project was selected.

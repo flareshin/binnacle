@@ -3,6 +3,7 @@ export interface WorktreeEntry {
   head: string | null;
   branch: string | null;
   bare: boolean;
+  locked: boolean;
 }
 
 const BRANCH_PREFIX = 'refs/heads/';
@@ -20,6 +21,7 @@ export function parseWorktreePorcelain(stdout: string): WorktreeEntry[] {
         head: field('HEAD'),
         branch: ref === null ? null : ref.startsWith(BRANCH_PREFIX) ? ref.slice(BRANCH_PREFIX.length) : ref,
         bare: lines.includes('bare'),
+        locked: lines.some((line) => line === 'locked' || line.startsWith('locked ')),
       };
     });
 }

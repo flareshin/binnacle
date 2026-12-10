@@ -3,6 +3,7 @@ import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts
 import { BASE_SOURCE_PREFIXES, isBaseRefName, isBranchName, type BaseSource } from '../shared/refName.ts';
 import { isFolderGone, isWorktreeFolder, type FolderPresence, type GitResult, type GitRunner } from './git.ts';
 import { isRefArg } from './ipcArgs.ts';
+import { parseWorktreePorcelain } from './worktrees.ts';
 
 const ORIGIN_HEAD = 'origin/HEAD';
 
@@ -133,6 +134,15 @@ export async function readWorktreeFolder(git: GitRunner, presence: (folder: stri
   if (found === 'unreadable') return { kind: 'unreadable' };
   const changed = await listChangedFiles(git, worktreePath);
   return changed === null ? { kind: 'unreadable' } : { kind: 'read', changed };
+}
+
+export const LOCKED_WORKTREE_ERROR = 'This worktree is locked. Unlock it with git worktree unlock, then remove it.';
+
+export async function lockRefusal(git: GitRunner, root: string, worktreePath: string): Promise<Extract<RemoveWorktreeResult, { ok: false }> | null> {
+  const listed = await git('worktreeList', root);
+  if (!listed.ok) return null;
+  const locked = parseWorktreePorcelain(listed.stdout).some((entry) => entry.path === worktreePath && entry.locked);
+  return locked ? { ok: false, error: LOCKED_WORKTREE_ERROR } : null;
 }
 
 export function removalRefusal(folder: WorktreeFolderReading): Extract<RemoveWorktreeResult, { ok: false }> | null {

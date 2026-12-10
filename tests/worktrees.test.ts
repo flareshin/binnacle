@@ -23,16 +23,40 @@ const PORCELAIN = [
 
 test('porcelain output parses into worktrees with short branch names', () => {
   assert.deepEqual(parseWorktreePorcelain(PORCELAIN), [
-    { path: '/repos/web-app', head: '1111111111111111111111111111111111111111', branch: 'main', bare: false },
-    { path: '/repos/web-app-feat', head: '2222222222222222222222222222222222222222', branch: 'feat/login', bare: false },
-    { path: '/repos/web-app-detached', head: '3333333333333333333333333333333333333333', branch: null, bare: false },
+    { path: '/repos/web-app', head: '1111111111111111111111111111111111111111', branch: 'main', bare: false, locked: false },
+    { path: '/repos/web-app-feat', head: '2222222222222222222222222222222222222222', branch: 'feat/login', bare: false, locked: true },
+    { path: '/repos/web-app-detached', head: '3333333333333333333333333333333333333333', branch: null, bare: false, locked: false },
   ]);
 });
 
 test('a bare entry is marked bare', () => {
   assert.deepEqual(parseWorktreePorcelain('worktree /repos/bare.git\nbare\n'), [
-    { path: '/repos/bare.git', head: null, branch: null, bare: true },
+    { path: '/repos/bare.git', head: null, branch: null, bare: true, locked: false },
   ]);
+});
+
+test('a locked entry is marked locked, with or without a reason, and a branch or path that only starts with the word is not', () => {
+  const entry = (lines: string[]) => parseWorktreePorcelain(['worktree /repos/held', 'HEAD 1111111111111111111111111111111111111111', ...lines, ''].join('\n'))[0]!.locked;
+  assert.equal(entry(['branch refs/heads/held', 'locked']), true);
+  assert.equal(entry(['branch refs/heads/held', 'locked on a portable disk']), true);
+  assert.equal(entry(['branch refs/heads/held', 'locked "two\\nlines"']), true);
+  assert.equal(entry(['branch refs/heads/locked']), false);
+  assert.equal(entry(['branch refs/heads/held', 'lockedness']), false);
+  assert.equal(entry(['branch refs/heads/held', 'prunable gitdir file points to non-existent location']), false);
+});
+
+test('only the locked worktree itself is refused, and a list git could not give refuses nothing', async () => {
+  const { lockRefusal, LOCKED_WORKTREE_ERROR } = await import('../src/main/worktreeOps.ts');
+  assert.equal(LOCKED_WORKTREE_ERROR, 'This worktree is locked. Unlock it with git worktree unlock, then remove it.');
+  const listing = async () => ({ ok: true as const, stdout: PORCELAIN, stderr: '' });
+  assert.deepEqual(await lockRefusal(listing as never, '/repos/web-app', '/repos/web-app-feat'), { ok: false, error: LOCKED_WORKTREE_ERROR });
+  assert.equal(await lockRefusal(listing as never, '/repos/web-app', '/repos/web-app-detached'), null);
+  assert.equal(await lockRefusal(listing as never, '/repos/web-app', '/repos/not-listed'), null);
+  const failing = async () => ({ ok: false as const, stdout: PORCELAIN, stderr: 'fatal', code: 128 });
+  assert.equal(await lockRefusal(failing as never, '/repos/web-app', '/repos/web-app-feat'), null);
+  const asked: unknown[] = [];
+  await lockRefusal((async (...args: unknown[]) => (asked.push(args), { ok: true, stdout: '', stderr: '' })) as never, '/repos/web-app', '/repos/web-app-feat');
+  assert.deepEqual(asked, [['worktreeList', '/repos/web-app']]);
 });
 
 function fakeGit(responses: Partial<Record<GitCommandName, GitResult>>) {

@@ -242,6 +242,24 @@ test('the removal sheet of a worktree whose folder is gone says so, says the bra
   assert.deepEqual(buttons({ ok: false, error: 'Could not read the worktree status' }), ['Close']);
 });
 
+test('while a worktree is being created or removed its sheet cannot be dismissed: Escape is held and Cancel is shown held and does nothing', async () => {
+  const sheets = await importTsx<{ heldWhile: (busy: boolean, onDone: () => void) => Record<string, unknown>; RemovalActions: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const onDone = () => {};
+  assert.deepEqual(sheets.heldWhile(false, onDone), { onClick: onDone });
+  assert.deepEqual(sheets.heldWhile(true, onDone), { 'aria-disabled': true, onClick: undefined });
+  const removable = { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [] };
+  const actions = (busy: boolean) => renderToStaticMarkup(createElement(sheets.RemovalActions, { plan: removable, error: null, busy, remove: async () => {}, onDone }));
+  assert.match(actions(true), /<button type="button" class="btn-ui" autofocus="" data-initial-focus="" aria-disabled="true">Cancel<\/button><button type="button" class="btn-ui danger" disabled="">Removing…<\/button>/);
+  assert.doesNotMatch(actions(false), /aria-disabled|disabled=""/);
+  const source = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.ok(source.includes('    <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone} dismissible={!busy}>\n'));
+  assert.ok(source.includes('    <Sheet title={`New worktree · ${project.name}`} onDismiss={onDone} dismissible={!busy}>\n'));
+  assert.ok(source.includes('            <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>\n              Cancel\n'));
+  assert.ok(source.includes("const NOT_FINISHED = { ok: false, error: 'binnacle could not finish this. Close the sheet and try again.' } as const;\n"));
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.ok(css.includes(".btn-ui:disabled,\n.btn-ui[aria-disabled='true'] {\n  color: var(--text-muted);\n  border-color: var(--border);\n}\n\n.btn-ui[aria-disabled='true'] {\n  pointer-events: none;\n}\n"));
+});
+
 test('the worktree to select after a create is the one on the new branch in that project, and none while it is not listed', async () => {
   const { worktreeOnBranch } = await import('../src/renderer/state/viewModel.ts');
   const main = { id: 'w1', path: '/repo', branch: 'main', head: null };
@@ -288,9 +306,10 @@ test('a sheet is opened once, and the marked element is focused only after the d
   assert.equal(sheets.refusalBesidePlan({ ok: true, changedFiles: 1, changedPaths: ['late.txt'] }, 'Commit or discard the 1 changed file first'), null, 'the plan read again already says it and lists the file');
   assert.equal(sheets.refusalBesidePlan({ ok: true, changedFiles: 0, changedPaths: [] }, 'git refused'), 'git refused');
   assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'Could not read the worktree status' }, 'git refused'), 'git refused');
+  assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'This worktree is locked.' }, 'This worktree is locked.'), null, 'the plan read again already shows the same words');
   assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'Could not read the worktree status', changedFiles: 2 }, 'git refused'), 'git refused', 'a plan that could not be read shows no file count, so the refusal stays');
   const sheetsSource = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
-  assert.ok(sheetsSource.includes("    const sheet = document.activeElement?.closest('dialog') ?? null;\n    setBusy(true);\n    const result = await api.removeWorktree(worktree.id);\n    if (result.ok) {\n      setBusy(false);\n      onRemoved();\n      return;\n    }\n    const planNow = await api.removalPlan(worktree.id);\n    if (sheet !== null) focusInitial(sheet);\n    setBusy(false);\n    setPlan(planNow);\n    setError(refusalBesidePlan(planNow, result.error));\n"));
+  assert.ok(sheetsSource.includes("    const sheet = document.activeElement?.closest('dialog') ?? null;\n    setBusy(true);\n    if (sheet !== null) focusInitial(sheet);\n    const result = await api.removeWorktree(worktree.id).catch(() => NOT_FINISHED);\n    if (result.ok) {\n      setBusy(false);\n      onRemoved();\n      return;\n    }\n    const planNow = await api.removalPlan(worktree.id).catch(() => NOT_FINISHED);\n    setBusy(false);\n    setPlan(planNow);\n    setError(refusalBesidePlan(planNow, result.error));\n"));
   const appSource = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(appSource.includes('    const ownFolderId = ownFolderIdOfProjectWith(projects, worktree.id);\n    if (worktree.id === selectedWorktreeId) setSelectedWorktreeId(ownFolderId);\n    if (ownFolderId !== null && ownFolderId !== worktree.id) setSidebarFocusRequest({ worktreeId: ownFolderId, archived: false });\n    setSheet(null);\n'));
   assert.ok(appSource.includes("      {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onRemoved={() => worktreeRemoved(sheet.worktree)} onDone={closeSheet} />}\n"));
@@ -391,7 +410,7 @@ test('the new worktree sheet hands the trimmed branch name to onCreated on succe
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(sheets, /const branchName = branch\.trim\(\);/);
   assert.match(sheets, /const editBranch = \(value: string\) => \{\n    setBranch\(value\);\n    setError\(null\);\n    setBranchTyped\(true\);\n  \};/);
-  assert.match(sheets, /const result = await api\.createWorktree\(project\.id, base, branchName\);\n    setBusy\(false\);\n    if \(result\.ok\) onCreated\(branchName, firstMessage\);\n    else setError\(result\.error\);/);
+  assert.match(sheets, /const result = await api\.createWorktree\(project\.id, base, branchName\)\.catch\(\(\) => NOT_FINISHED\);\n    setBusy\(false\);\n    if \(result\.ok\) onCreated\(branchName, firstMessage\);\n    else setError\(result\.error\);/);
   assert.match(sheets, /<BranchNameField value=\{branch\} onChange=\{editBranch\} \/>/);
   assert.match(sheets, /<code className="folder-preview">\{worktreeFolderPreview\(project\.root, branchName\)\}<\/code>/);
   assert.match(app, /const keelSheetOpenedUnasked = keelSheetOpensUnasked\(keelSetup\);/);

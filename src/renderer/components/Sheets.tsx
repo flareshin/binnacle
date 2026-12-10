@@ -206,14 +206,14 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
 
   const create = async () => {
     setBusy(true);
-    const result = await api.createWorktree(project.id, base, branchName);
+    const result = await api.createWorktree(project.id, base, branchName).catch(() => NOT_FINISHED);
     setBusy(false);
     if (result.ok) onCreated(branchName, firstMessage);
     else setError(result.error);
   };
 
   return (
-    <Sheet title={`New worktree · ${project.name}`} onDismiss={onDone}>
+    <Sheet title={`New worktree · ${project.name}`} onDismiss={onDone} dismissible={!busy}>
       {bases === null && <p className="sheet-text">Fetching branches…</p>}
       {bases !== null && !bases.ok && (
         <p className="inline-error" role="alert">
@@ -241,7 +241,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
             </p>
           )}
           <div className="sheet-actions">
-            <button type="button" className="btn-ui" onClick={onDone}>
+            <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>
               Cancel
             </button>
             <button type="submit" className="btn-ui primary" disabled={busy || !nameIsValid || !base || chatRefusal !== null}>
@@ -288,8 +288,15 @@ export function BranchNameField({ value, onChange }: { value: string; onChange: 
   );
 }
 
+const NOT_FINISHED = { ok: false, error: 'binnacle could not finish this. Close the sheet and try again.' } as const;
+
+export function heldWhile(busy: boolean, onDone: () => void): { 'aria-disabled'?: true; onClick: (() => void) | undefined } {
+  return busy ? { 'aria-disabled': true, onClick: undefined } : { onClick: onDone };
+}
+
 export function refusalBesidePlan(plan: WorktreeRemovalPlan, refusal: string): string | null {
-  return plan.ok && plan.changedFiles > 0 ? null : refusal;
+  if (!plan.ok) return plan.error === refusal ? null : refusal;
+  return plan.changedFiles > 0 ? null : refusal;
 }
 
 export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api: BinnacleApi; worktree: WorktreeView; onRemoved: () => void; onDone: () => void }) {
@@ -309,21 +316,21 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
   const remove = async () => {
     const sheet = document.activeElement?.closest('dialog') ?? null;
     setBusy(true);
-    const result = await api.removeWorktree(worktree.id);
+    if (sheet !== null) focusInitial(sheet);
+    const result = await api.removeWorktree(worktree.id).catch(() => NOT_FINISHED);
     if (result.ok) {
       setBusy(false);
       onRemoved();
       return;
     }
-    const planNow = await api.removalPlan(worktree.id);
-    if (sheet !== null) focusInitial(sheet);
+    const planNow = await api.removalPlan(worktree.id).catch(() => NOT_FINISHED);
     setBusy(false);
     setPlan(planNow);
     setError(refusalBesidePlan(planNow, result.error));
   };
 
   return (
-    <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone}>
+    <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone} dismissible={!busy}>
       <RemovalPlanText worktree={worktree} plan={plan} error={error} />
       <RemovalActions plan={plan} error={error} busy={busy} remove={remove} onDone={onDone} />
     </Sheet>
@@ -342,7 +349,7 @@ export function RemovalActions({ plan, error, busy, remove, onDone }: RemovalAct
   const blocked = plan === null || !plan.ok || plan.changedFiles > 0 || error !== null;
   return (
     <div className="sheet-actions">
-      <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
+      <button type="button" className="btn-ui" {...initialFocus()} {...heldWhile(busy, onDone)}>
         {blocked ? 'Close' : 'Cancel'}
       </button>
       {!blocked && (

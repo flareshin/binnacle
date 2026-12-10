@@ -57,10 +57,10 @@ test('while Settings or another overlay is open beneath the palette, it leaves o
   const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
   const menuCommandsUnder = (overlays: typeof NO_OVERLAYS) => paletteEntries(PROJECTS, SESSIONS, [], overlays).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
   const everyCommand = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
-  const withoutTabAndWorktreeSteps = ['open-preferences', 'open-keel-setup'];
+  const sheetCommands = ['open-preferences', 'open-keel-setup'];
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true }), everyCommand);
-  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), withoutTabAndWorktreeSteps.filter((command) => command !== 'open-preferences'));
-  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, appSheet: true }), withoutTabAndWorktreeSteps.filter((command) => command !== 'open-preferences' && command !== 'open-keel-setup'));
+  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), sheetCommands.filter((command) => command !== 'open-preferences'));
+  assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, appSheet: true }), sheetCommands.filter((command) => command !== 'open-preferences' && command !== 'open-keel-setup'));
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes("  const paletteList = () => paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, palette: true, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'));\n"));
   assert.ok(app.includes("    else if (command === 'command-palette') setPaletteOpen(paletteOpen || paletteList().length > 0);\n"), 'the palette does not open when it would list nothing');

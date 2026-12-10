@@ -47,7 +47,7 @@ import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
 import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
-import { createWorktree, fetchBaseBranches, readWorktreeFolder, removalRefusal, removeWorktree, UNREADABLE_STATUS_ERROR, type PathExists } from './worktreeOps.ts';
+import { createWorktree, fetchBaseBranches, lockRefusal, readWorktreeFolder, removalRefusal, removeWorktree, UNREADABLE_STATUS_ERROR, type PathExists } from './worktreeOps.ts';
 
 const CHAT_NOMINAL_COLS = 120;
 const CHAT_NOMINAL_ROWS = 32;
@@ -254,6 +254,8 @@ export class AppController {
     const location = this.#deps.projects.locate(worktreeId);
     if (!location) return { ok: false, error: 'Unknown worktree' };
     if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
+    const locked = await lockRefusal(this.#deps.git, location.project.root, location.worktree.path);
+    if (locked !== null) return locked;
     const folder = await readWorktreeFolder(this.#deps.git, folderPresence, location.worktree.path);
     if (folder.kind === 'unreadable') return { ok: false, error: UNREADABLE_STATUS_ERROR };
     const runningSessions = this.#deps.sessions
@@ -270,7 +272,7 @@ export class AppController {
     if (!location) return { ok: false, error: 'Unknown worktree' };
     if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
     const folder = await readWorktreeFolder(git, folderPresence, location.worktree.path);
-    const refusal = removalRefusal(folder);
+    const refusal = (await lockRefusal(git, location.project.root, location.worktree.path)) ?? removalRefusal(folder);
     if (refusal !== null) return refusal;
 
     await this.#closeSessionsIn([worktreeId]);

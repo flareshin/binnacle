@@ -1027,9 +1027,14 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--crimson);
 }
 
-.btn-ui:disabled {
+.btn-ui:disabled,
+.btn-ui[aria-disabled='true'] {
   color: var(--text-muted);
   border-color: var(--border);
+}
+
+.btn-ui[aria-disabled='true'] {
+  pointer-events: none;
 }
 
 .btn-ui.equal {

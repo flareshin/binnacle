@@ -4,15 +4,15 @@ import { MENU_COMMANDS } from '../src/shared/menu.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from '../src/renderer/state/tabCommands.ts';
 
 const NOTHING_OPEN: OpenOverlays = { appSheet: false, palette: false, preferences: false, keelSetup: false, dataDirs: false, pluginDirs: false, credentialHelper: false, modalDialog: false };
-const TAB_COMMANDS = ['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal'] as const;
+const GUARDED = ['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal'] as const;
 
-test('Close Tab, next and previous tab, the three new-session commands and next and previous worktree run when nothing covers the window', () => {
-  for (const command of TAB_COMMANDS) assert.equal(tabCommandRuns(command, NOTHING_OPEN), true, command);
+test('the commands that act on the tabs, the selection or the view behind a sheet run when nothing covers the window', () => {
+  for (const command of GUARDED) assert.equal(tabCommandRuns(command, NOTHING_OPEN), true, command);
 });
 
-test('Close Tab, next and previous tab, the three new-session commands and next and previous worktree do nothing while any sheet, the command palette or Preferences is open, so the selection never moves behind a sheet', () => {
+test('the commands that act on the tabs, the selection or the view behind a sheet do nothing while any sheet, the command palette or Preferences is open, so nothing moves behind a sheet', () => {
   for (const overlay of Object.keys(NOTHING_OPEN) as Array<keyof OpenOverlays>) {
-    for (const command of TAB_COMMANDS) assert.equal(tabCommandRuns(command, { ...NOTHING_OPEN, [overlay]: true }), false, `${command} under ${overlay}`);
+    for (const command of GUARDED) assert.equal(tabCommandRuns(command, { ...NOTHING_OPEN, [overlay]: true }), false, `${command} under ${overlay}`);
   }
 });
 
@@ -34,7 +34,7 @@ test('the window tells the guard when a command comes from the palette', async (
 
 test('every other menu command is left to its own handling while a sheet is open', () => {
   const everyOverlay: OpenOverlays = { appSheet: true, palette: true, preferences: true, keelSetup: true, dataDirs: true, pluginDirs: true, credentialHelper: true, modalDialog: true };
-  const others = MENU_COMMANDS.filter((command) => !(TAB_COMMANDS as readonly string[]).includes(command));
+  const others = MENU_COMMANDS.filter((command) => !(GUARDED as readonly string[]).includes(command));
   assert.ok(others.length > 0);
   for (const command of others) assert.equal(tabCommandRuns(command, everyOverlay), true, command);
 });

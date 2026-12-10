@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -231,6 +232,28 @@ test('removing a clean worktree stops its sessions first and drops it from the l
   assert.deepEqual(sessions.views(), []);
   assert.equal(existsSync(created.path), false);
   assert.deepEqual(controller.snapshot().projects[0]!.worktrees.map((candidate) => candidate.path), [repo]);
+});
+
+test('a locked worktree is refused before its sessions stop, with its folder there or gone, and the plan says so up front', async (t) => {
+  const { box, controller, sessions, killed } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const refusal = { ok: false, error: 'This worktree is locked. Unlock it with git worktree unlock, then remove it.' };
+  for (const [branch, lockArgs, folderGone] of [['held', [], false], ['held-why', ['--reason', 'on a\nportable disk'], false], ['held-gone', [], true]] as const) {
+    const created = await controller.createWorktree(added.project.id, 'main', branch);
+    assert.ok(created.ok);
+    const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+    await controller.createSession(worktree.id, 80, 24);
+    execFileSync('git', ['-C', repo, 'worktree', 'lock', ...lockArgs, created.path]);
+    if (folderGone) rmSync(created.path, { recursive: true });
+
+    assert.deepEqual(await controller.removalPlan(worktree.id), refusal, branch);
+    assert.deepEqual(await controller.removeWorktree(worktree.id), refusal, branch);
+    assert.deepEqual(killed, [], branch);
+    assert.ok(controller.snapshot().projects[0]!.worktrees.some((candidate) => candidate.path === created.path), branch);
+  }
+  assert.equal(sessions.runningCount(), 3);
 });
 
 test('a dirty worktree keeps its sessions running and the main worktree cannot be removed', async (t) => {
