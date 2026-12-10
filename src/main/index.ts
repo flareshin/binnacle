@@ -57,7 +57,7 @@ import { AppStateStore, loggedDelayedSave, openTabsIn, STATE_FILE } from './appS
 import { PROCESS_ONLY_CONFIRMATION_KEY } from './confirmationKey.ts';
 import { openKeychainConfirmationKey } from './confirmationKeyElectron.ts';
 import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
-import { listProcessMemory, osProcessControl } from './processControl.ts';
+import { listProcessMemory, osProcessControl, readForeground } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
 import { ProjectRegistry } from './projects.ts';
@@ -212,6 +212,7 @@ async function startServices(
     {
       spawnPty: spawnNodePty,
       killTree,
+      readForeground,
       now: () => performance.now(),
       newSessionId: randomUUID,
       log,

@@ -289,6 +289,10 @@ export type WorktreeRemovalPlan =
   | { ok: false; error: string };
 
 export type SetWorktreeArchivedResult = { ok: true } | { ok: false; error: string };
+export type CloseHold = { kind: 'running'; name: string | null } | { kind: 'unknown' };
+export type CloseSessionResult = { closed: true } | { closed: false; hold: CloseHold };
+export const SESSION_CLOSED: CloseSessionResult = { closed: true };
+
 export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number; ignoredChanged?: true };
 
 export type WorktreeTitles = Record<string, string>;
@@ -315,7 +319,7 @@ export interface BinnacleApi {
   metrics(): Promise<AppMetrics>;
   addProject(): Promise<AddProjectResult>;
   createSession(worktreeId: string, cols: number, rows: number, kind?: PtySessionKind): Promise<CreateSessionResult>;
-  closeSession(sessionId: string): Promise<void>;
+  closeSession(sessionId: string, confirmed: boolean): Promise<CloseSessionResult>;
   resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   removeProject(projectId: string): Promise<void>;
   listBases(projectId: string): Promise<BaseBranchList>;

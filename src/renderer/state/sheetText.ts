@@ -1,4 +1,5 @@
-import type { ProjectView } from '../../shared/ipc.ts';
+import type { CloseHold, ProjectView } from '../../shared/ipc.ts';
+import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { singleLine } from '../../shared/singleLine.ts';
 import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 
@@ -17,8 +18,16 @@ const CLOSE_TAB_WARNING_TEXT: Record<CloseTabWarning, string> = {
   awaiting_owner: 'is waiting for your answer.',
 };
 
-export function closeTabText(label: string, warning: CloseTabWarning): string {
-  return `${label} ${CLOSE_TAB_WARNING_TEXT[warning]} Closing the tab stops it.`;
+export type CloseTabReason = CloseTabWarning | CloseHold;
+
+export function closeTabText(label: string, reason: CloseTabReason): string {
+  return `${label} ${closeTabReasonText(reason)} Closing the tab stops it.`;
+}
+
+function closeTabReasonText(reason: CloseTabReason): string {
+  if (typeof reason === 'string') return CLOSE_TAB_WARNING_TEXT[reason];
+  if (reason.kind === 'unknown') return 'may be running a command.';
+  return reason.name === null ? 'is running a command.' : `is running ${withUnseenEscaped(reason.name)}.`;
 }
 
 export function worktreeRemovalText(branch: string | null): string {

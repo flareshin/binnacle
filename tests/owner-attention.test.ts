@@ -51,13 +51,27 @@ test('the Dock badge shows the count and is cleared at zero', () => {
 test('the tab close button and Close Tab both go through the one close request in the window', () => {
   const app = readFileSync(path.join(import.meta.dirname, '../src/renderer/App.tsx'), 'utf8');
   assert.match(app, /onCloseSession=\{requestCloseTab\}/);
-  assert.match(app, /else if \(command === 'close-tab'\) \{\n\s+if \(activeSessionId !== null\) requestCloseTab\(activeSessionId\);/);
-  assert.match(app, /const warning = closeTabWarning\(session\.state, chatItems\[session\.id\] \?\? \[\]\);\n\s+if \(warning === null\) void closeSession\(session\.id\);\n\s+else setSheet\(\{ kind: 'closeTab', session, warning \}\);/);
+  assert.ok(app.includes("    else if (command === 'close-tab') {\n      const target = closeTabTarget(gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel'), activeSessionId);\n      if (target === 'overlay-panel') setGateExpanded(false);\n      else if (target === 'tab' && activeSessionId !== null) requestCloseTab(activeSessionId);\n    }"));
+  assert.ok(app.includes("    const warning = closeTabWarning(session.state, chatItems[session.id] ?? []);\n    if (warning !== null) setSheet({ kind: 'closeTab', session, reason: warning });\n    else if (session.kind === 'shell') void closeUnlessHeld(session);\n    else void closeSession(session.id);\n"));
+  assert.ok(app.includes("    const closeAnswer = await api.closeSession(session.id, false);\n    if (closeAnswer.closed) forgetSession(session.id);\n    else if (sessionsNow.current.some((open) => open.id === session.id)) setSheet((shown) => shown ?? { kind: 'closeTab', session, reason: closeAnswer.hold });\n"));
+  const main = readFileSync(path.join(import.meta.dirname, '../src/main/index.ts'), 'utf8');
+  assert.ok(main.includes("import { listProcessMemory, osProcessControl, readForeground } from './processControl.ts';"));
+  assert.ok(main.includes('    {\n      spawnPty: spawnNodePty,\n      killTree,\n      readForeground,\n'));
+  const preload = readFileSync(path.join(import.meta.dirname, '../src/preload/index.ts'), 'utf8');
+  assert.ok(preload.includes('  closeSession: (sessionId, confirmed) => ipcRenderer.invoke(INVOKE_CHANNELS.closeSession, sessionId, confirmed),\n'));
+  const startup = readFileSync(path.join(import.meta.dirname, '../src/main/startup.ts'), 'utf8');
+  assert.ok(startup.includes('    closeSession: async (sessionId, confirmed) => (await ready()).controller.closeSession(sessionId, confirmed),\n'));
+  assert.ok(app.includes("      forgetSession(sessionId);\n      await api.closeSession(sessionId, true);\n"));
+  assert.ok(app.includes("      {sheet?.kind === 'closeTab' && (\n        <CloseTabSheet\n          session={sheet.session}\n          reason={sheet.reason}\n          onClose={() => {\n            setSheet(null);\n            void closeSession(sheet.session.id);\n          }}\n          onDone={closeSheet}\n        />\n      )}\n"));
 });
 
 test('the close sheet says why it asks and that closing stops the session', () => {
   assert.equal(closeTabText('Chat 2', 'working'), 'Chat 2 is working. Closing the tab stops it.');
   assert.equal(closeTabText('Agent terminal 1', 'awaiting_owner'), 'Agent terminal 1 is waiting for your answer. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'sleep' }), 'Shell 1 is running sleep. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'a\u202eb' }), 'Shell 1 is running a[U+202E]b. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'running', name: null }), 'Shell 1 is running a command. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 2', { kind: 'unknown' }), 'Shell 2 may be running a command. Closing the tab stops it.');
 });
 
 test('Show Next Tab and Show Previous Tab step through the selected worktree\'s tabs and wrap; Close Tab is not in the palette', () => {

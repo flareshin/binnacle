@@ -202,7 +202,7 @@ test('the sheets that remove or stop something start on the button that does not
   const ignore = () => {};
 
   assert.deepEqual(startsOn(renderToStaticMarkup(createElement(RemoveProjectSheet!, { project: { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] }, runningSessions: [], archivedCount: 0, onRemove: ignore, onDone: ignore }))), ['Cancel']);
-  assert.deepEqual(startsOn(renderToStaticMarkup(createElement(CloseTabSheet!, { session: { label: 'Chat 1' }, warning: 'working', onClose: ignore, onDone: ignore }))), ['Cancel']);
+  assert.deepEqual(startsOn(renderToStaticMarkup(createElement(CloseTabSheet!, { session: { label: 'Chat 1' }, reason: 'working', onClose: ignore, onDone: ignore }))), ['Cancel']);
   const removeWorktree = renderToStaticMarkup(createElement(RemoveWorktreeSheet!, { api: { removalPlan: () => new Promise(ignore) }, worktree: { id: 'w2', path: '/repo-feat', branch: 'feat', head: null }, onDone: ignore }));
   assert.deepEqual(startsOn(removeWorktree), ['Close']);
 });

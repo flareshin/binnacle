@@ -28,3 +28,10 @@ export function overlayOpen(open: OpenOverlays, besidesPalette: boolean): boolea
 export function modalDialogOpen(page: Pick<Document, 'querySelector'>): boolean {
   return page.querySelector(MODAL_DIALOG_SELECTOR) !== null;
 }
+
+export type CloseTabTarget = 'overlay-panel' | 'tab' | null;
+
+export function closeTabTarget(overlayPanelDrawn: boolean, activeSessionId: string | null): CloseTabTarget {
+  if (overlayPanelDrawn) return 'overlay-panel';
+  return activeSessionId === null ? null : 'tab';
+}

@@ -21,7 +21,7 @@ import type {
   WorktreeRemovalPlan,
   WorktreeView,
 } from '../shared/ipc.ts';
-import { PAST_CHAT_UNTITLED } from '../shared/ipc.ts';
+import { PAST_CHAT_UNTITLED, SESSION_CLOSED, type CloseSessionResult } from '../shared/ipc.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
@@ -416,7 +416,18 @@ export class AppController {
     if (worktreePath !== null) appState.setWorktreeArchived(worktreePath, false);
   }
 
-  async closeSession(sessionId: string): Promise<void> {
+  async closeSession(sessionId: string, confirmed: boolean): Promise<CloseSessionResult> {
+    if (confirmed) {
+      await this.#closeAndNotify(sessionId);
+      return SESSION_CLOSED;
+    }
+    const hold = await this.#deps.sessions.closeHold(sessionId);
+    if (hold !== null) return { closed: false, hold };
+    void this.#closeAndNotify(sessionId);
+    return SESSION_CLOSED;
+  }
+
+  async #closeAndNotify(sessionId: string): Promise<void> {
     await this.#deps.sessions.close(sessionId);
     this.#deps.notifyChanged();
   }

@@ -54,3 +54,11 @@ test('the window checks the open sheets and any modal dialog before any menu com
   assert.match(app, /const dataDirsShell = snapshot && snapshot\.loginShell\.status !== 'reading' && !snapshot\.firstLaunch\.dataDirsConfirmed \? snapshot\.loginShell : null;\n\s+const dataDirsSheetOpen = dataDirsShell !== null;/);
   assert.match(app, /\{snapshot && dataDirsShell && \(\n\s+<DataDirsSheet loginShell=\{dataDirsShell\} /);
 });
+
+test('Close Tab closes the panel drawn over the session area before any tab, and does nothing with neither', async () => {
+  const { closeTabTarget } = await import('../src/renderer/state/tabCommands.ts');
+  assert.equal(closeTabTarget(true, 's1'), 'overlay-panel');
+  assert.equal(closeTabTarget(true, null), 'overlay-panel');
+  assert.equal(closeTabTarget(false, 's1'), 'tab');
+  assert.equal(closeTabTarget(false, null), null);
+});

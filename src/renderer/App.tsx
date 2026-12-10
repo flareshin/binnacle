@@ -9,7 +9,7 @@ import { closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocu
 import { needingYouEntries, paletteEntries, sheetCommandsNotReady, type PaletteEntry } from './state/palette.ts';
 import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
-import { addProjectErrorText, alreadyAddedWorktreeId } from './state/sheetText.ts';
+import { addProjectErrorText, alreadyAddedWorktreeId, type CloseTabReason } from './state/sheetText.ts';
 import { bannersWith, noticeKey, withoutViewedNotices, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
@@ -26,7 +26,7 @@ import { PreferencesSheet } from './components/PreferencesSheet.tsx';
 import { keelLessBadge as keelLessBadgeFor, keelSheetOpensUnasked } from '../shared/keelSetup.ts';
 import { CloseTabSheet, CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
 import { PastChatsSheet } from './components/PastChatsSheet.tsx';
-import { closeTabWarning, type CloseTabWarning } from '../shared/ownerAttention.ts';
+import { closeTabWarning } from '../shared/ownerAttention.ts';
 import { Sidebar } from './components/Sidebar.tsx';
 import { UNLISTED_WORKTREE_NOTE } from '../shared/worktreeFolder.ts';
 import { shownWorktreeName } from '../shared/worktreeName.ts';
@@ -43,7 +43,7 @@ import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL
 import { paneWidthActions } from './state/paneWidthActions.ts';
 import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsView.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
-import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
+import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, selectedTabAfter, withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
@@ -57,7 +57,7 @@ type OpenSheet =
   | { kind: 'removeWorktree'; worktree: WorktreeView }
   | { kind: 'pastChats'; worktree: WorktreeView }
   | { kind: 'removeProject'; project: ProjectView }
-  | { kind: 'closeTab'; session: SessionView; warning: CloseTabWarning };
+  | { kind: 'closeTab'; session: SessionView; reason: CloseTabReason };
 
 export function App({ api }: { api: BinnacleApi }) {
   const router = useMemo(() => new TerminalOutputRouter(), []);
@@ -326,7 +326,9 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (command === 'command-palette') setPaletteOpen(paletteOpen || paletteList().length > 0);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
     else if (command === 'close-tab') {
-      if (activeSessionId !== null) requestCloseTab(activeSessionId);
+      const target = closeTabTarget(gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel'), activeSessionId);
+      if (target === 'overlay-panel') setGateExpanded(false);
+      else if (target === 'tab' && activeSessionId !== null) requestCloseTab(activeSessionId);
     } else if (command === 'next-tab' || command === 'previous-tab') {
       const next = neighborId(tabs.map((tab) => tab.id), activeSessionId, command === 'next-tab' ? 1 : -1);
       if (next !== null) setActiveSessionId(next);
@@ -451,16 +453,32 @@ export function App({ api }: { api: BinnacleApi }) {
     [api, selectedWorktreeId],
   );
 
-  const closeSession = useCallback(
-    async (sessionId: string) => {
+  const sessionsNow = useRef(sessions);
+  sessionsNow.current = sessions;
+
+  const forgetSession = useCallback(
+    (sessionId: string) => {
       setSessions((current) => withoutSession(current, sessionId));
       setChatItems(({ [sessionId]: _closed, ...rest }) => rest);
       setDeliveries(({ [sessionId]: _closed, ...rest }) => rest);
       router.forget(sessionId);
-      await api.closeSession(sessionId);
     },
-    [api, router],
+    [router],
   );
+
+  const closeSession = useCallback(
+    async (sessionId: string) => {
+      forgetSession(sessionId);
+      await api.closeSession(sessionId, true);
+    },
+    [api, forgetSession],
+  );
+
+  const closeUnlessHeld = async (session: SessionView) => {
+    const closeAnswer = await api.closeSession(session.id, false);
+    if (closeAnswer.closed) forgetSession(session.id);
+    else if (sessionsNow.current.some((open) => open.id === session.id)) setSheet((shown) => shown ?? { kind: 'closeTab', session, reason: closeAnswer.hold });
+  };
 
   const startAgainAfterRefusal = useCallback(
     async (sessionId: string, kind: SessionKind, size: TerminalSize) => {
@@ -474,8 +492,9 @@ export function App({ api }: { api: BinnacleApi }) {
     const session = sessions.find((candidate) => candidate.id === sessionId);
     if (!session) return;
     const warning = closeTabWarning(session.state, chatItems[session.id] ?? []);
-    if (warning === null) void closeSession(session.id);
-    else setSheet({ kind: 'closeTab', session, warning });
+    if (warning !== null) setSheet({ kind: 'closeTab', session, reason: warning });
+    else if (session.kind === 'shell') void closeUnlessHeld(session);
+    else void closeSession(session.id);
   };
 
   const removeProject = useCallback(
@@ -779,7 +798,7 @@ export function App({ api }: { api: BinnacleApi }) {
       {sheet?.kind === 'closeTab' && (
         <CloseTabSheet
           session={sheet.session}
-          warning={sheet.warning}
+          reason={sheet.reason}
           onClose={() => {
             setSheet(null);
             void closeSession(sheet.session.id);

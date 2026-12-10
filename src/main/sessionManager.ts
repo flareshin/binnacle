@@ -1,9 +1,10 @@
 import type { ChatAuth } from '../shared/auth.ts';
 import type { ChatControls, ChatItem, ChatUsage } from '../shared/chat.ts';
 import type { SessionDelivery } from '../shared/delivery.ts';
-import type { CreateSessionResult, RestorableSessionKind, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
+import type { CloseHold, CreateSessionResult, RestorableSessionKind, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
+import type { ForegroundReader } from './processControl.ts';
 import type { KillReport } from './processTree.ts';
 import type { PtyProcess, PtySpawner } from './pty.ts';
 import type { SettingsWatchHandlers } from './settingsEnv.ts';
@@ -29,6 +30,7 @@ export interface SessionManagerDeps {
   records?: SpawnRecords;
   startChat?: ChatStarter;
   openTabs?: OpenTabs;
+  readForeground?: ForegroundReader;
 }
 
 export interface OpenTab {
@@ -320,6 +322,19 @@ export class SessionManager {
 
   refreshEstimates(): void {
     for (const id of this.#sessions.keys()) this.#refreshLivePhase(id);
+  }
+
+  async closeHold(sessionId: string): Promise<CloseHold | null> {
+    const pty = this.#liveShellPty(sessionId);
+    if (pty === null || !this.#deps.readForeground) return null;
+    const read = await this.#deps.readForeground(pty.pid);
+    if (read.kind === 'idle' || this.#liveShellPty(sessionId) !== pty) return null;
+    return read;
+  }
+
+  #liveShellPty(sessionId: string): PtyProcess | null {
+    const session = this.#sessions.get(sessionId);
+    return session?.view.kind === 'shell' ? session.pty : null;
   }
 
   async close(sessionId: string): Promise<void> {

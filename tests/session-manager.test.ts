@@ -6,6 +6,7 @@ import type { PtyExit, PtyProcess, PtySpawnOptions } from '../src/main/pty.ts';
 import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { fakeChatStarter, flush } from './helpers/fakeChat.ts';
+import type { ForegroundRead, ForegroundReader } from '../src/main/processControl.ts';
 
 class FakePty implements PtyProcess {
   readonly written: string[] = [];
@@ -44,7 +45,7 @@ class FakePty implements PtyProcess {
 
 const ENV = buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
 
-function harness({ holdKills = false } = {}) {
+function harness({ holdKills = false, readForeground }: { holdKills?: boolean; readForeground?: ForegroundReader } = {}) {
   const heldKills = new Map<number, () => void>();
   let clock = 0;
   let nextPid = 1000;
@@ -70,6 +71,7 @@ function harness({ holdKills = false } = {}) {
       now: () => clock,
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: (event, fields) => logs.push([event, fields]),
+      ...(readForeground ? { readForeground } : {}),
     },
     { data: (id, chunk) => data.push([id, chunk]), state: (id, state) => states.push([id, state]) },
   );
@@ -338,8 +340,8 @@ test('a chat\'s claude process group is killed when the tab closes, when the app
   assert.equal(ended.manager.views()[0]!.state.phase, 'ended');
 });
 
-function shellHarness() {
-  const base = harness();
+function shellHarness(readForeground?: ForegroundReader) {
+  const base = harness({ readForeground });
   const createShell = (worktreeId = 'w1') => base.manager.createShell({ worktreeId, cwd: '/repos/scratch', shellPath: '/bin/zsh', env: ENV, cols: 100, rows: 30 });
   return { ...base, createShell };
 }
@@ -467,4 +469,43 @@ test('a chat is handed a reader for the shell tabs of its own worktree only, and
   shellIn('w2');
   for (const worktreeId of ['w1', 'w2']) manager.createChat({ worktreeId, cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
   assert.deepEqual(readers.map((read) => read(10)), [[{ label: 'Shell 1', exitCode: null, text: 'in w1' }], [{ label: 'Shell 1', exitCode: null, text: 'in w2' }]]);
+});
+
+test('closing a Shell tab is held only while its foreground is not the shell itself, and nothing else is ever read or held', async () => {
+  const asked: number[] = [];
+  const foreground: { read: ForegroundRead } = { read: { kind: 'idle' } };
+  const { manager, ptys, create, createShell } = shellHarness(async (pid) => {
+    asked.push(pid);
+    return foreground.read;
+  });
+  const shell = createShell();
+  const terminal = create();
+  assert.ok(shell.ok && terminal.ok);
+  assert.equal(await manager.closeHold(shell.session.id), null);
+  assert.deepEqual(asked, [ptys[0]!.pid]);
+  foreground.read = { kind: 'running', name: 'sleep' };
+  assert.deepEqual(await manager.closeHold(shell.session.id), { kind: 'running', name: 'sleep' });
+  foreground.read = { kind: 'unknown' };
+  assert.deepEqual(await manager.closeHold(shell.session.id), { kind: 'unknown' });
+  asked.length = 0;
+  assert.equal(await manager.closeHold(terminal.session.id), null);
+  assert.equal(await manager.closeHold('00000000-0000-4000-8000-999999999999'), null);
+  assert.deepEqual(asked, []);
+  assert.equal(manager.views().length, 2, 'asking closes nothing');
+});
+
+test('a Shell that ends while its foreground is being read is not held, and a manager with no reader holds nothing', async () => {
+  const reading: { finish: ((read: ForegroundRead) => void) | null } = { finish: null };
+  const { manager, ptys, createShell } = shellHarness(() => new Promise((resolve) => (reading.finish = resolve)));
+  const shell = createShell();
+  assert.ok(shell.ok);
+  const hold = manager.closeHold(shell.session.id);
+  ptys[0]!.exit(0);
+  reading.finish!({ kind: 'unknown' });
+  assert.equal(await hold, null);
+
+  const plain = shellHarness();
+  const other = plain.createShell();
+  assert.ok(other.ok);
+  assert.equal(await plain.manager.closeHold(other.session.id), null);
 });

@@ -13,12 +13,14 @@ import type { UpdateView } from '../shared/update.ts';
 import {
   INVOKE_CHANNELS,
   SEND_CHANNELS,
+  SESSION_CLOSED,
   isPtySessionKind,
   isWorktreeOpener,
   type AddProjectResult,
   type AppMetrics,
   type AppSnapshot,
   type BaseBranchList,
+  type CloseSessionResult,
   type CreateSessionResult,
   type PastChatList,
   type PtySessionKind,
@@ -57,7 +59,7 @@ export interface AppServices {
   metrics(): Promise<AppMetrics>;
   addProject(): Promise<AddProjectResult>;
   createSession(worktreeId: string, cols: number, rows: number, kind: PtySessionKind): Promise<CreateSessionResult>;
-  closeSession(sessionId: string): Promise<void>;
+  closeSession(sessionId: string, confirmed: boolean): Promise<CloseSessionResult>;
   resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult>;
   removeProject(projectId: string): Promise<void>;
@@ -142,8 +144,9 @@ export function registerIpc(
     }
     return services.createSession(worktreeId, cols, rows, kind);
   });
-  handle(INVOKE_CHANNELS.closeSession, async (sessionId) => {
-    if (isSessionId(sessionId)) await services.closeSession(sessionId);
+  handle(INVOKE_CHANNELS.closeSession, async (sessionId, confirmed) => {
+    if (!isSessionId(sessionId) || typeof confirmed !== 'boolean') return SESSION_CLOSED;
+    return services.closeSession(sessionId, confirmed);
   });
   handle(INVOKE_CHANNELS.resumeSession, (sessionId, cols, rows) => {
     if (!isSessionId(sessionId) || !isTerminalDimension(cols) || !isTerminalDimension(rows)) {

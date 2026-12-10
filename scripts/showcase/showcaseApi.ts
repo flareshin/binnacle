@@ -61,7 +61,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     openApproval: async () => REFUSED,
     installKeel: async () => REFUSED,
     updateKeel: async () => REFUSED,
-    closeSession: async () => undefined,
+    closeSession: async () => ({ closed: true }),
     resumeSession: async () => ({ ok: false, error: 'showcase' }),
     openWorktree: async () => ({ ok: true }),
     removeProject: async () => undefined,

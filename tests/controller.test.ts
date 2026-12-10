@@ -29,6 +29,7 @@ import { SessionManager } from '../src/main/sessionManager.ts';
 import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
 import { sessionIsOnScreen } from '../src/main/notices.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
+import type { ForegroundRead } from '../src/main/processControl.ts';
 import { FakePty } from './helpers/fakePty.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
 
@@ -87,6 +88,7 @@ function controllerFor(
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   const killed: number[] = [];
+  const foreground: { read: ForegroundRead; asked: number[] } = { read: { kind: 'idle' }, asked: [] };
   const ptys: FakePty[] = [];
   const appState = new AppStateStore(dataDir);
   let nextId = 0;
@@ -105,6 +107,10 @@ function controllerFor(
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
       openTabs: openTabsIn(appState),
+      readForeground: async (pid) => {
+        foreground.asked.push(pid);
+        return foreground.read;
+      },
     },
     { data: () => {}, state: () => {} },
   );
@@ -193,7 +199,7 @@ function controllerFor(
     },
     applyTheme: (choice) => void appliedThemes.push(choice),
   });
-  return { box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, clock, ptys };
+  return { box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, clock, ptys, foreground };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -604,7 +610,7 @@ test('archiving a worktree is kept by its path and reaches the snapshot; the pro
   assert.ok(tab.ok);
   assert.deepEqual(controller.setWorktreeArchived(feat!.id, true), { ok: false, error: OPEN_TABS_ARCHIVE_ERROR });
   assert.deepEqual(appState.state().archivedWorktrees, []);
-  await controller.closeSession(tab.session.id);
+  await controller.closeSession(tab.session.id, true);
 
   const noticesBefore = changeNotices.count;
   assert.deepEqual(controller.setWorktreeArchived(feat!.id, true), { ok: true });
@@ -766,6 +772,40 @@ async function archivedFeatWorktree(controller: ReturnType<typeof controllerFor>
   return worktree;
 }
 
+test('an unconfirmed close of a Shell tab with a command in the foreground closes nothing and says what runs; an idle Shell closes, and a confirmed close never asks', async (t) => {
+  const { box, controller, sessions, killed, changeNotices, foreground } = controllerFor(t);
+  const worktree = await archivedFeatWorktree(controller, box);
+  const busy = await controller.createSession(worktree.id, 80, 24, 'shell');
+  const agent = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(busy.ok && agent.ok);
+  const open = () => sessions.views().map((view) => view.id);
+
+  foreground.read = { kind: 'running', name: 'sleep' };
+  const before = changeNotices.count;
+  assert.deepEqual(await controller.closeSession(busy.session.id, false), { closed: false, hold: { kind: 'running', name: 'sleep' } });
+  foreground.read = { kind: 'unknown' };
+  assert.deepEqual(await controller.closeSession(busy.session.id, false), { closed: false, hold: { kind: 'unknown' } });
+  assert.deepEqual(open(), [busy.session.id, agent.session.id]);
+  assert.deepEqual(killed, []);
+  assert.equal(changeNotices.count, before);
+
+  foreground.asked.length = 0;
+  assert.deepEqual(await controller.closeSession(agent.session.id, false), { closed: true });
+  assert.deepEqual(foreground.asked, [], 'only a Shell is read');
+  assert.deepEqual(open(), [busy.session.id]);
+
+  assert.deepEqual(await controller.closeSession(busy.session.id, true), { closed: true });
+  assert.deepEqual(foreground.asked, [], 'a confirmed close reads nothing');
+  assert.deepEqual(open(), []);
+
+  const idle = await controller.createSession(worktree.id, 80, 24, 'shell');
+  assert.ok(idle.ok);
+  foreground.read = { kind: 'idle' };
+  assert.deepEqual(await controller.closeSession(idle.session.id, false), { closed: true });
+  assert.deepEqual(open(), []);
+  assert.deepEqual(await controller.closeSession(idle.session.id, false), { closed: true }, 'a second close of the same tab converges');
+});
+
 test('starting a Shell tab in an archived worktree unarchives it, in the state file and in the snapshot', async (t) => {
   const { box, controller, appState, changeNotices } = controllerFor(t);
   const worktree = await archivedFeatWorktree(controller, box);
@@ -776,7 +816,7 @@ test('starting a Shell tab in an archived worktree unarchives it, in the state f
   assert.deepEqual(appState.state().archivedWorktrees, []);
   assert.deepEqual(controller.snapshot().archivedWorktrees, []);
   assert.ok(changeNotices.count > before);
-  await controller.closeSession(started.session.id);
+  await controller.closeSession(started.session.id, true);
   assert.deepEqual(controller.snapshot().archivedWorktrees, [], 'closing the tab does not archive it again');
 });
 
@@ -1457,7 +1497,7 @@ test('resume starts the restored terminal in place, refuses when claude saved no
   assert.deepEqual(resumed.session.state, { phase: 'starting' });
   assert.equal(sessions.views().length, 2);
 
-  await controller.closeSession(SAVED_ID);
+  await controller.closeSession(SAVED_ID, true);
   assert.deepEqual(appState.state().openSessions.map((record) => record.sessionId), [started.session.id]);
 });
 
