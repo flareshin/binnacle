@@ -247,7 +247,9 @@ export function App({ api }: { api: BinnacleApi }) {
     if (result.ok) {
       setAddProjectError(null);
       setProjects((current) => [...current, result.project]);
-      setSelectedWorktreeId(result.project.worktrees[0]?.id ?? null);
+      const firstListedId = result.project.worktrees[0]?.id ?? null;
+      setSelectedWorktreeId(firstListedId);
+      if (projects.length === 0 && mode !== 'compact' && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });
     } else if (result.error === 'Cancelled') {
       setAddProjectError(null);
     } else {
@@ -255,7 +257,7 @@ export function App({ api }: { api: BinnacleApi }) {
       setAddProjectError(addProjectErrorText(result, existingWorktreeId !== null));
       if (existingWorktreeId !== null) setSelectedWorktreeId(existingWorktreeId);
     }
-  }, [api, projects]);
+  }, [api, projects, mode]);
 
   const selectWorktree = useCallback(
     (worktreeId: string) => {

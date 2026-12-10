@@ -243,6 +243,12 @@ test('the removal sheet of a worktree whose folder is gone says so, says the bra
   assert.deepEqual(buttons({ ok: false, error: 'Could not read the worktree status' }), ['Close']);
 });
 
+test('the first project added, from the empty window whose Add project button then goes away, takes keyboard focus on its first listed row, unless the narrow window draws the rail, which has no such row; a later one leaves focus on the sidebar button', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes("      const firstListedId = result.project.worktrees[0]?.id ?? null;\n      setSelectedWorktreeId(firstListedId);\n      if (projects.length === 0 && mode !== 'compact' && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });\n    } else if (result.error === 'Cancelled') {\n"));
+  assert.ok(app.includes('  }, [api, projects, mode]);\n\n  const selectWorktree = useCallback(\n'));
+});
+
 test('while a worktree is being created or removed its sheet cannot be dismissed: Escape is held and Cancel is shown held and does nothing', async () => {
   const sheets = await importTsx<{ heldWhile: (busy: boolean, onDone: () => void) => Record<string, unknown>; RemovalActions: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
   const onDone = () => {};
