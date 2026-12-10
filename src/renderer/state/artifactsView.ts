@@ -4,7 +4,7 @@ import { clockTime } from './gateText.ts';
 export const ARTIFACTS_POLL_MS = 15_000;
 export const ARTIFACT_FILTER_DELAY_MS = 250;
 export const ARTIFACTS_LISTED_TEXT = 'New or changed documents and images in this worktree show here until they are committed.';
-export const EMPTY_ARTIFACTS_TEXT = `No result files yet. ${ARTIFACTS_LISTED_TEXT}`;
+export const NO_ARTIFACTS_TEXT = 'No result files yet';
 export const UNVERIFIED_FILE_NOTE = 'An agent may have written it. binnacle shows it and decides nothing from it.';
 export const UNVERIFIED_FILE_TEXT = 'Unverified file from the worktree';
 export const CUT_TEXT = 'Showing the first 1 MB; the rest of the file is not shown.';
@@ -142,6 +142,11 @@ export function modifiedTip(iso: string): string {
 
 export function artifactMetaText(type: ArtifactType, bytes: number, modifiedAt: string, now: Date): string {
   return `${artifactTypeWord(type)} · ${sizeText(bytes)} · ${modifiedText(modifiedAt, now)}`;
+}
+
+export function folderAndStem(head: string): { folder: string; stem: string } {
+  const stemStart = head.lastIndexOf('/') + 1;
+  return { folder: head.slice(0, stemStart), stem: head.slice(stemStart) };
 }
 
 export function nameParts(name: string): { head: string; tail: string } {

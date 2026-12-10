@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArtifactContent, ArtifactList, ArtifactMeta } from '../src/shared/artifacts.ts';
 import { markdownNestsTooDeep } from '../src/renderer/chat/markdown.ts';
 import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
-import { filterFindingFile, filterOf, LatestRequest, listFilterFor, modifiedText, nameParts, sizeText, withFilter } from '../src/renderer/state/artifactsView.ts';
+import { filterFindingFile, filterOf, folderAndStem, LatestRequest, listFilterFor, modifiedText, nameParts, sizeText, withFilter } from '../src/renderer/state/artifactsView.ts';
 import { MAX_ARTIFACT_FILTER_CHARS } from '../src/shared/artifacts.ts';
 import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -64,10 +64,11 @@ test('the side panel has three tabs, Artifacts last, with one tab stop on the sh
 test('the list shows one row per file: the name split for a middle cut, its type, size and modified time, and the full path in the tip', () => {
   const html = render();
   assert.match(html, /ARTIFACTS · feat-login/);
-  assert.match(html, /<div class="placeholder-note artifact-rule">New or changed documents and images in this worktree show here until they are committed\.<\/div><ul class="artifact-list" aria-label="Result files">/);
+  assert.match(html, /<\/div><ul class="artifact-list" aria-label="Result files">/);
+  assert.match(html, /<\/ul><div class="artifact-rule">New or changed documents and images in this worktree show here until they are committed\.<\/div>$/);
   assert.equal((html.match(/class="artifact-row"/g) ?? []).length, 3);
   assert.match(html, /data-tip="out\/reports\/2026-12-08-weekly-summary-of-findings\.md\nmodified 2026-12-08 10:42"/);
-  assert.match(html, /<span class="artifact-name-head">out\/reports\/2026-12-08-weekly-summary-of<\/span><span class="artifact-name-tail">-findings\.md<\/span>/);
+  assert.match(html, /<span class="artifact-name-head"><span class="artifact-folder">out\/reports\/<\/span>2026-12-08-weekly-summary-of<\/span><span class="artifact-name-tail">-findings\.md<\/span>/);
   assert.match(html, /<span class="artifact-meta">markdown · 12\.3 KB · 10:42<\/span>/);
   assert.match(html, /<span class="artifact-meta">text · 812 B · 2026-12-07<\/span>/);
   assert.match(html, /<span class="artifact-meta">image · 2\.3 MB · 2026-12-07<\/span>/);
@@ -78,7 +79,7 @@ test('the list shows one row per file: the name split for a middle cut, its type
 });
 
 test('an empty list, a list still reading, a failed list and a list over the cap each say so plainly', () => {
-  assert.match(render({ list: { kind: 'read', items: [], more: false, filter: '' } }), /<div class="placeholder-note">No result files yet\. New or changed documents and images in this worktree show here until they are committed\.<\/div>/);
+  assert.match(render({ list: { kind: 'read', items: [], more: false, filter: '' } }), /<div class="artifact-empty"><div class="gp-plain">No result files yet<\/div><div class="gp-detail">New or changed documents and images in this worktree show here until they are committed\.<\/div><\/div>$/);
   assert.match(render({ list: null }), /<div class="placeholder-note">reading…<\/div>/);
   assert.match(render({ list: { kind: 'failed', error: 'git status failed: fatal: bad object' } }), /<div class="inline-error artifact-error" role="alert">Files could not be listed: git status failed: fatal: bad object<\/div>/);
   assert.match(render({ list: { ...LIST, more: true } }), /<div class="gp-detail artifact-more">Showing 3 of the changed files, newest first; the rest are not listed\. Type part of a name in the filter to find an older one\.<\/div>/);
@@ -88,7 +89,7 @@ test('an empty list, a list still reading, a failed list and a list over the cap
 
 test('the detail view has Back, the file name, the unverified line and its own focusable scrolling content', () => {
   const html = detail({ kind: 'text', format: 'text', text: '{"a": 1}', cut: false, stamp: 'stamp-1' }, DATA.name);
-  assert.match(html, /<button type="button" class="link-btn artifact-back">Back<\/button>/);
+  assert.match(html, /<div class="artifact-toolbar"><button type="button" class="btn-ui artifact-back">Back<\/button><button type="button" class="btn-ui">Refresh<\/button><\/div>/);
   assert.match(html, /<div class="artifact-detail-name">data\.json<\/div>/);
   assert.match(html, /<div class="gp-unverified">Unverified file from the worktree<\/div><div class="artifact-meta">An agent may have written it\. binnacle shows it and decides nothing from it\.<\/div>/);
   assert.match(html, /<pre class="artifact-content artifact-pre" role="region" aria-label="Content of data\.json" tabindex="0">\{&quot;a&quot;: 1\}<\/pre>/);
@@ -214,7 +215,7 @@ test('in the detail view a failed list shows the list failure, not a claim that 
 test('Back from a file that left the list moves focus to the first row, or to Refresh when the list is empty, never to the page body', () => {
   const panel = readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8');
   assert.match(panel, /const rowName = rows\.current\.has\(focusName\) \? focusName : \(rows\.current\.keys\(\)\.next\(\)\.value \?\? null\);\n\s+if \(rowName === null\) refreshButton\.current\?\.focus\(\);/);
-  assert.match(panel, /<button type="button" className="link-btn" ref=\{refreshButton\} onClick=\{onRefresh\}>/);
+  assert.match(panel, /<button type="button" className="btn-ui" ref=\{refreshButton\} onClick=\{onRefresh\}>/);
   assert.match(panel, /setFocusName\(openName\);\n\s+onOpenName\(null\);\n\s+setList\(null\);/);
   assert.match(panel, /if \(list === null\) return;\n\s+const rowName/);
 });
@@ -226,9 +227,11 @@ test('a very long file name scrolls inside its own short box, so the content kee
 
 test('the list has a filter box above it; a filter that matches nothing says so, and a cut filtered list says how to narrow it', () => {
   const html = render({ filter: 'weekly' });
-  assert.match(html, /<div class="artifact-toolbar"><input type="search" class="artifact-filter" aria-label="Filter result files by path" placeholder="Filter by path" maxLength="200" spellCheck="false" autoComplete="off" value="weekly"\/><button type="button" class="link-btn">Refresh<\/button><\/div>/);
+  assert.match(html, /<div class="artifact-toolbar"><input type="search" class="artifact-filter" aria-label="Filter result files by path" placeholder="Filter by path" maxLength="200" spellCheck="false" autoComplete="off" value="weekly"\/><button type="button" class="btn-ui">Refresh<\/button><\/div>/);
   assert.match(render({ filter: 'zzz', list: { kind: 'read', items: [], more: false, filter: 'zzz' } }), /<div class="placeholder-note">No result file path contains &quot;zzz&quot;\.<\/div>/);
   assert.doesNotMatch(render({ filter: 'zzz', list: { kind: 'read', items: [], more: false, filter: 'zzz' } }), /No result files yet/);
+  assert.doesNotMatch(render(), /No result files yet|No result file path contains/);
+  assert.doesNotMatch(render({ filter: 'a', list: { ...LIST, filter: 'a' } }), /No result files yet|No result file path contains/);
   assert.match(render({ filter: 'notes', list: { ...LIST, more: true, filter: 'notes' } }), /Showing the 3 newest files whose path contains &quot;notes&quot;; the rest are not listed\. Type more of the name to narrow it\./);
   assert.doesNotMatch(detail({ kind: 'text', format: 'text', text: 'x', cut: false, stamp: 's' }, DATA.name), /artifact-filter/);
 });
@@ -280,4 +283,23 @@ test('an open file is looked up by its own path, never by the typed filter, so a
   const astralAtTheCut = `${'\u{1F600}'.repeat(150)}`;
   const astralTail = filterFindingFile(astralAtTheCut);
   assert.equal(astralTail, '\u{1F600}'.repeat(MAX_ARTIFACT_FILTER_CHARS / 2));
+});
+
+test('a row shows the folders of a path apart from the file name, so the name stands out; a file at the top has no folder part', () => {
+  assert.deepEqual(folderAndStem('out/reports/2026-12-08-weekly-summary-of'), { folder: 'out/reports/', stem: '2026-12-08-weekly-summary-of' });
+  assert.deepEqual(folderAndStem('docs/'), { folder: 'docs/', stem: '' });
+  assert.deepEqual(folderAndStem('a-very-long-generated-re'), { folder: '', stem: 'a-very-long-generated-re' });
+  const html = render();
+  assert.doesNotMatch(html, /<span class="artifact-name-head"><span class="artifact-folder"><\/span>/);
+  assert.match(html, /<span class="artifact-name-head"><\/span><span class="artifact-name-tail">data\.json<\/span>/);
+});
+
+test('the toolbar of the Artifacts tab sits under a rule like the first group of the Gate and Delivery tabs, and its filter box and buttons share one height', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.artifact-toolbar \{[^}]*gap: 6px;[^}]*padding: 10px 0 8px;[^}]*border-top: 1px solid var\(--border\);/);
+  assert.match(css, /\n\.artifact-filter \{[^}]*min-height: 26px;[^}]*border-radius: var\(--radius-control\);[^}]*background: var\(--bg-app\);[^}]*font-size: 12px;/);
+  assert.match(css, /\n\.btn-ui \{\n  min-height: 26px;/);
+  assert.match(css, /\n\.artifact-toolbar \.btn-ui \{[^}]*flex-shrink: 0;[^}]*font-size: 12px;/);
+  assert.match(css, /\n\.artifact-folder \{\n  color: var\(--text-muted\);\n\}/);
+  assert.match(css, /\n\.artifact-rule \{[^}]*border-top: 1px solid var\(--border\);[^}]*font-size: 11px;[^}]*color: var\(--text-muted\);/);
 });

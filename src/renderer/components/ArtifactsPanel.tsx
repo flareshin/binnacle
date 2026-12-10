@@ -10,13 +10,14 @@ import {
   artifactMetaText,
   CUT_TEXT,
   ARTIFACTS_LISTED_TEXT,
-  EMPTY_ARTIFACTS_TEXT,
+  folderAndStem,
   LatestRequest,
   listFilterFor,
   matchingFilesText,
   modifiedTip,
   moreArtifactsText,
   nameParts,
+  NO_ARTIFACTS_TEXT,
   NO_LONGER_LISTED,
   noMatchingArtifactsText,
   PLAIN_MARKDOWN_TEXT,
@@ -259,7 +260,7 @@ function ArtifactListView({ list, filter, onFilter, now, focusName, onOpen, onRe
           autoComplete="off"
           onChange={(event) => onFilter(event.target.value)}
         />
-        <button type="button" className="link-btn" ref={refreshButton} onClick={onRefresh}>
+        <button type="button" className="btn-ui" ref={refreshButton} onClick={onRefresh}>
           Refresh
         </button>
       </div>
@@ -270,8 +271,7 @@ function ArtifactListView({ list, filter, onFilter, now, focusName, onOpen, onRe
       )}
       {list === null && <div className="placeholder-note">{READING_TEXT}</div>}
       {list?.kind === 'failed' && <ListFailure error={list.error} />}
-      {list?.kind === 'read' && items.length === 0 && <div className="placeholder-note">{list.filter === '' ? EMPTY_ARTIFACTS_TEXT : noMatchingArtifactsText(list.filter)}</div>}
-      {items.length > 0 && <div className="placeholder-note artifact-rule">{ARTIFACTS_LISTED_TEXT}</div>}
+      {list?.kind === 'read' && items.length === 0 && (list.filter === '' ? <NoArtifacts /> : <div className="placeholder-note">{noMatchingArtifactsText(list.filter)}</div>)}
       {items.length > 0 && (
         <ul
           className="artifact-list"
@@ -300,7 +300,17 @@ function ArtifactListView({ list, filter, onFilter, now, focusName, onOpen, onRe
         </ul>
       )}
       {list?.kind === 'read' && list.more && <div className="gp-detail artifact-more">{moreArtifactsText(items.length, list.filter)}</div>}
+      {items.length > 0 && <div className="artifact-rule">{ARTIFACTS_LISTED_TEXT}</div>}
     </>
+  );
+}
+
+function NoArtifacts() {
+  return (
+    <div className="artifact-empty">
+      <div className="gp-plain">{NO_ARTIFACTS_TEXT}</div>
+      <div className="gp-detail">{ARTIFACTS_LISTED_TEXT}</div>
+    </div>
   );
 }
 
@@ -315,6 +325,7 @@ interface ArtifactRowProps {
 
 function ArtifactRow({ item, now, isTabStop, rowRef, onOpen, onFocus }: ArtifactRowProps) {
   const { head, tail } = nameParts(item.name);
+  const { folder, stem } = folderAndStem(head);
   const modified = modifiedTip(item.modifiedAt);
   return (
     <button
@@ -328,7 +339,10 @@ function ArtifactRow({ item, now, isTabStop, rowRef, onOpen, onFocus }: Artifact
       aria-description={modified}
     >
       <span className="artifact-name">
-        <span className="artifact-name-head">{head}</span>
+        <span className="artifact-name-head">
+          {folder !== '' && <span className="artifact-folder">{folder}</span>}
+          {stem}
+        </span>
         <span className="artifact-name-tail">{tail}</span>
       </span>
       <span className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</span>
@@ -365,10 +379,10 @@ function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack
   return (
     <div className="artifact-detail" ref={rendering?.detailRef} onKeyDown={goBackOnEscape}>
       <div className="artifact-toolbar">
-        <button type="button" className="link-btn artifact-back" ref={backButton} onClick={onBack}>
+        <button type="button" className="btn-ui artifact-back" ref={backButton} onClick={onBack}>
           Back
         </button>
-        <button type="button" className="link-btn" onClick={onRefresh}>
+        <button type="button" className="btn-ui" onClick={onRefresh}>
           Refresh
         </button>
       </div>
