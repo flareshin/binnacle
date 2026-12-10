@@ -118,7 +118,7 @@ test('picking a theme, a font size or a scrollback sends that one field, in the 
 
 test('Reset to defaults hands keyboard focus to Close, since the reset button disables itself, and a worktree row keeps its remove buttons focusable while they are not shown', () => {
   const sheet = readFileSync(new URL('../src/renderer/components/PreferencesSheet.tsx', import.meta.url), 'utf8');
-  assert.ok(sheet.includes('          onClick={() => {\n            onChange({ ...DEFAULT_PREFERENCES });\n            closeButton.current?.focus();\n          }}\n'));
+  assert.ok(sheet.includes('          onClick={() => {\n            closeButton.current?.focus();\n            onChange({ ...DEFAULT_PREFERENCES });\n            fontField.current?.showSaved(DEFAULT_PREFERENCES.terminalFontFamily);\n          }}\n'));
   assert.ok(sheet.includes('        <button ref={closeButton} type="button" className="btn-ui primary" onClick={onDismiss}>\n'));
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.ok(css.includes('.wt-remove {\n  clip-path: inset(50%);\n  pointer-events: none;\n}\n'));
@@ -291,9 +291,9 @@ test('Settings has a switch for the sound of an in-app notice, on by default, an
   assert.equal(isPreferencesPatch({ noticeSound: 'off' }), false);
 });
 
-test('the Terminal font field keeps its input, and so keyboard focus, when the saved font changes, and shows the new font with no rule error', () => {
+test('the Terminal font field keeps its input, and so keyboard focus, when the saved font changes, and shows the new font with no rule error; Reset to defaults moves focus to Close first, so the last entry of the field is settled, then shows the default font in the field', () => {
   const sheet = readFileSync(new URL('../src/renderer/components/PreferencesSheet.tsx', import.meta.url), 'utf8');
-  assert.ok(sheet.includes('        <FontFamilyField\n          family={preferences.terminalFontFamily}\n'));
+  assert.ok(sheet.includes('        <FontFamilyField\n          ref={fontField}\n          family={preferences.terminalFontFamily}\n'));
   assert.ok(sheet.includes('  const [shownFamily, setShownFamily] = useState(family);\n'));
-  assert.ok(sheet.includes('  if (shownFamily !== family) {\n    setShownFamily(family);\n    setDraft(family);\n    setRejected(false);\n  }\n'));
+  assert.ok(sheet.includes('  const showSaved = (saved: string) => {\n    setShownFamily(saved);\n    setDraft(saved);\n    setRejected(false);\n  };\n  if (shownFamily !== family) showSaved(family);\n  useImperativeHandle(ref, () => ({ showSaved }));\n'));
 });

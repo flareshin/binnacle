@@ -77,6 +77,10 @@ export function selectedTabAfter(previousIds: readonly string[], currentIds: rea
   return previousIds.slice(goneAt + 1).find(listed) ?? previousIds.slice(0, goneAt).findLast(listed) ?? currentIds[0] ?? null;
 }
 
+export function tabShownOnReturn(rememberedId: string | undefined, tabIds: readonly string[]): string | null {
+  return tabIds.find((id) => id === rememberedId) ?? tabIds[0] ?? null;
+}
+
 export function createdSessionToFocus(createdId: string | null, activeSessionId: string | null, renderedIds: readonly string[]): boolean {
   return createdId !== null && createdId === activeSessionId && renderedIds.includes(createdId);
 }

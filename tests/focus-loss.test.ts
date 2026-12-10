@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bannerFocusAfterLoss, closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayClosesUnderFocus, overlayJustOpened, overlayOpenerAmong, overlayTakesEscape, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus } from '../src/renderer/state/focusLoss.ts';
+import { bannerFocusAfterLoss, closedWithFocusLost, focusFirstTaking, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayClosesUnderFocus, overlayJustOpened, overlayOpenerAmong, overlayTakesEscape, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus } from '../src/renderer/state/focusLoss.ts';
 
 const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
 
@@ -28,7 +28,7 @@ test('focus is moved only when the region that held it is gone and nothing else 
 });
 
 test('App records which part of the right panel holds focus and hands it on after that part is gone', () => {
-  assert.ok(app.includes("    const drawn = gateRegionsDrawn(gateInColumn, gateExpanded);\n    if (!leftWithFocus(drawn, heldGateRegion.current, document.activeElement === document.body)) return;\n    heldGateRegion.current = null;\n    if (gateFocusAfterLoss(drawn) === 'rail-toggle') (overlayOpener.current?.isConnected ? overlayOpener.current : railToggle.current)?.focus();\n    else document.getElementById(panelTabId(panelTab))?.focus();\n  }, [gateInColumn, gateExpanded, panelTab]);\n"));
+  assert.ok(app.includes("    const drawn = gateRegionsDrawn(gateInColumn, gateExpanded);\n    if (!leftWithFocus(drawn, heldGateRegion.current, document.activeElement === document.body)) return;\n    heldGateRegion.current = null;\n    if (gateFocusAfterLoss(drawn) === 'rail-toggle') focusFirstTaking([overlayOpener.current, railToggle.current], document);\n    else document.getElementById(panelTabId(panelTab))?.focus();\n  }, [gateInColumn, gateExpanded, panelTab]);\n"));
   assert.ok(app.includes('    onFocus: () => {\n      heldGateRegion.current = region;\n    },\n    onBlur: (event: FocusEvent<HTMLElement>) => {\n      if (event.currentTarget.isConnected) heldGateRegion.current = null;\n    },\n'));
   assert.ok(app.includes("toggleRef={railToggle} {...holdFocusIn('rail')} onToggle="));
   const tabs = readFileSync(new URL('../src/renderer/components/PanelTabs.tsx', import.meta.url), 'utf8');
@@ -171,4 +171,30 @@ test('while the panel is drawn over the session area, Escape pressed outside it 
   assert.ok(app.includes("    const onKeyDown = (event: globalThis.KeyboardEvent) => closeOverlayOnEscapeOutsideIt(event);\n    window.addEventListener('keydown', onKeyDown);\n    return () => window.removeEventListener('keydown', onKeyDown);\n"));
   assert.ok(app.includes('    if (overlayClosesUnderFocus(gateRegionsDrawn(gateInColumn, gateExpanded))) setGateExpanded(false);\n'));
   assert.ok(app.includes('        <main className="center-pane" onFocus={closeOverlayUnderFocus}>\n'));
+});
+
+test('focus handed back after the overlay closes goes to the first candidate that takes it: an opener that is gone or hidden (its tab is no longer selected) is passed over for the rail toggle', () => {
+  const page: { activeElement: unknown } = { activeElement: 'body' };
+  const calls: string[] = [];
+  const element = (name: string, isConnected: boolean, takesFocus: boolean) => {
+    const made = { isConnected, focus: () => { calls.push(name); if (takesFocus) page.activeElement = made; } };
+    return made;
+  };
+  const toggle = element('toggle', true, true);
+  const opener = element('opener', true, true);
+  focusFirstTaking([opener, toggle], page);
+  assert.equal(page.activeElement, opener);
+  assert.deepEqual(calls, ['opener']);
+
+  calls.length = 0;
+  page.activeElement = 'body';
+  focusFirstTaking([element('hidden opener', true, false), toggle], page);
+  assert.equal(page.activeElement, toggle);
+  assert.deepEqual(calls, ['hidden opener', 'toggle']);
+
+  calls.length = 0;
+  page.activeElement = 'body';
+  focusFirstTaking([element('removed opener', false, true), null, toggle], page);
+  assert.equal(page.activeElement, toggle);
+  assert.deepEqual(calls, ['toggle']);
 });

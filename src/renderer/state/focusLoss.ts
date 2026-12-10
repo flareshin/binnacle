@@ -68,3 +68,16 @@ export function overlayTakesEscape(drawn: readonly GateRegion[], claimedElsewher
 export function overlayClosesUnderFocus(drawn: readonly GateRegion[]): boolean {
   return drawn.includes('overlay-panel');
 }
+
+interface Focusable {
+  isConnected: boolean;
+  focus: () => void;
+}
+
+export function focusFirstTaking(candidates: readonly (Focusable | null)[], page: { activeElement: unknown }): void {
+  for (const candidate of candidates) {
+    if (candidate === null || !candidate.isConnected) continue;
+    candidate.focus();
+    if (page.activeElement === candidate) return;
+  }
+}

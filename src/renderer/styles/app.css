@@ -1400,6 +1400,7 @@ dialog.sheet .ignored-files .inline-error {
 .terminal-host {
   flex: 1;
   min-height: 0;
+  isolation: isolate;
 }
 
 .terminal-measure {

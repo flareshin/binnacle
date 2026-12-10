@@ -1,4 +1,4 @@
-import { createRef, useId, useState, type FormEvent } from 'react';
+import { createRef, useId, useImperativeHandle, useState, type FormEvent, type Ref } from 'react';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
 import type { BinaryView } from '../../shared/ipc.ts';
 import { THEME_CHOICES, THEME_LABELS } from '../../shared/menu.ts';
@@ -32,6 +32,7 @@ interface PreferencesSheetProps {
 
 export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, update, runningSessions, installFailure, onCheckNow, onRestartToUpdate, onDismissInstallFailure }: PreferencesSheetProps) {
   const closeButton = createRef<HTMLButtonElement>();
+  const fontField = createRef<FontFieldHandle>();
   const isDefault = Object.entries(DEFAULT_PREFERENCES).every(([name, value]) => preferences[name as keyof Preferences] === value);
   const changeSelect = (field: SelectField, optionValue: string) => {
     const patch = selectPatch(field, optionValue);
@@ -52,6 +53,7 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
           </select>
         </label>
         <FontFamilyField
+          ref={fontField}
           family={preferences.terminalFontFamily}
           onCommit={(terminalFontFamily) => onChange({ terminalFontFamily })}
         />
@@ -138,8 +140,9 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
           className="btn-ui"
           disabled={isDefault}
           onClick={() => {
-            onChange({ ...DEFAULT_PREFERENCES });
             closeButton.current?.focus();
+            onChange({ ...DEFAULT_PREFERENCES });
+            fontField.current?.showSaved(DEFAULT_PREFERENCES.terminalFontFamily);
           }}
         >
           Reset to defaults
@@ -193,18 +196,24 @@ function UpdateSection({ view, runningSessions, installFailure, onCheckNow, onRe
   );
 }
 
-function FontFamilyField({ family, onCommit }: { family: string; onCommit: (family: string) => void }) {
+interface FontFieldHandle {
+  showSaved: (family: string) => void;
+}
+
+function FontFamilyField({ family, onCommit, ref }: { family: string; onCommit: (family: string) => void; ref: Ref<FontFieldHandle> }) {
   const [draft, setDraft] = useState(family);
   const [rejected, setRejected] = useState(false);
   const [shownFamily, setShownFamily] = useState(family);
   const inputId = useId();
   const hintId = useId();
 
-  if (shownFamily !== family) {
-    setShownFamily(family);
-    setDraft(family);
+  const showSaved = (saved: string) => {
+    setShownFamily(saved);
+    setDraft(saved);
     setRejected(false);
-  }
+  };
+  if (shownFamily !== family) showSaved(family);
+  useImperativeHandle(ref, () => ({ showSaved }));
 
   const commit = () => {
     const decision = fontFamilyCommit(draft, family);

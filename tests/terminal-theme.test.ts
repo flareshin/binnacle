@@ -60,7 +60,7 @@ test('the element xterm fits into has no padding, since the fit addon reads its 
   const css = source('styles/app.css');
   const rule = (selector: string) => css.slice(css.indexOf(`\n${selector} {\n`), css.indexOf('\n}', css.indexOf(`\n${selector} {\n`)));
   assert.doesNotMatch(rule('.terminal-host'), /padding/);
-  assert.match(rule('.terminal-host'), /flex: 1;\n  min-height: 0;/);
+  assert.match(rule('.terminal-host'), /flex: 1;\n  min-height: 0;\n  isolation: isolate;/);
   assert.match(rule('.terminal-frame'), /padding: 8px 0 0 12px;/);
   assert.match(source('terminal/TerminalView.tsx'), /<div className="terminal-frame">\n\s+<div className="terminal-host" ref=\{hostRef\} \/>\n\s+<\/div>/);
   assert.match(source('components/SessionArea.tsx'), /<div className="terminal-frame terminal-measure" aria-hidden="true">\n\s+<div className="terminal-host" ref=\{measureRef\} \/>\n\s+<\/div>/);
