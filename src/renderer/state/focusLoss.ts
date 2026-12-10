@@ -26,6 +26,30 @@ export function overlayJustOpened(wasExpanded: boolean, expanded: boolean, inCol
   return !wasExpanded && expanded && !inColumn;
 }
 
+export function overlayOpenerAmong<Focused>(focused: Focused | null, body: unknown, railToggle: unknown): Focused | null {
+  return focused === body || focused === railToggle ? null : focused;
+}
+
+export type PanelFocusPlace = 'shown-tab' | 'other-tab' | 'in-panel' | 'outside';
+
+export function panelFocusPlace(focused: Pick<Element, 'id' | 'closest'> | null, shownTabId: string): PanelFocusPlace {
+  if (focused === null) return 'outside';
+  if (focused.closest('.panel-tab') !== null) return focused.id === shownTabId ? 'shown-tab' : 'other-tab';
+  return focused.closest('.gate-panel') === null ? 'outside' : 'in-panel';
+}
+
+export function shownTabTakesFocus(place: PanelFocusPlace, drawn: readonly GateRegion[]): boolean {
+  if (place === 'other-tab') return true;
+  return place === 'outside' && drawn.includes('overlay-panel');
+}
+
+export type SidebarRegion = 'sidebar' | 'sidebar-rail';
+
+export interface HeldSidebarFocus {
+  region: SidebarRegion;
+  key: string | null;
+}
+
 export function closedWithFocusLost(wasShown: boolean, shown: boolean, focusOnBody: boolean): boolean {
   return wasShown && !shown && focusOnBody;
 }

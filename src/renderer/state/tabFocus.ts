@@ -1,11 +1,11 @@
-export type FocusAfterTabsChanged = 'selected-tab' | 'empty-state-action' | null;
+export type FocusAfterTabsChanged = 'selected-tab' | 'empty-state' | null;
 
-export const EMPTY_STATE_ACTION_SELECTOR = '.empty-actions .btn-ui:not(:disabled)';
+export const SESSION_START_FOCUS_SELECTOR = '.empty-state .session-start-text';
 export const FOLDER_GONE_FOCUS_SELECTOR = '.empty-state .folder-gone-text';
 
 export function emptyStateFocusTarget(area: Pick<ParentNode, 'querySelector'> | null | undefined): HTMLElement | null {
   if (!area) return null;
-  return area.querySelector<HTMLElement>(FOLDER_GONE_FOCUS_SELECTOR) ?? area.querySelector<HTMLElement>(EMPTY_STATE_ACTION_SELECTOR);
+  return area.querySelector<HTMLElement>(FOLDER_GONE_FOCUS_SELECTOR) ?? area.querySelector<HTMLElement>(SESSION_START_FOCUS_SELECTOR);
 }
 
 export type FocusPlace = 'tab' | 'lost' | 'elsewhere';
@@ -30,7 +30,7 @@ export function focusAfterTabsChanged(previous: TabsSeen, current: TabsSeen, foc
   const removed = previous.ids.some((id) => !current.ids.includes(id));
   const added = current.ids.some((id) => !previous.ids.includes(id));
   if (added) return null;
-  if (removed) return current.ids.length > 0 ? 'selected-tab' : 'empty-state-action';
+  if (removed) return current.ids.length > 0 ? 'selected-tab' : 'empty-state';
   return selectionMoved(previous, current) ? 'selected-tab' : null;
 }
 

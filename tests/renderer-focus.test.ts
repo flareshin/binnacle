@@ -66,9 +66,9 @@ test('a key that is not a step, or a key on something that is not one of the ite
   assert.deepEqual(keyOn(list, item('close button'), 'ArrowRight'), { index: null, prevented: 0, focused: [] });
 });
 
-test('closing the tab that held focus moves focus to the tab that becomes selected, or to the first empty-state button when none is left', () => {
+test('closing the tab that held focus moves focus to the tab that becomes selected, or to the empty state when none is left', () => {
   assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2'], selectedId: 's1' }, { ids: ['s2'], selectedId: 's1' }, 'lost'), 'selected-tab');
-  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: [], selectedId: 's1' }, 'lost'), 'empty-state-action');
+  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: [], selectedId: 's1' }, 'lost'), 'empty-state');
   assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2'], selectedId: 's1' }, { ids: ['s2'], selectedId: 's1' }, 'elsewhere'), null);
   assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: ['s1', 's2'], selectedId: 's2' }, 'lost'), null);
   assert.equal(focusAfterTabsChanged({ ids: ['s1', 's2'], selectedId: 's1' }, { ids: ['s3'], selectedId: 's3' }, 'lost'), null);

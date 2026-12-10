@@ -108,10 +108,12 @@ test('the cap refusal line goes once a tab closes and a start is possible again,
   assert.match(app, /const result = await api\.openWorktree\(selectedWorktreeId, opener\);\n      setStartError\(failedStart\(result\.ok \? null : result\.error\)\);/);
 });
 
-test('when the last tab closes, focus goes to the first enabled empty-state button, found next to the tab bar', () => {
-  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: [], selectedId: 's1' }, 'lost'), 'empty-state-action');
+test('when the last tab closes, focus goes to the empty state\'s opening line, which starts nothing on Enter, and not to a button that starts a session', () => {
+  assert.equal(focusAfterTabsChanged({ ids: ['s1'], selectedId: 's1' }, { ids: [], selectedId: 's1' }, 'lost'), 'empty-state');
   const focus = readFileSync(new URL('../src/renderer/state/tabFocus.ts', import.meta.url), 'utf8');
-  assert.match(focus, /EMPTY_STATE_ACTION_SELECTOR = '\.empty-actions \.btn-ui:not\(:disabled\)'/);
+  assert.match(focus, /SESSION_START_FOCUS_SELECTOR = '\.empty-state \.session-start-text'/);
+  assert.doesNotMatch(focus, /btn-ui/);
+  assert.match(emptyState({}), /<div class="empty-state session-start"><p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat or Shell<\/p>/);
   assert.match(emptyState({}), /<div class="empty-actions"><button type="button" class="btn-ui"/);
 });
 
@@ -162,16 +164,17 @@ test('an ended tab in a worktree whose folder is gone offers no Resume, since no
 });
 
 test('when the last tab closes in a worktree whose folder is gone, focus lands on the statement, not on Remove worktree…', async () => {
-  const { emptyStateFocusTarget, EMPTY_STATE_ACTION_SELECTOR, FOLDER_GONE_FOCUS_SELECTOR } = await import('../src/renderer/state/tabFocus.ts');
+  const { emptyStateFocusTarget, SESSION_START_FOCUS_SELECTOR, FOLDER_GONE_FOCUS_SELECTOR } = await import('../src/renderer/state/tabFocus.ts');
   const html = emptyState({ goneFolder: { path: GONE_PATH, removable: true }, onRemoveWorktree: ignore });
   assert.match(html, /<div class="empty-state"><p class="folder-gone-text" tabindex="-1">/);
   const found = (present: string[]) => ({ querySelector: (selector: string) => (present.includes(selector) ? ({ selector } as unknown as HTMLElement) : null) });
-  assert.deepEqual(emptyStateFocusTarget(found([FOLDER_GONE_FOCUS_SELECTOR, EMPTY_STATE_ACTION_SELECTOR])), { selector: FOLDER_GONE_FOCUS_SELECTOR });
-  assert.deepEqual(emptyStateFocusTarget(found([EMPTY_STATE_ACTION_SELECTOR])), { selector: EMPTY_STATE_ACTION_SELECTOR });
+  assert.deepEqual(emptyStateFocusTarget(found([FOLDER_GONE_FOCUS_SELECTOR, SESSION_START_FOCUS_SELECTOR])), { selector: FOLDER_GONE_FOCUS_SELECTOR });
+  assert.deepEqual(emptyStateFocusTarget(found([SESSION_START_FOCUS_SELECTOR])), { selector: SESSION_START_FOCUS_SELECTOR });
+  assert.equal(emptyStateFocusTarget(found(['.empty-actions .btn-ui:not(:disabled)'])), null);
   assert.equal(FOLDER_GONE_FOCUS_SELECTOR, '.empty-state .folder-gone-text');
   assert.equal(emptyStateFocusTarget(null), null);
   const bar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
-  assert.match(bar, /else if \(target === 'empty-state-action'\) emptyStateFocusTarget\(barRef\.current\?\.parentElement\)\?\.focus\(\);/);
+  assert.match(bar, /else if \(target === 'empty-state'\) emptyStateFocusTarget\(barRef\.current\?\.parentElement\)\?\.focus\(\);/);
 });
 
 test('Open in <editor> is offered only when an editor is chosen in Settings, after Open in Terminal and Show in Finder', () => {

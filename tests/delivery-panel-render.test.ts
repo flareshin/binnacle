@@ -153,7 +153,7 @@ test('Show Gate, Show Delivery and Show Artifacts each name their tab, open the 
   assert.deepEqual(picked, ['show-gate', 'show-delivery', 'show-artifacts']);
   assert.deepEqual(picked.map((command) => panelTabRequestedBy(command)), [...PANEL_TABS]);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes('    else if (requestedPanelTab !== null) {\n      setPanelTab(requestedPanelTab);\n      setGateExpanded(true);\n    } else if'));
+  assert.ok(app.includes('    else if (requestedPanelTab !== null) {\n      setPanelTab(requestedPanelTab);\n      setGateExpanded(true);\n      setPanelShowSignal((count) => count + 1);\n    } else if'));
 });
 
 test('the stages of an ungated repo are one line saying the repo is not in the registry, shown for no other repo', () => {

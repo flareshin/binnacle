@@ -38,7 +38,9 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
   if (worktreeSelected) {
     return (
       <div className="empty-state session-start">
-        <p>Open Agent Terminal, Chat or Shell</p>
+        <p className="session-start-text" tabIndex={-1}>
+          Open Agent Terminal, Chat or Shell
+        </p>
         {pendingNote !== null && (
           <p className="pending-note" role="status">
             <span>{pendingNote}</span>{' '}

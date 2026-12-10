@@ -23,7 +23,7 @@ test('with no project the centre says what a project is and offers the one next 
 
 test('a worktree with no session offers New Agent Terminal, New Chat and New Shell as buttons with their menu shortcuts', () => {
   const html = emptyState({ hasProjects: true, worktreeSelected: true });
-  assert.match(html, /<p>Open Agent Terminal, Chat or Shell<\/p>/);
+  assert.match(html, /<p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat or Shell<\/p>/);
   const buttons = [...html.matchAll(/<button type="button" class="btn-ui"([^>]*)>([^<]*)<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd><\/button>/g)].map((match) => [match[2], match[3], /aria-keyshortcuts="([^"]*)"/.exec(match[1]!)?.[1]]);
   assert.deepEqual(buttons, [
     ['New Agent Terminal', '⌘T', 'Meta+T'],
@@ -251,7 +251,7 @@ test('the first project added, from the empty window whose Add project button th
   assert.ok(app.includes("      const firstListedId = result.project.worktrees[0]?.id ?? null;\n      setSelectedWorktreeId(firstListedId);\n      if (projects.length === 0 && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });\n    } else if (result.error === 'Cancelled') {\n"));
   assert.ok(app.includes('  }, [api, projects]);\n\n  const selectWorktree = useCallback(\n'));
   assert.doesNotMatch(app, /mode === 'compact'\) setSidebarFocusRequest/);
-  assert.ok(app.includes('            archivedPaths={archivedPaths}\n            focusRequest={sidebarFocusRequest}\n            onFocused={clearSidebarFocusRequest}\n            onSelectWorktree={selectWorktree}\n            onToggleProject={toggleProject}\n            onAddProject={() => void addProject()}\n          />\n        ) : (\n          <Sidebar\n'));
+  assert.ok(app.includes('            archivedPaths={archivedPaths}\n            focusRequest={sidebarFocusRequest}\n            onFocused={clearSidebarFocusRequest}\n            {...holdSidebarFocus}\n            onSelectWorktree={selectWorktree}\n            onToggleProject={toggleProject}\n            onAddProject={() => void addProject()}\n          />\n        ) : (\n          <Sidebar\n'));
   assert.equal(app.split('            focusRequest={sidebarFocusRequest}\n            onFocused={clearSidebarFocusRequest}\n').length, 3);
 });
 
@@ -506,7 +506,7 @@ test('the empty session area says what Chat and Agent Terminal each are', () => 
 
 test('the empty session area keeps its heading, warning, buttons and session-cap line outside the room a short strip drops', () => {
   const html = emptyState({ hasProjects: true, worktreeSelected: true, canCreate: false });
-  assert.match(html, /^<div class="empty-state session-start"><p>Open Agent Terminal, Chat or Shell<\/p><div class="empty-actions">(?:(?!<\/div>)[\s\S])*<\/div><p class="placeholder-note">8\/8 running<\/p><div class="session-start-notes"><dl class="session-kind-notes">[\s\S]*<\/dl><\/div><\/div>$/);
+  assert.match(html, /^<div class="empty-state session-start"><p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat or Shell<\/p><div class="empty-actions">(?:(?!<\/div>)[\s\S])*<\/div><p class="placeholder-note">8\/8 running<\/p><div class="session-start-notes"><dl class="session-kind-notes">[\s\S]*<\/dl><\/div><\/div>$/);
 });
 
 test('the removal sheet names the changed files it stops on, and says how many more there are', async () => {

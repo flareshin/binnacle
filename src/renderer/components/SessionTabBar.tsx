@@ -130,7 +130,7 @@ function useFocusAfterTabsChanged(tabs: readonly SessionView[], activeSessionId:
     const selectedId = selectedTabAfter(previous.current.ids, ids, activeSessionId);
     previous.current = current;
     if (target === 'selected-tab' && selectedId !== null) document.getElementById(sessionTabId(selectedId))?.focus();
-    else if (target === 'empty-state-action') emptyStateFocusTarget(barRef.current?.parentElement)?.focus();
+    else if (target === 'empty-state') emptyStateFocusTarget(barRef.current?.parentElement)?.focus();
   }, [idsKey, activeSessionId]);
 }
 

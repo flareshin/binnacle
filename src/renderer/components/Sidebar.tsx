@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEventHandler } from 'react';
 import { gateBadgesSettled, projectWideBadge, rowDrawsBadge, rowShowsGate, worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
 import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
@@ -8,7 +8,7 @@ import { SIGNED_MARK, WAITING_MARK } from '../../shared/statusMarks.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
-import { archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusTargets, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
+import { archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, focusFirstKeyed, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusKeys, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -26,6 +26,8 @@ interface SidebarProps {
   archiveError?: string | null;
   focusRequest?: SidebarFocusRequest | null;
   onFocused?: () => void;
+  onFocus?: FocusEventHandler<HTMLElement>;
+  onBlur?: FocusEventHandler<HTMLElement>;
   addProjectError: string | null;
   gates: ReadonlyMap<string, GateView>;
   keelLessBadge: GateBadge | null;
@@ -45,22 +47,18 @@ interface SidebarProps {
 
 export function Sidebar(props: SidebarProps) {
   const { projects, sessions, unseen = NO_UNSEEN_IDS, selectedWorktreeId, addProjectError, archivedPaths = NO_ARCHIVED_PATHS, archivedShownProjectIds = [], archiveError = null, focusRequest = null, onFocused = () => {}, onAddProject } = props;
-  const focusables = useRef(new Map<string, HTMLElement>());
-  const setFocusable = (key: string, element: HTMLElement | null) => {
-    if (element === null) focusables.current.delete(key);
-    else focusables.current.set(key, element);
-  };
+  const sidebarRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    const targets = sidebarFocusTargets(focusRequest, projects, archivedPaths);
-    if (targets === null) return;
-    targets.map((target) => focusables.current.get(sidebarFocusKey(target))).find((element) => element !== undefined)?.focus();
+    const keys = sidebarFocusKeys(focusRequest, projects, archivedPaths);
+    if (keys === null) return;
+    focusFirstKeyed(sidebarRef.current, keys);
     onFocused();
   }, [focusRequest, projects, archivedPaths, onFocused]);
   return (
-    <aside className="sidebar" aria-label="Projects">
+    <aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur}>
       <div className="sidebar-header">
         <span>PROJECTS</span>
-        <button type="button" className="icon-btn" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'add-project' }), element)} {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
+        <button type="button" className="icon-btn" {...tip('Add project')} aria-label="Add project" data-focus-key={sidebarFocusKey({ kind: 'add-project' })} onClick={onAddProject}>
           +
         </button>
       </div>
@@ -94,7 +92,6 @@ export function Sidebar(props: SidebarProps) {
               collapsed={props.collapsedRoots.includes(project.root)}
               archivedPaths={archivedPaths}
               showArchived={archivedShownProjectIds.includes(project.id)}
-              setFocusable={setFocusable}
               onToggleArchivedShown={() => props.onToggleArchivedShown(project)}
               onArchiveWorktree={props.onArchiveWorktree}
               onToggle={() => props.onToggleProject(project, !props.collapsedRoots.includes(project.root))}
@@ -177,7 +174,6 @@ interface ProjectGroupProps {
   collapsed: boolean;
   archivedPaths: readonly string[];
   showArchived: boolean;
-  setFocusable: (key: string, element: HTMLElement | null) => void;
   onToggleArchivedShown: () => void;
   onArchiveWorktree: (worktree: WorktreeView, archived: boolean) => void;
   onToggle: () => void;
@@ -188,7 +184,7 @@ interface ProjectGroupProps {
 }
 
 
-function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gates, keelLessBadge, selectedWorktreeId, collapsed, archivedPaths, showArchived, setFocusable, onToggleArchivedShown, onArchiveWorktree, onToggle, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
+function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gates, keelLessBadge, selectedWorktreeId, collapsed, archivedPaths, showArchived, onToggleArchivedShown, onArchiveWorktree, onToggle, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
   const linkedWorktrees = project.worktrees.filter((worktree) => worktree.path !== project.root);
   const archivedCount = archivedWorktreeCount(project, archivedPaths);
   const badges = project.worktrees.filter(rowShowsGate).map((worktree) => worktreeBadge(gates.get(worktree.id) ?? null, keelLessBadge));
@@ -204,7 +200,7 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
   return (
     <div className="project-group">
       <div className={`project-row ${heldSelection !== null ? 'holds-selection' : ''}`} {...describedTip(project.root)}>
-        <button type="button" className="project-toggle" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'project-toggle', projectId: project.id }), element)} aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} onClick={onToggle}>
+        <button type="button" className="project-toggle" aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} data-focus-key={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })} onClick={onToggle}>
           <span className="project-chevron" aria-hidden="true">
             {collapsed ? '▸' : '▾'}
           </span>
@@ -255,7 +251,7 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
           key={worktree.id}
           worktree={worktree}
           actionName={worktreeActionName(projects, project, worktree)}
-          rowRef={(element) => setFocusable(sidebarFocusKey({ kind: 'worktree', worktreeId: worktree.id }), element)}
+          focusKey={sidebarFocusKey({ kind: 'worktree', worktreeId: worktree.id })}
           isMain={worktree.path === project.root}
           archived={isArchivedWorktree(worktree, project.root, archivedPaths)}
           sessionTitle={worktreeTitles[worktree.id] ?? null}
@@ -274,7 +270,7 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
       {!collapsed && archivedCount > 0 && (
         <div className="archived-line">
           <span aria-live="polite">{archivedLineText(archivedCount, hiddenArchivedCount(project, archivedPaths, selectedWorktreeId), showArchived)}</span>
-          <button type="button" className="link-btn" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'archived-toggle', projectId: project.id }), element)} aria-expanded={showArchived} aria-label={`${showArchived ? 'Hide' : 'Show'} archived worktrees of ${project.name}`} onClick={onToggleArchivedShown}>
+          <button type="button" className="link-btn" aria-expanded={showArchived} aria-label={`${showArchived ? 'Hide' : 'Show'} archived worktrees of ${project.name}`} data-focus-key={sidebarFocusKey({ kind: 'archived-toggle', projectId: project.id })} onClick={onToggleArchivedShown}>
             {showArchived ? 'Hide' : 'Show'}
           </button>
         </div>
@@ -294,7 +290,7 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
 interface WorktreeRowProps {
   worktree: WorktreeView;
   actionName: string;
-  rowRef: (element: HTMLButtonElement | null) => void;
+  focusKey: string;
   isMain: boolean;
   archived: boolean;
   sessionTitle: string | null;
@@ -310,7 +306,7 @@ interface WorktreeRowProps {
   onArchive: (archived: boolean) => void;
 }
 
-function WorktreeRow({ worktree, actionName, rowRef, isMain, archived, sessionTitle, sessions, unseen, gate, keelLessBadge, projectBadge, badgesSettled, selected, onSelect, onRemove, onArchive }: WorktreeRowProps) {
+function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, sessionTitle, sessions, unseen, gate, keelLessBadge, projectBadge, badgesSettled, selected, onSelect, onRemove, onArchive }: WorktreeRowProps) {
   const activity = worktreeActivityMark(sessions.map((session) => session.state));
   const hasUnseen = anyUnseen(sessions, unseen);
   const name = shownWorktreeName(worktree);
@@ -321,12 +317,12 @@ function WorktreeRow({ worktree, actionName, rowRef, isMain, archived, sessionTi
     <div className={`worktree-line ${selected ? 'selected' : ''} ${archived ? 'archived' : ''}`}>
       <button
         type="button"
-        ref={rowRef}
         className={`worktree-row ${selected ? 'selected' : ''}`}
         aria-current={selected}
         aria-label={`${actionName}${isMain ? `, ${OWN_FOLDER_LABEL}` : ''}${worktree.folderGone ? `, ${FOLDER_GONE_ROW_TEXT}` : ''}${worktree.unlisted ? `, ${UNLISTED_WORKTREE_TEXT}` : ''}${archived ? `, ${ARCHIVED_ROW_TEXT}` : ''}${worktree.containedIn === undefined ? '' : `, ${containedText(worktree.containedIn)}`}, ${activity.label}${hasUnseen ? `, ${UNSEEN_WORKTREE_TEXT}` : ''}${showsGate ? `, ${gateBadgeLabel(badge)}` : ''}${sessionTitle === null ? '' : `, session title: ${sessionTitle}`}`}
         {...tip(worktreeRowTip(name, worktree.path))}
         aria-description={worktree.path}
+        data-focus-key={focusKey}
         onClick={onSelect}
       >
         <span className="wt-name">⎇ {name}</span>

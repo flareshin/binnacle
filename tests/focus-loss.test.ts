@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayJustOpened, panelTabSwitchedUnderFocus } from '../src/renderer/state/focusLoss.ts';
+import { closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayJustOpened, overlayOpenerAmong, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus } from '../src/renderer/state/focusLoss.ts';
 
 const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
 
@@ -64,7 +64,7 @@ test('the panel opened over the session area from anywhere but its rail toggle t
   assert.equal(overlayJustOpened(true, true, false), false);
   assert.equal(overlayJustOpened(false, true, true), false);
   assert.equal(overlayJustOpened(false, false, false), false);
-  assert.ok(app.includes("    const opened = overlayJustOpened(gateWasExpanded.current, gateExpanded, gateInColumn);\n    gateWasExpanded.current = gateExpanded;\n    if (!gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel')) overlayOpener.current = null;\n    if (!opened) return;\n    const focused = document.activeElement;\n    const fromToggle = focused === railToggle.current;\n    overlayOpener.current = !fromToggle && focused instanceof HTMLElement && focused !== document.body ? focused : null;\n    if (!fromToggle) document.getElementById(panelTabId(panelTab))?.focus();\n  }, [gateInColumn, gateExpanded, panelTab]);\n"));
+  assert.ok(app.includes("    const opened = overlayJustOpened(gateWasExpanded.current, gateExpanded, gateInColumn);\n    gateWasExpanded.current = gateExpanded;\n    if (!gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel')) overlayOpener.current = null;\n    if (!opened) return;\n    const focused = document.activeElement;\n    const fromToggle = focused === railToggle.current;\n    overlayOpener.current = overlayOpenerAmong(focused instanceof HTMLElement ? focused : null, document.body, railToggle.current);\n    if (!fromToggle) document.getElementById(panelTabId(panelTab))?.focus();\n  }, [gateInColumn, gateExpanded, panelTab]);\n"));
   assert.equal(gateRegionsDrawn(true, true).includes('overlay-panel'), false);
   assert.equal(gateRegionsDrawn(false, false).includes('overlay-panel'), false);
   assert.equal(gateRegionsDrawn(false, true).includes('overlay-panel'), true);
@@ -94,4 +94,47 @@ test('the diff drawer collapsed with focus inside its body puts focus on its tog
   assert.ok(drawer.includes('      onFocus={() => {\n        heldBody.current = DRAWER_BODY;\n      }}\n      onBlur={(event) => {\n        if (event.currentTarget.isConnected) heldBody.current = null;\n      }}\n'));
   assert.equal(leftWithFocus([], 'drawer-body', true), true);
   assert.equal(leftWithFocus(['drawer-body'], 'drawer-body', true), false);
+});
+
+test('Show Gate, Delivery or Artifacts moves focus to the shown tab from another panel tab, and from outside the panel while it is drawn over the session area; a notice that switches the tab does not', () => {
+  const element = (id: string, ancestors: string[]) => ({ id, closest: (selector: string) => (ancestors.includes(selector) ? {} : null) }) as unknown as Element;
+  assert.equal(panelFocusPlace(element('panel-tab-gate', ['.panel-tab', '.gate-panel']), 'panel-tab-gate'), 'shown-tab');
+  assert.equal(panelFocusPlace(element('panel-tab-delivery', ['.panel-tab', '.gate-panel']), 'panel-tab-gate'), 'other-tab');
+  assert.equal(panelFocusPlace(element('', ['.gate-panel']), 'panel-tab-gate'), 'in-panel');
+  assert.equal(panelFocusPlace(element('', []), 'panel-tab-gate'), 'outside');
+  assert.equal(panelFocusPlace(null, 'panel-tab-gate'), 'outside');
+
+  assert.equal(shownTabTakesFocus('other-tab', ['column-panel']), true);
+  assert.equal(shownTabTakesFocus('other-tab', ['rail', 'overlay-panel']), true);
+  assert.equal(shownTabTakesFocus('outside', ['rail', 'overlay-panel']), true);
+  assert.equal(shownTabTakesFocus('outside', ['column-panel']), false);
+  assert.equal(shownTabTakesFocus('outside', ['rail']), false);
+  assert.equal(shownTabTakesFocus('in-panel', ['rail', 'overlay-panel']), false);
+  assert.equal(shownTabTakesFocus('shown-tab', ['rail', 'overlay-panel']), false);
+
+  assert.ok(app.includes('      setPanelTab(requestedPanelTab);\n      setGateExpanded(true);\n      setPanelShowSignal((count) => count + 1);\n'));
+  assert.equal(app.split('setPanelShowSignal(').length, 2);
+  assert.ok(app.includes("    const place = panelFocusPlace(focused, panelTabId(panelTab));\n    if (!shownTabTakesFocus(place, gateRegionsDrawn(gateInColumn, gateExpanded))) return;\n    if (place === 'outside') overlayOpener.current = overlayOpenerAmong(focused instanceof HTMLElement ? focused : null, document.body, railToggle.current);\n    document.getElementById(panelTabId(panelTab))?.focus();\n"));
+  assert.ok(app.includes('  useEffect(() => {\n    if (panelShowSignal > 0) focusShownTabOnCommand();\n  }, [panelShowSignal]);\n'));
+  assert.ok(app.indexOf('if (panelShowSignal > 0) focusShownTabOnCommand();') > app.indexOf('const opened = overlayJustOpened('));
+
+  const [body, railToggle, terminal] = [{ name: 'body' }, { name: 'rail toggle' }, { name: 'terminal' }];
+  assert.equal(overlayOpenerAmong(terminal, body, railToggle), terminal);
+  assert.equal(overlayOpenerAmong(body, body, railToggle), null);
+  assert.equal(overlayOpenerAmong(railToggle, body, railToggle), null);
+  assert.equal(overlayOpenerAmong(null, body, railToggle), null);
+  assert.equal(app.split('overlayOpener.current = overlayOpenerAmong(focused instanceof HTMLElement ? focused : null, document.body, railToggle.current);').length, 3);
+});
+
+test('App records the key of the sidebar or rail button that holds focus and asks for it again once the other of the two is drawn with focus on the page body', () => {
+  assert.ok(app.includes("  const sidebarRegion: SidebarRegion = mode === 'compact' ? 'sidebar-rail' : 'sidebar';\n"));
+  assert.ok(app.includes("      heldSidebar.current = { region: sidebarRegion, key: event.target.closest<HTMLElement>('[data-focus-key]')?.dataset.focusKey ?? null };\n"));
+  assert.ok(app.includes('      if (event.currentTarget.isConnected) heldSidebar.current = null;\n'));
+  assert.ok(app.includes('    if (held === null || !leftWithFocus([sidebarRegion], held.region, document.activeElement === document.body)) return;\n    heldSidebar.current = null;\n    setSidebarFocusRequest((pending) => pending ?? carriedFocusRequest(held.key, projects, selectedWorktreeId, archivedPaths));\n'));
+  assert.ok(app.includes('  useEffect(() => carrySidebarFocus(), [sidebarRegion]);\n'));
+  assert.equal(app.split('            onFocused={clearSidebarFocusRequest}\n            {...holdSidebarFocus}\n').length, 3);
+  assert.equal(leftWithFocus(['sidebar-rail'], 'sidebar', true), true);
+  assert.equal(leftWithFocus(['sidebar'], 'sidebar-rail', true), true);
+  assert.equal(leftWithFocus(['sidebar'], 'sidebar', true), false);
+  assert.equal(leftWithFocus(['sidebar-rail'], 'sidebar', false), false);
 });

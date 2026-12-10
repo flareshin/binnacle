@@ -108,7 +108,7 @@ When the `ungated` rows of a project share one `ungated` badge (plain, keel not 
 ## 4. Center Session Area & Chat Cards
 
 ### Tab bar
-- Shows the selected worktree's sessions: `[Agent terminal 1]`, `[Chat 1]`, `[+]`. With no tab open there is no `[+]`: the empty session area is the one place to start a session, and when the last tab closes focus moves to its first enabled button. In a worktree whose folder is not there it moves to the statement that the folder is not there (focusable by script only), never to `Remove worktree…`.
+- Shows the selected worktree's sessions: `[Agent terminal 1]`, `[Chat 1]`, `[+]`. With no tab open there is no `[+]`: the empty session area is the one place to start a session, and when the last tab closes focus moves to its opening line, `Open Agent Terminal, Chat or Shell` (focusable by script only), so Enter starts nothing and Tab reaches the three buttons. In a worktree whose folder is not there it moves to the statement that the folder is not there (focusable by script only), never to `Remove worktree…`.
 - Each tab displays:
   - its kind icon (`>_` agent terminal, chat bubble);
   - its state: `starting…`, `◌` working, `●` waiting for input (sky), `■` ended (muted), `▲` failure (crimson); the state's word is in the tooltip and the accessibility label, with a distinct word per failure: `error`, `refused at start`, `stopped by settings watcher`, `restart limit reached`;

@@ -326,18 +326,18 @@ test('a project row is a disclosure button; collapsed it hides its rows, shows t
   const props = { projects: [PROJECT], sessions: [waiting], worktreeTitles: {}, selectedWorktreeId: 'w1', addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore };
 
   const expanded = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: [] }));
-  assert.match(expanded, /<button type="button" class="project-toggle" aria-expanded="true" aria-label="binnacle"><span class="project-chevron" aria-hidden="true">▾<\/span><span class="project-name">binnacle<\/span><\/button>/);
+  assert.match(expanded, /<button type="button" class="project-toggle" aria-expanded="true" aria-label="binnacle" data-focus-key="project-toggle:p1"><span class="project-chevron" aria-hidden="true">▾<\/span><span class="project-name">binnacle<\/span><\/button>/);
   assert.match(expanded, /class="project-row "/);
   assert.equal(expanded.match(/class="worktree-line/g)?.length, 2);
 
   const collapsed = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: ['/repo'] }));
   assert.match(collapsed, /<div class="project-row holds-selection"/);
-  assert.match(collapsed, /aria-expanded="false" aria-label="binnacle, a worktree in this project waits for your input, holds the selected worktree main"><span class="project-chevron" aria-hidden="true">▸<\/span><span class="project-name">binnacle<\/span><span class="row-marks"><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><\/button>/);
+  assert.match(collapsed, /aria-expanded="false" aria-label="binnacle, a worktree in this project waits for your input, holds the selected worktree main" data-focus-key="project-toggle:p1"><span class="project-chevron" aria-hidden="true">▸<\/span><span class="project-name">binnacle<\/span><span class="row-marks"><span class="act-mark act-waiting" data-tip="a worktree in this project waits for your input" aria-hidden="true">●<\/span><span class="unseen-mark" aria-hidden="true"><\/span><\/span><\/button>/);
   assert.doesNotMatch(collapsed, /worktree-line/);
   assert.doesNotMatch(collapsed, /No other worktrees yet/);
 
   const quiet = renderToStaticMarkup(createElement(Sidebar, { ...props, sessions: [], selectedWorktreeId: null, collapsedRoots: ['/repo'] }));
-  assert.match(quiet, /aria-expanded="false" aria-label="binnacle">/);
+  assert.match(quiet, /aria-expanded="false" aria-label="binnacle" data-focus-key="project-toggle:p1">/);
   assert.doesNotMatch(quiet, /act-waiting|holds-selection/);
 });
 
@@ -493,7 +493,7 @@ test('archived worktrees are not drawn; one muted line counts them with a Show b
   const html = renderArchive();
   assert.doesNotMatch(html, /repo-old|>old</);
   assert.doesNotMatch(html, /Unarchive/);
-  assert.match(html, /<div class="archived-line"><span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle">Show<\/button><\/div>/);
+  assert.match(html, /<div class="archived-line"><span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle" data-focus-key="archived-toggle:p1">Show<\/button><\/div>/);
   assert.equal(html.match(/aria-label="Archive worktree /g)?.length, 1);
   assert.match(html, /<button type="button" class="icon-btn wt-remove" data-tip="Archive worktree" aria-label="Archive worktree live">↓<\/button><button type="button" class="icon-btn wt-remove" data-tip="Remove worktree" aria-label="Remove worktree live">×<\/button>/);
   assert.doesNotMatch(html, /aria-label="Archive worktree binnacle|aria-label="Archive worktree main/);
@@ -518,7 +518,7 @@ test('shown archived rows come after the live ones, muted with the word archived
   assert.equal(html.match(/>Unarchive</g)?.length, 2);
   assert.match(html, /aria-label="Remove worktree old"/);
   assert.doesNotMatch(html, /aria-label="Archive worktree old/);
-  assert.match(html, /<span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="true" aria-label="Hide archived worktrees of binnacle">Hide<\/button>/);
+  assert.match(html, /<span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="true" aria-label="Hide archived worktrees of binnacle" data-focus-key="archived-toggle:p1">Hide<\/button>/);
 });
 
 test('a selected archived worktree is drawn even while the archived rows are hidden, so a notice can still select it', () => {
@@ -526,8 +526,8 @@ test('a selected archived worktree is drawn even while the archived rows are hid
   assert.match(html, /aria-current="true" aria-label="old, [^"]*archived/);
   assert.doesNotMatch(html, /aria-label="older/);
   assert.match(html, /aria-label="Unarchive worktree old"/);
-  assert.match(html, /<span aria-live="polite">2 archived, 1 shown<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle">Show<\/button>/);
-  assert.match(renderArchive({ selectedWorktreeId: 'w2', archivedShownProjectIds: ['p1'] }), /<span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="true" aria-label="Hide archived worktrees of binnacle">Hide<\/button>/);
+  assert.match(html, /<span aria-live="polite">2 archived, 1 shown<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle" data-focus-key="archived-toggle:p1">Show<\/button>/);
+  assert.match(renderArchive({ selectedWorktreeId: 'w2', archivedShownProjectIds: ['p1'] }), /<span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="true" aria-label="Hide archived worktrees of binnacle" data-focus-key="archived-toggle:p1">Hide<\/button>/);
 });
 
 test('the archived line counts the archived rows and says how many are drawn only because one is selected; with Show on it needs no such count', async () => {
@@ -739,8 +739,8 @@ test('in the rail a focus request goes to the requested worktree row, then to wh
   assert.equal(firstKeyedElement(['worktree:w9'], [addProject, toggle, row]), null);
   assert.equal(firstKeyedElement([], [addProject]), null);
   const rails = readFileSync(new URL('../src/renderer/components/Rails.tsx', import.meta.url), 'utf8');
-  assert.ok(rails.includes("  useEffect(() => {\n    const keys = railFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    firstKeyedElement(keys, [...(railRef.current?.querySelectorAll<HTMLElement>('[data-focus-key]') ?? [])])?.focus();\n    onFocused();\n  }, [focusRequest, projects, archivedPaths, onFocused]);\n"));
-  assert.ok(rails.includes('<aside ref={railRef} className="sidebar-rail"'));
+  assert.ok(rails.includes('    const keys = railFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    focusFirstKeyed(railRef.current, keys);\n    onFocused();\n'));
+  assert.ok(rails.includes('<aside ref={railRef} className="sidebar-rail" aria-label="Projects" onFocus={onFocus} onBlur={onBlur}>'));
 });
 
 test('a focus request for a row its collapsed project does not draw goes to that project\'s toggle, and the request made when the last project leaves goes to the sidebar\'s Add project button', async () => {
@@ -750,20 +750,32 @@ test('a focus request for a row its collapsed project does not draw goes to that
   assert.equal(sidebarFocusKey({ kind: 'project-toggle', projectId: 'p1' }), 'project-toggle:p1');
   assert.equal(sidebarFocusKey({ kind: 'add-project' }), 'add-project');
   const sidebar = readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
-  assert.ok(sidebar.includes(`className="project-toggle" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'project-toggle', projectId: project.id }), element)}`));
-  assert.ok(sidebar.includes(`className="icon-btn" ref={(element) => setFocusable(sidebarFocusKey({ kind: 'add-project' }), element)} {...tip('Add project')}`));
+  const drawn = renderArchive({ archivedPaths: ['/repo-old'] });
+  assert.match(drawn, /aria-label="Add project" data-focus-key="add-project"/);
+  assert.match(drawn, /class="project-toggle" aria-expanded="true" aria-label="binnacle" data-focus-key="project-toggle:p1"/);
   const html = renderArchive({ collapsedRoots: [ARCHIVE_PROJECT.root] });
   assert.match(html, /class="project-toggle" aria-expanded="false"/);
   assert.doesNotMatch(html, /class="worktree-row/);
 });
 
-test('the sidebar finds the focus target through refs on the archived toggle and the worktree row, and App asks for it only after a successful archive or unarchive', () => {
+test('the sidebar finds the focus target by the key its buttons carry, as the rail does, and App asks for it only after a successful archive or unarchive', async () => {
   const sidebar = readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
-  assert.match(sidebar, /const targets = sidebarFocusTargets\(focusRequest, projects, archivedPaths\);\n\s+if \(targets === null\) return;\n\s+targets\.map\(\(target\) => focusables\.current\.get\(sidebarFocusKey\(target\)\)\)\.find\(\(element\) => element !== undefined\)\?\.focus\(\);\n\s+onFocused\(\);/);
-  assert.match(sidebar, /const setFocusable = \(key: string, element: HTMLElement \| null\) => \{\n\s+if \(element === null\) focusables\.current\.delete\(key\);\n\s+else focusables\.current\.set\(key, element\);\n\s+\};\n\s+useEffect\(\(\) => \{\n\s+const targets = sidebarFocusTargets\(/);
-  assert.match(sidebar, /ref=\{\(element\) => setFocusable\(sidebarFocusKey\(\{ kind: 'archived-toggle', projectId: project\.id \}\), element\)\}/);
-  assert.match(sidebar, /rowRef=\{\(element\) => setFocusable\(sidebarFocusKey\(\{ kind: 'worktree', worktreeId: worktree\.id \}\), element\)\}/);
-  assert.match(sidebar, /<button\n\s+type="button"\n\s+ref=\{rowRef\}/);
+  assert.ok(sidebar.includes('    const keys = sidebarFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    focusFirstKeyed(sidebarRef.current, keys);\n    onFocused();\n'));
+  assert.ok(sidebar.includes('<aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur}>'));
+  const drawn = renderArchive({ archivedPaths: ['/repo-old'] });
+  assert.match(drawn, /aria-label="Show archived worktrees of binnacle" data-focus-key="archived-toggle:p1"/);
+  assert.match(drawn, /aria-description="\/repo-live" data-focus-key="worktree:w3"/);
+  const { focusFirstKeyed, sidebarFocusKeys } = await import('../src/renderer/state/viewModel.ts');
+  assert.deepEqual(sidebarFocusKeys({ worktreeId: 'w3', archived: true }, [ARCHIVE_PROJECT], ['/repo-old', '/repo-live']), ['archived-toggle:p1', 'worktree:w1']);
+  assert.equal(sidebarFocusKeys({ worktreeId: 'gone', archived: false }, [ARCHIVE_PROJECT], []), null);
+  assert.equal(sidebarFocusKeys(null, [ARCHIVE_PROJECT], []), null);
+  const focused: string[] = [];
+  const keyed = (focusKey: string) => ({ dataset: { focusKey }, focus: () => focused.push(focusKey) });
+  const container = { querySelectorAll: (selector: string) => (selector === '[data-focus-key]' ? [keyed('add-project'), keyed('worktree:w1')] : []) } as unknown as ParentNode;
+  focusFirstKeyed(container, ['archived-toggle:p1', 'worktree:w1', 'add-project']);
+  focusFirstKeyed(container, ['worktree:w9']);
+  focusFirstKeyed(null, ['add-project']);
+  assert.deepEqual(focused, ['worktree:w1']);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /if \(result\.ok\) setSidebarFocusRequest\(\{ worktreeId: worktree\.id, archived \}\);/);
   assert.match(app, /focusRequest=\{sidebarFocusRequest\}\n\s+onFocused=\{clearSidebarFocusRequest\}/);
@@ -784,4 +796,31 @@ test('the narrow rail counts the archived worktrees it hides per project, with a
   assert.doesNotMatch(rail({ archivedPaths: ['/repo'] }), /rail-archived/);
   assert.doesNotMatch(rail({ collapsedRoots: ['/repo'] }), /rail-archived/);
   assert.doesNotMatch(rail({ selectedWorktreeId: 'w2', archivedPaths: ['/repo-old'] }), /rail-archived/);
+});
+
+test('focus held in the sidebar when the window crosses to the rail, or back, is asked for again: the same row, the project\'s toggle for a project button, else the selected row', async () => {
+  const { ADD_PROJECT_FOCUS, carriedFocusRequest, railFocusKeys, sidebarFocusTargets } = await import('../src/renderer/state/viewModel.ts');
+  const projects = [ARCHIVE_PROJECT];
+  assert.deepEqual(carriedFocusRequest('worktree:w2', projects, 'w1', []), { worktreeId: 'w2', archived: false, carried: true });
+  assert.deepEqual(carriedFocusRequest('worktree:w2', projects, 'w1', ['/repo-old']), { worktreeId: 'w2', archived: true, carried: true });
+  const { sidebarFocusKeys } = await import('../src/renderer/state/viewModel.ts');
+  assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('worktree:w2', projects, 'w2', ['/repo-old']), projects, ['/repo-old']), ['worktree:w2', 'archived-toggle:p1', 'worktree:w1']);
+  assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('worktree:w2', projects, 'w1', []), projects, []), ['worktree:w2', 'project-toggle:p1']);
+  assert.deepEqual(sidebarFocusKeys({ worktreeId: 'w2', archived: true }, projects, ['/repo-old']), ['archived-toggle:p1', 'worktree:w1']);
+  assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('project-toggle:p1', projects, 'w1', []), projects, []), ['project-toggle:p1']);
+  assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('add-project', projects, 'w1', []), projects, []), ['add-project']);
+  assert.equal(sidebarFocusKeys({ worktreeId: 'gone', archived: false, carried: true }, projects, []), null);
+  assert.equal(sidebarFocusKeys({ worktreeId: 'w2', archived: false, carried: true }, projects, ['/repo-old']), null);
+  assert.deepEqual(carriedFocusRequest('project-toggle:p1', projects, 'w1', []), { projectId: 'p1' });
+  assert.deepEqual(carriedFocusRequest('archived-toggle:p1', projects, 'w1', []), { projectId: 'p1' });
+  assert.equal(carriedFocusRequest('add-project', projects, 'w1', []), ADD_PROJECT_FOCUS);
+  assert.deepEqual(carriedFocusRequest('worktree:gone', projects, 'w3', []), { worktreeId: 'w3', archived: false });
+  assert.deepEqual(carriedFocusRequest('project-toggle:p9', projects, 'w3', []), { worktreeId: 'w3', archived: false });
+  assert.deepEqual(carriedFocusRequest(null, projects, 'w3', []), { worktreeId: 'w3', archived: false });
+  assert.equal(carriedFocusRequest(null, projects, null, []), null);
+
+  assert.deepEqual(sidebarFocusTargets({ projectId: 'p1' }, projects, []), [{ kind: 'project-toggle', projectId: 'p1' }]);
+  assert.equal(sidebarFocusTargets({ projectId: 'p9' }, projects, []), null);
+  assert.deepEqual(railFocusKeys({ projectId: 'p1' }, projects, []), ['project-toggle:p1', 'add-project']);
+  assert.deepEqual(railFocusKeys({ projectId: 'p9' }, projects, []), ['add-project']);
 });

@@ -7,7 +7,7 @@ import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMark
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
 import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
-import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, firstKeyedElement, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, railFocusKeys, sidebarFocusKey, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
+import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, focusFirstKeyed, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, railFocusKeys, sidebarFocusKey, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -23,22 +23,24 @@ interface SidebarRailProps {
   archivedPaths?: readonly string[];
   focusRequest: SidebarFocusRequest | null;
   onFocused: () => void;
+  onFocus?: FocusEventHandler<HTMLElement>;
+  onBlur?: FocusEventHandler<HTMLElement>;
   onSelectWorktree: (worktreeId: string) => void;
   onToggleProject: (project: ProjectView, collapsed: boolean) => void;
   onAddProject: () => void;
 }
 
-export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, archivedPaths = NO_ARCHIVED_PATHS, focusRequest, onFocused, onSelectWorktree, onToggleProject, onAddProject }: SidebarRailProps) {
+export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, archivedPaths = NO_ARCHIVED_PATHS, focusRequest, onFocused, onFocus, onBlur, onSelectWorktree, onToggleProject, onAddProject }: SidebarRailProps) {
   const railRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const keys = railFocusKeys(focusRequest, projects, archivedPaths);
     if (keys === null) return;
-    firstKeyedElement(keys, [...(railRef.current?.querySelectorAll<HTMLElement>('[data-focus-key]') ?? [])])?.focus();
+    focusFirstKeyed(railRef.current, keys);
     onFocused();
   }, [focusRequest, projects, archivedPaths, onFocused]);
   const queueText = `Needs your approval in Terminal.app (${queue.length})`;
   return (
-    <aside ref={railRef} className="sidebar-rail" aria-label="Projects">
+    <aside ref={railRef} className="sidebar-rail" aria-label="Projects" onFocus={onFocus} onBlur={onBlur}>
       <button type="button" className="icon-btn" data-focus-key={sidebarFocusKey({ kind: 'add-project' })} {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
         +
       </button>
