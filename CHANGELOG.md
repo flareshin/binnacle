@@ -141,6 +141,9 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- `Cancel` or Escape on a Remove or Archive sheet opened from a worktree row that is not selected gives keyboard focus back to the row's button; before, the button was hidden again and focus was lost.
+- `Reset to defaults` in Settings moves keyboard focus to `Close`; before, the button disabled itself and focus was lost.
+- With a diff file open that the filter hides, `[` and `]` step from the row that holds keyboard focus instead of from the first or last file.
 - A diff row that holds keyboard focus without being open keeps it when a refresh lists its file as a different entry (an untracked file that was staged, a file that left the list): focus goes to the row now shown for the same path, else to the first row shown; before, focus was lost.
 - A sheet or Settings closed by one of its own buttons (`Cancel`, `Close`, `Create`, `Remove`) gives keyboard focus back to the control that opened it when that control is still there, as Escape already did; before, focus was lost.
 - With no diff file open, `[` and `]` step from the row that holds keyboard focus instead of starting again at the first or last file.

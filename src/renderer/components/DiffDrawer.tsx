@@ -7,7 +7,7 @@ import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { foldsOf, withFolds, withShownFolds, type SectionFolds, type WorktreeFolds } from '../state/diffFolds.ts';
 import { filterShown, noMatchText, shownFiles } from '../state/diffList.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
-import { openFileOnRefresh, rowAfterClose, rowAfterUnlisting, type FileStep } from '../state/diffSections.ts';
+import { openFileOnRefresh, rowAfterClose, rowAfterUnlisting, stepOrigin, type FileStep } from '../state/diffSections.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, neighborId, shownDrawerHeight } from '../state/layout.ts';
 import { KEY_COMMIT_DELAY_MS } from '../state/paneSplitterControl.ts';
 import { DiffAllFiles, FoldAllControl, type AllFilesView } from './DiffAllFiles.tsx';
@@ -134,6 +134,8 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     [api, worktreeId],
   );
 
+  const focusedRowOf = useCallback((files: readonly DiffFile[]) => files.find((file) => rowRefs.current.get(listedFileKey(file)) === document.activeElement) ?? null, []);
+
   const closeUnlisted = useCallback((closed: ListedFile, read: DiffSummary) => {
     const focused = rowRefs.current.get(listedFileKey(closed))?.closest('li')?.contains(document.activeElement) ?? false;
     setExpanded(null);
@@ -147,7 +149,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     const read = await api.diffSummary(worktreeId);
     if (latestRequest.current !== request) return;
     const previous = summaryRef.current;
-    const focusedRow = previous?.kind === 'read' ? (previous.files.find((file) => rowRefs.current.get(listedFileKey(file)) === document.activeElement) ?? null) : null;
+    const focusedRow = previous?.kind === 'read' ? focusedRowOf(previous.files) : null;
     summaryWorktree.current = worktreeId;
     setSummary(read);
     setListedFilesBefore(listsFiles(read));
@@ -160,7 +162,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     const next = openFileOnRefresh({ key: listedFileKey(current), diff: current.diff }, previous, read);
     if (next === 'close') closeUnlisted(current, read);
     if (next === 'read') await readFile(current, current.full, request);
-  }, [api, worktreeId, readFile, closeUnlisted]);
+  }, [api, worktreeId, readFile, closeUnlisted, focusedRowOf]);
 
   useEffect(() => {
     latestRequest.current++;
@@ -217,8 +219,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
       allFilesView.current?.step(step);
       return;
     }
-    const focusedRow = shown.find((file) => rowRefs.current.get(listedFileKey(file)) === document.activeElement) ?? null;
-    const next = steppedFile(shown, expanded ?? focusedRow, step);
+    const next = steppedFile(shown, stepOrigin(shown, expanded, focusedRowOf(shown)), step);
     if (next === null) return;
     openFile(next);
     setFocusRequest({ key: listedFileKey(next) });

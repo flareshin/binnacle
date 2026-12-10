@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { createRef, useId, useState, type FormEvent } from 'react';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
 import type { BinaryView } from '../../shared/ipc.ts';
 import { THEME_CHOICES, THEME_LABELS } from '../../shared/menu.ts';
@@ -31,6 +31,7 @@ interface PreferencesSheetProps {
 }
 
 export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, update, runningSessions, installFailure, onCheckNow, onRestartToUpdate, onDismissInstallFailure }: PreferencesSheetProps) {
+  const closeButton = createRef<HTMLButtonElement>();
   const isDefault = Object.entries(DEFAULT_PREFERENCES).every(([name, value]) => preferences[name as keyof Preferences] === value);
   const changeSelect = (field: SelectField, optionValue: string) => {
     const patch = selectPatch(field, optionValue);
@@ -133,10 +134,18 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
         <span className="kv-v">{CHAT_PERMISSION_MODE}</span>
       </div>
       <div className="sheet-actions">
-        <button type="button" className="btn-ui" disabled={isDefault} onClick={() => onChange({ ...DEFAULT_PREFERENCES })}>
+        <button
+          type="button"
+          className="btn-ui"
+          disabled={isDefault}
+          onClick={() => {
+            onChange({ ...DEFAULT_PREFERENCES });
+            closeButton.current?.focus();
+          }}
+        >
           Reset to defaults
         </button>
-        <button type="button" className="btn-ui primary" onClick={onDismiss}>
+        <button ref={closeButton} type="button" className="btn-ui primary" onClick={onDismiss}>
           Close
         </button>
       </div>

@@ -737,13 +737,15 @@ button.tb-chip.warn[aria-expanded='true'] {
 }
 
 .wt-remove {
-  visibility: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
 .worktree-line:hover .wt-remove,
 .worktree-line:focus-within .wt-remove,
 .worktree-line.selected .wt-remove {
-  visibility: visible;
+  clip-path: none;
+  pointer-events: auto;
 }
 
 .act-mark {

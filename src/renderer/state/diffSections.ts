@@ -31,6 +31,11 @@ export function openFileOnRefresh(open: OpenBody, previous: DiffSummary | null, 
   return 'read';
 }
 
+export function stepOrigin(shown: readonly DiffFile[], open: ListedFile | null, focused: ListedFile | null): ListedFile | null {
+  const openIsShown = open !== null && shown.some((file) => listedFileKey(file) === listedFileKey(open));
+  return openIsShown ? open : focused;
+}
+
 export function rowAfterUnlisting(files: readonly DiffFile[], focused: ListedFile | null): DiffFile | null {
   if (focused === null || files.some((file) => listedFileKey(file) === listedFileKey(focused))) return null;
   return rowAfterClose(files, focused.path);

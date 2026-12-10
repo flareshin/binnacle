@@ -253,7 +253,15 @@ test('when an open row closes because its entry is listed no more, focus that wa
   assert.equal(rowAfterUnlisting([first, staged], { path: 'kept.txt', change: 'untracked' }), staged, 'the focused untracked row was staged: the row now shown for its path');
   assert.equal(rowAfterUnlisting([first, staged], { path: 'gone.txt', change: 'untracked' }), first);
   assert.equal(rowAfterUnlisting([], { path: 'gone.txt', change: 'untracked' }), null);
-  assert.ok(SOURCE.includes("    const focusedRow = previous?.kind === 'read' ? (previous.files.find((file) => rowRefs.current.get(listedFileKey(file)) === document.activeElement) ?? null) : null;\n"));
+  assert.ok(SOURCE.includes("    const focusedRow = previous?.kind === 'read' ? focusedRowOf(previous.files) : null;\n"));
+  assert.ok(SOURCE.includes('  const focusedRowOf = useCallback((files: readonly DiffFile[]) => files.find((file) => rowRefs.current.get(listedFileKey(file)) === document.activeElement) ?? null, []);\n'));
+  const { stepOrigin } = await import('../src/renderer/state/diffSections.ts');
+  const openEntry = { path: staged.path, change: staged.change };
+  const focusedEntry = { path: first.path, change: first.change };
+  assert.equal(stepOrigin([first, staged], openEntry, focusedEntry), openEntry, 'an open file that is shown is where the step starts');
+  assert.equal(stepOrigin([first], openEntry, focusedEntry), focusedEntry, 'an open file the filter hides gives way to the focused row');
+  assert.equal(stepOrigin([first, staged], null, focusedEntry), focusedEntry);
+  assert.equal(stepOrigin([first], openEntry, null), null);
   assert.ok(SOURCE.includes("    if (current === null) {\n      const row = read.kind === 'read' ? rowAfterUnlisting(shownFiles(read.files, queryRef.current), focusedRow) : null;\n      if (row !== null) setFocusRequest({ key: listedFileKey(row) });\n      return;\n    }\n"));
   const { shownFiles } = await import('../src/renderer/state/diffList.ts');
   const many = [first, ...Array.from({ length: 12 }, (_, index) => listedFile(`b${index}.txt`))];

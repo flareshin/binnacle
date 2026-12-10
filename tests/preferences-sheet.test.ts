@@ -116,6 +116,16 @@ test('picking a theme, a font size or a scrollback sends that one field, in the 
   assert.match(renderSheet(DEFAULT_PREFERENCES), /<span>Editor<\/span><select><option value="none" selected="">None<\/option><option value="vscode">Visual Studio Code<\/option><option value="cursor">Cursor<\/option><option value="xcode">Xcode<\/option><\/select>/);
 });
 
+test('Reset to defaults hands keyboard focus to Close, since the reset button disables itself, and a worktree row keeps its remove buttons focusable while they are not shown', () => {
+  const sheet = readFileSync(new URL('../src/renderer/components/PreferencesSheet.tsx', import.meta.url), 'utf8');
+  assert.ok(sheet.includes('          onClick={() => {\n            onChange({ ...DEFAULT_PREFERENCES });\n            closeButton.current?.focus();\n          }}\n'));
+  assert.ok(sheet.includes('        <button ref={closeButton} type="button" className="btn-ui primary" onClick={onDismiss}>\n'));
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('.wt-remove {\n  clip-path: inset(50%);\n  pointer-events: none;\n}\n'));
+  assert.ok(css.includes('.worktree-line.selected .wt-remove {\n  clip-path: none;\n  pointer-events: auto;\n}\n'));
+  assert.doesNotMatch(css.slice(css.indexOf('.wt-remove {'), css.indexOf('.act-mark {')), /visibility/);
+});
+
 test('a committed font name sends only the font, and Reset to defaults sends every default', () => {
   const sent: PreferencesPatch[] = [];
   const elements = sheetElements({ ...DEFAULT_PREFERENCES, terminalFontSize: 20 }, (patch) => sent.push(patch));
