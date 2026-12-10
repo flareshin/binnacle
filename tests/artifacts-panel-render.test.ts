@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArtifactContent, ArtifactList, ArtifactMeta } from '../src/shared/artifacts.ts';
 import { markdownNestsTooDeep } from '../src/renderer/chat/markdown.ts';
 import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
-import { filterFindingFile, filterOf, folderAndStem, LatestRequest, listFilterFor, modifiedText, nameParts, sizeText, withFilter } from '../src/renderer/state/artifactsView.ts';
+import { filterFindingFile, filterOf, folderAndStem, LatestRequest, leftListWithFocus, listFilterFor, modifiedText, nameParts, sizeText, withFilter } from '../src/renderer/state/artifactsView.ts';
 import { MAX_ARTIFACT_FILTER_CHARS } from '../src/shared/artifacts.ts';
 import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -68,7 +68,7 @@ test('the list shows one row per file: the name split for a middle cut, its type
   assert.match(html, /<\/ul><div class="artifact-rule">New or changed documents and images in this worktree show here until they are committed\.<\/div>$/);
   assert.equal((html.match(/class="artifact-row"/g) ?? []).length, 3);
   assert.match(html, /data-tip="out\/reports\/2026-12-08-weekly-summary-of-findings\.md\nmodified 2026-12-08 10:42"/);
-  assert.match(html, /<span class="artifact-name-head"><span class="artifact-folder">out\/reports\/<\/span>2026-12-08-weekly-summary-of<\/span><span class="artifact-name-tail">-findings\.md<\/span>/);
+  assert.match(html, /<span class="artifact-name"><span class="artifact-folder">out\/reports\/<\/span><span class="artifact-name-head">2026-12-08-weekly-summary-of<\/span><span class="artifact-name-tail">-findings\.md<\/span>/);
   assert.match(html, /<span class="artifact-meta">markdown · 12\.3 KB · 10:42<\/span>/);
   assert.match(html, /<span class="artifact-meta">text · 812 B · 2026-12-07<\/span>/);
   assert.match(html, /<span class="artifact-meta">image · 2\.3 MB · 2026-12-07<\/span>/);
@@ -214,10 +214,10 @@ test('in the detail view a failed list shows the list failure, not a claim that 
 
 test('Back from a file that left the list moves focus to the first row, or to Refresh when the list is empty, never to the page body', () => {
   const panel = readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8');
-  assert.match(panel, /const rowName = rows\.current\.has\(focusName\) \? focusName : \(rows\.current\.keys\(\)\.next\(\)\.value \?\? null\);\n\s+if \(rowName === null\) refreshButton\.current\?\.focus\(\);/);
+  assert.match(panel, /const rowName = wantedName !== null && rows\.current\.has\(wantedName\) \? wantedName : \(rows\.current\.keys\(\)\.next\(\)\.value \?\? null\);\n\s+if \(rowName === null\) refreshButton\.current\?\.focus\(\);/);
+  assert.match(panel, /useEffect\(\(\) => \{\n\s+if \(focusName === null\) return;\n\s+if \(list === null\) return;\n\s+focusRowOrRefresh\(focusName\);\n\s+onFocused\(\);/);
   assert.match(panel, /<button type="button" className="btn-ui" ref=\{refreshButton\} onClick=\{onRefresh\}>/);
   assert.match(panel, /setFocusName\(openName\);\n\s+onOpenName\(null\);\n\s+setList\(null\);/);
-  assert.match(panel, /if \(list === null\) return;\n\s+const rowName/);
 });
 
 test('a very long file name scrolls inside its own short box, so the content keeps its room', () => {
@@ -290,8 +290,8 @@ test('a row shows the folders of a path apart from the file name, so the name st
   assert.deepEqual(folderAndStem('docs/'), { folder: 'docs/', stem: '' });
   assert.deepEqual(folderAndStem('a-very-long-generated-re'), { folder: '', stem: 'a-very-long-generated-re' });
   const html = render();
-  assert.doesNotMatch(html, /<span class="artifact-name-head"><span class="artifact-folder"><\/span>/);
-  assert.match(html, /<span class="artifact-name-head"><\/span><span class="artifact-name-tail">data\.json<\/span>/);
+  assert.doesNotMatch(html, /<span class="artifact-folder"><\/span>/);
+  assert.match(html, /<span class="artifact-name"><span class="artifact-name-head"><\/span><span class="artifact-name-tail">data\.json<\/span>/);
 });
 
 test('the toolbar of the Artifacts tab sits under a rule like the first group of the Gate and Delivery tabs, and its filter box and buttons share one height', () => {
@@ -300,6 +300,25 @@ test('the toolbar of the Artifacts tab sits under a rule like the first group of
   assert.match(css, /\n\.artifact-filter \{[^}]*min-height: 26px;[^}]*border-radius: var\(--radius-control\);[^}]*background: var\(--bg-app\);[^}]*font-size: 12px;/);
   assert.match(css, /\n\.btn-ui \{\n  min-height: 26px;/);
   assert.match(css, /\n\.artifact-toolbar \.btn-ui \{[^}]*flex-shrink: 0;[^}]*font-size: 12px;/);
-  assert.match(css, /\n\.artifact-folder \{\n  color: var\(--text-muted\);\n\}/);
+  assert.match(css, /\n\.artifact-folder \{[^}]*color: var\(--text-muted\);\n\}/);
   assert.match(css, /\n\.artifact-rule \{[^}]*border-top: 1px solid var\(--border\);[^}]*font-size: 11px;[^}]*color: var\(--text-muted\);/);
+});
+
+test('in a narrow row the folders give way before the file name: the folder part shrinks a hundred times as readily and keeps room for its ellipsis', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.artifact-folder \{\n  flex: 0 100 auto;\n  min-width: 2ch;\n  overflow: hidden;\n  text-overflow: ellipsis;\n/);
+  assert.match(css, /\n\.artifact-name-head \{\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n\}/);
+  assert.match(css, /\n\.artifact-name-tail \{\n  flex: 0 0 auto;\n\}/);
+});
+
+test('a row whose file leaves the list while it holds keyboard focus hands focus to the first row, or to Refresh when none is left, instead of the page body', () => {
+  assert.equal(leftListWithFocus(['a.md', 'b.md'], 'gone.md', true), true);
+  assert.equal(leftListWithFocus([], 'gone.md', true), true);
+  assert.equal(leftListWithFocus(['a.md', 'b.md'], 'a.md', true), false);
+  assert.equal(leftListWithFocus(['a.md'], 'gone.md', false), false);
+  assert.equal(leftListWithFocus(['a.md'], null, true), false);
+  const panel = readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8');
+  assert.ok(panel.includes("    if (list?.kind !== 'read') return;\n    const listed = list.items.map((item) => item.name);\n    if (!leftListWithFocus(listed, heldRow.current, document.activeElement === document.body)) return;\n    heldRow.current = null;\n    focusRowOrRefresh(null);\n  }, [list, focusRowOrRefresh]);\n"));
+  assert.ok(panel.includes('                onFocus={() => {\n                  heldRow.current = item.name;\n                  setStopName(item.name);\n                }}\n                onBlur={(event) => {\n                  if (event.currentTarget.isConnected) heldRow.current = null;\n                }}\n'));
+  assert.ok(panel.includes('      onFocus={onFocus}\n      onBlur={onBlur}\n'));
 });

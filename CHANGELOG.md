@@ -142,6 +142,9 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- In the Artifacts list a long path gives up its folders before its file name: the folder part shrinks to an ellipsis first; before, the folders kept their room and the file name was cut to its last characters.
+- A file that leaves the Artifacts list while its row holds keyboard focus hands focus to the first row, or to Refresh when the list is empty; before, focus was lost.
+- The tip of an Artifacts row shows the path and the modified time on two lines; before, they ran together as one sentence.
 - After the first project is added from the empty window, keyboard focus goes to its row in the sidebar, in a window wide enough to show the sidebar; before, it was lost when the empty window's Add project button went away.
 - Keyboard focus is no longer lost when the diff list empties under a focused row (the file was deleted, or the filter shows nothing any more): it goes to the filter field, or to the Diff button when there is no filter; and after Remove from list on a project it goes to the own folder row of the project after it, else the one before it.
 - A locked worktree (`git worktree lock`) is refused before its sessions stop: the Remove worktree sheet says "This worktree is locked. Unlock it with git worktree unlock, then remove it." and offers only Close; before, Remove worktree stopped its running sessions and git then refused, so the sessions were lost and nothing was removed.

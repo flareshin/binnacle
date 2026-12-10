@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { MAX_ARTIFACT_FILTER_CHARS, type ArtifactContent, type ArtifactList, type ArtifactMeta, type ArtifactTextFormat } from '../../shared/artifacts.ts';
 import type { BinnacleApi } from '../../shared/ipc.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
@@ -12,6 +12,7 @@ import {
   ARTIFACTS_LISTED_TEXT,
   folderAndStem,
   LatestRequest,
+  leftListWithFocus,
   listFilterFor,
   matchingFilesText,
   modifiedTip,
@@ -234,17 +235,31 @@ function ArtifactListView({ list, filter, onFilter, now, focusName, onOpen, onRe
   const items = list?.kind === 'read' ? list.items : [];
   const tabStop = items.some((item) => item.name === stopName) ? stopName : (items[0]?.name ?? null);
 
-  useEffect(() => {
-    if (focusName === null) return;
-    if (list === null) return;
-    const rowName = rows.current.has(focusName) ? focusName : (rows.current.keys().next().value ?? null);
+  const heldRow = useRef<string | null>(null);
+
+  const focusRowOrRefresh = useCallback((wantedName: string | null) => {
+    const rowName = wantedName !== null && rows.current.has(wantedName) ? wantedName : (rows.current.keys().next().value ?? null);
     if (rowName === null) refreshButton.current?.focus();
     else {
       rows.current.get(rowName)?.focus();
       setStopName(rowName);
     }
+  }, []);
+
+  useEffect(() => {
+    if (focusName === null) return;
+    if (list === null) return;
+    focusRowOrRefresh(focusName);
     onFocused();
-  }, [focusName, list, onFocused]);
+  }, [focusName, list, onFocused, focusRowOrRefresh]);
+
+  useEffect(() => {
+    if (list?.kind !== 'read') return;
+    const listed = list.items.map((item) => item.name);
+    if (!leftListWithFocus(listed, heldRow.current, document.activeElement === document.body)) return;
+    heldRow.current = null;
+    focusRowOrRefresh(null);
+  }, [list, focusRowOrRefresh]);
 
   return (
     <>
@@ -293,7 +308,13 @@ function ArtifactListView({ list, filter, onFilter, now, focusName, onOpen, onRe
                   else rows.current.delete(item.name);
                 }}
                 onOpen={() => onOpen(item.name)}
-                onFocus={() => setStopName(item.name)}
+                onFocus={() => {
+                  heldRow.current = item.name;
+                  setStopName(item.name);
+                }}
+                onBlur={(event) => {
+                  if (event.currentTarget.isConnected) heldRow.current = null;
+                }}
               />
             </li>
           ))}
@@ -321,9 +342,10 @@ interface ArtifactRowProps {
   rowRef: (element: HTMLButtonElement | null) => void;
   onOpen: () => void;
   onFocus: () => void;
+  onBlur: (event: FocusEvent<HTMLButtonElement>) => void;
 }
 
-function ArtifactRow({ item, now, isTabStop, rowRef, onOpen, onFocus }: ArtifactRowProps) {
+function ArtifactRow({ item, now, isTabStop, rowRef, onOpen, onFocus, onBlur }: ArtifactRowProps) {
   const { head, tail } = nameParts(item.name);
   const { folder, stem } = folderAndStem(head);
   const modified = modifiedTip(item.modifiedAt);
@@ -335,14 +357,13 @@ function ArtifactRow({ item, now, isTabStop, rowRef, onOpen, onFocus }: Artifact
       ref={rowRef}
       onClick={onOpen}
       onFocus={onFocus}
+      onBlur={onBlur}
       {...tip(`${item.name}\n${modified}`)}
       aria-description={modified}
     >
       <span className="artifact-name">
-        <span className="artifact-name-head">
-          {folder !== '' && <span className="artifact-folder">{folder}</span>}
-          {stem}
-        </span>
+        {folder !== '' && <span className="artifact-folder">{folder}</span>}
+        <span className="artifact-name-head">{stem}</span>
         <span className="artifact-name-tail">{tail}</span>
       </span>
       <span className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</span>

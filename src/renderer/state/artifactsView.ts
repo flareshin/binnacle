@@ -144,6 +144,10 @@ export function artifactMetaText(type: ArtifactType, bytes: number, modifiedAt: 
   return `${artifactTypeWord(type)} · ${sizeText(bytes)} · ${modifiedText(modifiedAt, now)}`;
 }
 
+export function leftListWithFocus(listed: readonly string[], heldName: string | null, focusOnBody: boolean): boolean {
+  return heldName !== null && focusOnBody && !listed.includes(heldName);
+}
+
 export function folderAndStem(head: string): { folder: string; stem: string } {
   const stemStart = head.lastIndexOf('/') + 1;
   return { folder: head.slice(0, stemStart), stem: head.slice(stemStart) };

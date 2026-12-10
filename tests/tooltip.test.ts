@@ -36,12 +36,13 @@ test('the tooltip is one empty hint popover, hidden from the accessibility tree'
   assert.equal(renderToStaticMarkup(createElement(TooltipLayer)), '<div class="tooltip" role="tooltip" aria-hidden="true" popover="hint"></div>');
 });
 
-test('the tooltip sits under its trigger, flips above when there is no room, wraps long text in the app theme and lets clicks through', () => {
+test('the tooltip sits under its trigger, flips above when there is no room, wraps long text in the app theme, keeps a line break its text carries and lets clicks through', () => {
   const tooltip = rule('.tooltip');
   assert.match(tooltip, /position-area: block-end;\n  position-try-fallbacks: flip-block;\n  inset: auto;/);
   assert.match(tooltip, /max-width: 320px;/);
   assert.match(tooltip, /pointer-events: none;/);
   assert.match(tooltip, /overflow-wrap: anywhere;/);
+  assert.match(tooltip, /white-space: pre-line;/);
   assert.match(tooltip, /background: var\(--bg-elevated\);\n  color: var\(--text-primary\);/);
 });
 
