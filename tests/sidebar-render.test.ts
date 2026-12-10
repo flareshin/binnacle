@@ -621,6 +621,20 @@ test('archiving the selected worktree moves the selection to the own folder of t
   assert.equal(ownFolderIdOfProjectWith([bareFirst], 'b1'), 'b2');
 });
 
+test('after a project is removed from the list, keyboard focus goes to the own folder row of the project after it, else the one before it, skipping a project that lists no folder', async () => {
+  const { ownFolderIdBesideProject } = await import('../src/renderer/state/viewModel.ts');
+  const project = (id: string, own: boolean): ProjectView => ({ id, name: id, root: `/${id}`, problem: own ? null : 'Git failed', worktrees: own ? [{ id: `${id}-wt`, path: `/${id}-wt`, branch: 'x', head: 'a'.repeat(40) }, { id: `${id}-own`, path: `/${id}`, branch: 'main', head: 'b'.repeat(40) }] : [] });
+  const [a, b, c, broken] = [project('a', true), project('b', true), project('c', true), project('d', false)];
+  assert.equal(ownFolderIdBesideProject([a, b, c], 'b'), 'c-own');
+  assert.equal(ownFolderIdBesideProject([a, b, c], 'c'), 'b-own');
+  assert.equal(ownFolderIdBesideProject([a, b, c], 'a'), 'b-own');
+  assert.equal(ownFolderIdBesideProject([a, b, broken], 'b'), 'a-own');
+  assert.equal(ownFolderIdBesideProject([a, broken, b, c], 'c'), 'b-own');
+  assert.equal(ownFolderIdBesideProject([a], 'a'), null);
+  assert.equal(ownFolderIdBesideProject([broken, a], 'a'), null);
+  assert.equal(ownFolderIdBesideProject([a, b], 'not-listed'), 'a-own');
+});
+
 test('next and previous worktree step over hidden archived rows, and over shown or selected ones they do not', async () => {
   const { drawnWorktreeIds } = await import('../src/renderer/state/viewModel.ts');
   const third = { id: 'w3', path: '/repo-three', branch: 'three', head: 'f'.repeat(40) };

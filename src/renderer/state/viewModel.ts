@@ -304,6 +304,12 @@ export function ownFolderIdOfProjectWith(projects: readonly ProjectView[], workt
   return owner?.worktrees.find((worktree) => worktree.path === owner.root)?.id ?? null;
 }
 
+export function ownFolderIdBesideProject(projects: readonly ProjectView[], projectId: string): string | null {
+  const at = projects.findIndex((project) => project.id === projectId);
+  const nearestFirst = [...projects.slice(at + 1), ...projects.slice(0, Math.max(at, 0)).reverse()].filter((project) => project.id !== projectId);
+  return nearestFirst.map((project) => project.worktrees.find((worktree) => worktree.path === project.root)?.id).find((id) => id !== undefined) ?? null;
+}
+
 export function withToggledId(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((listed) => listed !== id) : [...ids, id];
 }

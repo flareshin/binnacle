@@ -141,6 +141,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Keyboard focus is no longer lost when the diff list empties under a focused row (the file was deleted, or the filter shows nothing any more): it goes to the filter field, or to the Diff button when there is no filter; and after Remove from list on a project it goes to the own folder row of the project after it, else the one before it.
 - A locked worktree (`git worktree lock`) is refused before its sessions stop: the Remove worktree sheet says "This worktree is locked. Unlock it with git worktree unlock, then remove it." and offers only Close; before, Remove worktree stopped its running sessions and git then refused, so the sessions were lost and nothing was removed.
 - While a worktree is being removed or created, its sheet stays: Escape does nothing and Cancel is shown held; before, a sheet dismissed meanwhile let the finished removal close another open sheet (losing what was typed in it), move the selection and take keyboard focus, and a removal refused after the dismissal was shown nowhere.
 - While Settings, a sheet, the palette or a dialog is open, Find…, Toggle Diff, Toggle Side Panel, Show Gate, Show Delivery, Show Artifacts and Focus Input do nothing from the menu, the keyboard or the palette, and the palette does not open when it would list nothing (over every sheet but Settings, where it lists `keel Setup and Updates…`); before, they changed the view behind the open sheet or did nothing visible.

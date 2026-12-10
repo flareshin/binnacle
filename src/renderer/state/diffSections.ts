@@ -36,9 +36,17 @@ export function stepOrigin(shown: readonly DiffFile[], open: ListedFile | null, 
   return openIsShown ? open : focused;
 }
 
-export function rowAfterUnlisting(files: readonly DiffFile[], focused: ListedFile | null): DiffFile | null {
+export interface DrawerFocus {
+  key: string | null;
+}
+
+export function focusOnRowOrDrawer(row: DiffFile | null): DrawerFocus {
+  return { key: row === null ? null : listedFileKey(row) };
+}
+
+export function focusAfterUnlisting(files: readonly DiffFile[], focused: ListedFile | null): DrawerFocus | null {
   if (focused === null || files.some((file) => listedFileKey(file) === listedFileKey(focused))) return null;
-  return rowAfterClose(files, focused.path);
+  return focusOnRowOrDrawer(rowAfterClose(files, focused.path));
 }
 
 export function rowAfterClose(files: readonly DiffFile[], closedPath: string): DiffFile | null {

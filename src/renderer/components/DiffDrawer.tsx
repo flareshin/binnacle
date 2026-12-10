@@ -7,7 +7,7 @@ import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { foldsOf, withFolds, withShownFolds, type SectionFolds, type WorktreeFolds } from '../state/diffFolds.ts';
 import { filterShown, noMatchText, shownFiles } from '../state/diffList.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
-import { openFileOnRefresh, rowAfterClose, rowAfterUnlisting, stepOrigin, type FileStep } from '../state/diffSections.ts';
+import { focusAfterUnlisting, focusOnRowOrDrawer, openFileOnRefresh, rowAfterClose, stepOrigin, type DrawerFocus, type FileStep } from '../state/diffSections.ts';
 import { clampDrawerHeight, drawerMaxPx, DRAWER_KEY_STEP_PX, neighborId, shownDrawerHeight } from '../state/layout.ts';
 import { KEY_COMMIT_DELAY_MS } from '../state/paneSplitterControl.ts';
 import { DiffAllFiles, FoldAllControl, type AllFilesView } from './DiffAllFiles.tsx';
@@ -74,7 +74,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const [containerHeight, setContainerHeight] = useState(0);
   const [listedFilesBefore, setListedFilesBefore] = useState(false);
   const [finderNote, setFinderNote] = useState<FinderNote | null>(null);
-  const [focusRequest, setFocusRequest] = useState<{ key: string } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<DrawerFocus | null>(null);
   const [folds, setFolds] = useState<WorktreeFolds>(() => new Map());
   const latestRequest = useRef(0);
   const expandedRef = useRef<ExpandedFile | null>(null);
@@ -113,6 +113,10 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
 
   useEffect(() => {
     if (focusRequest === null) return;
+    if (focusRequest.key === null) {
+      (drawerRef.current?.querySelector<HTMLElement>('.diff-filter-input') ?? drawerRef.current?.querySelector<HTMLElement>('.diff-toggle'))?.focus();
+      return;
+    }
     const row = rowRefs.current.get(focusRequest.key);
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: 'nearest' });
@@ -139,8 +143,7 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
   const closeUnlisted = useCallback((closed: ListedFile, read: DiffSummary) => {
     const focused = rowRefs.current.get(listedFileKey(closed))?.closest('li')?.contains(document.activeElement) ?? false;
     setExpanded(null);
-    const row = focused && read.kind === 'read' ? rowAfterClose(shownFiles(read.files, queryRef.current), closed.path) : null;
-    if (row !== null) setFocusRequest({ key: listedFileKey(row) });
+    if (focused) setFocusRequest(focusOnRowOrDrawer(read.kind === 'read' ? rowAfterClose(shownFiles(read.files, queryRef.current), closed.path) : null));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -155,8 +158,8 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     setListedFilesBefore(listsFiles(read));
     const current = expandedRef.current;
     if (current === null) {
-      const row = read.kind === 'read' ? rowAfterUnlisting(shownFiles(read.files, queryRef.current), focusedRow) : null;
-      if (row !== null) setFocusRequest({ key: listedFileKey(row) });
+      const focus = focusAfterUnlisting(read.kind === 'read' ? shownFiles(read.files, queryRef.current) : [], focusedRow);
+      if (focus !== null) setFocusRequest(focus);
       return;
     }
     const next = openFileOnRefresh({ key: listedFileKey(current), diff: current.diff }, previous, read);

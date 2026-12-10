@@ -44,7 +44,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { createdSessionToFocus, selectedTabAfter, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
+import { archiveRefusal, archivedWorktreeCount, capRefusal, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ownFolderIdBesideProject, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -472,11 +472,12 @@ export function App({ api }: { api: BinnacleApi }) {
   };
 
   const removeProject = useCallback(
-    async (project: ProjectView) => {
+    async (project: ProjectView, ownFolderBeside: string | null) => {
       setAddProjectError(null);
       setSheet(null);
       setOwnCollapsedRoots((own) => own?.filter((root) => root !== project.root) ?? null);
       await api.removeProject(project.id);
+      if (ownFolderBeside !== null) setSidebarFocusRequest({ worktreeId: ownFolderBeside, archived: false });
     },
     [api],
   );
@@ -719,7 +720,7 @@ export function App({ api }: { api: BinnacleApi }) {
             .filter((session) => sheet.project.worktrees.some((worktree) => worktree.id === session.worktreeId) && isLiveSession(session.state))
             .map((session) => session.label)}
           archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}
-          onRemove={() => void removeProject(sheet.project)}
+          onRemove={() => void removeProject(sheet.project, ownFolderIdBesideProject(projects, sheet.project.id))}
           onDone={closeSheet}
         />
       )}

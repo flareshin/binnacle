@@ -218,7 +218,8 @@ test('the Remove project sheet says the archive marks of its worktrees are forgo
   assert.ok(sheet(2).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay. Archive marks of its worktrees are forgotten.</p>'));
   assert.ok(sheet(0).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay.</p>'));
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes('            .map((session) => session.label)}\n          archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}\n          onRemove={() => void removeProject(sheet.project)}\n'));
+  assert.ok(app.includes('            .map((session) => session.label)}\n          archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}\n          onRemove={() => void removeProject(sheet.project, ownFolderIdBesideProject(projects, sheet.project.id))}\n'));
+  assert.ok(app.includes('      await api.removeProject(project.id);\n      if (ownFolderBeside !== null) setSidebarFocusRequest({ worktreeId: ownFolderBeside, archived: false });\n'));
   assert.ok(app.includes("      {sheet?.kind === 'removeProject' && (\n        <RemoveProjectSheet\n          project={sheet.project}\n"));
 });
 
@@ -490,7 +491,7 @@ test('a failed Add project says which folder on one line, and an already added p
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /\(worktreeId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
   assert.match(app, /setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(target\.worktreeId\);/);
-  assert.match(app, /async \(project: ProjectView\) => \{\n\s+setAddProjectError\(null\);\n\s+setSheet\(null\);\n\s+setOwnCollapsedRoots/);
+  assert.match(app, /async \(project: ProjectView, ownFolderBeside: string \| null\) => \{\n\s+setAddProjectError\(null\);\n\s+setSheet\(null\);\n\s+setOwnCollapsedRoots/);
   assert.match(app, /const showSession = \(worktreeId: string, sessionId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
   assert.match(app, /else showSession\(action\.worktreeId, action\.sessionId\);/);
   assert.match(app, /const existingWorktreeId = alreadyAddedWorktreeId\(projects, result\.projectId\);\n\s+setAddProjectError\(addProjectErrorText\(result, existingWorktreeId !== null\)\);\n\s+if \(existingWorktreeId !== null\) setSelectedWorktreeId\(existingWorktreeId\);/);
