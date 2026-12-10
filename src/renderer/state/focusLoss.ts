@@ -53,3 +53,18 @@ export interface HeldSidebarFocus {
 export function closedWithFocusLost(wasShown: boolean, shown: boolean, focusOnBody: boolean): boolean {
   return wasShown && !shown && focusOnBody;
 }
+
+export type BannerFocusTarget = 'next-banner' | 'selected-row';
+
+export function bannerFocusAfterLoss(held: boolean, focusOnBody: boolean, bannerButtonDrawn: boolean): BannerFocusTarget | null {
+  if (!held || !focusOnBody) return null;
+  return bannerButtonDrawn ? 'next-banner' : 'selected-row';
+}
+
+export function overlayTakesEscape(drawn: readonly GateRegion[], claimedElsewhere: boolean): boolean {
+  return drawn.includes('overlay-panel') && !claimedElsewhere;
+}
+
+export function overlayClosesUnderFocus(drawn: readonly GateRegion[]): boolean {
+  return drawn.includes('overlay-panel');
+}

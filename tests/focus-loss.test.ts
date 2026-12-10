@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayJustOpened, overlayOpenerAmong, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus } from '../src/renderer/state/focusLoss.ts';
+import { bannerFocusAfterLoss, closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayClosesUnderFocus, overlayJustOpened, overlayOpenerAmong, overlayTakesEscape, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus } from '../src/renderer/state/focusLoss.ts';
 
 const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
 
@@ -128,7 +128,7 @@ test('Show Gate, Delivery or Artifacts moves focus to the shown tab from another
 
 test('App records the key of the sidebar or rail button that holds focus and asks for it again once the other of the two is drawn with focus on the page body', () => {
   assert.ok(app.includes("  const sidebarRegion: SidebarRegion = mode === 'compact' ? 'sidebar-rail' : 'sidebar';\n"));
-  assert.ok(app.includes("      heldSidebar.current = { region: sidebarRegion, key: event.target.closest<HTMLElement>('[data-focus-key]')?.dataset.focusKey ?? null };\n"));
+  assert.ok(app.includes("      heldSidebar.current = { region: sidebarRegion, key: heldSidebarKey(event.target) };\n"));
   assert.ok(app.includes('      if (event.currentTarget.isConnected) heldSidebar.current = null;\n'));
   assert.ok(app.includes('    if (held === null || !leftWithFocus([sidebarRegion], held.region, document.activeElement === document.body)) return;\n    heldSidebar.current = null;\n    setSidebarFocusRequest((pending) => pending ?? carriedFocusRequest(held.key, projects, selectedWorktreeId, archivedPaths));\n'));
   assert.ok(app.includes('  useEffect(() => carrySidebarFocus(), [sidebarRegion]);\n'));
@@ -137,4 +137,38 @@ test('App records the key of the sidebar or rail button that holds focus and ask
   assert.equal(leftWithFocus(['sidebar'], 'sidebar-rail', true), true);
   assert.equal(leftWithFocus(['sidebar'], 'sidebar', true), false);
   assert.equal(leftWithFocus(['sidebar-rail'], 'sidebar', false), false);
+});
+
+test('a button beside a sidebar row is held under its row, a project button under the project toggle, and a button outside both under no key', async () => {
+  const { heldSidebarKey } = await import('../src/renderer/state/viewModel.ts');
+  const inside = (found: Record<string, { dataset: Record<string, string> }>) => ({ closest: (selector: string) => found[selector] ?? null }) as unknown as Element;
+  assert.equal(heldSidebarKey(inside({ '[data-focus-key]': { dataset: { focusKey: 'worktree:w3' } }, '[data-focus-row]': { dataset: { focusRow: 'worktree:w9' } } })), 'worktree:w3');
+  assert.equal(heldSidebarKey(inside({ '[data-focus-row]': { dataset: { focusRow: 'worktree:w5' } } })), 'worktree:w5');
+  assert.equal(heldSidebarKey(inside({ '[data-focus-row]': { dataset: { focusRow: 'project-toggle:p1' } } })), 'project-toggle:p1');
+  assert.equal(heldSidebarKey(inside({})), null);
+});
+
+test('focus on a banner button whose banner left goes to the next banner button, or to the selected worktree row when no banner button is drawn', () => {
+  assert.equal(bannerFocusAfterLoss(true, true, true), 'next-banner');
+  assert.equal(bannerFocusAfterLoss(true, true, false), 'selected-row');
+  assert.equal(bannerFocusAfterLoss(false, true, true), null);
+  assert.equal(bannerFocusAfterLoss(true, false, false), null);
+  assert.ok(app.includes('      <div ref={banners} className="banners" role="status" {...holdBannerFocus}>\n'));
+  assert.ok(app.includes('    onFocus: () => {\n      heldBanner.current = true;\n    },\n    onBlur: (event: FocusEvent<HTMLElement>) => {\n      if (event.target.isConnected) heldBanner.current = false;\n    },\n'));
+  assert.ok(app.includes("    const nextButton = banners.current?.querySelector<HTMLElement>('button') ?? null;\n    const target = bannerFocusAfterLoss(heldBanner.current, document.activeElement === document.body, nextButton !== null);\n    if (target === null) return;\n    heldBanner.current = false;\n    if (target === 'next-banner') nextButton?.focus();\n    else focusSelectedRow();\n"));
+  assert.ok(app.includes('  useEffect(() => refocusAfterBannerLeft(), [installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners]);\n'));
+});
+
+test('while the panel is drawn over the session area, Escape pressed outside it closes it unless a sheet, a dialog, a tooltip or another handler takes the key, and focus that moves into the session area closes it', () => {
+  assert.equal(overlayTakesEscape(['rail', 'overlay-panel'], false), true);
+  assert.equal(overlayTakesEscape(['rail', 'overlay-panel'], true), false);
+  assert.equal(overlayTakesEscape(['rail'], false), false);
+  assert.equal(overlayTakesEscape(['column-panel'], false), false);
+  assert.equal(overlayClosesUnderFocus(['rail', 'overlay-panel']), true);
+  assert.equal(overlayClosesUnderFocus(['column-panel']), false);
+  assert.equal(overlayClosesUnderFocus(['rail']), false);
+  assert.ok(app.includes("    const claimedElsewhere = event.defaultPrevented || event.isComposing || sheetShown || modalDialogOpen(document) || document.querySelector(':popover-open') !== null;\n    if (!overlayTakesEscape(gateRegionsDrawn(gateInColumn, gateExpanded), claimedElsewhere)) return;\n    if (overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) setGateExpanded(false);\n"));
+  assert.ok(app.includes("    const onKeyDown = (event: globalThis.KeyboardEvent) => closeOverlayOnEscapeOutsideIt(event);\n    window.addEventListener('keydown', onKeyDown);\n    return () => window.removeEventListener('keydown', onKeyDown);\n"));
+  assert.ok(app.includes('    if (overlayClosesUnderFocus(gateRegionsDrawn(gateInColumn, gateExpanded))) setGateExpanded(false);\n'));
+  assert.ok(app.includes('        <main className="center-pane" onFocus={closeOverlayUnderFocus}>\n'));
 });

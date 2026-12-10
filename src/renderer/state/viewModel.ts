@@ -424,6 +424,12 @@ export function focusFirstKeyed(container: Pick<ParentNode, 'querySelectorAll'> 
   firstKeyedElement(keys, [...(container?.querySelectorAll<HTMLElement>('[data-focus-key]') ?? [])])?.focus();
 }
 
+export function heldSidebarKey(focused: Pick<Element, 'closest'>): string | null {
+  const keyed = focused.closest<HTMLElement>('[data-focus-key]');
+  if (keyed !== null) return keyed.dataset.focusKey ?? null;
+  return focused.closest<HTMLElement>('[data-focus-row]')?.dataset.focusRow ?? null;
+}
+
 export function carriedFocusRequest(heldKey: string | null, projects: readonly ProjectView[], selectedWorktreeId: string | null, archivedPaths: readonly string[]): SidebarFocusRequest | null {
   return requestForKey(heldKey, projects, archivedPaths) ?? selectionFocusRequest(projects, selectedWorktreeId, archivedPaths);
 }

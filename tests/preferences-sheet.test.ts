@@ -249,7 +249,7 @@ test('an install that failed last time is shown under the status with Dismiss, w
 test('the install failure shows in Settings and as a banner where the update-ready banner shows, and Dismiss in either asks main to clear it', async () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /const installFailure = updateView\?\.installFailure \?\? null;\n\s+const dismissInstallFailure = \(\) => void api\.dismissInstallFailure\(\);/);
-  assert.match(app, /<div className="banners" role="status">\n(?:\s+[^\n]*\n)*?\s+\{installFailure !== null && <InstallFailureBanner reason=\{installFailure\} onDismiss=\{dismissInstallFailure\} \/>\}\n\s+\{readyUpdate && \(/);
+  assert.match(app, /<div ref=\{banners\} className="banners" role="status" \{\.\.\.holdBannerFocus\}>\n(?:\s+[^\n]*\n)*?\s+\{installFailure !== null && <InstallFailureBanner reason=\{installFailure\} onDismiss=\{dismissInstallFailure\} \/>\}\n\s+\{readyUpdate && \(/);
   assert.doesNotMatch(app, /installFailureDismissed/);
   const { InstallFailureBanner } = await importTsx<{ InstallFailureBanner: FunctionComponent<Record<string, unknown>> & ((props: Record<string, unknown>) => ReactElement) }>('src/renderer/components/InstallFailureBanner.tsx');
   const html = renderToStaticMarkup(createElement(InstallFailureBanner, { reason: 'check_failed', onDismiss: () => {} }));
@@ -289,4 +289,11 @@ test('Settings has a switch for the sound of an in-app notice, on by default, an
   assert.deepEqual(sent, [{ noticeSound: false }]);
   assert.equal(isPreferencesPatch({ noticeSound: false }), true);
   assert.equal(isPreferencesPatch({ noticeSound: 'off' }), false);
+});
+
+test('the Terminal font field keeps its input, and so keyboard focus, when the saved font changes, and shows the new font with no rule error', () => {
+  const sheet = readFileSync(new URL('../src/renderer/components/PreferencesSheet.tsx', import.meta.url), 'utf8');
+  assert.ok(sheet.includes('        <FontFamilyField\n          family={preferences.terminalFontFamily}\n'));
+  assert.ok(sheet.includes('  const [shownFamily, setShownFamily] = useState(family);\n'));
+  assert.ok(sheet.includes('  if (shownFamily !== family) {\n    setShownFamily(family);\n    setDraft(family);\n    setRejected(false);\n  }\n'));
 });

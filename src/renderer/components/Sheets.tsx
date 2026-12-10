@@ -201,6 +201,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
   const chatRefusal = firstMessageRefusal(firstMessage);
 
   const create = async () => {
+    if (busy) return;
     setBusy(true);
     const result = await api.createWorktree(project.id, base, branchName).catch(() => NOT_FINISHED);
     setBusy(false);
@@ -240,7 +241,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
             <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>
               Cancel
             </button>
-            <button type="submit" className="btn-ui primary" disabled={busy || !nameIsValid || !base || chatRefusal !== null}>
+            <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, !nameIsValid || !base || chatRefusal !== null)}>
               {worktreeActionLabel('create', busy)}
             </button>
           </div>
@@ -285,6 +286,10 @@ export function BranchNameField({ value, onChange }: { value: string; onChange: 
 }
 
 const NOT_FINISHED = { ok: false, error: 'binnacle could not finish this. Close the sheet and try again.' } as const;
+
+export function submitHeldWhile(busy: boolean, blocked: boolean): { 'aria-disabled': true } | { disabled: boolean } {
+  return busy ? { 'aria-disabled': true } : { disabled: blocked };
+}
 
 export function heldWhile(busy: boolean, onDone: () => void): { 'aria-disabled'?: true; onClick: (() => void) | undefined } {
   return busy ? { 'aria-disabled': true, onClick: undefined } : { onClick: onDone };

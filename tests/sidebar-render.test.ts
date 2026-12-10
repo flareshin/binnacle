@@ -327,7 +327,7 @@ test('a project row is a disclosure button; collapsed it hides its rows, shows t
 
   const expanded = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: [] }));
   assert.match(expanded, /<button type="button" class="project-toggle" aria-expanded="true" aria-label="binnacle" data-focus-key="project-toggle:p1"><span class="project-chevron" aria-hidden="true">▾<\/span><span class="project-name">binnacle<\/span><\/button>/);
-  assert.match(expanded, /class="project-row "/);
+  assert.match(expanded, /<div class="project-row " data-tip="\/repo" aria-description="\/repo" data-focus-row="project-toggle:p1">/);
   assert.equal(expanded.match(/class="worktree-line/g)?.length, 2);
 
   const collapsed = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: ['/repo'] }));
@@ -511,7 +511,7 @@ test('a project with nothing archived draws no archived line, and a stored path 
 test('shown archived rows come after the live ones, muted with the word archived in the label, and offer Unarchive and Remove but not Archive', () => {
   const html = renderArchive({ archivedShownProjectIds: ['p1'] });
   assert.ok(html.indexOf('aria-label="live') < html.indexOf('aria-label="old'));
-  assert.match(html, /<div class="worktree-line  archived">/);
+  assert.match(html, /<div class="worktree-line  archived" data-focus-row="worktree:w2">/);
   assert.match(html, /aria-label="old, [^"]*archived[^"]*"/);
   assert.match(html, /<span class="wt-unlisted" data-tip="[^"]*approval queue are untouched\." aria-hidden="true">archived<\/span>/);
   assert.match(html, /<button type="button" class="link-btn wt-unarchive" data-tip="[^"]*" aria-label="Unarchive worktree old">Unarchive<\/button>/);

@@ -292,10 +292,13 @@ test('the removal sheet lists git-ignored files with a box to tick, holds Remove
 });
 
 test('while a worktree is being created or removed its sheet cannot be dismissed: Escape is held and Cancel is shown held and does nothing', async () => {
-  const sheets = await importTsx<{ heldWhile: (busy: boolean, onDone: () => void) => Record<string, unknown>; RemovalActions: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const sheets = await importTsx<{ heldWhile: (busy: boolean, onDone: () => void) => Record<string, unknown>; submitHeldWhile: (busy: boolean, blocked: boolean) => Record<string, unknown>; RemovalActions: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
   const onDone = () => {};
   assert.deepEqual(sheets.heldWhile(false, onDone), { onClick: onDone });
   assert.deepEqual(sheets.heldWhile(true, onDone), { 'aria-disabled': true, onClick: undefined });
+  assert.deepEqual(sheets.submitHeldWhile(true, false), { 'aria-disabled': true });
+  assert.deepEqual(sheets.submitHeldWhile(false, true), { disabled: true });
+  assert.deepEqual(sheets.submitHeldWhile(false, false), { disabled: false });
   const removable = { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null };
   const actions = (busy: boolean) => renderToStaticMarkup(createElement(sheets.RemovalActions, { plan: removable, error: null, busy, ignoredAccepted: false, remove: async () => {}, onDone }));
   assert.match(actions(true), /<button type="button" class="btn-ui" autofocus="" data-initial-focus="" aria-disabled="true">Cancel<\/button><button type="button" class="btn-ui danger" disabled="">Removing…<\/button>/);
@@ -304,6 +307,8 @@ test('while a worktree is being created or removed its sheet cannot be dismissed
   assert.ok(source.includes('    <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone} dismissible={!busy}>\n'));
   assert.ok(source.includes('    <Sheet title={`New worktree · ${project.name}`} onDismiss={onDone} dismissible={!busy}>\n'));
   assert.ok(source.includes('            <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>\n              Cancel\n'));
+  assert.ok(source.includes('            <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, !nameIsValid || !base || chatRefusal !== null)}>\n'));
+  assert.ok(source.includes('  const create = async () => {\n    if (busy) return;\n    setBusy(true);\n'));
   assert.ok(source.includes("const NOT_FINISHED = { ok: false, error: 'binnacle could not finish this. Close the sheet and try again.' } as const;\n"));
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.ok(css.includes(".btn-ui:disabled,\n.btn-ui[aria-disabled='true'] {\n  color: var(--text-muted);\n  border-color: var(--border);\n}\n\n.btn-ui[aria-disabled='true'] {\n  pointer-events: none;\n}\n"));
@@ -445,7 +450,7 @@ test('the base branch field draws an invisible character in a name as its code p
 
   const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.match(sheets, /<BaseBranchField bases=\{bases\} value=\{base\} onChange=\{setBase\} \/>/);
-  assert.match(sheets, /disabled=\{busy \|\| !nameIsValid \|\| !base \|\| chatRefusal !== null\}/);
+  assert.match(sheets, /\{\.\.\.submitHeldWhile\(busy, !nameIsValid \|\| !base \|\| chatRefusal !== null\)\}/);
 });
 
 test('the folder preview is the folder the worktree will get, and a dash until the branch name is one git takes', async () => {

@@ -5,7 +5,7 @@ import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, Se
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
-import { closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayJustOpened, overlayOpenerAmong, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus, type GateRegion, type HeldSidebarFocus, type SidebarRegion } from './state/focusLoss.ts';
+import { bannerFocusAfterLoss, closedWithFocusLost, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayClosesUnderFocus, overlayJustOpened, overlayOpenerAmong, overlayTakesEscape, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus, type GateRegion, type HeldSidebarFocus, type SidebarRegion } from './state/focusLoss.ts';
 import { needingYouEntries, paletteEntries, sheetCommandsNotReady, type PaletteEntry } from './state/palette.ts';
 import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
@@ -45,7 +45,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { closedTabFocus, createdSessionToFocus, selectedTabAfter, sessionPanelId, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
+import { archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -573,7 +573,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const heldSidebar = useRef<HeldSidebarFocus | null>(null);
   const holdSidebarFocus = {
     onFocus: (event: FocusEvent<HTMLElement>) => {
-      heldSidebar.current = { region: sidebarRegion, key: event.target.closest<HTMLElement>('[data-focus-key]')?.dataset.focusKey ?? null };
+      heldSidebar.current = { region: sidebarRegion, key: heldSidebarKey(event.target) };
     },
     onBlur: (event: FocusEvent<HTMLElement>) => {
       if (event.currentTarget.isConnected) heldSidebar.current = null;
@@ -596,6 +596,25 @@ export function App({ api }: { api: BinnacleApi }) {
   const restartToUpdate = () => void api.updateInstall();
   const installFailure = updateView?.installFailure ?? null;
   const dismissInstallFailure = () => void api.dismissInstallFailure();
+  const banners = useRef<HTMLDivElement>(null);
+  const heldBanner = useRef(false);
+  const holdBannerFocus = {
+    onFocus: () => {
+      heldBanner.current = true;
+    },
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      if (event.target.isConnected) heldBanner.current = false;
+    },
+  };
+  const refocusAfterBannerLeft = useEffectEvent(() => {
+    const nextButton = banners.current?.querySelector<HTMLElement>('button') ?? null;
+    const target = bannerFocusAfterLoss(heldBanner.current, document.activeElement === document.body, nextButton !== null);
+    if (target === null) return;
+    heldBanner.current = false;
+    if (target === 'next-banner') nextButton?.focus();
+    else focusSelectedRow();
+  });
+  useEffect(() => refocusAfterBannerLeft(), [installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners]);
   const gateInColumn = mode === 'full' && gateExpanded;
   const heldGateRegion = useRef<GateRegion | null>(null);
   const railToggle = useRef<HTMLButtonElement>(null);
@@ -635,6 +654,19 @@ export function App({ api }: { api: BinnacleApi }) {
     if (!overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) return;
     event.preventDefault();
     setGateExpanded(false);
+  };
+  const closeOverlayOnEscapeOutsideIt = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const claimedElsewhere = event.defaultPrevented || event.isComposing || sheetShown || modalDialogOpen(document) || document.querySelector(':popover-open') !== null;
+    if (!overlayTakesEscape(gateRegionsDrawn(gateInColumn, gateExpanded), claimedElsewhere)) return;
+    if (overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) setGateExpanded(false);
+  });
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => closeOverlayOnEscapeOutsideIt(event);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+  const closeOverlayUnderFocus = () => {
+    if (overlayClosesUnderFocus(gateRegionsDrawn(gateInColumn, gateExpanded))) setGateExpanded(false);
   };
   const storedPaneWidths = ownPaneWidths ?? snapshot?.paneWidths ?? DEFAULT_PANE_WIDTHS;
   const resizable: Record<PaneSide, boolean> = { sidebar: mode !== 'compact', gate: gateInColumn };
@@ -848,7 +880,7 @@ export function App({ api }: { api: BinnacleApi }) {
         />
       )}
       {paletteOpen && <CommandPalette entries={paletteList()} needingYou={needingYouEntries(projects, needingYou, { ...openOverlays, modalDialog: false })} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
-      <div className="banners" role="status">
+      <div ref={banners} className="banners" role="status" {...holdBannerFocus}>
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {installFailure !== null && <InstallFailureBanner reason={installFailure} onDismiss={dismissInstallFailure} />}
         {readyUpdate && (
@@ -943,7 +975,7 @@ export function App({ api }: { api: BinnacleApi }) {
           />
         )}
         {resizable.sidebar && splitter('sidebar')}
-        <main className="center-pane">
+        <main className="center-pane" onFocus={closeOverlayUnderFocus}>
           <SessionArea
             api={api}
             router={router}

@@ -52,7 +52,6 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
           </select>
         </label>
         <FontFamilyField
-          key={preferences.terminalFontFamily}
           family={preferences.terminalFontFamily}
           onCommit={(terminalFontFamily) => onChange({ terminalFontFamily })}
         />
@@ -197,8 +196,15 @@ function UpdateSection({ view, runningSessions, installFailure, onCheckNow, onRe
 function FontFamilyField({ family, onCommit }: { family: string; onCommit: (family: string) => void }) {
   const [draft, setDraft] = useState(family);
   const [rejected, setRejected] = useState(false);
+  const [shownFamily, setShownFamily] = useState(family);
   const inputId = useId();
   const hintId = useId();
+
+  if (shownFamily !== family) {
+    setShownFamily(family);
+    setDraft(family);
+    setRejected(false);
+  }
 
   const commit = () => {
     const decision = fontFamilyCommit(draft, family);

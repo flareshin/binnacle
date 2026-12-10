@@ -199,7 +199,7 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
   const heldSelection = collapsed && marks.selectedWorktree !== null ? shownWorktreeName(marks.selectedWorktree) : null;
   return (
     <div className="project-group">
-      <div className={`project-row ${heldSelection !== null ? 'holds-selection' : ''}`} {...describedTip(project.root)}>
+      <div className={`project-row ${heldSelection !== null ? 'holds-selection' : ''}`} {...describedTip(project.root)} data-focus-row={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })}>
         <button type="button" className="project-toggle" aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} data-focus-key={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })} onClick={onToggle}>
           <span className="project-chevron" aria-hidden="true">
             {collapsed ? '▸' : '▾'}
@@ -314,7 +314,7 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
   const badge = worktreeBadge(gate, keelLessBadge);
   const parts = badgeParts(badge);
   return (
-    <div className={`worktree-line ${selected ? 'selected' : ''} ${archived ? 'archived' : ''}`}>
+    <div className={`worktree-line ${selected ? 'selected' : ''} ${archived ? 'archived' : ''}`} data-focus-row={focusKey}>
       <button
         type="button"
         className={`worktree-row ${selected ? 'selected' : ''}`}
