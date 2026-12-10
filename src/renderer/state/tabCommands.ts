@@ -1,6 +1,6 @@
 import type { MenuCommand } from '../../shared/menu.ts';
 
-const GUARDED_COMMANDS: ReadonlySet<MenuCommand> = new Set<MenuCommand>(['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree']);
+const GUARDED_COMMANDS: ReadonlySet<MenuCommand> = new Set<MenuCommand>(['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree', 'next-session-needing-you']);
 const MODAL_DIALOG_SELECTOR = 'dialog:modal';
 
 export interface OpenOverlays {

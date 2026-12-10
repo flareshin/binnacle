@@ -57,12 +57,12 @@ test('while Settings or another overlay is open beneath the palette, it leaves o
   const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
   const menuCommandsUnder = (overlays: typeof NO_OVERLAYS) => paletteEntries(PROJECTS, SESSIONS, [], overlays).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
   const everyCommand = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
-  const withoutTabAndWorktreeSteps = ['find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
+  const withoutTabAndWorktreeSteps = ['find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'open-preferences', 'open-keel-setup'];
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true }), everyCommand);
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), withoutTabAndWorktreeSteps.filter((command) => command !== 'open-preferences'));
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, appSheet: true }), withoutTabAndWorktreeSteps.filter((command) => command !== 'open-preferences' && command !== 'open-keel-setup'));
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes("      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'))} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}\n"));
+  assert.ok(app.includes("      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'))} needingYou={needingYouEntries(projects, needingYou, { ...openOverlays, modalDialog: false })} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}\n"));
 });
 
 test('the palette offers Settings… only over nothing but itself and keel Setup only where its sheet would be drawn now, so neither entry does nothing, opens later by itself or draws a second modal sheet over an app sheet', async () => {
@@ -156,4 +156,20 @@ test('the Go to worktree entry of an archived worktree says archived, a project 
 test('the window gives the palette the archived list', async () => {
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /\{paletteOpen && <CommandPalette entries=\{paletteEntries\(projects, sessions, archivedPaths, /);
+});
+
+test('over Settings or any sheet the palette lists no entry that adds a project, opens a new worktree sheet or selects a worktree, a tab or a session needing the owner', async () => {
+  const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
+  const { needingYouEntries } = await import('../src/renderer/state/palette.ts');
+  const kindsUnder = (overlays: typeof NO_OVERLAYS) => [...new Set(paletteEntries(PROJECTS, SESSIONS, [], overlays).map((entry) => entry.action.kind))];
+  const needing = [{ session: SESSIONS[0]!, reason: 'unseen' as const }];
+  assert.deepEqual(kindsUnder({ ...NO_OVERLAYS, palette: true }), ['menu', 'add-project', 'new-worktree', 'worktree', 'session']);
+  assert.equal(needingYouEntries(PROJECTS, needing, { ...NO_OVERLAYS, palette: true }).length, 1);
+  assert.equal(needingYouEntries(PROJECTS, needing).length, 1);
+  for (const overlay of ['appSheet', 'preferences', 'keelSetup', 'dataDirs', 'pluginDirs', 'credentialHelper'] as const) {
+    const open = { ...NO_OVERLAYS, palette: true, [overlay]: true };
+    assert.deepEqual(kindsUnder(open), ['menu'], overlay);
+    assert.deepEqual(needingYouEntries(PROJECTS, needing, open), [], overlay);
+    assert.ok(!paletteEntries(PROJECTS, SESSIONS, [], open).some((entry) => entry.id === 'menu:next-session-needing-you'), overlay);
+  }
 });

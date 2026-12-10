@@ -28,6 +28,7 @@ const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat'
 
 export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[] = NO_ARCHIVED_PATHS, overlays: OpenOverlays = NO_OVERLAYS, notReady: readonly NamedMenuCommand[] = ALL_READY): PaletteEntry[] {
   const commands = PALETTE_COMMANDS.filter((command) => tabCommandRuns(command, overlays, true) && !opensNoSheetNow(command, overlays) && !notReady.includes(command)).map((command): PaletteEntry => ({ ...textEntry(MENU_ITEMS[command].label), id: `menu:${command}`, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));
+  if (overlayOpen(overlays, true)) return commands;
   const worktreeNames = worktreeNamesOf(projects);
   const worktreePaths = new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, worktree.path] as const)));
   const archivedIds = new Set(projects.flatMap((project) => project.worktrees.filter((worktree) => isArchivedWorktree(worktree, project.root, archivedPaths)).map((worktree) => worktree.id)));
@@ -53,7 +54,8 @@ function opensNoSheetNow(command: NamedMenuCommand, overlays: OpenOverlays): boo
   return command === 'open-keel-setup' && (overlays.appSheet || overlays.keelSetup || overlays.dataDirs || overlays.pluginDirs || overlays.credentialHelper);
 }
 
-export function needingYouEntries(projects: readonly ProjectView[], needing: readonly SessionNeedingYou[]): PaletteEntry[] {
+export function needingYouEntries(projects: readonly ProjectView[], needing: readonly SessionNeedingYou[], overlays: OpenOverlays = NO_OVERLAYS): PaletteEntry[] {
+  if (overlayOpen(overlays, true)) return [];
   const worktreeNames = worktreeNamesOf(projects);
   return needing.map((need): PaletteEntry => {
     const { session } = need;

@@ -727,7 +727,7 @@ export function App({ api }: { api: BinnacleApi }) {
           onDone={closeSheet}
         />
       )}
-      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'))} needingYou={needingYouEntries(projects, needingYou)} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
+      {paletteOpen && <CommandPalette entries={paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'))} needingYou={needingYouEntries(projects, needingYou, { ...openOverlays, modalDialog: false })} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div className="banners" role="status">
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {installFailure !== null && <InstallFailureBanner reason={installFailure} onDismiss={dismissInstallFailure} />}

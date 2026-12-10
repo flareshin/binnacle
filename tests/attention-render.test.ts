@@ -95,7 +95,7 @@ test('the window feeds session states, window focus and the selected tab into th
   assert.doesNotMatch(app, /MAX_NOTICE_BANNERS|key=\{notice\.text\}/);
   assert.match(app, /window\.addEventListener\('focus', onFocus\);\n {4}window\.addEventListener\('blur', onBlur\);/);
   assert.match(app, /command === 'next-session-needing-you'\) \{\n {6}const next = nextSessionNeedingYou\(needingYou, activeSessionId\);\n {6}if \(next === null\) setNothingNeedsYouShown\(true\);\n {6}else showSession\(next\.session\.worktreeId, next\.session\.id\);/);
-  assert.match(app, /needingYou=\{needingYouEntries\(projects, needingYou\)\}/);
+  assert.match(app, /needingYou=\{needingYouEntries\(projects, needingYou, \{ \.\.\.openOverlays, modalDialog: false \}\)\}/);
   assert.match(app, /\{nothingNeedsYouShown && \(\n {10}<div className="global-banner notice-banner">\n {12}<span>\{NO_SESSION_NEEDS_YOU_TEXT\}<\/span>/);
   assert.equal(app.match(/unseen=\{unseen\.ids\}/g)?.length, 3);
   assert.match(app, /setSessions\(latest\.sessions\);\n {8}noteUnseen\(\{ kind: 'listed', sessions: latest\.sessions \}\);/);

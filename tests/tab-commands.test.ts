@@ -4,7 +4,7 @@ import { MENU_COMMANDS } from '../src/shared/menu.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from '../src/renderer/state/tabCommands.ts';
 
 const NOTHING_OPEN: OpenOverlays = { appSheet: false, palette: false, preferences: false, keelSetup: false, dataDirs: false, pluginDirs: false, credentialHelper: false, modalDialog: false };
-const TAB_COMMANDS = ['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree'] as const;
+const TAB_COMMANDS = ['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree', 'next-session-needing-you'] as const;
 
 test('Close Tab, next and previous tab, the three new-session commands and next and previous worktree run when nothing covers the window', () => {
   for (const command of TAB_COMMANDS) assert.equal(tabCommandRuns(command, NOTHING_OPEN), true, command);
