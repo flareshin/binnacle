@@ -25,7 +25,17 @@ export async function readIgnoredEntries(git: GitRunner, worktreePath: string): 
   const listed = await git('ignoredFiles', worktreePath);
   const ignored = listedPaths(listed);
   if (ignored === null) return { kind: 'failed', error: `Could not list the git-ignored files: ${listFailure(listed)}` };
-  return { kind: 'read', entries: ignored.paths, cut: ignored.cut };
+  return { kind: 'read', entries: outermostEntries(ignored.paths), cut: ignored.cut };
+}
+
+export function outermostEntries(entries: readonly string[]): string[] {
+  const listed = new Set(entries);
+  return entries.filter((entry) => !enclosingFolders(entry).some((folder) => listed.has(folder)));
+}
+
+function enclosingFolders(entry: string): string[] {
+  const parents = entry.replace(/\/$/, '').split('/').slice(0, -1);
+  return parents.map((_, depth) => `${parents.slice(0, depth + 1).join('/')}/`);
 }
 
 export function ignoredEntriesToken(entries: readonly string[]): string {

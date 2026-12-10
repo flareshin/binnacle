@@ -172,3 +172,18 @@ test('the wording for git-ignored files counts entries, says more than when the 
   for (const token of [null, 'a'.repeat(64), '0123456789abcdef'.repeat(4)]) assert.equal(isIgnoredToken(token), true, String(token));
   for (const token of [undefined, '', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), `${'a'.repeat(64)}\n`, 7, {}]) assert.equal(isIgnoredToken(token), false, String(token));
 });
+
+test('an ignored entry inside a listed folder is not listed again: the outermost folder stands for everything under it, whatever order git gives', async () => {
+  const { ignoredEntriesToken, outermostEntries, readIgnoredEntries } = await import('../src/main/worktreeFiles.ts');
+  assert.deepEqual(outermostEntries(['sub/', 'sub/.env', 'sub/deeper/', 'sub/deeper/.env']), ['sub/']);
+  assert.deepEqual(outermostEntries(['a/b/c/.env', 'a/b/c/', '.env', 'a/b/', 'a/', 'z/.env']), ['.env', 'a/', 'z/.env']);
+  assert.deepEqual(outermostEntries(['t/.env', 'node_modules/', 'node_modules-old/x', 'sub', 'sub.env', 'subdir/.env']), ['t/.env', 'node_modules/', 'node_modules-old/x', 'sub', 'sub.env', 'subdir/.env']);
+  assert.deepEqual(outermostEntries(['a\n/', 'a\n/x', 'a/x']), ['a\n/', 'a/x']);
+  assert.deepEqual(outermostEntries([]), []);
+
+  const nested: GitRunner = (command) => Promise.resolve(command === 'ignoredFiles' ? { ok: true, stdout: 'sub/\0sub/.env\0sub/deeper/\0sub/deeper/.env\0' } : { ok: false, code: 1, stderr: 'unexpected' });
+  assert.deepEqual(await readIgnoredEntries(nested, '/repos/x'), { kind: 'read', entries: ['sub/'], cut: false });
+  const grown: GitRunner = (command) => Promise.resolve(command === 'ignoredFiles' ? { ok: true, stdout: 'sub/\0sub/.env\0sub/new.log\0' } : { ok: false, code: 1, stderr: 'unexpected' });
+  const afterGrowth = await readIgnoredEntries(grown, '/repos/x');
+  assert.equal(afterGrowth.kind === 'read' && ignoredEntriesToken(afterGrowth.entries), ignoredEntriesToken(['sub/']));
+});

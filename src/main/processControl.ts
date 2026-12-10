@@ -5,24 +5,30 @@ import { parsePsMemoryRows, type PsMemoryRow } from './memory.ts';
 import { isNoSuchProcess, parsePsRows, type ProcessControl } from './processTree.ts';
 
 const PS_BINARY = '/bin/ps';
-const PS_ONE_ROW_TIMEOUT_MS = 1000;
-const PS_ONE_ROW_MAX_BYTES = 4096;
+const PS_FOREGROUND_TIMEOUT_MS = 1000;
+const PS_FOREGROUND_MAX_BYTES = 64 * 1024;
 const FOREGROUND_NAME_CHARS = 40;
 
 export type ForegroundRead = { kind: 'idle' } | { kind: 'running'; name: string | null } | { kind: 'unknown' };
 export type ForegroundReader = (shellPid: number) => Promise<ForegroundRead>;
-export type PsOneRow = (column: 'tpgid' | 'comm', pid: number) => Promise<string | null>;
+export type PsForegroundQuery = 'tpgid' | 'group-members';
+export type PsForeground = (query: PsForegroundQuery, id: number) => Promise<string | null>;
 
-export const psOneRow: PsOneRow = (column, pid) =>
+const PS_FOREGROUND_ARGS: Record<PsForegroundQuery, (id: string) => string[]> = {
+  tpgid: (pid) => ['-o', 'tpgid=', '-p', pid],
+  'group-members': (group) => ['-o', 'pid=,comm=', '-g', group],
+};
+
+export const psForeground: PsForeground = (query, id) =>
   new Promise((resolve) => {
-    execFile(PS_BINARY, ['-o', `${column}=`, '-p', String(pid)], { env: { LC_ALL: 'C' }, timeout: PS_ONE_ROW_TIMEOUT_MS, maxBuffer: PS_ONE_ROW_MAX_BYTES }, (error, stdout) => resolve(error ? null : String(stdout)));
+    execFile(PS_BINARY, PS_FOREGROUND_ARGS[query](String(id)), { env: { LC_ALL: 'C' }, timeout: PS_FOREGROUND_TIMEOUT_MS, maxBuffer: PS_FOREGROUND_MAX_BYTES }, (error, stdout) => resolve(error ? null : String(stdout)));
   });
 
-export async function readForeground(shellPid: number, ps: PsOneRow = psOneRow): Promise<ForegroundRead> {
+export async function readForeground(shellPid: number, ps: PsForeground = psForeground): Promise<ForegroundRead> {
   const group = foregroundGroup(await ps('tpgid', shellPid));
   if (group === null) return { kind: 'unknown' };
   if (group === shellPid) return { kind: 'idle' };
-  return { kind: 'running', name: commandName(await ps('comm', group)) };
+  return { kind: 'running', name: groupCommandName(await ps('group-members', group), group) };
 }
 
 function foregroundGroup(psOutput: string | null): number | null {
@@ -32,9 +38,19 @@ function foregroundGroup(psOutput: string | null): number | null {
   return group > 0 ? group : null;
 }
 
-function commandName(psOutput: string | null): string | null {
-  const name = path.basename(psOutput?.trim() ?? '').replace(/^-/, '');
-  return name === '' ? null : name.slice(0, FOREGROUND_NAME_CHARS);
+function groupCommandName(psOutput: string | null, group: number): string | null {
+  const members = groupMembers(psOutput ?? '');
+  const named = members.find((member) => member.pid === group) ?? members.toSorted((one, other) => one.pid - other.pid)[0];
+  return named === undefined ? null : named.name.slice(0, FOREGROUND_NAME_CHARS);
+}
+
+function groupMembers(psOutput: string): { pid: number; name: string }[] {
+  return psOutput.split('\n').flatMap((row) => {
+    const columns = /^\s*(?<pid>[0-9]+)\s+(?<command>.*)$/.exec(row)?.groups;
+    if (columns === undefined) return [];
+    const name = path.basename((columns.command ?? '').trim()).replace(/^-/, '');
+    return name === '' ? [] : [{ pid: Number(columns.pid), name }];
+  });
 }
 
 export const osProcessControl: ProcessControl = {
