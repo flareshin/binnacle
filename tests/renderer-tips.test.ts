@@ -58,7 +58,7 @@ test('the worktree sheets name the running step on their main button and never p
   assert.equal(worktreeRemovalText(null), 'The folder is removed. No branch is checked out in it.');
   const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.match(sheets, /disabled=\{busy \|\| !nameIsValid \|\| !base \|\| chatRefusal !== null\}>\n\s+\{worktreeActionLabel\('create', busy\)\}/);
-  assert.match(sheets, /disabled=\{busy\} onClick=\{\(\) => void remove\(\)\}>\n\s+\{worktreeActionLabel\('remove', busy\)\}/);
+  assert.match(sheets, /disabled=\{busy \|\| awaitsIgnored\} onClick=\{\(\) => void remove\(\)\}>\n\s+\{worktreeActionLabel\('remove', busy\)\}/);
   assert.match(sheets, /<p className="sheet-text">\{plan\.folderGone \? goneWorktreeRemovalText\(worktree\.branch\) : worktreeRemovalText\(worktree\.branch\)\}<\/p>/);
 });
 

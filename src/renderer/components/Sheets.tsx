@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { type BaseBranchList, type DataDirUse, type BinnacleApi, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
+import { type BaseBranchList, type DataDirUse, type BinnacleApi, type IgnoredFilesSeen, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import type { CloseTabWarning } from '../../shared/ownerAttention.ts';
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { singleLine } from '../../shared/singleLine.ts';
-import { unlistedChangedFilesText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
+import { IGNORED_ACCEPT_LABEL, IGNORED_CHANGED_ERROR, ignoredFilesText, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
 import { closeTabText, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
@@ -303,7 +303,10 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
   const [plan, setPlan] = useState<WorktreeRemovalPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ignoredAccepted, setIgnoredAccepted] = useState(false);
+  const [ignoredChanged, setIgnoredChanged] = useState(false);
   const name = worktreeName(worktree);
+  const ignored = error === null ? ignoredToConfirm(plan) : null;
 
   useEffect(() => {
     let current = true;
@@ -317,7 +320,7 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
     const sheet = document.activeElement?.closest('dialog') ?? null;
     setBusy(true);
     if (sheet !== null) focusInitial(sheet);
-    const result = await api.removeWorktree(worktree.id).catch(() => NOT_FINISHED);
+    const result = await api.removeWorktree(worktree.id, seenIgnoredToken(plan)).catch(() => NOT_FINISHED);
     if (result.ok) {
       setBusy(false);
       onRemoved();
@@ -326,13 +329,17 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
     const planNow = await api.removalPlan(worktree.id).catch(() => NOT_FINISHED);
     setBusy(false);
     setPlan(planNow);
-    setError(refusalBesidePlan(planNow, result.error));
+    setIgnoredAccepted(false);
+    const listChanged = 'ignoredChanged' in result && result.ignoredChanged === true;
+    setIgnoredChanged(listChanged);
+    setError(listChanged ? null : refusalBesidePlan(planNow, result.error));
   };
 
   return (
     <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone} dismissible={!busy}>
       <RemovalPlanText worktree={worktree} plan={plan} error={error} />
-      <RemovalActions plan={plan} error={error} busy={busy} remove={remove} onDone={onDone} />
+      {ignored !== null && <IgnoredFilesConfirm ignored={ignored} changed={ignoredChanged} accepted={ignoredAccepted} busy={busy} onAccept={setIgnoredAccepted} />}
+      <RemovalActions plan={plan} error={error} busy={busy} ignoredAccepted={ignoredAccepted} remove={remove} onDone={onDone} />
     </Sheet>
   );
 }
@@ -341,22 +348,60 @@ interface RemovalActionsProps {
   plan: WorktreeRemovalPlan | null;
   error: string | null;
   busy: boolean;
+  ignoredAccepted: boolean;
   remove: () => Promise<void>;
   onDone: () => void;
 }
 
-export function RemovalActions({ plan, error, busy, remove, onDone }: RemovalActionsProps) {
+export function RemovalActions({ plan, error, busy, ignoredAccepted, remove, onDone }: RemovalActionsProps) {
   const blocked = plan === null || !plan.ok || plan.changedFiles > 0 || error !== null;
+  const awaitsIgnored = ignoredToConfirm(plan) !== null && !ignoredAccepted;
   return (
     <div className="sheet-actions">
       <button type="button" className="btn-ui" {...initialFocus()} {...heldWhile(busy, onDone)}>
         {blocked ? 'Close' : 'Cancel'}
       </button>
       {!blocked && (
-        <button type="button" className="btn-ui danger" disabled={busy} onClick={() => void remove()}>
+        <button type="button" className="btn-ui danger" disabled={busy || awaitsIgnored} onClick={() => void remove()}>
           {worktreeActionLabel('remove', busy)}
         </button>
       )}
+    </div>
+  );
+}
+
+export function ignoredToConfirm(plan: WorktreeRemovalPlan | null): IgnoredFilesSeen | null {
+  return plan?.ok && plan.changedFiles === 0 ? plan.ignored : null;
+}
+
+interface IgnoredFilesConfirmProps {
+  ignored: IgnoredFilesSeen;
+  changed: boolean;
+  accepted: boolean;
+  busy: boolean;
+  onAccept: (accepted: boolean) => void;
+}
+
+export function IgnoredFilesConfirm({ ignored, changed, accepted, busy, onAccept }: IgnoredFilesConfirmProps) {
+  const unlisted = unlistedIgnoredText(ignored.count, ignored.paths.length, ignored.countCut);
+  return (
+    <div className="sheet-text ignored-files">
+      {changed && (
+        <p className="inline-error" role="alert">
+          {IGNORED_CHANGED_ERROR}
+        </p>
+      )}
+      <p>{ignoredFilesText(ignored.count, ignored.countCut)}</p>
+      <ul className="mono changed-paths" aria-label="Git-ignored files">
+        {ignored.paths.map((ignoredPath) => (
+          <li key={ignoredPath}>{singleLine(ignoredPath, CHANGED_PATH_CHARS)}</li>
+        ))}
+        {unlisted !== null && <li className="changed-paths-more">{unlisted}</li>}
+      </ul>
+      <label className="update-toggle">
+        <input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} />
+        <span>{IGNORED_ACCEPT_LABEL}</span>
+      </label>
     </div>
   );
 }

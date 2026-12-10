@@ -111,3 +111,49 @@ test('a second request for the same worktree while one is running shares that re
   void read('w2');
   assert.deepEqual(started, ['w1', 'w1', 'w2']);
 });
+
+test('the git-ignored list is one fixed read with folders collapsed; an empty list needs no confirmation, a failed read refuses, and a list that differs from the one seen is refused', async () => {
+  const { ignoredEntriesToken, ignoredFilesSeen, ignoredRefusal, readIgnoredEntries } = await import('../src/main/worktreeFiles.ts');
+  assert.deepEqual(gitArgv('ignoredFiles'), ['-c', 'core.fsmonitor=false', '--no-optional-locks', 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']);
+  const listing = (stdout: string): GitRunner => (command) => Promise.resolve(command === 'ignoredFiles' ? { ok: true, stdout } : { ok: false, code: 1, stderr: 'unexpected' });
+  assert.deepEqual(await readIgnoredEntries(listing(''), '/repos/x'), { kind: 'read', entries: [], cut: false });
+  const read = await readIgnoredEntries(listing('.env\0node_modules/\0'), '/repos/x');
+  assert.deepEqual(read, { kind: 'read', entries: ['.env', 'node_modules/'], cut: false });
+  const failing: GitRunner = () => Promise.resolve({ ok: false, code: 128, stderr: 'fatal: not a git repository\n' });
+  const failed = await readIgnoredEntries(failing, '/repos/x');
+  assert.deepEqual(failed, { kind: 'failed', error: 'Could not list the git-ignored files: git ls-files failed: fatal: not a git repository' });
+
+  assert.equal(ignoredFilesSeen({ kind: 'read', entries: [], cut: false }), null);
+  const many = Array.from({ length: 11 }, (_, index) => `cache-${String(index).padStart(2, '0')}/`);
+  const seen = ignoredFilesSeen({ kind: 'read', entries: many, cut: true });
+  assert.deepEqual({ count: seen?.count, paths: seen?.paths, countCut: seen?.countCut }, { count: 11, paths: many.slice(0, 8), countCut: true });
+  assert.equal(seen?.token, ignoredEntriesToken(many));
+  assert.notEqual(ignoredEntriesToken(['a', 'b']), ignoredEntriesToken(['ab']));
+  assert.notEqual(ignoredEntriesToken(['.env']), ignoredEntriesToken(['.env', 'dist/']));
+
+  const changed = { ok: false, error: 'The git-ignored files changed. Check the list again.', ignoredChanged: true };
+  assert.equal(ignoredRefusal({ kind: 'read', entries: [], cut: false }, null), null);
+  assert.equal(ignoredRefusal({ kind: 'read', entries: [], cut: false }, 'f'.repeat(64)), null);
+  assert.deepEqual(ignoredRefusal({ kind: 'read', entries: ['.env'], cut: false }, null), changed);
+  assert.deepEqual(ignoredRefusal({ kind: 'read', entries: ['.env', 'dist/'], cut: false }, ignoredEntriesToken(['.env'])), changed);
+  assert.equal(ignoredRefusal({ kind: 'read', entries: ['.env'], cut: false }, ignoredEntriesToken(['.env'])), null);
+  assert.deepEqual(ignoredRefusal(failed, ignoredEntriesToken(['.env'])), { ok: false, error: 'Could not list the git-ignored files: git ls-files failed: fatal: not a git repository' });
+});
+
+test('the wording for git-ignored files counts entries, says more than when the list was cut, and a token is 64 lowercase hex characters or null', async () => {
+  const { ignoredFilesText, isIgnoredToken, seenIgnoredToken, unlistedIgnoredText } = await import('../src/shared/worktreeFolder.ts');
+  const seenPlan = { ok: true as const, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: { count: 1, paths: ['.env'], countCut: false, token: 'b'.repeat(64) } };
+  assert.equal(seenIgnoredToken(seenPlan), 'b'.repeat(64));
+  assert.equal(seenIgnoredToken({ ...seenPlan, ignored: null }), null);
+  assert.equal(seenIgnoredToken({ ok: false, error: 'Unknown worktree' }), null);
+  assert.equal(seenIgnoredToken(null), null);
+  assert.equal(ignoredFilesText(1, false), '1 git-ignored file or folder is deleted with the worktree. Git keeps no copy.');
+  assert.equal(ignoredFilesText(3, false), '3 git-ignored files or folders are deleted with the worktree. Git keeps no copy.');
+  assert.equal(ignoredFilesText(1, true), 'More than 1 git-ignored files or folders are deleted with the worktree. Git keeps no copy.');
+  assert.equal(unlistedIgnoredText(8, 8, false), null);
+  assert.equal(unlistedIgnoredText(11, 8, false), 'and 3 more');
+  assert.equal(unlistedIgnoredText(11, 8, true), 'and more than 3 more');
+  assert.equal(unlistedIgnoredText(8, 8, true), null);
+  for (const token of [null, 'a'.repeat(64), '0123456789abcdef'.repeat(4)]) assert.equal(isIgnoredToken(token), true, String(token));
+  for (const token of [undefined, '', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), `${'a'.repeat(64)}\n`, 7, {}]) assert.equal(isIgnoredToken(token), false, String(token));
+});

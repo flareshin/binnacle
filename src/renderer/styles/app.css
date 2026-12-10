@@ -379,6 +379,10 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--text-muted);
 }
 
+.ignored-files p {
+  margin: 0 0 6px;
+}
+
 .session-kind-notes {
   margin: 0;
   max-width: 60ch;

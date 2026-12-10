@@ -277,12 +277,19 @@ export type BaseBranchList = (Extract<BaseBranches, { ok: true }> & { preferred:
 
 export type CreateWorktreeResult = { ok: true; path: string } | { ok: false; error: string };
 
+export interface IgnoredFilesSeen {
+  count: number;
+  paths: string[];
+  countCut: boolean;
+  token: string;
+}
+
 export type WorktreeRemovalPlan =
-  | { ok: true; folderGone: boolean; changedFiles: number; changedPaths: string[]; runningSessions: string[] }
+  | { ok: true; folderGone: boolean; changedFiles: number; changedPaths: string[]; runningSessions: string[]; ignored: IgnoredFilesSeen | null }
   | { ok: false; error: string };
 
 export type SetWorktreeArchivedResult = { ok: true } | { ok: false; error: string };
-export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number };
+export type RemoveWorktreeResult = { ok: true } | { ok: false; error: string; changedFiles?: number; ignoredChanged?: true };
 
 export type WorktreeTitles = Record<string, string>;
 
@@ -314,7 +321,7 @@ export interface BinnacleApi {
   listBases(projectId: string): Promise<BaseBranchList>;
   createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult>;
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
-  removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
+  removeWorktree(worktreeId: string, ignoredToken: string | null): Promise<RemoveWorktreeResult>;
   worktreeTitles(): Promise<WorktreeTitles>;
   openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult>;
   confirmDataDirs(): Promise<void>;

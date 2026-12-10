@@ -1,5 +1,6 @@
 import { isArtifactFilter, isArtifactId, isRenderWidthHint, type ArtifactContent, type ArtifactList, type ArtifactPicture } from '../shared/artifacts.ts';
 import type { WorktreeFiles } from '../shared/worktreeFiles.ts';
+import { isIgnoredToken } from '../shared/worktreeFolder.ts';
 import { isChatRequestId, isChatSend, isEffortLevel, isModelValue, isPermissionChoice, isQueuedChoice, isQuestionAnswers, type ChatImage, type ChatItem, type EffortLevel, type PermissionChoice, type QueuedChoice } from '../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../shared/delivery.ts';
 import type { DiffSummary, FileChange, FileDiff, ShowInFinderResult } from '../shared/diff.ts';
@@ -63,7 +64,7 @@ export interface AppServices {
   listBases(projectId: string): Promise<BaseBranchList>;
   createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult>;
   removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan>;
-  removeWorktree(worktreeId: string): Promise<RemoveWorktreeResult>;
+  removeWorktree(worktreeId: string, ignoredToken: string | null): Promise<RemoveWorktreeResult>;
   worktreeTitles(): Promise<WorktreeTitles>;
   confirmDataDirs(): void;
   confirmPluginDirs(): Promise<boolean>;
@@ -171,9 +172,9 @@ export function registerIpc(
     if (!isWorktreeId(worktreeId)) return { ok: false, error: INVALID_REQUEST } satisfies WorktreeRemovalPlan;
     return services.removalPlan(worktreeId);
   });
-  handle(INVOKE_CHANNELS.removeWorktree, (worktreeId) => {
-    if (!isWorktreeId(worktreeId)) return { ok: false, error: INVALID_REQUEST } satisfies RemoveWorktreeResult;
-    return services.removeWorktree(worktreeId);
+  handle(INVOKE_CHANNELS.removeWorktree, (worktreeId, ignoredToken) => {
+    if (!isWorktreeId(worktreeId) || !isIgnoredToken(ignoredToken)) return { ok: false, error: INVALID_REQUEST } satisfies RemoveWorktreeResult;
+    return services.removeWorktree(worktreeId, ignoredToken);
   });
   handle(INVOKE_CHANNELS.worktreeTitles, () => services.worktreeTitles());
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());

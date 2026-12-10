@@ -114,7 +114,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     listBases: async (projectId) => (await ready()).controller.listBases(projectId),
     createWorktree: async (projectId, base, branch) => (await ready()).controller.createWorktree(projectId, base, branch),
     removalPlan: async (worktreeId) => (await ready()).controller.removalPlan(worktreeId),
-    removeWorktree: async (worktreeId) => (await ready()).controller.removeWorktree(worktreeId),
+    removeWorktree: async (worktreeId, ignoredToken) => (await ready()).controller.removeWorktree(worktreeId, ignoredToken),
     worktreeTitles: async () => (await started?.titles.read()) ?? {},
     confirmDataDirs: () => started?.controller.confirmDataDirs(),
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,

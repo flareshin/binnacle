@@ -51,6 +51,8 @@ test('bad arguments are rejected without reaching the services', async () => {
   assert.deepEqual(await invoke(INVOKE_CHANNELS.createWorktree, 'p1', 'main', 'x'.repeat(201)), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.createWorktree, '../p1', 'main', 'feat'), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.removeWorktree, 'w1; rm -rf /'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.removeWorktree, 'w1; rm -rf /', null), { ok: false, error: 'Invalid request' });
+  for (const token of [undefined, 7, '', 'abc', 'F'.repeat(64), `${'a'.repeat(64)}\n`, ['a'.repeat(64)]]) assert.deepEqual(await invoke(INVOKE_CHANNELS.removeWorktree, 'w1', token), { ok: false, error: 'Invalid request' }, String(token));
   assert.deepEqual(await invoke(INVOKE_CHANNELS.listBases, 42), { ok: false, error: 'Invalid request' });
   await invoke(INVOKE_CHANNELS.closeSession, '../../etc');
   await invoke(INVOKE_CHANNELS.removeProject, { id: 'p1' });
@@ -60,6 +62,10 @@ test('bad arguments are rejected without reaching the services', async () => {
 
   await invoke(INVOKE_CHANNELS.createWorktree, 'p1', 'origin/main', 'feat/login');
   assert.deepEqual(calls, ['createWorktree("p1","origin/main","feat/login")']);
+  calls.length = 0;
+  assert.deepEqual(await handlers.get(INVOKE_CHANNELS.removeWorktree)!(APP_FRAME, 'w1', null), { ok: true });
+  assert.deepEqual(await handlers.get(INVOKE_CHANNELS.removeWorktree)!(APP_FRAME, 'w1', 'a'.repeat(64)), { ok: true });
+  assert.deepEqual(calls, ['removeWorktree("w1",null)', `removeWorktree("w1","${'a'.repeat(64)}")`]);
 });
 
 test('an approval request with an invalid chain id never reaches main and is logged', async () => {

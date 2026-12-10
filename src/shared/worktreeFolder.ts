@@ -1,3 +1,4 @@
+import type { WorktreeRemovalPlan } from './ipc.ts';
 import { isBranchName } from './refName.ts';
 
 const NO_FOLDER_YET = '—';
@@ -34,10 +35,33 @@ export const UNLISTED_WORKTREE_TEXT = 'git no longer lists this worktree';
 export const UNLISTED_WORKTREE_NOTE = `${UNLISTED_WORKTREE_TEXT}. Its sessions keep running; the row goes away once none is running.`;
 
 export const REMOVAL_PATHS_SHOWN = 5;
+export const IGNORED_PATHS_SHOWN = 8;
+export const IGNORED_CHANGED_ERROR = 'The git-ignored files changed. Check the list again.';
+const IGNORED_TOKEN = /^[0-9a-f]{64}$/;
+
+export function isIgnoredToken(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && IGNORED_TOKEN.test(value));
+}
 
 export function unlistedChangedFilesText(count: number, shown: number): string | null {
   return count > shown ? `and ${count - shown} more` : null;
 }
+
+export function ignoredFilesText(count: number, countCut: boolean): string {
+  const entries = `${countCut ? 'More than ' : ''}${count} git-ignored ${count === 1 && !countCut ? 'file or folder is' : 'files or folders are'}`;
+  return `${entries} deleted with the worktree. Git keeps no copy.`;
+}
+
+export function unlistedIgnoredText(count: number, shown: number, countCut: boolean): string | null {
+  if (count <= shown) return null;
+  return countCut ? `and more than ${count - shown} more` : `and ${count - shown} more`;
+}
+
+export function seenIgnoredToken(plan: WorktreeRemovalPlan | null): string | null {
+  return plan?.ok ? (plan.ignored?.token ?? null) : null;
+}
+
+export const IGNORED_ACCEPT_LABEL = 'Delete these git-ignored files too';
 
 export function changedFilesMessage(count: number): string {
   return `Commit or discard the ${count} changed ${count === 1 ? 'file' : 'files'} first`;

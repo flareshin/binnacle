@@ -226,20 +226,20 @@ test('the Remove project sheet says the archive marks of its worktrees are forgo
 test('the removal sheet of a worktree whose folder is gone says so, says the branch stays and offers the removal; a status it cannot read still only closes', async () => {
   const { RemovalPlanText } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
   const worktree = { id: 'w2', path: '/repo-feat', branch: 'feat', head: null };
-  const gone = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Chat 1'] }, error: null }));
+  const gone = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Chat 1'], ignored: null }, error: null }));
   assert.match(gone, /<p class="sheet-text">The folder is not there\. Removing drops git&#x27;s record of this worktree; the branch feat stays\.<\/p>/);
   assert.match(gone, /These sessions stop first:<ul><li>Chat 1<\/li><\/ul>/);
   assert.doesNotMatch(gone, /role="alert"/);
-  const detached = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree: { ...worktree, branch: null }, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [] }, error: null }));
+  const detached = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree: { ...worktree, branch: null }, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null }, error: null }));
   assert.match(detached, /The folder is not there\. Removing drops git&#x27;s record of this worktree\.<\/p>/);
-  const present = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [] }, error: null }));
+  const present = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null }, error: null }));
   assert.match(present, /The folder is removed; the branch feat stays\./);
   const unreadable = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: false, error: 'Could not read the worktree status' }, error: null }));
   assert.match(unreadable, /<p class="inline-error" role="alert">Could not read the worktree status<\/p>/);
 
   const { RemovalActions } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
   const buttons = (plan: unknown) => [...renderToStaticMarkup(createElement(RemovalActions!, { plan, error: null, busy: false, remove: async () => {}, onDone: () => {} })).matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]);
-  assert.deepEqual(buttons({ ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [] }), ['Cancel', 'Remove worktree']);
+  assert.deepEqual(buttons({ ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null }), ['Cancel', 'Remove worktree']);
   assert.deepEqual(buttons({ ok: false, error: 'Could not read the worktree status' }), ['Close']);
 });
 
@@ -250,13 +250,38 @@ test('the first project added, from the empty window whose Add project button th
   assert.ok(app.includes("  useEffect(() => {\n    if (mode === 'compact') setSidebarFocusRequest(null);\n  }, [mode, sidebarFocusRequest]);\n"));
 });
 
+test('the removal sheet lists git-ignored files with a box to tick, holds Remove worktree until it is ticked, and shows nothing of it when there are none or changed files block the removal', async () => {
+  const sheets = await importTsx<{ ignoredToConfirm: (plan: unknown) => unknown; IgnoredFilesConfirm: FunctionComponent<Record<string, unknown>>; RemovalActions: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const ignored = { count: 11, paths: ['.env', 'node_modules/', 'bad\nname/'], countCut: false, token: 'a'.repeat(64) };
+  const plan = { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored };
+  const confirm = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(sheets.IgnoredFilesConfirm, { ignored, changed: false, accepted: false, busy: false, onAccept: () => {}, ...props }));
+  assert.equal(confirm({}), '<div class="sheet-text ignored-files"><p>11 git-ignored files or folders are deleted with the worktree. Git keeps no copy.</p><ul class="mono changed-paths" aria-label="Git-ignored files"><li>.env</li><li>node_modules/</li><li>bad name/</li><li class="changed-paths-more">and 8 more</li></ul><label class="update-toggle"><input type="checkbox"/><span>Delete these git-ignored files too</span></label></div>');
+  assert.match(confirm({ accepted: true, busy: true }), /<input type="checkbox" disabled="" checked=""\/>/);
+  assert.match(confirm({ changed: true }), /^<div class="sheet-text ignored-files"><p class="inline-error" role="alert">The git-ignored files changed\. Check the list again\.<\/p><p>11 /);
+  assert.equal(confirm({ ignored: { ...ignored, count: 3 } }).includes('changed-paths-more'), false);
+  assert.match(confirm({ ignored: { ...ignored, count: 3 } }), /<li>bad name\/<\/li><\/ul>/);
+  assert.equal(sheets.ignoredToConfirm(plan), ignored);
+  assert.equal(sheets.ignoredToConfirm({ ...plan, ignored: null }), null);
+  assert.equal(sheets.ignoredToConfirm({ ...plan, changedFiles: 2 }), null);
+  assert.equal(sheets.ignoredToConfirm(null), null);
+  assert.equal(sheets.ignoredToConfirm({ ok: false, error: 'Unknown worktree' }), null);
+
+  const actions = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(sheets.RemovalActions, { plan, error: null, busy: false, ignoredAccepted: false, remove: async () => {}, onDone: () => {}, ...props }));
+  assert.match(actions({}), /<button type="button" class="btn-ui danger" disabled="">Remove worktree<\/button>/);
+  assert.match(actions({ ignoredAccepted: true }), /<button type="button" class="btn-ui danger">Remove worktree<\/button>/);
+  assert.match(actions({ plan: { ...plan, ignored: null } }), /<button type="button" class="btn-ui danger">Remove worktree<\/button>/);
+  const source = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.ok(source.includes('  const ignored = error === null ? ignoredToConfirm(plan) : null;\n'));
+  assert.ok(source.includes('      {ignored !== null && <IgnoredFilesConfirm ignored={ignored} changed={ignoredChanged} accepted={ignoredAccepted} busy={busy} onAccept={setIgnoredAccepted} />}\n      <RemovalActions plan={plan} error={error} busy={busy} ignoredAccepted={ignoredAccepted} remove={remove} onDone={onDone} />\n'));
+});
+
 test('while a worktree is being created or removed its sheet cannot be dismissed: Escape is held and Cancel is shown held and does nothing', async () => {
   const sheets = await importTsx<{ heldWhile: (busy: boolean, onDone: () => void) => Record<string, unknown>; RemovalActions: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
   const onDone = () => {};
   assert.deepEqual(sheets.heldWhile(false, onDone), { onClick: onDone });
   assert.deepEqual(sheets.heldWhile(true, onDone), { 'aria-disabled': true, onClick: undefined });
-  const removable = { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [] };
-  const actions = (busy: boolean) => renderToStaticMarkup(createElement(sheets.RemovalActions, { plan: removable, error: null, busy, remove: async () => {}, onDone }));
+  const removable = { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null };
+  const actions = (busy: boolean) => renderToStaticMarkup(createElement(sheets.RemovalActions, { plan: removable, error: null, busy, ignoredAccepted: false, remove: async () => {}, onDone }));
   assert.match(actions(true), /<button type="button" class="btn-ui" autofocus="" data-initial-focus="" aria-disabled="true">Cancel<\/button><button type="button" class="btn-ui danger" disabled="">Removing…<\/button>/);
   assert.doesNotMatch(actions(false), /aria-disabled|disabled=""/);
   const source = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
@@ -317,7 +342,7 @@ test('a sheet is opened once, and the marked element is focused only after the d
   assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'This worktree is locked.' }, 'This worktree is locked.'), null, 'the plan read again already shows the same words');
   assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'Could not read the worktree status', changedFiles: 2 }, 'git refused'), 'git refused', 'a plan that could not be read shows no file count, so the refusal stays');
   const sheetsSource = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
-  assert.ok(sheetsSource.includes("    const sheet = document.activeElement?.closest('dialog') ?? null;\n    setBusy(true);\n    if (sheet !== null) focusInitial(sheet);\n    const result = await api.removeWorktree(worktree.id).catch(() => NOT_FINISHED);\n    if (result.ok) {\n      setBusy(false);\n      onRemoved();\n      return;\n    }\n    const planNow = await api.removalPlan(worktree.id).catch(() => NOT_FINISHED);\n    setBusy(false);\n    setPlan(planNow);\n    setError(refusalBesidePlan(planNow, result.error));\n"));
+  assert.ok(sheetsSource.includes("    const sheet = document.activeElement?.closest('dialog') ?? null;\n    setBusy(true);\n    if (sheet !== null) focusInitial(sheet);\n    const result = await api.removeWorktree(worktree.id, seenIgnoredToken(plan)).catch(() => NOT_FINISHED);\n    if (result.ok) {\n      setBusy(false);\n      onRemoved();\n      return;\n    }\n    const planNow = await api.removalPlan(worktree.id).catch(() => NOT_FINISHED);\n    setBusy(false);\n    setPlan(planNow);\n    setIgnoredAccepted(false);\n    const listChanged = 'ignoredChanged' in result && result.ignoredChanged === true;\n    setIgnoredChanged(listChanged);\n    setError(listChanged ? null : refusalBesidePlan(planNow, result.error));\n"));
   const appSource = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(appSource.includes('    const ownFolderId = ownFolderIdOfProjectWith(projects, worktree.id);\n    if (worktree.id === selectedWorktreeId) setSelectedWorktreeId(ownFolderId);\n    if (ownFolderId !== null && ownFolderId !== worktree.id) setSidebarFocusRequest({ worktreeId: ownFolderId, archived: false });\n    setSheet(null);\n'));
   assert.ok(appSource.includes("      {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onRemoved={() => worktreeRemoved(sheet.worktree)} onDone={closeSheet} />}\n"));

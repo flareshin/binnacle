@@ -43,6 +43,7 @@ test('the command table is pinned', () => {
     recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
     trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
     untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
+    ignoredFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
     repoCommandKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.uploadpack)$'],
   });
 });
@@ -107,6 +108,7 @@ test('fetch runs with no credential helper, and a file diff reads its path liter
     branchStatus: ['--no-optional-locks'],
     trackedFiles: ['--no-optional-locks'],
     untrackedFiles: ['--no-optional-locks'],
+    ignoredFiles: ['--no-optional-locks'],
   });
   assert.deepEqual(gitArgv('fetchAll'), ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'fetch', '--all', '--quiet', '--no-recurse-submodules']);
 });

@@ -22,7 +22,7 @@ import { installKeelFixture, type KeelInstall } from './helpers/keelFixture.ts';
 import { CONFIRM_BUTTON, digestPrefix, type OwnerDialogOptions } from '../src/main/ownerConfirm.ts';
 import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
 import { AppStateStore, openTabsIn } from '../src/main/appStateStore.ts';
-import { folderPresence } from '../src/main/git.ts';
+import { folderPresence, type GitCommandName } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { SessionManager } from '../src/main/sessionManager.ts';
@@ -82,6 +82,7 @@ function controllerFor(
   const changeNotices = { count: 0 };
   const clock = { now: new Date('2026-12-07T00:00:00Z') };
   const box = gitSandbox();
+  const gitFault: { command: GitCommandName | null } = { command: null };
   t.after(box.cleanup);
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ctl-'));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
@@ -161,7 +162,7 @@ function controllerFor(
     appState,
     sessions,
     firstLaunch: { dataDirsConfirmed, dataDirChanges: [] },
-    git: box.git,
+    git: (command, ...rest) => (gitFault.command === command ? Promise.resolve({ ok: false, code: 128, stderr: 'fatal: fixture fault\n' }) : box.git(command, ...rest)),
     pathExists: existsSync,
     detectGate: async () => ({ kind: 'ungated' }),
     keelSetup,
@@ -192,7 +193,7 @@ function controllerFor(
     },
     applyTheme: (choice) => void appliedThemes.push(choice),
   });
-  return { box, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, clock, ptys };
+  return { box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, clock, ptys };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -226,12 +227,63 @@ test('removing a clean worktree stops its sessions first and drops it from the l
   assert.ok(session.ok);
 
   assert.deepEqual(await controller.addProjectFrom(repo), { ok: false, error: 'Already added', detail: added.project.root, projectId: added.project.id });
-  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'] });
-  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: true });
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'], ignored: null });
+  assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: true });
   assert.equal(killed.length, 1);
   assert.deepEqual(sessions.views(), []);
   assert.equal(existsSync(created.path), false);
   assert.deepEqual(controller.snapshot().projects[0]!.worktrees.map((candidate) => candidate.path), [repo]);
+});
+
+test('a worktree with git-ignored files is removed only with the token of the list its plan showed, and a list that changed since is refused with its sessions still running', async (t) => {
+  const { box, gitFault, controller, killed } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+  const session = await controller.createSession(worktree.id, 80, 24);
+  assert.ok(session.ok);
+  writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.env\nnode_modules/\n');
+  writeFileSync(path.join(created.path, '.env'), 'KEY=1\n');
+  mkdirSync(path.join(created.path, 'node_modules', 'left-pad'), { recursive: true });
+  writeFileSync(path.join(created.path, 'node_modules', 'left-pad', 'index.js'), '');
+
+  const plan = await controller.removalPlan(worktree.id);
+  assert.ok(plan.ok);
+  assert.equal(plan.changedFiles, 0);
+  assert.deepEqual({ count: plan.ignored?.count, paths: plan.ignored?.paths, countCut: plan.ignored?.countCut }, { count: 2, paths: ['.env', 'node_modules/'], countCut: false });
+  assert.match(plan.ignored!.token, /^[0-9a-f]{64}$/);
+
+  const refused = { ok: false, error: 'The git-ignored files changed. Check the list again.', ignoredChanged: true };
+  assert.deepEqual(await controller.removeWorktree(worktree.id, null), refused);
+  assert.deepEqual(await controller.removeWorktree(worktree.id, 'f'.repeat(64)), refused);
+  writeFileSync(path.join(created.path, '.env'), 'KEY=2\n');
+  mkdirSync(path.join(created.path, 'node_modules', 'other'));
+  writeFileSync(path.join(created.path, 'node_modules', 'other', 'index.js'), '');
+  assert.equal((await controller.removalPlan(worktree.id) as typeof plan).ignored?.token, plan.ignored!.token);
+  writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.env\nnode_modules/\ndist/\n');
+  mkdirSync(path.join(created.path, 'dist'));
+  writeFileSync(path.join(created.path, 'dist', 'app.js'), '');
+  assert.deepEqual(await controller.removeWorktree(worktree.id, plan.ignored!.token), refused);
+  assert.equal(killed.length, 0);
+  assert.ok(existsSync(path.join(created.path, '.env')));
+
+  gitFault.command = 'ignoredFiles';
+  const unlisted = { ok: false, error: 'Could not list the git-ignored files: git ls-files failed: fatal: fixture fault' };
+  assert.deepEqual(await controller.removalPlan(worktree.id), unlisted);
+  assert.deepEqual(await controller.removeWorktree(worktree.id, plan.ignored!.token), unlisted);
+  assert.equal(killed.length, 0);
+  assert.ok(existsSync(created.path));
+  gitFault.command = null;
+
+  const planNow = await controller.removalPlan(worktree.id);
+  assert.ok(planNow.ok);
+  assert.deepEqual(planNow.ignored?.paths, ['.env', 'dist/', 'node_modules/']);
+  assert.deepEqual(await controller.removeWorktree(worktree.id, planNow.ignored!.token), { ok: true });
+  assert.equal(killed.length, 1);
+  assert.equal(existsSync(created.path), false);
 });
 
 test('a locked worktree is refused before its sessions stop, with its folder there or gone, and the plan says so up front', async (t) => {
@@ -249,7 +301,7 @@ test('a locked worktree is refused before its sessions stop, with its folder the
     if (folderGone) rmSync(created.path, { recursive: true });
 
     assert.deepEqual(await controller.removalPlan(worktree.id), refusal, branch);
-    assert.deepEqual(await controller.removeWorktree(worktree.id), refusal, branch);
+    assert.deepEqual(await controller.removeWorktree(worktree.id, null), refusal, branch);
     assert.deepEqual(killed, [], branch);
     assert.ok(controller.snapshot().projects[0]!.worktrees.some((candidate) => candidate.path === created.path), branch);
   }
@@ -267,15 +319,15 @@ test('a dirty worktree keeps its sessions running and the main worktree cannot b
   await controller.createSession(worktree.id, 80, 24);
   writeFileSync(path.join(created.path, 'scratch.txt'), 'x');
 
-  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 1, changedPaths: ['scratch.txt'], runningSessions: ['Agent terminal 1'] });
-  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: false, error: 'Commit or discard the 1 changed file first', changedFiles: 1 });
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 1, changedPaths: ['scratch.txt'], runningSessions: ['Agent terminal 1'], ignored: null });
+  assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: false, error: 'Commit or discard the 1 changed file first', changedFiles: 1 });
   assert.deepEqual(killed, []);
   assert.equal(sessions.runningCount(), 1);
-  assert.deepEqual(await controller.removeWorktree(added.project.worktrees[0]!.id), { ok: false, error: 'The main worktree cannot be removed' });
+  assert.deepEqual(await controller.removeWorktree(added.project.worktrees[0]!.id, null), { ok: false, error: 'The main worktree cannot be removed' });
 });
 
 test('a worktree whose folder was deleted outside binnacle can be removed: git drops only its record, the branch stays and the other gone entry is still listed', async (t) => {
-  const { box, controller, sessions, killed } = controllerFor(t);
+  const { box, gitFault, controller, sessions, killed } = controllerFor(t);
   const repo = box.initRepo('web-app');
   const added = await controller.addProjectFrom(repo);
   assert.ok(added.ok);
@@ -288,8 +340,9 @@ test('a worktree whose folder was deleted outside binnacle can be removed: git d
   rmSync(second.path, { recursive: true, force: true });
   assert.match(box.fixtureGit(repo, 'worktree', 'list', '--porcelain'), /prunable/);
 
-  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'] });
-  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: true });
+  gitFault.command = 'ignoredFiles';
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'], ignored: null });
+  assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: true });
   assert.equal(killed.length, 1);
   assert.deepEqual(sessions.views(), []);
   assert.match(box.fixtureGit(repo, 'rev-parse', '--verify', 'refs/heads/gone-a'), /^[0-9a-f]{40}\n$/);
@@ -311,7 +364,7 @@ test('a worktree whose folder exists but whose status cannot be read is still re
   writeFileSync(path.join(created.path, '.git'), 'gitdir: /nowhere\n');
 
   assert.deepEqual(await controller.removalPlan(worktree.id), { ok: false, error: 'Could not read the worktree status' });
-  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: false, error: 'Could not read the worktree status' });
+  assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: false, error: 'Could not read the worktree status' });
   assert.equal(sessions.runningCount(), 1);
   assert.equal(existsSync(created.path), true);
 });
@@ -457,7 +510,7 @@ test('a worktree whose folder cannot be stat-ed for a reason other than not foun
   chmodSync(locked, 0o000);
   try {
     assert.deepEqual(await controller.removalPlan(worktree.id), { ok: false, error: 'Could not read the worktree status' });
-    assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: false, error: 'Could not read the worktree status' });
+    assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: false, error: 'Could not read the worktree status' });
   } finally {
     chmodSync(locked, 0o755);
   }
@@ -583,7 +636,7 @@ test('a removed worktree, a removed project and a worktree git stops listing lea
   for (const worktreePath of paths) assert.deepEqual(controller.setWorktreeArchived(idOf(worktreePath), true), { ok: true });
   assert.deepEqual(appState.state().archivedWorktrees, paths);
 
-  assert.deepEqual(await controller.removeWorktree(idOf(paths[0]!)), { ok: true });
+  assert.deepEqual(await controller.removeWorktree(idOf(paths[0]!), null), { ok: true });
   assert.deepEqual(appState.state().archivedWorktrees, [paths[1], paths[2]]);
 
   box.fixtureGit(repo, 'worktree', 'remove', paths[1]!);
@@ -1012,7 +1065,7 @@ test('creating a worktree records the base it was created from, and removing it 
   assert.ok(created.ok);
   assert.equal(appState.worktreeBase(created.path), 'refs/heads/main');
   const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
-  assert.deepEqual(await controller.removeWorktree(worktree.id), { ok: true });
+  assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: true });
   assert.equal(appState.worktreeBase(created.path), null);
 });
 

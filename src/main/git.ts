@@ -52,6 +52,7 @@ export const GIT_COMMAND_TABLE = {
   recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
   trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
   untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
+  ignoredFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
   repoCommandKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', REPO_COMMAND_KEYS],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
@@ -69,6 +70,7 @@ export const GIT_COMMAND_CONFIG = {
   branchStatus: ['--no-optional-locks'],
   trackedFiles: ['--no-optional-locks'],
   untrackedFiles: ['--no-optional-locks'],
+  ignoredFiles: ['--no-optional-locks'],
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 
 const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {

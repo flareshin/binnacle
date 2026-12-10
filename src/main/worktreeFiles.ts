@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import type { IgnoredFilesSeen, RemoveWorktreeResult } from '../shared/ipc.ts';
+import { IGNORED_CHANGED_ERROR, IGNORED_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
 import { hasUnseenNameChars } from '../shared/singleLine.ts';
 import { MAX_WORKTREE_FILES, type WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
@@ -14,6 +17,30 @@ export async function readWorktreeFiles(git: GitRunner, worktreePath: string | n
   const overCap = trackedFirst.length > MAX_WORKTREE_FILES;
   const files = trackedFirst.slice(0, MAX_WORKTREE_FILES).filter(isOfferedPath).sort();
   return { kind: 'read', files, truncated: overCap || trackedPaths.cut || untrackedPaths.cut };
+}
+
+export type IgnoredEntries = { kind: 'read'; entries: string[]; cut: boolean } | { kind: 'failed'; error: string };
+
+export async function readIgnoredEntries(git: GitRunner, worktreePath: string): Promise<IgnoredEntries> {
+  const listed = await git('ignoredFiles', worktreePath);
+  const ignored = listedPaths(listed);
+  if (ignored === null) return { kind: 'failed', error: `Could not list the git-ignored files: ${listFailure(listed)}` };
+  return { kind: 'read', entries: ignored.paths, cut: ignored.cut };
+}
+
+export function ignoredEntriesToken(entries: readonly string[]): string {
+  return createHash('sha256').update(entries.join('\0'), 'utf8').digest('hex');
+}
+
+export function ignoredFilesSeen(ignored: Extract<IgnoredEntries, { kind: 'read' }>): IgnoredFilesSeen | null {
+  if (ignored.entries.length === 0) return null;
+  return { count: ignored.entries.length, paths: ignored.entries.slice(0, IGNORED_PATHS_SHOWN), countCut: ignored.cut, token: ignoredEntriesToken(ignored.entries) };
+}
+
+export function ignoredRefusal(ignored: IgnoredEntries, seenToken: string | null): Extract<RemoveWorktreeResult, { ok: false }> | null {
+  if (ignored.kind === 'failed') return { ok: false, error: ignored.error };
+  if (ignored.entries.length === 0 || ignoredEntriesToken(ignored.entries) === seenToken) return null;
+  return { ok: false, error: IGNORED_CHANGED_ERROR, ignoredChanged: true };
 }
 
 function listedPaths(listed: GitResult): { paths: string[]; cut: boolean } | null {

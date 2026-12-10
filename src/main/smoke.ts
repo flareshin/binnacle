@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { app, BrowserWindow, Menu, nativeImage, session, type MenuItem } from 'electron';
 import { isNewConversationCommand, type ChatItem } from '../shared/chat.ts';
 import type { AppMetrics, SessionView } from '../shared/ipc.ts';
+import { seenIgnoredToken } from '../shared/worktreeFolder.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import { isAwaitingOwner } from '../shared/ownerAttention.ts';
 import { chatSettingSources } from './chat/sdkQuery.ts';
@@ -160,7 +161,7 @@ async function worktreeAndSettingsScenario(repo: string, context: SmokeContext):
 
   const plan = await controller.removalPlan(worktree.id);
   log('smoke.removal_plan', plan);
-  const removed = await controller.removeWorktree(worktree.id);
+  const removed = await controller.removeWorktree(worktree.id, seenIgnoredToken(plan));
   log('smoke.removed', { result: removed, views: sessions.views(), worktrees: controller.snapshot().projects.map((candidate) => candidate.worktrees) });
 }
 
