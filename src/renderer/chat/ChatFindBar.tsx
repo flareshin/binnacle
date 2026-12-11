@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { hitCountText } from './chatSearch.ts';
 import { isImeKey } from './chatView.ts';
+import { tip } from '../components/Tooltip.tsx';
+import { FIND_CLOSE_TIP, FIND_NEXT_TIP, FIND_PREVIOUS_TIP } from '../state/findBarTips.ts';
 
 interface ChatFindBarProps {
   query: string;
@@ -43,13 +45,13 @@ export function ChatFindBar({ query, position, count, focusSignal, onQuery, onSt
       <span className="chat-box-note" aria-live="polite">
         {query.trim() === '' ? '' : hitCountText(position, count)}
       </span>
-      <button type="button" className="icon-btn" aria-label="Previous result" disabled={count === 0} onClick={() => onStep(-1)}>
+      <button type="button" className="icon-btn" aria-label="Previous result" {...tip(FIND_PREVIOUS_TIP)} disabled={count === 0} onClick={() => onStep(-1)}>
         ↑
       </button>
-      <button type="button" className="icon-btn" aria-label="Next result" disabled={count === 0} onClick={() => onStep(1)}>
+      <button type="button" className="icon-btn" aria-label="Next result" {...tip(FIND_NEXT_TIP)} disabled={count === 0} onClick={() => onStep(1)}>
         ↓
       </button>
-      <button type="button" className="icon-btn" aria-label="Close find" onClick={onClose}>
+      <button type="button" className="icon-btn" aria-label="Close find" {...tip(FIND_CLOSE_TIP)} onClick={onClose}>
         ×
       </button>
     </div>

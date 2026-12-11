@@ -63,8 +63,8 @@ test('the result count reads like the chat find bar, and never claims an exact t
 test('the terminal find bar looks like the chat one, named for the terminal, with previous, next and close', () => {
   const html = renderToStaticMarkup(createElement(TerminalFindBar, { query: 'err', hitText: '2 of 3', canStep: true, focusSignal: 1, onQuery: () => {}, onStep: () => {}, onClose: () => {} }));
   assert.match(html, /^<div class="chat-find terminal-find" role="search"><input type="search" class="chat-find-input" aria-label="Find in terminal" placeholder="Find in terminal" value="err"\/><span class="chat-box-note" aria-live="polite">2 of 3<\/span>/);
-  assert.match(html, /aria-label="Previous result">↑<\/button><button type="button" class="icon-btn" aria-label="Next result">↓<\/button><button type="button" class="icon-btn" aria-label="Close find">×<\/button><\/div>$/);
-  assert.match(renderToStaticMarkup(createElement(TerminalFindBar, { query: '', hitText: '', canStep: false, focusSignal: 1, onQuery: () => {}, onStep: () => {}, onClose: () => {} })), /aria-label="Previous result" disabled="">↑<\/button><button type="button" class="icon-btn" aria-label="Next result" disabled="">/);
+  assert.match(html, /aria-label="Previous result" data-tip="Previous result \(Shift\+Enter in the field\)">↑<\/button><button type="button" class="icon-btn" aria-label="Next result" data-tip="Next result \(Enter in the field\)">↓<\/button><button type="button" class="icon-btn" aria-label="Close find" data-tip="Close find \(Escape\)">×<\/button><\/div>$/);
+  assert.match(renderToStaticMarkup(createElement(TerminalFindBar, { query: '', hitText: '', canStep: false, focusSignal: 1, onQuery: () => {}, onStep: () => {}, onClose: () => {} })), /aria-label="Previous result" data-tip="[^"]+" disabled="">↑<\/button><button type="button" class="icon-btn" aria-label="Next result" data-tip="[^"]+" disabled="">/);
   const bar = source('src/renderer/terminal/TerminalFindBar.tsx');
   assert.match(bar, /if \(isImeKey\(\{ isComposing: event\.nativeEvent\.isComposing, keyCode: event\.keyCode \}\)\) return;\n\s+if \(event\.key === 'Enter'\) \{\n\s+event\.preventDefault\(\);\n\s+onStep\(event\.shiftKey \? -1 : 1\);\n\s+\} else if \(event\.key === 'Escape'\) \{\n\s+event\.preventDefault\(\);\n\s+onClose\(\);/);
 });
@@ -96,4 +96,12 @@ test('terminals allow the decoration API, since xterm 6 throws on a highlighted 
   assert.equal(terminalOptions({ fontFamily: 'SF Mono', fontSize: 13, scrollback: 5000, screenReaderMode: false }).allowProposedApi, true);
   const xterm = readFileSync(new URL('../node_modules/@xterm/xterm/lib/xterm.mjs', import.meta.url), 'utf8');
   assert.match(xterm, /registerDecoration\(t\)\{return this\._checkProposedApi\(\)/);
+});
+
+test('the chat find bar names its previous, next and close buttons in tooltips, with the same words as the terminal one', async () => {
+  const { ChatFindBar } = await importTsx<{ ChatFindBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/chat/ChatFindBar.tsx');
+  const html = renderToStaticMarkup(createElement(ChatFindBar, { query: 'err', position: 1, count: 3, focusSignal: 1, onQuery: () => {}, onStep: () => {}, onClose: () => {} }));
+  assert.match(html, /aria-label="Previous result" data-tip="Previous result \(Shift\+Enter in the field\)">/);
+  assert.match(html, /aria-label="Next result" data-tip="Next result \(Enter in the field\)">/);
+  assert.match(html, /aria-label="Close find" data-tip="Close find \(Escape\)">/);
 });

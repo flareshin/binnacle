@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The find bar's previous, next and close buttons (terminal and chat) have tooltips that name them and their keys. Before, they had none, and the close `×` sat beside the field's own clear `×` with nothing to tell them apart.
+
 - The diff header shows its whole text as a tooltip. Before, a narrow window cut the text short (`DIFF vs main · 2 fi…`) and nothing showed the rest.
 
 - Settings: a Terminal font name the field rejects now comes with a `Use <saved font>` button that puts the saved font back. Before, with every setting at its default, `Reset to defaults` was disabled and the rejected text could only be typed over.
