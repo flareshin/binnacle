@@ -66,6 +66,7 @@ test('the line numbers are drawn from the attributes by generated content, which
   assert.match(rule('.diff-line::before'), /content: attr\(data-old\);/);
   assert.match(rule('.diff-line::after'), /content: attr\(data-new\);/);
   assert.match(rule('.diff-lines.wrapped .diff-text'), /white-space: pre-wrap;/);
+  assert.match(rule('.diff-file-path'), /white-space: pre-wrap;/, 'a file name keeps its runs of spaces');
 });
 
 test('a file the guards refuse says why; an empty new file says so', () => {

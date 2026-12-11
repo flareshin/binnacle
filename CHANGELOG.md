@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The diff file list shows a file name with its runs of spaces as they are. Before, two or more spaces in a row were drawn as one.
+
 - The session area of a selected archived worktree says it is archived and that starting a tab unarchives it. Before, only the sidebar row said archived.
 
 - A worktree made or removed with git in a Shell tab (or any terminal) shows in the sidebar within a few seconds. Before, the list was read again only when the window gained focus, so it stayed stale while the owner kept working in the Shell.

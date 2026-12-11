@@ -2411,6 +2411,7 @@ dialog.sheet .ignored-files .inline-error {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .diff-file-count,
