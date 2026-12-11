@@ -36,8 +36,7 @@ test('a shell whose terminal foreground group is its own is idle; another group 
   assert.deepEqual(idle.asked, ['tpgid 500']);
 
   const running = scripted({ 'tpgid 500': '612\n', 'group-members 612': '  612 /bin/sleep\n' });
-  const neverListed = async (): Promise<ProcessRow[]> => assert.fail('a running foreground needs no process list');
-  assert.deepEqual(await readForeground(500, running.ps, neverListed), { kind: 'running', name: 'sleep' });
+  assert.deepEqual(await readForeground(500, running.ps, onlyTheShell), { kind: 'running', name: 'sleep', background: 0 });
   assert.deepEqual(running.asked, ['tpgid 500', 'group-members 612']);
 
   for (const unreadable of [null, '', '0', '-1', 'abc', '612 613', '6e2']) {
@@ -48,14 +47,14 @@ test('a shell whose terminal foreground group is its own is idle; another group 
 });
 
 test('the running command is named by the group leader while it lives, else by the member with the lowest pid; nothing readable leaves it unnamed', async () => {
-  assert.deepEqual(await nameRead('  613 cat\n  612 /bin/sleep\n'), { kind: 'running', name: 'sleep' });
-  assert.deepEqual(await nameRead('  600 cat\n  612 /bin/sleep\n'), { kind: 'running', name: 'sleep' });
-  assert.deepEqual(await nameRead('  700 /usr/bin/less\n  613 /bin/sleep\n'), { kind: 'running', name: 'sleep' });
-  assert.deepEqual(await nameRead('99999 tail\n    7 /usr/bin/less\n'), { kind: 'running', name: 'less' });
-  assert.deepEqual(await nameRead('  612 -zsh\n'), { kind: 'running', name: 'zsh' });
-  assert.deepEqual(await nameRead('  612 /Applications/Some App.app/Contents/MacOS/Some App\n'), { kind: 'running', name: 'Some App' });
-  assert.deepEqual(await nameRead(`  612 /opt/${'n'.repeat(60)}\n`), { kind: 'running', name: 'n'.repeat(40) });
-  for (const unnamed of [null, '', '  \n', 'sleep\n', '  612   \n', '  612 /\n']) assert.deepEqual(await nameRead(unnamed), { kind: 'running', name: null }, String(unnamed));
+  assert.deepEqual(await nameRead('  613 cat\n  612 /bin/sleep\n'), { kind: 'running', name: 'sleep', background: 0 });
+  assert.deepEqual(await nameRead('  600 cat\n  612 /bin/sleep\n'), { kind: 'running', name: 'sleep', background: 0 });
+  assert.deepEqual(await nameRead('  700 /usr/bin/less\n  613 /bin/sleep\n'), { kind: 'running', name: 'sleep', background: 0 });
+  assert.deepEqual(await nameRead('99999 tail\n    7 /usr/bin/less\n'), { kind: 'running', name: 'less', background: 0 });
+  assert.deepEqual(await nameRead('  612 -zsh\n'), { kind: 'running', name: 'zsh', background: 0 });
+  assert.deepEqual(await nameRead('  612 /Applications/Some App.app/Contents/MacOS/Some App\n'), { kind: 'running', name: 'Some App', background: 0 });
+  assert.deepEqual(await nameRead(`  612 /opt/${'n'.repeat(60)}\n`), { kind: 'running', name: 'n'.repeat(40), background: 0 });
+  for (const unnamed of [null, '', '  \n', 'sleep\n', '  612   \n', '  612 /\n']) assert.deepEqual(await nameRead(unnamed), { kind: 'running', name: null, background: 0 }, String(unnamed));
 });
 
 test('a shell at its prompt with processes it started is read as background: one job is named, several are counted by process group', async () => {
@@ -82,6 +81,27 @@ test('a shell at its prompt with processes it started is read as background: one
   const inTheShellsGroup = await promptRead([{ pid: 640, ppid: 500, pgid: 500 }], { 'group-members 500': '  500 -zsh\n  640 helper\n' });
   assert.deepEqual(inTheShellsGroup.read, { kind: 'background', name: null, count: 1, stopped: 0 });
   assert.deepEqual(inTheShellsGroup.asked, ['tpgid 500', 'group-states 500']);
+});
+
+test('a running command is read with the count of the other process groups the shell started', async () => {
+  const ps = scripted({ 'tpgid 500': '612', 'group-members 612': '  612 /bin/sleep\n' }).ps;
+  const foreground = { pid: 612, ppid: 500, pgid: 612 };
+  const alone = await readForeground(500, ps, async () => [SHELL_ROW, UNRELATED_ROW, foreground]);
+  assert.deepEqual(alone, { kind: 'running', name: 'sleep', background: 0 }, 'the foreground group is not counted as background');
+  const jobs = [{ pid: 700, ppid: 500, pgid: 700 }, { pid: 701, ppid: 500, pgid: 700 }, { pid: 710, ppid: 500, pgid: 710 }];
+  const withJobs = await readForeground(500, ps, async () => [SHELL_ROW, UNRELATED_ROW, foreground, ...jobs]);
+  assert.deepEqual(withJobs, { kind: 'running', name: 'sleep', background: 2 });
+  const innerShell = { pid: 600, ppid: 500, pgid: 600 };
+  const insideInnerShell = await readForeground(500, ps, async () => [SHELL_ROW, UNRELATED_ROW, innerShell, { pid: 612, ppid: 600, pgid: 612 }]);
+  assert.deepEqual(insideInnerShell, { kind: 'running', name: 'sleep', background: 0 }, 'a shell started inside the shell that runs the foreground command is not a background command');
+  const innerShellWithJob = await readForeground(500, ps, async () => [SHELL_ROW, innerShell, { pid: 612, ppid: 600, pgid: 612 }, { pid: 640, ppid: 600, pgid: 640 }, jobs[2]!]);
+  assert.deepEqual(innerShellWithJob, { kind: 'running', name: 'sleep', background: 2 }, 'jobs of the inner shell and of the outer shell are both counted');
+  const cycle = await readForeground(500, ps, async () => [SHELL_ROW, { pid: 612, ppid: 613, pgid: 612 }, { pid: 613, ppid: 612, pgid: 613 }]);
+  assert.deepEqual(cycle, { kind: 'running', name: 'sleep', background: 0 }, 'rows whose parents point at each other end the walk');
+  const unlisted = await readForeground(500, ps, async () => {
+    throw new Error('ps failed');
+  });
+  assert.deepEqual(unlisted, { kind: 'running', name: 'sleep', background: 0 }, 'a process list that cannot be read still names the running command');
 });
 
 test('a background job counts as stopped when every process of its group is stopped', async () => {
@@ -125,11 +145,15 @@ test('a real shell in a PTY reads idle at its prompt, running sleep while sleep 
   t.after(() => killSessionTree(pty.pid, osProcessControl));
   assert.deepEqual(await readUntil(pty.pid, 'idle'), { kind: 'idle' });
   pty.write('sleep 30\r');
-  assert.deepEqual(await readUntil(pty.pid, 'running'), { kind: 'running', name: 'sleep' });
+  assert.deepEqual(await readUntil(pty.pid, 'running'), { kind: 'running', name: 'sleep', background: 0 });
   pty.write('\x03');
   await readUntil(pty.pid, 'idle');
   pty.write('sleep 30 &\r');
   assert.deepEqual(await readUntil(pty.pid, 'background'), { kind: 'background', name: 'sleep', count: 1, stopped: 0 });
+  pty.write('sleep 32\r');
+  assert.deepEqual(await readUntil(pty.pid, 'running'), { kind: 'running', name: 'sleep', background: 1 });
+  pty.write('\x03');
+  await readUntil(pty.pid, 'background');
   pty.write('kill -STOP %1\r');
   assert.deepEqual(await readUntil(pty.pid, 'background', 1, 1), { kind: 'background', name: 'sleep', count: 1, stopped: 1 });
   pty.write('kill -CONT %1\r');

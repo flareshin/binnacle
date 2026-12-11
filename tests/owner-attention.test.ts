@@ -68,9 +68,11 @@ test('the tab close button and Close Tab both go through the one close request i
 test('the close sheet says why it asks and that closing stops the session', () => {
   assert.equal(closeTabText('Chat 2', 'working'), 'Chat 2 is working. Closing the tab stops it.');
   assert.equal(closeTabText('Agent terminal 1', 'awaiting_owner'), 'Agent terminal 1 is waiting for your answer. Closing the tab stops it.');
-  assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'sleep' }), 'Shell 1 is running sleep. Closing the tab stops it.');
-  assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'a\u202eb' }), 'Shell 1 is running a[U+202E]b. Closing the tab stops it.');
-  assert.equal(closeTabText('Shell 1', { kind: 'running', name: null }), 'Shell 1 is running a command. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'sleep', background: 0 }), 'Shell 1 is running sleep. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'a\u202eb', background: 0 }), 'Shell 1 is running a[U+202E]b. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'running', name: null, background: 0 }), 'Shell 1 is running a command. Closing the tab stops it.');
+  assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'sleep', background: 1 }), 'Shell 1 is running sleep and has 1 more command in the background. Closing the tab stops them.');
+  assert.equal(closeTabText('Shell 1', { kind: 'running', name: null, background: 3 }), 'Shell 1 is running a command and has 3 more commands in the background. Closing the tab stops them.');
   assert.equal(closeTabText('Shell 2', { kind: 'unknown' }), 'Shell 2 may be running a command. Closing the tab stops it.');
   assert.equal(closeTabText('Shell 1', { kind: 'background', name: 'sleep', count: 1, stopped: 0 }), 'Shell 1 has sleep running in the background. Closing the tab stops it.');
   assert.equal(closeTabText('Shell 1', { kind: 'background', name: 'a\u202eb', count: 1, stopped: 0 }), 'Shell 1 has a[U+202E]b running in the background. Closing the tab stops it.');

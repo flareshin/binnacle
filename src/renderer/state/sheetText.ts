@@ -29,8 +29,14 @@ export function closeTabText(label: string, reason: CloseTabReason): string {
 function closeTabReasonText(reason: CloseTabReason): string {
   if (typeof reason === 'string') return `${CLOSE_TAB_WARNING_TEXT[reason]} ${STOPS_IT}`;
   if (reason.kind === 'unknown') return `may be running a command. ${STOPS_IT}`;
-  if (reason.kind === 'running') return `is running ${commandShown(reason.name)}. ${STOPS_IT}`;
+  if (reason.kind === 'running') return runningText(reason.name, reason.background);
   return backgroundText(reason.name, reason.count, reason.stopped);
+}
+
+function runningText(name: string | null, background: number): string {
+  if (background === 0) return `is running ${commandShown(name)}. ${STOPS_IT}`;
+  const others = background === 1 ? '1 more command' : `${background} more commands`;
+  return `is running ${commandShown(name)} and has ${others} in the background. Closing the tab stops them.`;
 }
 
 function backgroundText(name: string | null, count: number, stopped: number): string {

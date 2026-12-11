@@ -289,7 +289,7 @@ export type WorktreeRemovalPlan =
   | { ok: false; error: string };
 
 export type SetWorktreeArchivedResult = { ok: true } | { ok: false; error: string };
-export type CloseHold = { kind: 'running'; name: string | null } | { kind: 'background'; name: string | null; count: number; stopped: number } | { kind: 'unknown' };
+export type CloseHold = { kind: 'running'; name: string | null; background: number } | { kind: 'background'; name: string | null; count: number; stopped: number } | { kind: 'unknown' };
 export type CloseSessionResult = { closed: true } | { closed: false; hold: CloseHold };
 export const SESSION_CLOSED: CloseSessionResult = { closed: true };
 

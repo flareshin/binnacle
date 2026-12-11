@@ -483,8 +483,8 @@ test('closing a Shell tab is held only while its foreground is not the shell its
   assert.ok(shell.ok && terminal.ok);
   assert.equal(await manager.closeHold(shell.session.id), null);
   assert.deepEqual(asked, [ptys[0]!.pid]);
-  foreground.read = { kind: 'running', name: 'sleep' };
-  assert.deepEqual(await manager.closeHold(shell.session.id), { kind: 'running', name: 'sleep' });
+  foreground.read = { kind: 'running', name: 'sleep', background: 0 };
+  assert.deepEqual(await manager.closeHold(shell.session.id), { kind: 'running', name: 'sleep', background: 0 });
   foreground.read = { kind: 'background', name: 'sleep', count: 1, stopped: 0 };
   assert.deepEqual(await manager.closeHold(shell.session.id), { kind: 'background', name: 'sleep', count: 1, stopped: 0 });
   foreground.read = { kind: 'unknown' };

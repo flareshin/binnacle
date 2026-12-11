@@ -9,7 +9,7 @@ const PS_FOREGROUND_TIMEOUT_MS = 1000;
 const PS_FOREGROUND_MAX_BYTES = 64 * 1024;
 const FOREGROUND_NAME_CHARS = 40;
 
-export type ForegroundRead = { kind: 'idle' } | { kind: 'running'; name: string | null } | { kind: 'background'; name: string | null; count: number; stopped: number } | { kind: 'unknown' };
+export type ForegroundRead = { kind: 'idle' } | { kind: 'running'; name: string | null; background: number } | { kind: 'background'; name: string | null; count: number; stopped: number } | { kind: 'unknown' };
 export type ForegroundReader = (shellPid: number) => Promise<ForegroundRead>;
 export type PsForegroundQuery = 'tpgid' | 'group-members' | 'group-states';
 export type PsForeground = (query: PsForegroundQuery, id: number) => Promise<string | null>;
@@ -31,7 +31,37 @@ export async function readForeground(shellPid: number, ps: PsForeground = psFore
   const group = foregroundGroup(await ps('tpgid', shellPid));
   if (group === null) return { kind: 'unknown' };
   if (group === shellPid) return readBackground(shellPid, ps, list);
-  return { kind: 'running', name: groupCommandName(await ps('group-members', group), group) };
+  const name = groupCommandName(await ps('group-members', group), group);
+  return { kind: 'running', name, background: await groupsBehindForeground(shellPid, group, list) };
+}
+
+async function groupsBehindForeground(shellPid: number, foreground: number, list: ProcessLister): Promise<number> {
+  try {
+    const rows = await list();
+    const inFront = groupsLeadingTo(rows, foreground);
+    return backgroundGroups(rows, shellPid).filter((group) => !inFront.has(group)).length;
+  } catch {
+    return 0;
+  }
+}
+
+function groupsLeadingTo(rows: readonly ProcessRow[], foreground: number): Set<number> {
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  const groups = new Set<number>([foreground]);
+  const seen = new Set<number>();
+  let ancestors = rows.filter((row) => row.pgid === foreground);
+  while (ancestors.length > 0) {
+    const parents: ProcessRow[] = [];
+    for (const row of ancestors) {
+      if (seen.has(row.pid)) continue;
+      seen.add(row.pid);
+      groups.add(row.pgid);
+      const parent = byPid.get(row.ppid);
+      if (parent !== undefined) parents.push(parent);
+    }
+    ancestors = parents;
+  }
+  return groups;
 }
 
 async function readBackground(shellPid: number, ps: PsForeground, list: ProcessLister): Promise<ForegroundRead> {
