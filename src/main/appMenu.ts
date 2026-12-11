@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { MENU_ITEMS, SECOND_ACCELERATORS, TAB_SHORTCUT_COUNT, THEME_LABELS, type MenuCommand, type NamedMenuCommand, type ThemeChoice } from '../shared/menu.ts';
+import { findEnabled, MENU_ITEMS, SECOND_ACCELERATORS, TAB_SHORTCUT_COUNT, THEME_LABELS, type MenuCommand, type NamedMenuCommand, type ThemeChoice } from '../shared/menu.ts';
 import type { ZoomStep } from './windowZoom.ts';
 
 export interface AppMenuActions {
@@ -31,10 +31,6 @@ const ZOOM_ITEMS: ReadonlyArray<{ step: ZoomStep; label: string; accelerator: st
 
 export function tabShortcutEnabled(tabNumber: number, shownTabCount: number | null): boolean {
   return shownTabCount === null || tabNumber <= shownTabCount;
-}
-
-export function findEnabled(shownTabCount: number | null): boolean {
-  return shownTabCount !== 0;
 }
 
 export class ShownTabCount {

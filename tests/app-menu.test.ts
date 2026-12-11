@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenuTemplate, findEnabled, ShownTabCount, tabShortcutEnabled, type FinderPlace } from '../src/main/appMenu.ts';
+import { appMenuTemplate, ShownTabCount, tabShortcutEnabled, type FinderPlace } from '../src/main/appMenu.ts';
+import { findEnabled } from '../src/shared/menu.ts';
 import type { ZoomStep } from '../src/main/windowZoom.ts';
 import { MENU_COMMANDS, tabIndexOf, type MenuCommand, type ThemeChoice } from '../src/shared/menu.ts';
 

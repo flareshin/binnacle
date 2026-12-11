@@ -63,3 +63,7 @@ export const THEME_LABELS: Record<ThemeChoice, string> = { system: 'Follow Syste
 export function isThemeChoice(value: unknown): value is ThemeChoice {
   return typeof value === 'string' && (THEME_CHOICES as readonly string[]).includes(value);
 }
+
+export function findEnabled(shownTabCount: number | null): boolean {
+  return shownTabCount !== 0;
+}

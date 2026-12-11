@@ -53,6 +53,11 @@ test('no palette entry approves, pushes, merges, removes or closes anything: eve
   assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup']);
 });
 
+test('Find is listed only while the selected worktree shows a tab, the rule the Edit menu uses', () => {
+  const lists = (selectedWorktreeId: string | null) => paletteEntries(PROJECTS, SESSIONS, [], undefined, undefined, selectedWorktreeId).some((entry) => entry.id === 'menu:find-in-chat');
+  assert.deepEqual([lists('w1'), lists('w2'), lists(null)], [true, false, true]);
+});
+
 test('while Settings or another overlay is open beneath the palette, it leaves out the commands that would not run there, and lists them again over nothing but itself', async () => {
   const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
   const menuCommandsUnder = (overlays: typeof NO_OVERLAYS) => paletteEntries(PROJECTS, SESSIONS, [], overlays).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
