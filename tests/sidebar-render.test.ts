@@ -388,7 +388,7 @@ test('a row git no longer lists says so under its name and in its label, and off
 
 test('the session area of a worktree git no longer lists says so above its tabs', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /worktreeNote=\{selectedWorktree\?\.unlisted \? UNLISTED_WORKTREE_NOTE : null\}/);
+  assert.match(app, /worktreeNote=\{selectedWorktreeNote\(projects, selectedWorktreeId, archivedPaths\)\}/);
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
   assert.match(area, /\{props\.worktreeNote !== null && \(\n\s+<div className="placeholder-note session-worktree-note" role="status">\n\s+\{props\.worktreeNote\}\n\s+<\/div>\n\s+\)\}\n\s+\{props\.goneFolder !== null && tabs\.length > 0 && \(/);
 });
@@ -827,4 +827,26 @@ test('focus held in the sidebar when the window crosses to the rail, or back, is
   assert.equal(sidebarFocusTargets({ projectId: 'p9' }, projects, []), null);
   assert.deepEqual(railFocusKeys({ projectId: 'p1' }, projects, []), ['project-toggle:p1', 'add-project']);
   assert.deepEqual(railFocusKeys({ projectId: 'p9' }, projects, []), ['add-project']);
+});
+
+test('the session area says when the selected worktree is archived or no longer listed by git, and nothing otherwise', async () => {
+  const { ARCHIVED_WORKTREE_NOTE, selectedWorktreeNote } = await import('../src/renderer/state/viewModel.ts');
+  const project = {
+    id: 'p1',
+    name: 'web-app',
+    root: '/repos/web-app',
+    problem: null,
+    worktrees: [
+      { id: 'w1', path: '/repos/web-app', branch: 'main', head: null },
+      { id: 'w2', path: '/repos/web-app-feat', branch: 'feat', head: null },
+      { id: 'w3', path: '/repos/web-app-old', branch: 'old', head: null, unlisted: true as const },
+    ],
+  };
+  assert.equal(ARCHIVED_WORKTREE_NOTE, 'This worktree is archived: the sidebar lists it only while it is selected. Starting a tab here unarchives it.');
+  assert.equal(selectedWorktreeNote([project], 'w2', ['/repos/web-app-feat']), ARCHIVED_WORKTREE_NOTE);
+  assert.equal(selectedWorktreeNote([project], 'w2', []), null);
+  assert.equal(selectedWorktreeNote([project], 'w1', ['/repos/web-app']), null, 'the project folder is never archived');
+  assert.equal(selectedWorktreeNote([project], 'w3', ['/repos/web-app-old']), 'git no longer lists this worktree. Its sessions keep running; the row goes away once none is running.');
+  assert.equal(selectedWorktreeNote([project], 'w9', ['/repos/web-app-feat']), null);
+  assert.equal(selectedWorktreeNote([project], null, ['/repos/web-app-feat']), null);
 });

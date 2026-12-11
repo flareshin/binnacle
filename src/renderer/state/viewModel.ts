@@ -7,7 +7,7 @@ import type {
   TrustTier,
 } from '../../shared/types.ts';
 import { ENDED_MARK, FAILED_MARK, OPEN_SHELL_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
-import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
+import { FOLDER_GONE_TEXT, UNLISTED_WORKTREE_NOTE } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, ESTIMATED_WAITING_TEXT } from './attention.ts';
 
@@ -298,6 +298,15 @@ export const NO_ARCHIVED_PATHS: readonly string[] = [];
 export function archivedLineText(archived: number, hidden: number, showArchived: boolean): string {
   const shownBySelection = showArchived ? 0 : archived - hidden;
   return shownBySelection === 0 ? `${archived} archived` : `${archived} archived, ${shownBySelection} shown`;
+}
+
+export const ARCHIVED_WORKTREE_NOTE = 'This worktree is archived: the sidebar lists it only while it is selected. Starting a tab here unarchives it.';
+
+export function selectedWorktreeNote(projects: readonly ProjectView[], selectedWorktreeId: string | null, archivedPaths: readonly string[]): string | null {
+  const owned = ownedWorktree(projects, selectedWorktreeId);
+  if (owned === undefined) return null;
+  if (owned.worktree.unlisted) return UNLISTED_WORKTREE_NOTE;
+  return isArchivedWorktree(owned.worktree, owned.project.root, archivedPaths) ? ARCHIVED_WORKTREE_NOTE : null;
 }
 
 export function isArchivedWorktree(worktree: WorktreeView, projectRoot: string, archivedPaths: readonly string[]): boolean {
