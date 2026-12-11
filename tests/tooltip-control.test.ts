@@ -181,9 +181,21 @@ test('the first pointer move after Tab keeps the tip Tab opened when the pointer
   control.keyDown(pressed('Tab'));
   control.focusIn(trigger('Add project'), true);
   control.pointerMove(trigger('m1'));
+  assert.equal(clock.pending.size, 0, 'the first move inside the element the pointer rests on starts no hover while the tip Tab opened is shown');
+  assert.deepEqual(events, ['open Add project', 'close', 'open Add project']);
+  control.pointerOver(trigger('n3'));
   assert.equal(clock.pending.size, 1);
   clock.fire();
-  assert.deepEqual(events, ['open Add project', 'close', 'open Add project', 'close', 'open m1']);
+  assert.deepEqual(events, ['open Add project', 'close', 'open Add project', 'close', 'open n3']);
+});
+
+test('with no tip shown, the first pointer move after a key starts the hover of the element the pointer rests on', () => {
+  const { control, clock, events } = tooltip();
+  control.keyDown(pressed('a'));
+  control.pointerMove(trigger('m1'));
+  assert.equal(clock.pending.size, 1);
+  clock.fire();
+  assert.deepEqual(events, ['open m1']);
 });
 
 test('Tab, the arrows, Home and End are the keys that move focus by navigation, and only without Control, Command or Option', async () => {

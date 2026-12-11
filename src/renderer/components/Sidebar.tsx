@@ -8,7 +8,7 @@ import { SIGNED_MARK, WAITING_MARK } from '../../shared/statusMarks.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
-import { worktreeRowActions, archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, focusFirstKeyed, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusKeys, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
+import { ownedWorktree, worktreeRowActions, archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, focusFirstKeyed, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusKeys, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -122,7 +122,7 @@ export function queueBranches(projects: ProjectView[], entry: QueueEntry): strin
 }
 
 function nameOf(projects: ProjectView[], worktreeId: string): string {
-  const worktree = projects.flatMap((project) => project.worktrees).find((candidate) => candidate.id === worktreeId);
+  const worktree = ownedWorktree(projects, worktreeId)?.worktree;
   return worktree ? shownWorktreeName(worktree) : worktreeId;
 }
 

@@ -1,5 +1,5 @@
 import { rowShowsGate, worktreeBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
-import { useEffect, useRef, type FocusEventHandler, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, type FocusEventHandler, type Ref } from 'react';
 import { tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
@@ -32,7 +32,7 @@ interface SidebarRailProps {
 
 export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, archivedPaths = NO_ARCHIVED_PATHS, focusRequest, onFocused, onFocus, onBlur, onSelectWorktree, onToggleProject, onAddProject }: SidebarRailProps) {
   const railRef = useRef<HTMLElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const keys = railFocusKeys(focusRequest, projects, archivedPaths);
     if (keys === null) return;
     focusFirstKeyed(railRef.current, keys);

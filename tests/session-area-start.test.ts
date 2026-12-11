@@ -101,7 +101,7 @@ test('the cap refusal line goes once a tab closes and a start is possible again,
   assert.match(app, /async \(sessionId: string, size: TerminalSize\) => \{\n      const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n      if \(refusedAtCap !== null\) \{\n        setStartError\(refusedAtCap\);\n        return;\n      \}\n      const result = await api\.resumeSession/);
   assert.match(app, /\[api, readPendingConfirmations, runningSessions, sessionCap\],/);
   assert.match(app, /if \(selectedWorktreeId === null\) return;\n    const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n    if \(refusedAtCap !== null\) \{\n      setStartError\(refusedAtCap\);\n      return;\n    \}\n    const result = kind === 'chat' \? await api\.createChat/);
-  assert.match(app, /setFocusCreated\(result\.session\.id\);\n  \}, \[api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap\]\);/);
+  assert.match(app, /setSessionToFocus\(result\.session\.id\);\n  \}, \[api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap\]\);/);
   assert.deepEqual(refusalAtCap(8, 8), { kind: 'cap', text: '8 sessions are running, the most binnacle starts. Close a tab to start another.' });
   assert.equal(refusalAtCap(7, 8), null);
   assert.equal(shownStartError(refusalAtCap(8, 8), 7, 8), null);

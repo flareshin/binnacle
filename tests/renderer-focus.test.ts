@@ -4,7 +4,7 @@ import test from 'node:test';
 import type { KeyboardEvent } from 'react';
 import { focusAfterTabsChanged, focusPlace, observeStripAndTabs } from '../src/renderer/state/tabFocus.ts';
 import { menuKeyAction, moveRovingFocus } from '../src/renderer/state/rovingFocus.ts';
-import { closedTabFocus, createdSessionToFocus } from '../src/renderer/state/sessionList.ts';
+import { closedTabFocus, sessionReadyForFocus, tabCommandCarriesFocusIntoContent } from '../src/renderer/state/sessionList.ts';
 import { startTicking, type TickTimer } from '../src/renderer/chat/chatView.ts';
 
 interface FakeItem {
@@ -136,17 +136,17 @@ test('Escape in the new session menu closes it back to its button, Tab closes it
 });
 
 test('a session made from the empty state gets focus once it is the selected, rendered one, through the existing focus signal', () => {
-  assert.equal(createdSessionToFocus('s2', 's2', ['s1', 's2']), true);
-  assert.equal(createdSessionToFocus('s2', 's1', ['s1', 's2']), false);
-  assert.equal(createdSessionToFocus('s2', 's2', ['s1']), false);
-  assert.equal(createdSessionToFocus(null, 's2', ['s2']), false);
+  assert.equal(sessionReadyForFocus('s2', 's2', ['s1', 's2']), true);
+  assert.equal(sessionReadyForFocus('s2', 's1', ['s1', 's2']), false);
+  assert.equal(sessionReadyForFocus('s2', 's2', ['s1']), false);
+  assert.equal(sessionReadyForFocus(null, 's2', ['s2']), false);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /if \(!createdSessionToFocus\(focusCreated, activeSessionId, sessions\.map\(\(session\) => session\.id\)\)\) return;\n\s+setFocusCreated\(null\);\n\s+setFocusSignal\(\(count\) => count \+ 1\);/);
+  assert.match(app, /if \(!sessionReadyForFocus\(sessionToFocus, activeSessionId, sessions\.map\(\(session\) => session\.id\)\)\) return;\n\s+setSessionToFocus\(null\);\n\s+setFocusSignal\(\(count\) => count \+ 1\);/);
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
   assert.equal(area.split('onCreate={create}').length - 1, 2, 'the tab bar menu and the empty session area both start a session that takes focus');
   assert.ok(area.includes('    props.onCreateSession(kind, spawnSize(measured));\n'));
   assert.ok(area.includes('        {(!worktreeSelected || tabs.length === 0) && (\n          <SessionEmptyState '), 'the empty session area is drawn only with no worktree or no tab');
-  assert.ok(app.includes('    setActiveSessionId(result.session.id);\n    setFocusCreated(result.session.id);\n'));
+  assert.ok(app.includes('    setActiveSessionId(result.session.id);\n    setSessionToFocus(result.session.id);\n'));
 });
 
 test('the working clock ticks on an interval and its stop clears exactly that interval', () => {
@@ -179,4 +179,17 @@ test('a tab closed with focus inside its content hands focus to the content of t
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes("    if (closedFromContent === null) return;\n    const focus = closedTabFocus(closedFromContent, activeSessionId, sessions.map((session) => session.id));\n    if (focus === 'pending') return;\n    setClosedFromContent(null);\n    if (focus === 'content') setFocusSignal((count) => count + 1);\n  }, [closedFromContent, activeSessionId, sessions]);\n"));
   assert.ok(app.includes('    async (sessionId: string, fromContent = false) => {\n      if (fromContent) setClosedFromContent(sessionId);\n      forgetSession(sessionId);\n'));
+});
+
+test('Select Tab N, Show Next Tab and Show Previous Tab hand focus to the tab they show when focus was inside the content of the tab they hide', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes("  const focusIsInContentOf = (sessionId: string | null) => sessionId !== null && (document.getElementById(sessionPanelId(sessionId))?.contains(document.activeElement) ?? false);\n"));
+  assert.ok(app.includes('  const selectTabByCommand = (sessionId: string) => {\n    if (tabCommandCarriesFocusIntoContent(sessionId, activeSessionId, focusIsInContentOf(activeSessionId))) setSessionToFocus(sessionId);\n    setActiveSessionId(sessionId);\n  };\n'));
+  assert.equal(tabCommandCarriesFocusIntoContent('s2', 's1', true), true);
+  assert.equal(tabCommandCarriesFocusIntoContent('s2', 's1', false), false, 'focus on a tab button or elsewhere is not carried');
+  assert.equal(tabCommandCarriesFocusIntoContent('s1', 's1', true), false, 'a command that selects the tab already shown hides nothing, so focus stays in its find bar or chat controls');
+  assert.equal(tabCommandCarriesFocusIntoContent('s1', null, false), false);
+  assert.ok(app.includes('      if (tab) selectTabByCommand(tab.id);\n'));
+  assert.ok(app.includes('      if (next !== null) selectTabByCommand(next);\n'));
+  assert.ok(app.includes('    const fromContent = focusIsInContentOf(session.id);\n'), 'Close Tab reads focus with the same check');
 });

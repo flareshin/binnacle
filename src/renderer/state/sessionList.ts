@@ -81,8 +81,12 @@ export function tabShownOnReturn(rememberedId: string | undefined, tabIds: reado
   return tabIds.find((id) => id === rememberedId) ?? tabIds[0] ?? null;
 }
 
-export function createdSessionToFocus(createdId: string | null, activeSessionId: string | null, renderedIds: readonly string[]): boolean {
-  return createdId !== null && createdId === activeSessionId && renderedIds.includes(createdId);
+export function sessionReadyForFocus(sessionId: string | null, activeSessionId: string | null, renderedIds: readonly string[]): boolean {
+  return sessionId === activeSessionId && renderedIds.some((id) => id === sessionId);
+}
+
+export function tabCommandCarriesFocusIntoContent(shownId: string, hiddenId: string | null, focusInHiddenContent: boolean): boolean {
+  return shownId !== hiddenId && focusInHiddenContent;
 }
 
 export type ClosedTabFocus = 'pending' | 'content' | 'none';

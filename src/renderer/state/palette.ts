@@ -5,7 +5,7 @@ import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { withStatusMarksEscaped } from '../../shared/statusMarks.ts';
 import { needText, type SessionNeedingYou } from './attention.ts';
 import { NO_OVERLAYS, overlayOpen, tabCommandRuns, type OpenOverlays } from './tabCommands.ts';
-import { ARCHIVED_ROW_TEXT, isArchivedWorktree, NO_ARCHIVED_PATHS, worktreeRowActions } from './viewModel.ts';
+import { ARCHIVED_ROW_TEXT, isArchivedWorktree, NO_ARCHIVED_PATHS, ownedWorktree, worktreeRowActions } from './viewModel.ts';
 
 const MAX_LABEL_CHARS = 120;
 
@@ -44,10 +44,10 @@ export function paletteEntries(projects: readonly ProjectView[], sessions: reado
 }
 
 function selectedWorktreeEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[], selectedWorktreeId: string | null): PaletteEntry[] {
-  const owned = projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === selectedWorktreeId);
+  const owned = ownedWorktree(projects, selectedWorktreeId);
   if (owned === undefined) return [];
   const { project, worktree } = owned;
-  const name = worktree.branch ?? baseName(worktree.path);
+  const name = worktreeNameInProject(project, worktree);
   const tabCount = sessions.filter((session) => session.worktreeId === worktree.id).length;
   const actions = worktreeRowActions(worktree.path === project.root, worktree.unlisted === true, isArchivedWorktree(worktree, project.root, archivedPaths), tabCount);
   const offered: PaletteEntry[] = [];
@@ -93,7 +93,11 @@ function queryWords(query: string): string[] {
 }
 
 function worktreeNamesOf(projects: readonly ProjectView[]): Map<string, string> {
-  return new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, `${project.name} / ${worktree.branch ?? baseName(worktree.path)}`] as const)));
+  return new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, worktreeNameInProject(project, worktree)] as const)));
+}
+
+function worktreeNameInProject(project: ProjectView, worktree: ProjectView['worktrees'][number]): string {
+  return `${project.name} / ${worktree.branch ?? baseName(worktree.path)}`;
 }
 
 export function steppedIndex(current: number, count: number, step: 1 | -1): number {

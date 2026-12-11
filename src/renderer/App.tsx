@@ -44,8 +44,8 @@ import { paneWidthActions } from './state/paneWidthActions.ts';
 import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsView.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
-import { closedTabFocus, createdSessionToFocus, selectedTabAfter, sessionPanelId, tabShownOnReturn, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, movedSelectionFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
+import { closedTabFocus, sessionReadyForFocus, tabCommandCarriesFocusIntoContent, selectedTabAfter, sessionPanelId, tabShownOnReturn, withoutSession, type TerminalSize } from './state/sessionList.ts';
+import { ownedWorktree, archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, movedSelectionFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -87,7 +87,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [diffRefresh, setDiffRefresh] = useState(0);
   const [newSessionSignal, setNewSessionSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
-  const [focusCreated, setFocusCreated] = useState<string | null>(null);
+  const [sessionToFocus, setSessionToFocus] = useState<string | null>(null);
   const [closedFromContent, setClosedFromContent] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState<DraftNote | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
@@ -303,6 +303,12 @@ export function App({ api }: { api: BinnacleApi }) {
   const needingYou = sessionsNeedingYou(projects, sessions, chatItems, unseen.ids);
   useEffect(() => setNothingNeedsYouShown(false), [selectedWorktreeId, activeSessionId]);
 
+  const focusIsInContentOf = (sessionId: string | null) => sessionId !== null && (document.getElementById(sessionPanelId(sessionId))?.contains(document.activeElement) ?? false);
+  const selectTabByCommand = (sessionId: string) => {
+    if (tabCommandCarriesFocusIntoContent(sessionId, activeSessionId, focusIsInContentOf(activeSessionId))) setSessionToFocus(sessionId);
+    setActiveSessionId(sessionId);
+  };
+
   const runMenuCommand = useRef<(command: MenuCommand, fromPalette?: boolean) => void>(() => undefined);
   runMenuCommand.current = (command, fromPalette = false) => {
     if (!tabCommandRuns(command, { ...openOverlays, modalDialog: modalDialogOpen(document) }, fromPalette)) return;
@@ -315,7 +321,7 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (requestedSheet === 'preferences') setPreferencesRequested(true);
     else if (tabIndex !== null) {
       const tab = tabs[tabIndex];
-      if (tab) setActiveSessionId(tab.id);
+      if (tab) selectTabByCommand(tab.id);
     } else if (command === 'toggle-diff') setDiffOpen((open) => !open);
     else if (command === 'toggle-gate-panel') setGateExpanded((expanded) => !expanded);
     else if (requestedPanelTab !== null) {
@@ -334,7 +340,7 @@ export function App({ api }: { api: BinnacleApi }) {
       else if (target === 'tab' && activeSessionId !== null) requestCloseTab(activeSessionId);
     } else if (command === 'next-tab' || command === 'previous-tab') {
       const next = neighborId(tabs.map((tab) => tab.id), activeSessionId, command === 'next-tab' ? 1 : -1);
-      if (next !== null) setActiveSessionId(next);
+      if (next !== null) selectTabByCommand(next);
     } else if (command === 'next-worktree' || command === 'previous-worktree') {
       const next = neighborId(worktreeIds, selectedWorktreeId, command === 'next-worktree' ? 1 : -1);
       if (next !== null) selectWorktree(next);
@@ -351,7 +357,7 @@ export function App({ api }: { api: BinnacleApi }) {
     if (project) setSheet({ kind: 'newWorktree', project });
   };
 
-  const worktreeWithId = (worktreeId: string | null) => projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === worktreeId);
+  const worktreeWithId = (worktreeId: string | null) => ownedWorktree(projects, worktreeId)?.worktree;
   const archiveWorktreeWithId = (worktreeId: string, archived: boolean) => {
     const worktree = worktreeWithId(worktreeId);
     if (worktree) void setWorktreeArchivedFromRow(worktree, archived);
@@ -429,14 +435,14 @@ export function App({ api }: { api: BinnacleApi }) {
     if (result.session.state.phase === 'refused') readPendingConfirmations();
     setSessions((current) => [...current, result.session]);
     setActiveSessionId(result.session.id);
-    setFocusCreated(result.session.id);
+    setSessionToFocus(result.session.id);
   }, [api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap]);
 
   useEffect(() => {
-    if (!createdSessionToFocus(focusCreated, activeSessionId, sessions.map((session) => session.id))) return;
-    setFocusCreated(null);
+    if (!sessionReadyForFocus(sessionToFocus, activeSessionId, sessions.map((session) => session.id))) return;
+    setSessionToFocus(null);
     setFocusSignal((count) => count + 1);
-  }, [focusCreated, activeSessionId, sessions]);
+  }, [sessionToFocus, activeSessionId, sessions]);
 
   useEffect(() => {
     if (closedFromContent === null) return;
@@ -515,7 +521,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const requestCloseTab = (sessionId: string) => {
     const session = sessions.find((candidate) => candidate.id === sessionId);
     if (!session) return;
-    const fromContent = document.getElementById(sessionPanelId(session.id))?.contains(document.activeElement) ?? false;
+    const fromContent = focusIsInContentOf(session.id);
     const warning = closeTabWarning(session.state, chatItems[session.id] ?? []);
     if (warning !== null) setSheet({ kind: 'closeTab', session, reason: warning, fromContent });
     else if (session.kind === 'shell') void closeUnlessHeld(session, fromContent);

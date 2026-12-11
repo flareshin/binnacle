@@ -205,8 +205,8 @@ test('selecting another worktree (a row, the rail, Next or Previous Worktree, th
   const projects = [{ id: 'p1', name: 'repo', root: '/repo', worktrees: [worktree('w1', '/repo'), worktree('w2', '/repo-feat')] }] as unknown as Parameters<typeof movedSelectionFocusRequest>[2];
   assert.deepEqual(movedSelectionFocusRequest('w2', 'w1', projects, []), { worktreeId: 'w2', archived: false, carried: true });
   assert.deepEqual(movedSelectionFocusRequest('w2', null, projects, ['/repo-feat']), { worktreeId: 'w2', archived: true, carried: true });
-  assert.deepEqual(sidebarFocusKeys(movedSelectionFocusRequest('w2', 'w1', projects, ['/repo-feat']), projects, ['/repo-feat']), ['worktree:w2', 'archived-toggle:p1', 'worktree:w1']);
-  assert.deepEqual(sidebarFocusKeys({ worktreeId: 'w2', archived: true }, projects, ['/repo-feat']), ['archived-toggle:p1', 'worktree:w1']);
+  assert.deepEqual(sidebarFocusKeys(movedSelectionFocusRequest('w2', 'w1', projects, ['/repo-feat']), projects, ['/repo-feat']), ['worktree:w2', 'archived-toggle:p1', 'worktree:w1', 'project-toggle:p1']);
+  assert.deepEqual(sidebarFocusKeys({ worktreeId: 'w2', archived: true }, projects, ['/repo-feat']), ['archived-toggle:p1', 'worktree:w1', 'project-toggle:p1']);
   assert.equal(movedSelectionFocusRequest('w2', 'w1', [], []), null);
   assert.equal(movedSelectionFocusRequest('w2', 'w2', projects, []), null);
   assert.equal(movedSelectionFocusRequest('gone', 'w1', projects, []), null);
@@ -223,4 +223,16 @@ test('a worktree row offers Archive only to a listed git worktree with no tab, U
   assert.deepEqual(worktreeRowActions(false, false, true, 0), { archive: false, unarchive: true, remove: true });
   assert.deepEqual(worktreeRowActions(true, false, false, 0), { archive: false, unarchive: false, remove: false });
   assert.deepEqual(worktreeRowActions(false, true, false, 0), { archive: false, unarchive: false, remove: false });
+});
+
+test('a worktree is found with its project by id; an id that is not listed, or none, finds nothing', async () => {
+  const { ownedWorktree } = await import('../src/renderer/state/viewModel.ts');
+  const main = { id: 'w1', path: '/repo', branch: 'main', head: 'a' };
+  const side = { id: 'w2', path: '/repo-side', branch: 'side', head: 'b' };
+  const other = { id: 'w3', path: '/other', branch: 'main', head: 'c' };
+  const projects = [{ id: 'p1', name: 'repo', root: '/repo', problem: null, worktrees: [main, side] }, { id: 'p2', name: 'other', root: '/other', problem: null, worktrees: [other] }];
+  assert.deepEqual(ownedWorktree(projects, 'w2'), { project: projects[0], worktree: side });
+  assert.deepEqual(ownedWorktree(projects, 'w3'), { project: projects[1], worktree: other });
+  assert.equal(ownedWorktree(projects, 'gone'), undefined);
+  assert.equal(ownedWorktree(projects, null), undefined);
 });

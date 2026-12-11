@@ -711,7 +711,7 @@ test('the archived count is a polite live region', () => {
 test('after Archive the focus goes to the project\'s archived Show button, then its own folder row if that button is not drawn; after Unarchive to the same worktree\'s row; until the list shows the change there is no target', async () => {
   const { sidebarFocusTargets } = await import('../src/renderer/state/viewModel.ts');
   const projects = [ARCHIVE_PROJECT];
-  assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w3', archived: true }, projects, ['/repo-old', '/repo-live']), [{ kind: 'archived-toggle', projectId: 'p1' }, { kind: 'worktree', worktreeId: 'w1' }]);
+  assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w3', archived: true }, projects, ['/repo-old', '/repo-live']), [{ kind: 'archived-toggle', projectId: 'p1' }, { kind: 'worktree', worktreeId: 'w1' }, { kind: 'project-toggle', projectId: 'p1' }]);
   assert.equal(sidebarFocusTargets({ worktreeId: 'w3', archived: true }, projects, ['/repo-old']), null);
   assert.deepEqual(sidebarFocusTargets({ worktreeId: 'w2', archived: false }, projects, ['/repo-older']), [{ kind: 'worktree', worktreeId: 'w2' }, { kind: 'project-toggle', projectId: 'p1' }]);
   assert.equal(sidebarFocusTargets({ worktreeId: 'w2', archived: false }, projects, ['/repo-old']), null);
@@ -726,7 +726,7 @@ test('in the rail a focus request goes to the requested worktree row, then to wh
   const { railFocusKeys } = await import('../src/renderer/state/viewModel.ts');
   const projects = [ARCHIVE_PROJECT];
   assert.deepEqual(railFocusKeys({ worktreeId: 'w2', archived: false }, projects, []), ['worktree:w2', 'project-toggle:p1', 'add-project']);
-  assert.deepEqual(railFocusKeys({ worktreeId: 'w3', archived: true }, projects, ['/repo-old', '/repo-live']), ['worktree:w3', 'archived-toggle:p1', 'worktree:w1', 'add-project']);
+  assert.deepEqual(railFocusKeys({ worktreeId: 'w3', archived: true }, projects, ['/repo-old', '/repo-live']), ['worktree:w3', 'archived-toggle:p1', 'worktree:w1', 'project-toggle:p1', 'add-project']);
   assert.deepEqual(railFocusKeys({ worktreeId: 'gone', archived: false }, projects, []), ['worktree:gone', 'add-project']);
   assert.equal(railFocusKeys({ worktreeId: 'w3', archived: true }, projects, []), null, 'a row just archived keeps its request until the snapshot shows it archived, so focus is not put on a row about to leave the rail');
   assert.equal(railFocusKeys({ worktreeId: 'w3', archived: false }, projects, ['/repo-live']), null);
@@ -743,7 +743,7 @@ test('in the rail a focus request goes to the requested worktree row, then to wh
   assert.equal(firstKeyedElement(['worktree:w9'], [addProject, toggle, row]), null);
   assert.equal(firstKeyedElement([], [addProject]), null);
   const rails = readFileSync(new URL('../src/renderer/components/Rails.tsx', import.meta.url), 'utf8');
-  assert.ok(rails.includes('    const keys = railFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    focusFirstKeyed(railRef.current, keys);\n    onFocused();\n'));
+  assert.ok(rails.includes('  useLayoutEffect(() => {\n    const keys = railFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    focusFirstKeyed(railRef.current, keys);\n    onFocused();\n'));
   assert.ok(rails.includes('<aside ref={railRef} className="sidebar-rail" aria-label="Projects" onFocus={onFocus} onBlur={onBlur}>'));
 });
 
@@ -770,7 +770,7 @@ test('the sidebar finds the focus target by the key its buttons carry, as the ra
   assert.match(drawn, /aria-label="Show archived worktrees of binnacle" data-focus-key="archived-toggle:p1"/);
   assert.match(drawn, /aria-description="\/repo-live" data-focus-key="worktree:w3"/);
   const { focusFirstKeyed, sidebarFocusKeys } = await import('../src/renderer/state/viewModel.ts');
-  assert.deepEqual(sidebarFocusKeys({ worktreeId: 'w3', archived: true }, [ARCHIVE_PROJECT], ['/repo-old', '/repo-live']), ['archived-toggle:p1', 'worktree:w1']);
+  assert.deepEqual(sidebarFocusKeys({ worktreeId: 'w3', archived: true }, [ARCHIVE_PROJECT], ['/repo-old', '/repo-live']), ['archived-toggle:p1', 'worktree:w1', 'project-toggle:p1']);
   assert.equal(sidebarFocusKeys({ worktreeId: 'gone', archived: false }, [ARCHIVE_PROJECT], []), null);
   assert.equal(sidebarFocusKeys(null, [ARCHIVE_PROJECT], []), null);
   const focused: string[] = [];
@@ -808,9 +808,9 @@ test('focus held in the sidebar when the window crosses to the rail, or back, is
   assert.deepEqual(carriedFocusRequest('worktree:w2', projects, 'w1', []), { worktreeId: 'w2', archived: false, carried: true });
   assert.deepEqual(carriedFocusRequest('worktree:w2', projects, 'w1', ['/repo-old']), { worktreeId: 'w2', archived: true, carried: true });
   const { sidebarFocusKeys } = await import('../src/renderer/state/viewModel.ts');
-  assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('worktree:w2', projects, 'w2', ['/repo-old']), projects, ['/repo-old']), ['worktree:w2', 'archived-toggle:p1', 'worktree:w1']);
+  assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('worktree:w2', projects, 'w2', ['/repo-old']), projects, ['/repo-old']), ['worktree:w2', 'archived-toggle:p1', 'worktree:w1', 'project-toggle:p1']);
   assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('worktree:w2', projects, 'w1', []), projects, []), ['worktree:w2', 'project-toggle:p1']);
-  assert.deepEqual(sidebarFocusKeys({ worktreeId: 'w2', archived: true }, projects, ['/repo-old']), ['archived-toggle:p1', 'worktree:w1']);
+  assert.deepEqual(sidebarFocusKeys({ worktreeId: 'w2', archived: true }, projects, ['/repo-old']), ['archived-toggle:p1', 'worktree:w1', 'project-toggle:p1']);
   assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('project-toggle:p1', projects, 'w1', []), projects, []), ['project-toggle:p1']);
   assert.deepEqual(sidebarFocusKeys(carriedFocusRequest('add-project', projects, 'w1', []), projects, []), ['add-project']);
   assert.equal(sidebarFocusKeys({ worktreeId: 'gone', archived: false, carried: true }, projects, []), null);

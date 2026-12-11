@@ -239,7 +239,7 @@ From the app menu (`src/shared/menu.ts`, and `src/main/appMenu.ts` for tab selec
 | `⌘,` | Settings… |
 | `⌘0`, `⌘=`, `⌘-` | Actual Size, Zoom In, Zoom Out |
 
-**keel Setup and Updates…** is in the app menu with no shortcut. Select Tab, Show Next Tab and Show Previous Tab move keyboard focus to the selected tab when it was on a tab or lost with a hidden tab's terminal or chat box; focus elsewhere stays, and `⌘L` moves it into the session. In the message box, `/` at the start opens the slash command menu and `@` at the start of a word opens the file menu; Enter during Korean composition never sends.
+**keel Setup and Updates…** is in the app menu with no shortcut. Select Tab, Show Next Tab and Show Previous Tab move keyboard focus with the selection: into the shown tab's terminal or chat when it was inside the terminal or chat of the tab they hide, to the selected tab's button when it was on a tab button; focus elsewhere stays, and `⌘L` moves it into the session. In the message box, `/` at the start opens the slash command menu and `@` at the start of a word opens the file menu; Enter during Korean composition never sends.
 
 ## Security and privacy
 

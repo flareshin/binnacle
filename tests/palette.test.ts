@@ -186,11 +186,11 @@ test('the palette offers Archive or Unarchive for the selected worktree under th
   assert.deepEqual(archiveLabels(null), []);
   assert.deepEqual(archiveLabels('not listed'), []);
   assert.deepEqual(archiveLabels('w1'), [], 'the project folder itself is never archived');
-  assert.deepEqual(archiveLabels('w2'), ['Archive Worktree: web-app-detached']);
+  assert.deepEqual(archiveLabels('w2'), ['Archive Worktree: web-app / web-app-detached']);
   const withTab: SessionView[] = [{ id: 's9', worktreeId: 'w2', kind: 'terminal', label: 'Shell 1', state: { phase: 'ended', exitCode: 0 } }];
   assert.deepEqual(archiveLabels('w2', withTab), []);
-  assert.deepEqual(archiveLabels('w2', SESSIONS), ['Archive Worktree: web-app-detached'], 'tabs of other worktrees do not count');
-  assert.deepEqual(archiveLabels('w2', [], ['/repos/web-app-detached']), ['Unarchive Worktree: web-app-detached']);
+  assert.deepEqual(archiveLabels('w2', SESSIONS), ['Archive Worktree: web-app / web-app-detached'], 'tabs of other worktrees do not count');
+  assert.deepEqual(archiveLabels('w2', [], ['/repos/web-app-detached']), ['Unarchive Worktree: web-app / web-app-detached']);
   const unlisted: ProjectView[] = [{ ...PROJECTS[0]!, worktrees: [PROJECTS[0]!.worktrees[0]!, { ...PROJECTS[0]!.worktrees[1]!, unlisted: true }] }];
   assert.deepEqual(archiveLabels('w2', [], [], unlisted), []);
 });
@@ -211,7 +211,7 @@ test('the archive entry carries the worktree and the new state, is found by the 
 test('an archive palette entry archives through the handler the sidebar row uses, and the row takes its buttons from the shared rule', async () => {
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes("    else if (action.kind === 'session') showSession(action.worktreeId, action.sessionId);\n    else archiveWorktreeWithId(action.worktreeId, action.archived);\n"));
-  assert.ok(app.includes('  const worktreeWithId = (worktreeId: string | null) => projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === worktreeId);\n'));
+  assert.ok(app.includes('  const worktreeWithId = (worktreeId: string | null) => ownedWorktree(projects, worktreeId)?.worktree;\n'));
   assert.ok(app.includes('    const worktree = worktreeWithId(worktreeId);\n    if (worktree) void setWorktreeArchivedFromRow(worktree, archived);\n'));
   const sidebar = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
   assert.ok(sidebar.includes('  const actions = worktreeRowActions(isMain, worktree.unlisted === true, archived, sessions.length);\n'));

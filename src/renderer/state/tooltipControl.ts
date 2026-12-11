@@ -53,7 +53,7 @@ export class TooltipControl<Trigger> {
   pointerMove(target: unknown): void {
     if (this.#pointerMovedSinceKey) return;
     this.#pointerMovedSinceKey = true;
-    this.#startHover(target);
+    if (this.#shownFor === null) this.#startHover(target);
   }
 
   keyDown(pressed: PressedKey): void {
