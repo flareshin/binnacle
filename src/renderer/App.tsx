@@ -887,7 +887,8 @@ export function App({ api }: { api: BinnacleApi }) {
           project={sheet.project}
           runningSessions={sessions
             .filter((session) => sheet.project.worktrees.some((worktree) => worktree.id === session.worktreeId) && isLiveSession(session.state))
-            .map((session) => session.label)}
+            .map((session) => ({ id: session.id, label: session.label }))}
+          readHold={api.sessionHold}
           archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}
           onRemove={() => void removeProject(sheet.project, ownFolderIdBesideProject(projects, sheet.project.id))}
           onDone={closeSheet}

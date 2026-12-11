@@ -216,11 +216,17 @@ test('the Remove project sheet says the archive marks of its worktrees are forgo
   const project = { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] };
   const sheet = (archivedCount: number) => renderToStaticMarkup(createElement(RemoveProjectSheet!, { project, runningSessions: [], archivedCount, onRemove: ignore, onDone: ignore }));
   assert.doesNotMatch(sheet(0), /These sessions stop first/);
-  assert.match(renderToStaticMarkup(createElement(RemoveProjectSheet!, { project, runningSessions: ['Shell 1', 'Chat 2'], archivedCount: 0, onRemove: ignore, onDone: ignore })), /<div class="sheet-text">These sessions stop first:<ul class="stopping-sessions"><li>Shell 1<\/li><li>Chat 2<\/li><\/ul><\/div>/);
+  const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.ok(sheets.includes('          <li key={session.id}>{stoppingSessionText(session.label, holds.get(session.id) ?? null)}</li>'));
+  assert.ok(sheets.includes("    if (readHold === undefined || idList === '') return;\n    return readShellHolds(idList.split(' '), readHold, (sessionId, hold) => setHolds((known) => new Map(known).set(sessionId, hold)));\n  }, [idList, readHold]);\n"));
+  assert.ok(sheets.includes('      <RemovalPlanText worktree={worktree} plan={plan} error={error} readHold={api.sessionHold} />'));
+  assert.ok(sheets.includes('          {plan.runningSessions.length > 0 && <StoppingSessions sessions={plan.runningSessions} readHold={readHold} />}'));
+  assert.ok(sheets.includes('      {runningSessions.length > 0 && <StoppingSessions sessions={runningSessions} readHold={readHold} />}'));
+  assert.match(renderToStaticMarkup(createElement(RemoveProjectSheet!, { project, runningSessions: [{ id: 's1', label: 'Shell 1' }, { id: 's2', label: 'Chat 2' }], archivedCount: 0, onRemove: ignore, onDone: ignore })), /<div class="sheet-text">These sessions stop first:<ul class="stopping-sessions"><li>Shell 1<\/li><li>Chat 2<\/li><\/ul><\/div>/);
   assert.ok(sheet(2).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay. Archive marks of its worktrees are forgotten.</p>'));
   assert.ok(sheet(0).includes('<p class="sheet-text">It leaves binnacle&#x27;s list only. The repository, its worktrees and files stay.</p>'));
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes('            .map((session) => session.label)}\n          archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}\n          onRemove={() => void removeProject(sheet.project, ownFolderIdBesideProject(projects, sheet.project.id))}\n'));
+  assert.ok(app.includes('            .map((session) => ({ id: session.id, label: session.label }))}\n          readHold={api.sessionHold}\n          archivedCount={archivedWorktreeCount(sheet.project, archivedPaths)}\n          onRemove={() => void removeProject(sheet.project, ownFolderIdBesideProject(projects, sheet.project.id))}\n'));
   assert.ok(app.includes('      await api.removeProject(project.id);\n      setSidebarFocusRequest(ownFolderBeside === null ? ADD_PROJECT_FOCUS : { worktreeId: ownFolderBeside, archived: false });\n'));
   assert.ok(app.includes("      {sheet?.kind === 'removeProject' && (\n        <RemoveProjectSheet\n          project={sheet.project}\n"));
 });
@@ -228,7 +234,7 @@ test('the Remove project sheet says the archive marks of its worktrees are forgo
 test('the removal sheet of a worktree whose folder is gone says so, says the branch stays and offers the removal; a status it cannot read still only closes', async () => {
   const { RemovalPlanText } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
   const worktree = { id: 'w2', path: '/repo-feat', branch: 'feat', head: null };
-  const gone = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Chat 1'], ignored: null }, error: null }));
+  const gone = renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [{ id: 's1', label: 'Chat 1' }], ignored: null }, error: null }));
   assert.match(gone, /<p class="sheet-text">The folder is not there\. Removing drops git&#x27;s record of this worktree; the branch feat stays\.<\/p>/);
   assert.match(gone, /These sessions stop first:<ul class="stopping-sessions"><li>Chat 1<\/li><\/ul>/);
   assert.doesNotMatch(gone, /role="alert"/);
@@ -522,7 +528,7 @@ test('the removal sheet names the changed files it stops on, and says how many m
   assert.equal(unlistedChangedFilesText(12, 5), 'and 7 more');
   const { RemovalPlanText } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
   const worktree = { id: 'w2', path: '/repo-feat', branch: 'feat', head: null };
-  const stopped = (changedFiles: number, changedPaths: string[]) => renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: false, changedFiles, changedPaths, runningSessions: ['Chat 1'], ignored: null }, error: null }));
+  const stopped = (changedFiles: number, changedPaths: string[]) => renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: false, changedFiles, changedPaths, runningSessions: [{ id: 's1', label: 'Chat 1' }], ignored: null }, error: null }));
   assert.ok(stopped(7, ['src/a  b.ts', 'bad\nname.ts', `${'d'.repeat(130)}/`]).endsWith(`<p class="inline-error" role="alert">Commit or discard the 7 changed files first</p><ul class="sheet-text mono changed-paths" aria-label="Changed files"><li>src/a  b.ts</li><li>bad[U+000A]name.ts</li><li>${'d'.repeat(118)}…/</li><li class="changed-paths-more">and 4 more</li></ul>`));
   assert.ok(stopped(1, ['only.ts']).endsWith('<p class="inline-error" role="alert">Commit or discard the 1 changed file first</p><ul class="sheet-text mono changed-paths" aria-label="Changed files"><li>only.ts</li></ul>'));
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');

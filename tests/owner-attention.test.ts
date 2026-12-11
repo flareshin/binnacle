@@ -5,8 +5,8 @@ import test from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { CloseHold, SessionState } from '../src/shared/ipc.ts';
 import type { TickTimer } from '../src/renderer/chat/chatView.ts';
-import { rereadShellHold } from '../src/renderer/state/shellHoldReread.ts';
-import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, SHELL_AT_PROMPT, SHELL_ENDED } from '../src/renderer/state/sheetText.ts';
+import { readShellHolds, rereadShellHold } from '../src/renderer/state/shellHoldReread.ts';
+import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, SHELL_AT_PROMPT, SHELL_ENDED, stoppingSessionText } from '../src/renderer/state/sheetText.ts';
 import { closeTabWarning, dockBadgeText, isAwaitingOwner, ownerWaitingCount } from '../src/shared/ownerAttention.ts';
 
 const OPEN_PERMISSION: ChatItem = { kind: 'permission', id: 'p1', tool: 'Bash', target: 'npm test', detail: null, input: '{}', allowSession: true, resolution: null };
@@ -146,4 +146,36 @@ test('the open Close tab sheet asks for the shell hold once a second, one read a
   answers[3]!({ kind: 'unknown' });
   await settle();
   assert.deepEqual(shown, [{ kind: 'unknown' }, null], 'an answer that lands after the sheet closed is dropped');
+});
+
+test('a Remove sheet names what each Shell that stops is running, without the Close tab ending', () => {
+  assert.equal(stoppingSessionText('Chat 1', null), 'Chat 1');
+  assert.equal(stoppingSessionText('Shell 1', { kind: 'running', name: 'sleep', background: 0 }), 'Shell 1 is running sleep');
+  assert.equal(stoppingSessionText('Shell 1', { kind: 'running', name: 'vim', background: 2 }), 'Shell 1 is running vim and has 2 more commands in the background');
+  assert.equal(stoppingSessionText('Shell 2', { kind: 'background', name: 'sleep', count: 1, stopped: 1 }), 'Shell 2 has sleep stopped in the background');
+  assert.equal(stoppingSessionText('Shell 2', { kind: 'background', name: null, count: 3, stopped: 1 }), 'Shell 2 has 3 commands in the background, 1 of them stopped');
+  assert.equal(stoppingSessionText('Shell 3', { kind: 'unknown' }), 'Shell 3 may be running a command');
+});
+
+test('the holds of the sessions a Remove sheet lists are read once each; idle, failed and late answers add nothing', async () => {
+  const asked: string[] = [];
+  const answers = new Map<string, (hold: CloseHold | null) => void>();
+  const shown: Array<[string, CloseHold]> = [];
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const readHold = (sessionId: string) => {
+    asked.push(sessionId);
+    if (sessionId === 'fails') return Promise.reject(new Error('read failed'));
+    return new Promise<CloseHold | null>((resolve) => answers.set(sessionId, resolve));
+  };
+  const stop = readShellHolds(['busy', 'idle', 'fails', 'late'], readHold, (sessionId, hold) => shown.push([sessionId, hold]));
+  assert.deepEqual(asked, ['busy', 'idle', 'fails', 'late']);
+  answers.get('busy')!({ kind: 'running', name: 'sleep', background: 0 });
+  answers.get('idle')!(null);
+  await settle();
+  assert.deepEqual(shown, [['busy', { kind: 'running', name: 'sleep', background: 0 }]]);
+  stop();
+  answers.get('late')!({ kind: 'unknown' });
+  await settle();
+  assert.equal(shown.length, 1, 'an answer that lands after the sheet closed is dropped');
+  assert.equal(asked.length, 4);
 });

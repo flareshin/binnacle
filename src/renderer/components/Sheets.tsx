@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi, type IgnoredFilesSeen, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
+import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi, type IgnoredFilesSeen, type LoginShellView, type ProjectView, type SessionView, type StoppingSession, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, ignoredAcceptLabel, ignoredFilesText, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
-import { rereadShellHold } from '../state/shellHoldReread.ts';
-import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, type CloseTabReason, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
+import { readShellHolds, rereadShellHold } from '../state/shellHoldReread.ts';
+import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, type CloseTabReason, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, stoppingSessionText, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { focusInitial, initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
@@ -339,7 +339,7 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
 
   return (
     <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone} dismissible={!busy}>
-      <RemovalPlanText worktree={worktree} plan={plan} error={error} />
+      <RemovalPlanText worktree={worktree} plan={plan} error={error} readHold={api.sessionHold} />
       {ignored !== null && <IgnoredFilesConfirm ignored={ignored} changed={ignoredChanged} accepted={ignoredAccepted} busy={busy} onAccept={setIgnoredAccepted} />}
       <RemovalActions plan={plan} error={error} busy={busy} ignoredAccepted={ignoredAccepted} remove={remove} onDone={onDone} />
     </Sheet>
@@ -409,7 +409,9 @@ export function IgnoredFilesConfirm({ ignored, changed, accepted, busy, onAccept
   );
 }
 
-export function RemovalPlanText({ worktree, plan, error }: { worktree: WorktreeView; plan: WorktreeRemovalPlan | null; error: string | null }) {
+type ShellHoldReader = (sessionId: string) => Promise<CloseHold | null>;
+
+export function RemovalPlanText({ worktree, plan, error, readHold }: { worktree: WorktreeView; plan: WorktreeRemovalPlan | null; error: string | null; readHold?: ShellHoldReader }) {
   return (
     <>
       <p className="sheet-text mono">{worktree.path}</p>
@@ -431,16 +433,7 @@ export function RemovalPlanText({ worktree, plan, error }: { worktree: WorktreeV
       {plan?.ok && plan.changedFiles === 0 && error === null && (
         <>
           <p className="sheet-text">{plan.folderGone ? goneWorktreeRemovalText(worktree.branch) : worktreeRemovalText(worktree.branch)}</p>
-          {plan.runningSessions.length > 0 && (
-            <div className="sheet-text">
-              These sessions stop first:
-              <ul className="stopping-sessions">
-                {plan.runningSessions.map((label) => (
-                  <li key={label}>{label}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {plan.runningSessions.length > 0 && <StoppingSessions sessions={plan.runningSessions} readHold={readHold} />}
         </>
       )}
       {error && <p className="inline-error" role="alert">{error}</p>}
@@ -448,21 +441,47 @@ export function RemovalPlanText({ worktree, plan, error }: { worktree: WorktreeV
   );
 }
 
-export function RemoveProjectSheet({ project, runningSessions, archivedCount, onRemove, onDone }: { project: ProjectView; runningSessions: string[]; archivedCount: number; onRemove: () => void; onDone: () => void }) {
+const NO_SHELL_HOLDS: ReadonlyMap<string, CloseHold> = new Map();
+
+function useShellHolds(sessions: readonly StoppingSession[], readHold: ShellHoldReader | undefined): ReadonlyMap<string, CloseHold> {
+  const [holds, setHolds] = useState(NO_SHELL_HOLDS);
+  const idList = sessions.map((session) => session.id).join(' ');
+  useEffect(() => {
+    if (readHold === undefined || idList === '') return;
+    return readShellHolds(idList.split(' '), readHold, (sessionId, hold) => setHolds((known) => new Map(known).set(sessionId, hold)));
+  }, [idList, readHold]);
+  return holds;
+}
+
+function StoppingSessions({ sessions, readHold }: { sessions: readonly StoppingSession[]; readHold: ShellHoldReader | undefined }) {
+  const holds = useShellHolds(sessions, readHold);
+  return (
+    <div className="sheet-text">
+      These sessions stop first:
+      <ul className="stopping-sessions">
+        {sessions.map((session) => (
+          <li key={session.id}>{stoppingSessionText(session.label, holds.get(session.id) ?? null)}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+interface RemoveProjectSheetProps {
+  project: ProjectView;
+  runningSessions: StoppingSession[];
+  archivedCount: number;
+  onRemove: () => void;
+  onDone: () => void;
+  readHold?: ShellHoldReader;
+}
+
+export function RemoveProjectSheet({ project, runningSessions, archivedCount, onRemove, onDone, readHold }: RemoveProjectSheetProps) {
   return (
     <Sheet title={`Remove project · ${project.name}`} onDismiss={onDone}>
       <p className="sheet-text">{projectRemovalText(archivedCount)}</p>
       <p className="sheet-text mono">{project.root}</p>
-      {runningSessions.length > 0 && (
-        <div className="sheet-text">
-          These sessions stop first:
-          <ul className="stopping-sessions">
-            {runningSessions.map((label) => (
-              <li key={label}>{label}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {runningSessions.length > 0 && <StoppingSessions sessions={runningSessions} readHold={readHold} />}
       <div className="sheet-actions">
         <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
           Cancel
@@ -474,8 +493,6 @@ export function RemoveProjectSheet({ project, runningSessions, archivedCount, on
     </Sheet>
   );
 }
-
-type ShellHoldReader = (sessionId: string) => Promise<CloseHold | null>;
 
 function useShellHoldReread(sessionId: string, opened: CloseTabReason, readHold: ShellHoldReader | undefined): CloseTabReason {
   const [reread, setReread] = useState(opened);

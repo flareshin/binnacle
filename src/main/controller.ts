@@ -264,7 +264,7 @@ export class AppController {
     const runningSessions = this.#deps.sessions
       .sessionsIn([worktreeId])
       .filter((view) => this.#deps.sessions.isRunning(view.id))
-      .map((view) => view.label);
+      .map((view) => ({ id: view.id, label: view.label }));
     const changed = folder.kind === 'read' ? folder.changed : [];
     const ignored = folder.kind === 'read' ? await readIgnoredEntries(this.#deps.git, location.worktree.path) : NO_IGNORED_ENTRIES;
     if (ignored.kind === 'failed') return { ok: false, error: ignored.error };

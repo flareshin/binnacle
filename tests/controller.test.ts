@@ -233,7 +233,7 @@ test('removing a clean worktree stops its sessions first and drops it from the l
   assert.ok(session.ok);
 
   assert.deepEqual(await controller.addProjectFrom(repo), { ok: false, error: 'Already added', detail: added.project.root, projectId: added.project.id });
-  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'], ignored: null });
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [{ id: session.session.id, label: 'Agent terminal 1' }], ignored: null });
   assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: true });
   assert.equal(killed.length, 1);
   assert.deepEqual(sessions.views(), []);
@@ -325,7 +325,7 @@ test('a dirty worktree keeps its sessions running and the main worktree cannot b
   await controller.createSession(worktree.id, 80, 24);
   writeFileSync(path.join(created.path, 'scratch.txt'), 'x');
 
-  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 1, changedPaths: ['scratch.txt'], runningSessions: ['Agent terminal 1'], ignored: null });
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 1, changedPaths: ['scratch.txt'], runningSessions: [{ id: sessions.views()[0]!.id, label: 'Agent terminal 1' }], ignored: null });
   assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: false, error: 'Commit or discard the 1 changed file first', changedFiles: 1 });
   assert.deepEqual(killed, []);
   assert.equal(sessions.runningCount(), 1);
@@ -347,7 +347,7 @@ test('a worktree whose folder was deleted outside binnacle can be removed: git d
   assert.match(box.fixtureGit(repo, 'worktree', 'list', '--porcelain'), /prunable/);
 
   gitFault.command = 'ignoredFiles';
-  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: ['Agent terminal 1'], ignored: null });
+  assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: true, changedFiles: 0, changedPaths: [], runningSessions: [{ id: sessions.views()[0]!.id, label: 'Agent terminal 1' }], ignored: null });
   assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: true });
   assert.equal(killed.length, 1);
   assert.deepEqual(sessions.views(), []);

@@ -41,23 +41,37 @@ function closeTabReasonText(reason: CloseTabReason): string {
   if (typeof reason === 'string') return `${CLOSE_TAB_WARNING_TEXT[reason]} ${STOPS_IT}`;
   if (reason.kind === 'at_prompt') return 'is at its prompt now. Nothing is running in it.';
   if (reason.kind === 'shell_ended') return 'has ended. Nothing is running in it.';
-  if (reason.kind === 'unknown') return `may be running a command. ${STOPS_IT}`;
-  if (reason.kind === 'running') return runningText(reason.name, reason.background);
-  return backgroundText(reason.name, reason.count, reason.stopped);
+  const hold = shellHoldText(reason);
+  return `${hold.says}. ${hold.closing}`;
 }
 
-function runningText(name: string | null, background: number): string {
-  if (background === 0) return `is running ${commandShown(name)}. ${STOPS_IT}`;
+export function stoppingSessionText(label: string, hold: CloseHold | null): string {
+  return hold === null ? label : `${label} ${shellHoldText(hold).says}`;
+}
+
+interface ShellHoldText {
+  says: string;
+  closing: string;
+}
+
+function shellHoldText(hold: CloseHold): ShellHoldText {
+  if (hold.kind === 'unknown') return { says: 'may be running a command', closing: STOPS_IT };
+  if (hold.kind === 'running') return runningText(hold.name, hold.background);
+  return backgroundText(hold.name, hold.count, hold.stopped);
+}
+
+function runningText(name: string | null, background: number): ShellHoldText {
+  if (background === 0) return { says: `is running ${commandShown(name)}`, closing: STOPS_IT };
   const others = background === 1 ? '1 more command' : `${background} more commands`;
-  return `is running ${commandShown(name)} and has ${others} in the background. Closing the tab stops them.`;
+  return { says: `is running ${commandShown(name)} and has ${others} in the background`, closing: 'Closing the tab stops them.' };
 }
 
-function backgroundText(name: string | null, count: number, stopped: number): string {
-  if (count > 1 && stopped === 0) return `has ${count} commands running in the background. Closing the tab stops them.`;
-  if (count > 1 && stopped === count) return `has ${count} stopped commands in the background. Closing the tab ends them.`;
-  if (count > 1) return `has ${count} commands in the background, ${stopped} of them stopped. Closing the tab ends them.`;
-  if (stopped > 0) return `has ${commandShown(name)} stopped in the background. Closing the tab ends it.`;
-  return `has ${commandShown(name)} running in the background. ${STOPS_IT}`;
+function backgroundText(name: string | null, count: number, stopped: number): ShellHoldText {
+  if (count > 1 && stopped === 0) return { says: `has ${count} commands running in the background`, closing: 'Closing the tab stops them.' };
+  if (count > 1 && stopped === count) return { says: `has ${count} stopped commands in the background`, closing: 'Closing the tab ends them.' };
+  if (count > 1) return { says: `has ${count} commands in the background, ${stopped} of them stopped`, closing: 'Closing the tab ends them.' };
+  if (stopped > 0) return { says: `has ${commandShown(name)} stopped in the background`, closing: 'Closing the tab ends it.' };
+  return { says: `has ${commandShown(name)} running in the background`, closing: STOPS_IT };
 }
 
 function commandShown(name: string | null): string {

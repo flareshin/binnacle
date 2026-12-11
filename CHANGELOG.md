@@ -148,6 +148,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The Remove worktree and Remove project sheets say what each Shell that will stop is doing: `Shell 1 is running sleep`, `Shell 2 has sleep stopped in the background`, `Shell 3 may be running a command`. Before, they listed only the tab's name, so a running command ended with no word about it. Two tabs with the same name in different worktrees of a project are both listed.
 - The Close tab sheet of a Shell keeps its sentence current while it is open: it re-reads the shell every second, so a command that ends, starts or stops changes the text, a shell back at its prompt reads "is at its prompt now. Nothing is running in it.", and a shell that exited reads "has ended. Nothing is running in it." Before, the sheet kept the text from the moment it opened. Reading does not close the tab.
 - A worktree row whose only sessions are open Shell tabs says `1 Shell tab open` (or how many) in its accessible name, in the sidebar and on the rail, not `no session activity`. The row still draws no activity mark for a Shell.
 - The Close tab sheet of a Shell that runs a command also says how many other commands the shell has in the background: "is running sleep and has 1 more command in the background". Before, only the foreground command was named.

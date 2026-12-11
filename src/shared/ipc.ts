@@ -285,8 +285,13 @@ export interface IgnoredFilesSeen {
   token: string;
 }
 
+export interface StoppingSession {
+  id: string;
+  label: string;
+}
+
 export type WorktreeRemovalPlan =
-  | { ok: true; folderGone: boolean; changedFiles: number; changedPaths: string[]; runningSessions: string[]; ignored: IgnoredFilesSeen | null }
+  | { ok: true; folderGone: boolean; changedFiles: number; changedPaths: string[]; runningSessions: StoppingSession[]; ignored: IgnoredFilesSeen | null }
   | { ok: false; error: string };
 
 export type SetWorktreeArchivedResult = { ok: true } | { ok: false; error: string };

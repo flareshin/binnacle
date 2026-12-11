@@ -23,3 +23,18 @@ export function rereadShellHold(readHold: () => Promise<CloseHold | null>, onHol
     stopTicking();
   };
 }
+
+export function readShellHolds(sessionIds: readonly string[], readHold: (sessionId: string) => Promise<CloseHold | null>, onHold: (sessionId: string, hold: CloseHold) => void): () => void {
+  let watching = true;
+  for (const sessionId of sessionIds) {
+    void readHold(sessionId).then(
+      (hold) => {
+        if (watching && hold !== null) onHold(sessionId, hold);
+      },
+      () => undefined,
+    );
+  }
+  return () => {
+    watching = false;
+  };
+}
