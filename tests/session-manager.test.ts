@@ -511,3 +511,37 @@ test('a Shell that ends while its foreground is being read is not held, and a ma
   assert.ok(other.ok);
   assert.equal(await plain.manager.closeHold(other.session.id), null);
 });
+
+test('a new Shell tab takes the lowest number no Shell tab of its worktree holds, so closing tabs does not push the numbers up; an ended Shell still holds its number', async () => {
+  const { lowestFreeNumber } = await import('../src/main/sessionManager.ts');
+  assert.equal(lowestFreeNumber([]), 1);
+  assert.equal(lowestFreeNumber([1, 2]), 3);
+  assert.equal(lowestFreeNumber([2, 3]), 1);
+  assert.equal(lowestFreeNumber([1, 3]), 2);
+  assert.equal(lowestFreeNumber([0, 1]), 2);
+
+  const { manager, ptys, createShell } = shellHarness();
+  const labelOf = (created: ReturnType<typeof createShell>) => (created.ok ? created.session.label : 'refused');
+  const idOf = (created: ReturnType<typeof createShell>) => (created.ok ? created.session.id : '');
+  const first = createShell();
+  const second = createShell();
+  const third = createShell();
+  assert.deepEqual([first, second, third].map(labelOf), ['Shell 1', 'Shell 2', 'Shell 3']);
+  assert.equal(labelOf(createShell('w2')), 'Shell 1');
+
+  ptys[1]!.exit(0);
+  assert.equal(labelOf(createShell()), 'Shell 4');
+
+  const closingFirst = manager.close(idOf(first));
+  ptys[0]!.exit(0);
+  await closingFirst;
+  await manager.close(idOf(second));
+  assert.equal(labelOf(createShell()), 'Shell 1');
+  assert.equal(labelOf(createShell()), 'Shell 2');
+  assert.equal(labelOf(createShell()), 'Shell 5');
+
+  const mixed = shellHarness();
+  const terminal = mixed.manager.create({ worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV, cols: 120, rows: 32 });
+  assert.equal(terminal.ok && terminal.session.label, 'Agent terminal 1');
+  assert.equal(labelOf(mixed.createShell()), 'Shell 1');
+});

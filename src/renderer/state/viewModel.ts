@@ -465,6 +465,37 @@ export function focusFirstKeyed(container: Pick<ParentNode, 'querySelectorAll'> 
   firstKeyedElement(keys, [...(container?.querySelectorAll<HTMLElement>('[data-focus-key]') ?? [])])?.focus();
 }
 
+const ROW_STEPS: Record<string, (current: number, last: number) => number> = {
+  ArrowDown: (current, last) => Math.min(current + 1, last),
+  ArrowUp: (current) => Math.max(current - 1, 0),
+  Home: () => 0,
+  End: (_current, last) => last,
+};
+
+export function rowAfterKey(key: string, current: number, rowCount: number): number | null {
+  const step = ROW_STEPS[key];
+  if (step === undefined || current < 0 || current >= rowCount) return null;
+  return step(current, rowCount - 1);
+}
+
+export interface RowKeyPress {
+  key: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  target: EventTarget | null;
+}
+
+export function moveRowFocus(container: Pick<ParentNode, 'querySelectorAll'> | null, press: RowKeyPress): boolean {
+  if (press.altKey || press.ctrlKey || press.metaKey || press.shiftKey) return false;
+  const rows = [...(container?.querySelectorAll<HTMLElement>('[data-focus-key]') ?? [])];
+  const next = rowAfterKey(press.key, rows.indexOf(press.target as HTMLElement), rows.length);
+  if (next === null) return false;
+  rows[next]!.focus();
+  return true;
+}
+
 export function heldSidebarKey(focused: Pick<Element, 'closest'>): string | null {
   const keyed = focused.closest<HTMLElement>('[data-focus-key]');
   if (keyed !== null) return keyed.dataset.focusKey ?? null;

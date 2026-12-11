@@ -753,7 +753,7 @@ test('in the rail a focus request goes to the requested worktree row, then to wh
   assert.equal(firstKeyedElement([], [addProject]), null);
   const rails = readFileSync(new URL('../src/renderer/components/Rails.tsx', import.meta.url), 'utf8');
   assert.ok(rails.includes('  useLayoutEffect(() => {\n    const keys = railFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    focusFirstKeyed(railRef.current, keys);\n    onFocused();\n'));
-  assert.ok(rails.includes('<aside ref={railRef} className="sidebar-rail" aria-label="Projects" onFocus={onFocus} onBlur={onBlur}>'));
+  assert.ok(rails.includes('<aside ref={railRef} className="sidebar-rail" aria-label="Projects" onFocus={onFocus} onBlur={onBlur} onKeyDown={(event) => moveRowFocus(railRef.current, event) && event.preventDefault()}>'));
 });
 
 test('a focus request for a row its collapsed project does not draw goes to that project\'s toggle, and the request made when the last project leaves goes to the sidebar\'s Add project button', async () => {
@@ -774,7 +774,7 @@ test('a focus request for a row its collapsed project does not draw goes to that
 test('the sidebar finds the focus target by the key its buttons carry, as the rail does, and App asks for it only after a successful archive or unarchive', async () => {
   const sidebar = readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
   assert.ok(sidebar.includes('    const keys = sidebarFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    focusFirstKeyed(sidebarRef.current, keys);\n    onFocused();\n'));
-  assert.ok(sidebar.includes('<aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur}>'));
+  assert.ok(sidebar.includes('<aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur} onKeyDown={(event) => moveRowFocus(sidebarRef.current, event) && event.preventDefault()}>'));
   const drawn = renderArchive({ archivedPaths: ['/repo-old'] });
   assert.match(drawn, /aria-label="Show archived worktrees of binnacle" data-focus-key="archived-toggle:p1"/);
   assert.match(drawn, /aria-description="\/repo-live" data-focus-key="worktree:w3"/);
@@ -858,4 +858,33 @@ test('the session area says when the selected worktree is archived or no longer 
   assert.equal(selectedWorktreeNote([project], 'w3', ['/repos/web-app-old']), 'git no longer lists this worktree. Its sessions keep running; the row goes away once none is running.');
   assert.equal(selectedWorktreeNote([project], 'w9', ['/repos/web-app-feat']), null);
   assert.equal(selectedWorktreeNote([project], null, ['/repos/web-app-feat']), null);
+});
+
+test('the arrow keys, Home and End move focus between the keyed rows of the sidebar without wrapping, and leave a key with a modifier, another key or a control that is not a row alone', async () => {
+  const { moveRowFocus, rowAfterKey } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(rowAfterKey('ArrowDown', 0, 3), 1);
+  assert.equal(rowAfterKey('ArrowDown', 2, 3), 2);
+  assert.equal(rowAfterKey('ArrowUp', 2, 3), 1);
+  assert.equal(rowAfterKey('ArrowUp', 0, 3), 0);
+  assert.equal(rowAfterKey('Home', 2, 3), 0);
+  assert.equal(rowAfterKey('End', 0, 3), 2);
+  assert.equal(rowAfterKey('Enter', 1, 3), null);
+  assert.equal(rowAfterKey('ArrowDown', -1, 3), null);
+  assert.equal(rowAfterKey('ArrowDown', 3, 3), null);
+
+  const focused: string[] = [];
+  const rows = ['add', 'main', 'feat'].map((name) => ({ focus: () => void focused.push(name) }));
+  const container = { querySelectorAll: (selector: string) => (selector === '[data-focus-key]' ? rows : []) } as unknown as ParentNode;
+  const press = (key: string, target: unknown, modifier: Partial<Record<'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey', boolean>> = {}) => moveRowFocus(container, { key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, target: target as EventTarget, ...modifier });
+  assert.equal(press('ArrowDown', rows[0]), true);
+  assert.equal(press('ArrowUp', rows[2]), true);
+  assert.equal(press('End', rows[0]), true);
+  assert.equal(press('Home', rows[2]), true);
+  assert.equal(press('ArrowDown', rows[2]), true);
+  assert.deepEqual(focused, ['main', 'main', 'feat', 'add', 'feat']);
+  assert.equal(press('ArrowDown', { focus: () => {} }), false);
+  assert.equal(press('Enter', rows[0]), false);
+  for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey'] as const) assert.equal(press('ArrowDown', rows[0], { [modifier]: true }), false, modifier);
+  assert.equal(moveRowFocus(null, { key: 'ArrowDown', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, target: rows[0] as unknown as EventTarget }), false);
+  assert.deepEqual(focused, ['main', 'main', 'feat', 'add', 'feat']);
 });

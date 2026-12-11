@@ -110,7 +110,7 @@ export async function openPullRequest(deps: PullRequestDeps, worktreeId: string)
   if (run.exitCode !== 0) {
     const firstLine = hideSecrets(run.stderr.trim().split('\n')[0] ?? '') || `gh exited with ${String(run.exitCode)}`;
     deps.log('pull_request.failed', { worktreeId, branch, detail: firstLine });
-    return { ok: false, error: `gh failed: ${firstLine}. ${GH_LOGIN_HINT}` };
+    return { ok: false, error: `gh failed: ${firstLine.replace(/[.:]$/, '')}. ${GH_LOGIN_HINT}` };
   }
   const url = run.stdout.trim().split('\n').at(-1) ?? '';
   if (!PR_URL.test(url)) return { ok: false, error: 'gh exited 0 but printed no pull request URL; check the repo on GitHub' };

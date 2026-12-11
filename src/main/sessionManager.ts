@@ -528,10 +528,15 @@ export class SessionManager {
   }
 
   #nextLabel(worktreeId: string, kind: SessionKind): string {
+    if (kind === 'shell') return `${KIND_LABELS.shell} ${lowestFreeNumber(this.#shellNumbersIn(worktreeId))}`;
     const key = `${kind}\u0000${worktreeId}`;
     const next = (this.#labelCounters.get(key) ?? 0) + 1;
     this.#labelCounters.set(key, next);
     return `${KIND_LABELS[kind]} ${next}`;
+  }
+
+  #shellNumbersIn(worktreeId: string): number[] {
+    return [...this.#sessions.values()].filter(({ view }) => view.kind === 'shell' && view.worktreeId === worktreeId).map(({ view }) => Number(LABEL_NUMBER.exec(view.label)?.[1] ?? 0));
   }
 
   #keepLabel(worktreeId: string, kind: SessionKind, label: string): string {
@@ -540,6 +545,12 @@ export class SessionManager {
     this.#labelCounters.set(key, Math.max(this.#labelCounters.get(key) ?? 0, number));
     return label;
   }
+}
+
+export function lowestFreeNumber(used: readonly number[]): number {
+  let candidate = 1;
+  while (used.includes(candidate)) candidate++;
+  return candidate;
 }
 
 function isResumable(session: Session): boolean {

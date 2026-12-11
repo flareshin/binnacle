@@ -7,7 +7,7 @@ import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMark
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
 import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
-import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, focusFirstKeyed, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, railFocusKeys, sidebarFocusKey, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
+import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, focusFirstKeyed, moveRowFocus, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, railFocusKeys, sidebarFocusKey, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -40,7 +40,7 @@ export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates,
   }, [focusRequest, projects, archivedPaths, onFocused]);
   const queueText = `Needs your approval in Terminal.app (${queue.length})`;
   return (
-    <aside ref={railRef} className="sidebar-rail" aria-label="Projects" onFocus={onFocus} onBlur={onBlur}>
+    <aside ref={railRef} className="sidebar-rail" aria-label="Projects" onFocus={onFocus} onBlur={onBlur} onKeyDown={(event) => moveRowFocus(railRef.current, event) && event.preventDefault()}>
       <button type="button" className="icon-btn" data-focus-key={sidebarFocusKey({ kind: 'add-project' })} {...tip('Add project')} aria-label="Add project" onClick={onAddProject}>
         +
       </button>

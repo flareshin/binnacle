@@ -26,6 +26,8 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['Show Delivery', '⌥⌘2'],
     ['Show Artifacts', '⌥⌘3'],
     ['Focus Input', '⌘L'],
+    ['Show Previous Tab', '⌃⇧⇥'],
+    ['Show Next Tab', '⌃⇥'],
     ['Previous Worktree', '⌥⌘↑'],
     ['Next Worktree', '⌥⌘↓'],
     ['Next Session Needing You', '⌘J'],
@@ -40,8 +42,8 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['Go to tab: Chat 1 in web-app / main', ''],
   ]);
   assert.deepEqual(entries.at(-1)!.action, { kind: 'session', worktreeId: 'w1', sessionId: 's1' });
-  assert.deepEqual(entries[16]!.action, { kind: 'new-worktree', projectId: 'p1' });
-  assert.deepEqual(entries[18]!.action, { kind: 'worktree', worktreeId: 'w1' });
+  assert.deepEqual(entries[18]!.action, { kind: 'new-worktree', projectId: 'p1' });
+  assert.deepEqual(entries[20]!.action, { kind: 'worktree', worktreeId: 'w1' });
   assert.deepEqual(paletteEntries([{ ...PROJECTS[0]!, problem: 'Not a git repository' }], []).filter((entry) => entry.action.kind === 'new-worktree'), []);
 });
 
@@ -50,7 +52,17 @@ test('no palette entry approves, pushes, merges, removes or closes anything: eve
   for (const entry of entries) assert.doesNotMatch(entry.label, /approve|push|merge|remove|delete|close/i);
   assert.deepEqual([...new Set(entries.map((entry) => entry.action.kind))].sort(), ['add-project', 'archive-worktree', 'menu', 'new-worktree', 'session', 'worktree']);
   const menuCommands = paletteEntries(PROJECTS, SESSIONS).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
-  assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup']);
+  assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup']);
+});
+
+test('Show Next Tab and Show Previous Tab are listed only while the selected worktree shows another tab to go to', () => {
+  const steps = (sessions: typeof SESSIONS, selectedWorktreeId: string | null) => paletteEntries(PROJECTS, sessions, [], undefined, undefined, selectedWorktreeId).flatMap((entry) => (entry.id === 'menu:previous-tab' || entry.id === 'menu:next-tab' ? [entry.label] : []));
+  const twoTabs = [...SESSIONS, { ...SESSIONS[0]!, id: 's9', label: 'Shell 1' }];
+  assert.deepEqual(steps(SESSIONS, 'w1'), []);
+  assert.deepEqual(steps(SESSIONS, 'w2'), []);
+  assert.deepEqual(steps(twoTabs, 'w1'), ['Show Previous Tab', 'Show Next Tab']);
+  assert.deepEqual(steps(twoTabs, 'w2'), []);
+  assert.deepEqual(steps(SESSIONS, null), ['Show Previous Tab', 'Show Next Tab']);
 });
 
 test('Find is listed only while the selected worktree shows a tab, the rule the Edit menu uses', () => {
@@ -61,7 +73,7 @@ test('Find is listed only while the selected worktree shows a tab, the rule the 
 test('while Settings or another overlay is open beneath the palette, it leaves out the commands that would not run there, and lists them again over nothing but itself', async () => {
   const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
   const menuCommandsUnder = (overlays: typeof NO_OVERLAYS) => paletteEntries(PROJECTS, SESSIONS, [], overlays).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
-  const everyCommand = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
+  const everyCommand = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
   const sheetCommands = ['open-preferences', 'open-keel-setup'];
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true }), everyCommand);
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), sheetCommands.filter((command) => command !== 'open-preferences'));

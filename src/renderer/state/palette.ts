@@ -25,11 +25,11 @@ export interface PaletteEntry {
   action: PaletteAction;
 }
 
-const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
+const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
 
 export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[] = NO_ARCHIVED_PATHS, overlays: OpenOverlays = NO_OVERLAYS, notReady: readonly NamedMenuCommand[] = ALL_READY, selectedWorktreeId: string | null = null): PaletteEntry[] {
   const shownTabCount = selectedWorktreeId === null ? null : sessions.filter((session) => session.worktreeId === selectedWorktreeId).length;
-  const commands = PALETTE_COMMANDS.filter((command) => tabCommandRuns(command, overlays, true) && !opensNoSheetNow(command, overlays) && !notReady.includes(command) && (command !== 'find-in-chat' || findEnabled(shownTabCount))).map((command): PaletteEntry => ({ ...textEntry(MENU_ITEMS[command].label), id: `menu:${command}`, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));
+  const commands = PALETTE_COMMANDS.filter((command) => tabCommandRuns(command, overlays, true) && !opensNoSheetNow(command, overlays) && !notReady.includes(command) && (command !== 'find-in-chat' || findEnabled(shownTabCount)) && (!TAB_STEPS.includes(command) || anotherTabToShow(shownTabCount))).map((command): PaletteEntry => ({ ...textEntry(MENU_ITEMS[command].label), id: `menu:${command}`, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));
   if (overlayOpen(overlays, true)) return commands;
   const worktreeNames = worktreeNamesOf(projects);
   const worktreePaths = new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, worktree.path] as const)));
@@ -58,6 +58,11 @@ function selectedWorktreeEntries(projects: readonly ProjectView[], sessions: rea
 }
 
 const ALL_READY: readonly NamedMenuCommand[] = [];
+const TAB_STEPS: readonly NamedMenuCommand[] = ['previous-tab', 'next-tab'];
+
+function anotherTabToShow(shownTabCount: number | null): boolean {
+  return shownTabCount === null || shownTabCount > 1;
+}
 
 export function sheetCommandsNotReady(dataDirsConfirmed: boolean, keelSetupRead: boolean): readonly NamedMenuCommand[] {
   if (!dataDirsConfirmed) return ['open-preferences', 'open-keel-setup'];

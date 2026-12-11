@@ -103,7 +103,7 @@ test('gh is never run for a branch that is not approved, not pushed at the appro
 
 test('a gh failure reports its first line with secrets hidden, and an answer that is not a pull request URL is not shown as one', async () => {
   const failed = world({ gh: { exitCode: 1, stdout: '', stderr: 'a pull request for branch "feat/login" into branch "main" already exists:\nhttps://github.com/owner/web-app/pull/9\n' } });
-  assert.deepEqual(await openPullRequest(failed.deps, 'w2'), { ok: false, error: 'gh failed: a pull request for branch "feat/login" into branch "main" already exists:. gh used its own saved login; run `gh auth status` in a terminal to see which account that is.' });
+  assert.deepEqual(await openPullRequest(failed.deps, 'w2'), { ok: false, error: 'gh failed: a pull request for branch "feat/login" into branch "main" already exists. gh used its own saved login; run `gh auth status` in a terminal to see which account that is.' });
   const odd = world({ gh: { exitCode: 0, stdout: 'done\n', stderr: '' } });
   assert.deepEqual(await openPullRequest(odd.deps, 'w2'), { ok: false, error: 'gh exited 0 but printed no pull request URL; check the repo on GitHub' });
   const leaked = world({ gh: { exitCode: 1, stdout: '', stderr: `failed with Bearer ${FAKE_TOKEN}\n` } });
