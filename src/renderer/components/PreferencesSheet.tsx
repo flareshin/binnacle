@@ -1,4 +1,4 @@
-import { createRef, useId, useImperativeHandle, useState, type FormEvent, type Ref } from 'react';
+import { createRef, useId, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
 import type { BinaryView } from '../../shared/ipc.ts';
 import { THEME_CHOICES, THEME_LABELS } from '../../shared/menu.ts';
@@ -13,7 +13,7 @@ import {
   type PreferencesPatch,
 } from '../../shared/preferences.ts';
 import type { UpdateView } from '../../shared/update.ts';
-import { fontFamilyCommit, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
+import { fontFamilyCommit, savedFontButtonLabel, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
 import { checkNowDisabled, installFailureText, restartWarningText, updateStatusText } from '../state/updateText.ts';
 import { Sheet } from './Sheet.tsx';
 
@@ -206,6 +206,7 @@ function FontFamilyField({ family, onCommit, ref }: { family: string; onCommit: 
   const [shownFamily, setShownFamily] = useState(family);
   const inputId = useId();
   const hintId = useId();
+  const input = useRef<HTMLInputElement>(null);
 
   const showSaved = (saved: string) => {
     setShownFamily(saved);
@@ -224,11 +225,16 @@ function FontFamilyField({ family, onCommit, ref }: { family: string; onCommit: 
     event.preventDefault();
     commit();
   };
+  const showSavedAgain = () => {
+    input.current?.focus();
+    showSaved(family);
+  };
 
   return (
     <form className="field" onSubmit={commitOnEnter}>
       <label htmlFor={inputId}>Terminal font</label>
       <input
+        ref={input}
         id={inputId}
         value={draft}
         spellCheck={false}
@@ -242,6 +248,11 @@ function FontFamilyField({ family, onCommit, ref }: { family: string; onCommit: 
       <span id={hintId} className={rejected ? 'inline-error' : undefined} role={rejected ? 'alert' : undefined}>
         {rejected ? FONT_FAMILY_RULE : 'Applies on Enter or when you leave the field. A font that is not installed falls back to the system monospace font.'}
       </span>
+      {rejected && (
+        <button type="button" className="link-btn" onClick={showSavedAgain}>
+          {savedFontButtonLabel(family)}
+        </button>
+      )}
     </form>
   );
 }

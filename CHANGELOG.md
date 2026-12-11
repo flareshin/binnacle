@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Settings: a Terminal font name the field rejects now comes with a `Use <saved font>` button that puts the saved font back. Before, with every setting at its default, `Reset to defaults` was disabled and the rejected text could only be typed over.
+
 - The diff file list shows a file name with its runs of spaces as they are. Before, two or more spaces in a row were drawn as one.
 
 - The session area of a selected archived worktree says it is archived and that starting a tab unarchives it. Before, only the sidebar row said archived.

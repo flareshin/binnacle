@@ -297,3 +297,10 @@ test('the Terminal font field keeps its input, and so keyboard focus, when the s
   assert.ok(sheet.includes('  const [shownFamily, setShownFamily] = useState(family);\n'));
   assert.ok(sheet.includes('  const showSaved = (saved: string) => {\n    setShownFamily(saved);\n    setDraft(saved);\n    setRejected(false);\n  };\n  if (shownFamily !== family) showSaved(family);\n  useImperativeHandle(ref, () => ({ showSaved }));\n'));
 });
+
+test('a rejected font name comes with a button that puts the saved font back in the field and keeps keyboard focus there, since the button then goes away', () => {
+  const sheet = readFileSync(new URL('../src/renderer/components/PreferencesSheet.tsx', import.meta.url), 'utf8');
+  assert.ok(sheet.includes('  const showSavedAgain = () => {\n    input.current?.focus();\n    showSaved(family);\n  };\n'));
+  assert.ok(sheet.includes('      {rejected && (\n        <button type="button" className="link-btn" onClick={showSavedAgain}>\n          {savedFontButtonLabel(family)}\n        </button>\n      )}\n'));
+  assert.ok(sheet.includes('      <input\n        ref={input}\n'));
+});

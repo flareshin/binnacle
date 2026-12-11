@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { MENU_COMMANDS } from '../src/shared/menu.ts';
-import { fontFamilyCommit, preferencesSheetOpen, selectPatch, sheetRequestedBy } from '../src/renderer/state/preferencesSheet.ts';
+import { fontFamilyCommit, preferencesSheetOpen, savedFontButtonLabel, selectPatch, sheetRequestedBy } from '../src/renderer/state/preferencesSheet.ts';
 import { applyTerminalAppearance, terminalAppearance } from '../src/renderer/terminal/appearance.ts';
 
 test('only the two sheet commands ask for a sheet, each for its own', () => {
@@ -83,4 +83,8 @@ test('the stored preferences reach every terminal view and the size measured for
   const area = rendererSource('components/SessionArea.tsx');
   assert.match(area, /<TerminalView [^\n]* preferences=\{props\.preferences\} /);
   assert.ok(area.includes('measureTerminalSize(measureRef.current, terminalAppearance(props.preferences))'));
+});
+
+test('the button under a rejected font name names the saved font it puts back', () => {
+  assert.equal(savedFontButtonLabel('SF Mono'), 'Use SF Mono');
 });

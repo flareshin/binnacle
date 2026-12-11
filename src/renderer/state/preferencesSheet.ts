@@ -34,3 +34,7 @@ export function fontFamilyCommit(draft: string, current: string): FontFamilyComm
   if (!isTerminalFontFamily(entered)) return { kind: 'rejected' };
   return entered === current ? { kind: 'unchanged' } : { kind: 'save', family: entered };
 }
+
+export function savedFontButtonLabel(savedFamily: string): string {
+  return `Use ${savedFamily}`;
+}
