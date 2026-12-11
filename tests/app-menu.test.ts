@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenuTemplate, type FinderPlace } from '../src/main/appMenu.ts';
+import { appMenuTemplate, ShownTabCount, tabShortcutEnabled, type FinderPlace } from '../src/main/appMenu.ts';
 import type { ZoomStep } from '../src/main/windowZoom.ts';
 import { MENU_COMMANDS, tabIndexOf, type MenuCommand, type ThemeChoice } from '../src/shared/menu.ts';
 
@@ -252,4 +252,41 @@ test('zoom acts on the main window only, never on the focused window, and the Ab
   assert.match(MAIN_SOURCE, /zoom: \(step\) => zoomMainWindow\(currentWindow\(\), step, log\)/);
   assert.doesNotMatch(MAIN_SOURCE, /getFocusedWindow|getFocusedWebContents/);
   assert.match(MAIN_SOURCE, /app\.setAboutPanelOptions\(aboutPanelOptions\(app\.getName\(\), app\.getVersion\(\), readPackageJson\(log\)\)\);/);
+});
+
+test('Select Tab enables only the numbers that have a tab, and every number while main does not know which worktree is shown', () => {
+  const noop = () => undefined;
+  const actions = { send: noop, setTheme: noop, showInFinder: noop, checkForUpdates: noop, reportProblem: noop, zoom: noop };
+  const enabledTabs = (shownTabCount?: number | null) =>
+    flatten(shownTabCount === undefined ? appMenuTemplate(actions, 'system') : appMenuTemplate(actions, 'system', shownTabCount))
+      .filter((item) => /^Tab \d$/.test(String(item.label)) && item.enabled !== false)
+      .map((item) => item.label);
+  assert.deepEqual(enabledTabs(2), ['Tab 1', 'Tab 2']);
+  assert.deepEqual(enabledTabs(0), []);
+  assert.deepEqual(enabledTabs(12).length, 9);
+  assert.deepEqual(enabledTabs(null).length, 9);
+  assert.deepEqual(enabledTabs().length, 9);
+  assert.equal(tabShortcutEnabled(3, 3), true);
+  assert.equal(tabShortcutEnabled(4, 3), false);
+  assert.equal(tabShortcutEnabled(9, null), true);
+});
+
+test('the shown tab count asks for a new menu only when the count changes, and main feeds it from the controller on selection, session state and app changes', () => {
+  let menus = 0;
+  const shown = new ShownTabCount(() => void menus++);
+  assert.equal(shown.count, null);
+  shown.show(null);
+  assert.equal(menus, 0);
+  shown.show(2);
+  assert.deepEqual([shown.count, menus], [2, 1]);
+  shown.show(2);
+  assert.equal(menus, 1);
+  shown.show(null);
+  assert.deepEqual([shown.count, menus], [null, 2]);
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.ok(main.includes('  const shownTabs = new ShownTabCount(install);\n  install();\n  return { applyTheme, showTabCount: (count) => shownTabs.show(count) };\n'));
+  assert.ok(main.includes('      theme,\n      shownTabs.count,\n    );'));
+  assert.ok(main.includes('  const showCurrentTabCount = () => showTabCount(controller.shownTabCount());\n'));
+  assert.ok(main.includes('        refreshDockBadge();\n        showCurrentTabCount();\n        if (state.phase ==='));
+  assert.ok(main.includes('    shownWorktreeChanged: showCurrentTabCount,\n'));
 });

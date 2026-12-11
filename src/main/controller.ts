@@ -87,6 +87,7 @@ export interface ControllerDeps {
   keelSetup: Pick<KeelSetup, 'check' | 'checkUpdate' | 'absence' | 'registry' | 'view' | 'dismiss' | 'install' | 'update' | 'copyCommands'>;
   log: (event: string, fields?: Record<string, unknown>) => void;
   notifyChanged: () => void;
+  shownWorktreeChanged?: () => void;
   now: () => Date;
   askOwner: AskOwner;
   savedSessions: SavedSessions | null;
@@ -99,6 +100,7 @@ const NO_IGNORED_ENTRIES: IgnoredEntries = { kind: 'read', entries: [], cut: fal
 export class AppController {
   readonly #deps: ControllerDeps;
   #ownerDialogOpen = false;
+  #shownWorktreeId: string | null = null;
   #projectListRead = false;
   #projectsRereadAt: number | null = null;
 
@@ -513,11 +515,24 @@ export class AppController {
   }
 
   setSelection(worktreeId: string, sessionId: string | null): boolean {
-    if (this.#deps.sessions.isQuitting()) return false;
+    if (this.#deps.sessions.isQuitting()) return this.#showWorktree(null);
     const selection = selectionToStore(worktreeId, sessionId, this.#knownWorktrees(), this.#deps.sessions.views());
-    if (selection === null) return false;
+    if (selection === null) return this.#showWorktree(null);
     this.#deps.appState.setSelection(selection);
-    return true;
+    return this.#showWorktree(worktreeId);
+  }
+
+  #showWorktree(worktreeId: string | null): boolean {
+    this.#shownWorktreeId = worktreeId;
+    this.#deps.shownWorktreeChanged?.();
+    return worktreeId !== null;
+  }
+
+  shownTabCount(): number | null {
+    const worktreeId = this.#shownWorktreeId;
+    if (worktreeId === null) return null;
+    if (!this.#deps.projects.locate(worktreeId)) return null;
+    return this.#deps.sessions.sessionsIn([worktreeId]).length;
   }
 
   setProjectCollapsed(projectId: string, collapsed: boolean): boolean {

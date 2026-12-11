@@ -81,6 +81,7 @@ function controllerFor(
   const macOsOpen = { exitCode: 0 as number | null };
   const appliedThemes: ThemeChoice[] = [];
   const changeNotices = { count: 0 };
+  const shownWorktreeChanges = { count: 0 };
   const clock = { now: new Date('2026-12-07T00:00:00Z') };
   const box = gitSandbox();
   const gitFault: { command: GitCommandName | null } = { command: null };
@@ -174,6 +175,7 @@ function controllerFor(
     keelSetup,
     log: () => {},
     notifyChanged: () => void changeNotices.count++,
+    shownWorktreeChanged: () => void shownWorktreeChanges.count++,
     now: () => clock.now,
     askOwner: (options) => {
       dialog.shown.push(options);
@@ -199,7 +201,7 @@ function controllerFor(
     },
     applyTheme: (choice) => void appliedThemes.push(choice),
   });
-  return { box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, clock, ptys, foreground };
+  return { box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, shownWorktreeChanges, clock, ptys, foreground };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -1611,21 +1613,28 @@ test('saved preferences persist, apply the theme and tell the renderer; a change
 });
 
 test('a selection is stored by worktree path and comes back in the snapshot, and none is taken once quitting has begun', async (t) => {
-  const { box, controller, sessions, appState } = controllerFor(t);
+  const { box, controller, sessions, appState, shownWorktreeChanges } = controllerFor(t);
   const repo = box.initRepo('web-app');
   const added = await controller.addProjectFrom(repo);
   assert.ok(added.ok);
   const worktree = added.project.worktrees[0]!;
   const started = await controller.createSession(worktree.id, 80, 24);
   assert.ok(started.ok);
+  assert.equal(controller.shownTabCount(), null, 'before any selection main does not know which worktree is shown');
   assert.equal(controller.setSelection(worktree.id, started.session.id), true);
+  assert.equal(controller.shownTabCount(), 1);
   assert.deepEqual(appState.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
   assert.equal(sessionIsOnScreen(started.session.id, appState.state().selection?.sessionId ?? null, true), true);
   assert.deepEqual(controller.snapshot().lastSelection, { kind: 'restored', worktreeId: worktree.id, sessionId: started.session.id });
   assert.equal(controller.setSelection('w999', null), false);
+  assert.equal(controller.shownTabCount(), null, 'a refused selection leaves the shown worktree unknown');
+  assert.equal(shownWorktreeChanges.count, 2, 'each selection, taken or refused, says the shown worktree changed');
+  assert.equal(controller.setSelection(worktree.id, started.session.id), true);
+  assert.equal(controller.shownTabCount(), 1);
 
   await sessions.closeAll();
   assert.equal(controller.setSelection(worktree.id, null), false);
+  assert.equal(controller.shownTabCount(), null);
   assert.deepEqual(appState.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
   appState.flush();
   const reloaded = new AppStateStore(path.dirname(appState.file));
@@ -1711,4 +1720,14 @@ test('a past chat opens only if the fresh listing of that worktree names it; an 
   assert.ok(offAdded.ok);
   assert.deepEqual(await off.controller.pastChats(offAdded.project.worktrees[0]!.id), { kind: 'off' });
   assert.deepEqual(await off.controller.openPastChat(offAdded.project.worktrees[0]!.id, elsewhere), { ok: false, error: PAST_CHAT_NOT_LISTED_ERROR });
+});
+
+test('the shown tab count is unknown once the shown worktree is no longer in a project', async (t) => {
+  const { box, controller } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  assert.equal(controller.setSelection(added.project.worktrees[0]!.id, null), true);
+  assert.equal(controller.shownTabCount(), 0);
+  await controller.removeProject(added.project.id);
+  assert.equal(controller.shownTabCount(), null);
 });

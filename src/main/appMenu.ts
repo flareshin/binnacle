@@ -29,7 +29,30 @@ const ZOOM_ITEMS: ReadonlyArray<{ step: ZoomStep; label: string; accelerator: st
   { step: 'out', label: 'Zoom Out', accelerator: 'CmdOrCtrl+-' },
 ];
 
-export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): MenuItemConstructorOptions[] {
+export function tabShortcutEnabled(tabNumber: number, shownTabCount: number | null): boolean {
+  return shownTabCount === null || tabNumber <= shownTabCount;
+}
+
+export class ShownTabCount {
+  #count: number | null = null;
+  readonly #changed: () => void;
+
+  constructor(changed: () => void) {
+    this.#changed = changed;
+  }
+
+  get count(): number | null {
+    return this.#count;
+  }
+
+  show(count: number | null): void {
+    if (count === this.#count) return;
+    this.#count = count;
+    this.#changed();
+  }
+}
+
+export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice, shownTabCount: number | null = null): MenuItemConstructorOptions[] {
   const command = (name: NamedMenuCommand): MenuItemConstructorOptions => {
     const { label, accelerator } = MENU_ITEMS[name];
     return { label, ...(accelerator === null ? {} : { accelerator }), click: () => actions.send(name) };
@@ -123,6 +146,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice): Me
           submenu: Array.from({ length: TAB_SHORTCUT_COUNT }, (_, index): MenuItemConstructorOptions => ({
             label: `Tab ${index + 1}`,
             accelerator: `CmdOrCtrl+${index + 1}`,
+            enabled: tabShortcutEnabled(index + 1, shownTabCount),
             click: () => actions.send(`select-tab-${index + 1}` as MenuCommand),
           })),
         },
