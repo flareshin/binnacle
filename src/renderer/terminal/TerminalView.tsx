@@ -1,4 +1,5 @@
 import type { ISearchResultChangeEvent, SearchAddon } from '@xterm/addon-search';
+import type { IBufferRange } from '@xterm/xterm';
 import type { Terminal } from '@xterm/xterm';
 import { useEffect, useRef, useState } from 'react';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
@@ -9,7 +10,7 @@ import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
 import { applyTerminalAppearance, terminalAppearance } from './appearance.ts';
 import { openTerminal } from './openTerminal.ts';
-import { searchTerminal, stepTerminalSearch, terminalHitText, type FindStep } from './terminalFind.ts';
+import { matchAfterResults, searchTerminal, stepFromLastMatch, terminalHitText, type FindStep } from './terminalFind.ts';
 import { TerminalFindBar } from './TerminalFindBar.tsx';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
 
@@ -35,6 +36,7 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
   const searchRef = useRef<SearchAddon | null>(null);
+  const lastMatchRef = useRef<IBufferRange | undefined>(undefined);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findResults, setFindResults] = useState<ISearchResultChangeEvent | null>(null);
@@ -47,7 +49,10 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
     if (!host) return;
     const darkScheme = window.matchMedia(DARK_SCHEME_QUERY);
     const { terminal, fit, search } = openTerminal(host, appearanceAtOpen.current, terminalTheme(darkScheme.matches));
-    const results = search.onDidChangeResults(setFindResults);
+    const results = search.onDidChangeResults((changed) => {
+      setFindResults(changed);
+      lastMatchRef.current = matchAfterResults(terminal, lastMatchRef.current);
+    });
     const wiring = new FitThenAttach({
       resize: (cols, rows) => api.resize(sessionId, cols, rows),
       attach: () => router.attach(sessionId, (data) => terminal.write(data)),
@@ -102,9 +107,13 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
 
   useFocusOnSignal(focusSignal, visible, () => terminalRef.current?.focus());
   const prefersDark = () => window.matchMedia(DARK_SCHEME_QUERY).matches;
+  const rememberMatch = () => {
+    lastMatchRef.current = terminalRef.current?.getSelectionPosition();
+  };
   const openFind = () => {
     setFindOpen(true);
     if (searchRef.current) searchTerminal(searchRef.current, findQuery, prefersDark());
+    rememberMatch();
   };
   useFocusOnSignal(findSignal, visible, openFind);
 
@@ -112,13 +121,16 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
     setFindQuery(query);
     if (query === '') setFindResults(null);
     if (searchRef.current) searchTerminal(searchRef.current, query, prefersDark());
+    rememberMatch();
   };
   const stepFind = (step: FindStep) => {
-    if (searchRef.current) stepTerminalSearch(searchRef.current, findQuery, step, prefersDark());
+    if (!searchRef.current || !terminalRef.current) return;
+    lastMatchRef.current = stepFromLastMatch(searchRef.current, terminalRef.current, lastMatchRef.current, findQuery, step, prefersDark());
   };
   const closeFind = () => {
     setFindOpen(false);
     searchRef.current?.clearDecorations();
+    lastMatchRef.current = undefined;
     setFindResults(null);
     terminalRef.current?.focus();
   };

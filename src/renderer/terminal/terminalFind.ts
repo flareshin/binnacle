@@ -1,4 +1,5 @@
 import type { ISearchOptions, ISearchResultChangeEvent } from '@xterm/addon-search';
+import type { IBufferRange } from '@xterm/xterm';
 export const TERMINAL_FIND_LIMIT = 1000;
 const NO_ACTIVE_MATCH = -1;
 
@@ -35,6 +36,29 @@ export function stepTerminalSearch(search: TerminalSearch, query: string, step: 
   if (query === '') return;
   if (step === 1) search.findNext(query, findOptions(prefersDark, false));
   else search.findPrevious(query, findOptions(prefersDark, false));
+}
+
+export interface MatchSelection {
+  readonly cols: number;
+  hasSelection(): boolean;
+  getSelectionPosition(): IBufferRange | undefined;
+  select(column: number, row: number, length: number): void;
+}
+
+export function stepFromLastMatch(search: TerminalSearch, terminal: MatchSelection, lastMatch: IBufferRange | undefined, query: string, step: FindStep, prefersDark: boolean): IBufferRange | undefined {
+  reselectLastMatch(terminal, lastMatch);
+  stepTerminalSearch(search, query, step, prefersDark);
+  return terminal.getSelectionPosition();
+}
+
+export function matchAfterResults(terminal: MatchSelection, lastMatch: IBufferRange | undefined): IBufferRange | undefined {
+  return terminal.getSelectionPosition() ?? lastMatch;
+}
+
+function reselectLastMatch(terminal: MatchSelection, lastMatch: IBufferRange | undefined): void {
+  if (lastMatch === undefined || terminal.hasSelection()) return;
+  const { start, end } = lastMatch;
+  terminal.select(start.x, start.y, (end.y - start.y) * terminal.cols + end.x - start.x);
 }
 
 export function terminalHitText(query: string, results: ISearchResultChangeEvent | null): string {

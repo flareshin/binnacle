@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ISearchOptions } from '@xterm/addon-search';
 import { MENU_ITEMS } from '../src/shared/menu.ts';
 import { terminalOptions } from '../src/renderer/terminal/theme.ts';
-import { findOptions, searchTerminal, stepTerminalSearch, TERMINAL_FIND_LIMIT, terminalHitText, type TerminalSearch } from '../src/renderer/terminal/terminalFind.ts';
+import { findOptions, matchAfterResults, searchTerminal, stepFromLastMatch, stepTerminalSearch, TERMINAL_FIND_LIMIT, terminalHitText, type MatchSelection, type TerminalSearch } from '../src/renderer/terminal/terminalFind.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { TerminalFindBar } = await importTsx<{ TerminalFindBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/terminal/TerminalFindBar.tsx');
@@ -36,6 +36,51 @@ test('next and previous step through the matches, and an empty query steps nowhe
   stepTerminalSearch(search, 'error', -1, false);
   stepTerminalSearch(search, '', 1, false);
   assert.deepEqual(calls, [['next', 'error', findOptions(false, false)], ['previous', 'error', findOptions(false, false)]]);
+});
+
+function terminalWithSelection(selected: { start: { x: number; y: number }; end: { x: number; y: number } } | undefined) {
+  const selects: Array<[number, number, number]> = [];
+  let current = selected;
+  const terminal: MatchSelection = {
+    cols: 80,
+    hasSelection: () => current !== undefined,
+    getSelectionPosition: () => current,
+    select: (column, row, length) => {
+      selects.push([column, row, length]);
+      current = { start: { x: column, y: row }, end: { x: column + length, y: row } };
+    },
+  };
+  return { terminal, selects };
+}
+
+test('a step after a click cleared the selection starts from the match found last, on one line or across a wrapped line, and a selection the user made is left alone', () => {
+  const lastMatch = { start: { x: 5, y: 12 }, end: { x: 9, y: 12 } };
+  const cleared = terminalWithSelection(undefined);
+  const stepped = recordingSearch();
+  assert.deepEqual(stepFromLastMatch(stepped.search, cleared.terminal, lastMatch, 'zeta', 1, true), { start: { x: 5, y: 12 }, end: { x: 9, y: 12 } });
+  assert.deepEqual(cleared.selects, [[5, 12, 4]]);
+  assert.deepEqual(stepped.calls, [['next', 'zeta', findOptions(true, false)]]);
+
+  const wrapped = terminalWithSelection(undefined);
+  stepFromLastMatch(recordingSearch().search, wrapped.terminal, { start: { x: 78, y: 3 }, end: { x: 2, y: 4 } }, 'zeta', -1, true);
+  assert.deepEqual(wrapped.selects, [[78, 3, 4]]);
+
+  const own = { start: { x: 0, y: 40 }, end: { x: 6, y: 40 } };
+  const selected = terminalWithSelection(own);
+  assert.deepEqual(stepFromLastMatch(recordingSearch().search, selected.terminal, lastMatch, 'zeta', 1, true), own);
+  assert.deepEqual(selected.selects, []);
+
+  const first = terminalWithSelection(undefined);
+  assert.equal(stepFromLastMatch(recordingSearch().search, first.terminal, undefined, 'zeta', 1, true), undefined);
+  assert.deepEqual(first.selects, []);
+});
+
+test('when the addon searches again by itself the remembered match becomes the one it selected, and a search that leaves no selection keeps the remembered one', () => {
+  const lastMatch = { start: { x: 5, y: 12 }, end: { x: 9, y: 12 } };
+  const newest = { start: { x: 0, y: 30 }, end: { x: 4, y: 30 } };
+  assert.deepEqual(matchAfterResults(terminalWithSelection(newest).terminal, lastMatch), newest);
+  assert.deepEqual(matchAfterResults(terminalWithSelection(undefined).terminal, lastMatch), lastMatch);
+  assert.equal(matchAfterResults(terminalWithSelection(undefined).terminal, undefined), undefined);
 });
 
 test('match colours are plain #RRGGBB, as the addon requires, in both schemes, and the active match differs from the others', () => {
@@ -72,9 +117,12 @@ test('the terminal find bar looks like the chat one, named for the terminal, wit
 test('the find command opens the bar on the visible terminal and searches the kept text again, and closing it clears the highlights and the count and gives focus back to the terminal', () => {
   assert.deepEqual(MENU_ITEMS['find-in-chat'], { label: 'Find…', accelerator: 'CmdOrCtrl+F' });
   const view = source('src/renderer/terminal/TerminalView.tsx');
-  assert.match(view, /const openFind = \(\) => \{\n\s+setFindOpen\(true\);\n\s+if \(searchRef\.current\) searchTerminal\(searchRef\.current, findQuery, prefersDark\(\)\);\n\s+\};\n\s+useFocusOnSignal\(findSignal, visible, openFind\);/);
-  assert.match(view, /const closeFind = \(\) => \{\n\s+setFindOpen\(false\);\n\s+searchRef\.current\?\.clearDecorations\(\);\n\s+setFindResults\(null\);\n\s+terminalRef\.current\?\.focus\(\);\n\s+\};/);
-  assert.match(view, /const results = search\.onDidChangeResults\(setFindResults\);/);
+  assert.match(view, /const openFind = \(\) => \{\n\s+setFindOpen\(true\);\n\s+if \(searchRef\.current\) searchTerminal\(searchRef\.current, findQuery, prefersDark\(\)\);\n\s+rememberMatch\(\);\n\s+\};\n\s+useFocusOnSignal\(findSignal, visible, openFind\);/);
+  assert.ok(view.includes("  const rememberMatch = () => {\n    lastMatchRef.current = terminalRef.current?.getSelectionPosition();\n  };"));
+  assert.ok(view.includes("    if (searchRef.current) searchTerminal(searchRef.current, query, prefersDark());\n    rememberMatch();\n  };"));
+  assert.ok(view.includes("    if (!searchRef.current || !terminalRef.current) return;\n    lastMatchRef.current = stepFromLastMatch(searchRef.current, terminalRef.current, lastMatchRef.current, findQuery, step, prefersDark());"));
+  assert.match(view, /const closeFind = \(\) => \{\n\s+setFindOpen\(false\);\n\s+searchRef\.current\?\.clearDecorations\(\);\n\s+lastMatchRef\.current = undefined;\n\s+setFindResults\(null\);\n\s+terminalRef\.current\?\.focus\(\);\n\s+\};/);
+  assert.ok(view.includes("    const results = search.onDidChangeResults((changed) => {\n      setFindResults(changed);\n      lastMatchRef.current = matchAfterResults(terminal, lastMatchRef.current);\n    });"));
   assert.match(view, /results\.dispose\(\);/);
   assert.match(source('src/renderer/components/SessionArea.tsx'), /<TerminalView [^\n]*findSignal=\{props\.findSignal\}/);
 });

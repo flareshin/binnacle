@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Terminal find: Next and Previous go on from the match found last after a click in the terminal. Before, a click cleared the terminal's selection, so Next went back to the first match and Previous to the last.
+
 - Sidebar: a worktree that holds a tab shows its `↓` Archive button disabled, with a tooltip that says `Close this worktree's tabs before archiving it`. Before, the button was left out with nothing to say why.
 
 - Remove worktree: the names in the sheet are in the name order the diff file list uses within a group, `a2` before `a10`; when the git-ignored list changed, an entry that was not in the list before has `new` after its name; a worktree with uncommitted files reads `Commit or discard the N uncommitted files first.`. Before, names were in byte order (`a10` before `a2`), the changed list did not say what was new, and untracked files were called changed files, with no full stop.
