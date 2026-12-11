@@ -141,10 +141,14 @@ test('a session refused over unconfirmed plugin directories says to confirm the 
   assert.equal(settingsNextStepText({ kind: 'forbidden_env', file: '/wt/.claude/settings.local.json', variable: 'NODE_OPTIONS' }), 'No Retry and no automatic restart. After fixing the file, open a new session.');
 });
 
-test('an open shell tab is live, draws an open circle on its tab and gives its worktree no activity mark', async () => {
+test('an open shell tab is live, draws an open circle on its tab and gives its worktree no activity mark; the row says how many Shell tabs are open', async () => {
   const { isLiveSession } = await import('../src/renderer/state/viewModel.ts');
   const open = { phase: 'open' } as const;
   assert.equal(isLiveSession(open), true);
   assert.deepEqual(sessionTabMark(open), { mark: '○', label: 'open' });
-  assert.deepEqual(worktreeActivityMark([open]), { mark: '', label: 'no session activity' });
+  assert.deepEqual(worktreeActivityMark([open]), { mark: '', label: '1 Shell tab open' });
+  assert.deepEqual(worktreeActivityMark([open, { phase: 'ended', exitCode: 0 }, open]), { mark: '', label: '2 Shell tabs open' });
+  assert.deepEqual(worktreeActivityMark([{ phase: 'ended', exitCode: 0 }]), { mark: '', label: 'no session activity' });
+  assert.deepEqual(worktreeActivityMark([]), { mark: '', label: 'no session activity' });
+  assert.deepEqual(worktreeActivityMark([open, { phase: 'working' }]).label, 'working');
 });

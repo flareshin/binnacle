@@ -27,14 +27,19 @@ export const GATE_BADGE_CODES: Record<GateBadge, string> = {
 export type ActivityMark = { mark: typeof WAITING_MARK; label: 'waiting for your input' }
   | { mark: typeof FAILED_MARK; label: 'a session failed' | 'a session was refused at start' }
   | { mark: typeof WORKING_MARK; label: 'working' }
-  | { mark: ''; label: 'no session activity' };
+  | { mark: ''; label: string };
 
 export function worktreeActivityMark(states: readonly SessionState[]): ActivityMark {
   if (states.some((state) => state.phase === 'waiting')) return { mark: WAITING_MARK, label: 'waiting for your input' };
   if (states.some((state) => state.phase === 'error' || state.phase === 'stopped')) return { mark: FAILED_MARK, label: 'a session failed' };
   if (states.some((state) => state.phase === 'refused')) return { mark: FAILED_MARK, label: 'a session was refused at start' };
   if (states.some((state) => state.phase === 'working' || state.phase === 'starting')) return { mark: WORKING_MARK, label: 'working' };
-  return { mark: '', label: 'no session activity' };
+  return { mark: '', label: quietWorktreeLabel(states.filter((state) => state.phase === 'open').length) };
+}
+
+function quietWorktreeLabel(openShells: number): string {
+  if (openShells === 0) return 'no session activity';
+  return openShells === 1 ? '1 Shell tab open' : `${openShells} Shell tabs open`;
 }
 
 export function latestChatAuth(sessions: readonly SessionView[]): ChatAuth | null {

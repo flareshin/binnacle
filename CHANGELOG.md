@@ -148,6 +148,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A worktree row whose only sessions are open Shell tabs says `1 Shell tab open` (or how many) in its accessible name, in the sidebar and on the rail, not `no session activity`. The row still draws no activity mark for a Shell.
 - The Close tab sheet of a Shell that runs a command also says how many other commands the shell has in the background: "is running sleep and has 1 more command in the background". Before, only the foreground command was named.
 - The Close tab sheet of a Shell says when a background job is stopped (after `Ctrl+Z` or `kill -STOP`): "has sleep stopped in the background", or how many of several are stopped. Before, a stopped job was described as running.
 - `⌘1` to `⌘9` (Select Tab) do nothing while a sheet, Settings or the command palette is open, as Show Next Tab and Show Previous Tab already did. Before, the tab changed behind the open sheet (a Close tab sheet kept naming the tab it was opened for), and Escape then left focus on a sidebar row.
