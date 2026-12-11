@@ -284,7 +284,7 @@ Surfaces drawn by the main process, not the renderer:
   - `⌃⇥` and `⇧⌘]` Show Next Tab; `⌃⇧⇥` and `⇧⌘[` Show Previous Tab; both wrap at the ends of the selected worktree's tabs;
   - `⌘W` Close Tab (asks first while the session works or waits for an answer, or while a Shell runs a command; closes the side panel instead while it is drawn over the session area, see §4);
   - `⌘T` New Agent Terminal; `⇧⌘T` New Chat; `⌥⌘T` New Shell; the session they start takes keyboard focus, as does one started from the tab bar's `+` menu or the empty session area;
-  - `⌘F` Find… (the chat find bar on a chat tab, the terminal find bar on a terminal tab); `⇧⌘P` Command Palette…;
+  - `⌘F` Find… (the chat find bar on a chat tab, the terminal find bar on a terminal tab; disabled while the shown worktree has no tab); `⇧⌘P` Command Palette…;
   - `⌘L` Focus Input;
   - `⇧⌘D` Toggle Diff;
   - `⇧⌘G` Toggle Side Panel;

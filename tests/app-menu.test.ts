@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenuTemplate, ShownTabCount, tabShortcutEnabled, type FinderPlace } from '../src/main/appMenu.ts';
+import { appMenuTemplate, findEnabled, ShownTabCount, tabShortcutEnabled, type FinderPlace } from '../src/main/appMenu.ts';
 import type { ZoomStep } from '../src/main/windowZoom.ts';
 import { MENU_COMMANDS, tabIndexOf, type MenuCommand, type ThemeChoice } from '../src/shared/menu.ts';
 
@@ -269,6 +269,19 @@ test('Select Tab enables only the numbers that have a tab, and every number whil
   assert.equal(tabShortcutEnabled(3, 3), true);
   assert.equal(tabShortcutEnabled(4, 3), false);
   assert.equal(tabShortcutEnabled(9, null), true);
+});
+
+test('Find is disabled while the shown worktree has no tab to search, and enabled with a tab or while main does not know which worktree is shown', () => {
+  const noop = () => undefined;
+  const actions = { send: noop, setTheme: noop, showInFinder: noop, checkForUpdates: noop, reportProblem: noop, zoom: noop };
+  const find = (shownTabCount: number | null) => flatten(appMenuTemplate(actions, 'system', shownTabCount)).find((item) => item.label === 'Find…');
+  assert.equal(find(0)?.enabled, false);
+  assert.equal(find(1)?.enabled, true);
+  assert.equal(find(null)?.enabled, true);
+  assert.equal(find(1)?.accelerator, 'CmdOrCtrl+F');
+  assert.deepEqual([findEnabled(0), findEnabled(3), findEnabled(null)], [false, true, true]);
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.ok(css.includes(".session-tab > button[role='tab'] {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 0 5px 0 9px;"), 'the 2px inset focus ring needs room beside the last glyph');
 });
 
 test('the shown tab count asks for a new menu only when the count changes, and main feeds it from the controller on selection, session state and app changes', () => {

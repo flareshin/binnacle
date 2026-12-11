@@ -33,6 +33,10 @@ export function tabShortcutEnabled(tabNumber: number, shownTabCount: number | nu
   return shownTabCount === null || tabNumber <= shownTabCount;
 }
 
+export function findEnabled(shownTabCount: number | null): boolean {
+  return shownTabCount !== 0;
+}
+
 export class ShownTabCount {
   #count: number | null = null;
   readonly #changed: () => void;
@@ -102,7 +106,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice, sho
     },
     {
       label: 'Edit',
-      submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' }, command('find-in-chat')],
+      submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' }, { ...command('find-in-chat'), enabled: findEnabled(shownTabCount) }],
     },
     {
       label: 'View',

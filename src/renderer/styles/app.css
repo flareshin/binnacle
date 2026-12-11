@@ -1153,7 +1153,7 @@ dialog.sheet .ignored-files .inline-error {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 2px 0 9px;
+  padding: 0 5px 0 9px;
   border-radius: 5px 0 0 5px;
 }
 

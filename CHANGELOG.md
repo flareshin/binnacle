@@ -148,6 +148,9 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Menu: Edit > Find… is disabled while the shown worktree has no tab. Before, it was enabled and did nothing.
+- Tabs: the keyboard focus ring of a tab no longer touches the last letter of its label.
+
 - Tooltips: a control reached by Tab or Shift+Tab going round the end of the window shows its tooltip. Before, that one step showed none, because the window loses and regains focus on the way round.
 
 - Terminal find: Next and Previous go on from the match found last after a click in the terminal. Before, a click cleared the terminal's selection, so Next went back to the first match and Previous to the last.
