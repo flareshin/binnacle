@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { accessSync, existsSync, readFileSync } from 'node:fs';
+import { accessSync, existsSync, readFileSync, statSync, watch as watchOnDisk } from 'node:fs';
 import { access, constants, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,7 +34,7 @@ import { keepWindowBackgroundInTheme, windowBackground } from './windowBackgroun
 import { bringToFront, keepWindowBounds, MIN_WINDOW_SIZE, readStoredBounds, restoredPlacement, windowBoundsFile, writeStoredBounds, type Rect } from './windowBounds.ts';
 import type { OwnerWindowOptions } from './ownerWindowPage.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
-import { AppController, type Runtime } from './controller.ts';
+import { AppController, PROJECTS_REREAD_MIN_INTERVAL_MS, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
 import { GateProvider } from './gateProvider.ts';
 import { focusedSelectionId } from './selection.ts';
@@ -61,6 +61,7 @@ import { listProcessMemory, osProcessControl, readForeground } from './processCo
 import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
 import { ProjectRegistry } from './projects.ts';
+import { folderWatchOver, WorktreeListWatch } from './worktreeListWatch.ts';
 import { ProjectStore } from './projectStore.ts';
 import { quitGuard, quitPrompt, QUIT_RESPONSE, sessionsToAskAbout } from './quitGuard.ts';
 import { SessionManager } from './sessionManager.ts';
@@ -203,7 +204,15 @@ async function startServices(
     liveChatItems: () => sessions.views().filter((view) => view.kind === 'chat' && sessions.isRunning(view.id)).map((view) => sessions.chatItems(view.id)),
     setBadge: (text) => app.dock?.setBadge(text),
   });
-  const projects = new ProjectRegistry(folderPresence);
+  const worktreeListWatch = new WorktreeListWatch({
+    isFolder: (folder) => statSync(folder, { throwIfNoEntry: false })?.isDirectory() ?? false,
+    watchFolder: folderWatchOver(watchOnDisk, log),
+    timer: { set: (run, delayMs) => setTimeout(run, delayMs), clear: (handle) => clearTimeout(handle as NodeJS.Timeout) },
+    reread: () => controller.rereadProjects('worktree_folder_changed'),
+    rereadRetryMs: PROJECTS_REREAD_MIN_INTERVAL_MS,
+  });
+  app.on('will-quit', () => worktreeListWatch.close());
+  const projects = new ProjectRegistry(folderPresence, (roots) => worktreeListWatch.watchRoots(roots));
   const waitingNotices = new WaitingNotices();
   const verdictNotices = new VerdictNotices();
   const keelUpdateNotices = new KeelUpdateNotices();

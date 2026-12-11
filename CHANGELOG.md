@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A worktree made or removed with git in a Shell tab (or any terminal) shows in the sidebar within a few seconds. Before, the list was read again only when the window gained focus, so it stayed stale while the owner kept working in the Shell.
+
 - Add project on the folder of a worktree whose project is already added selects that worktree. Before, it selected the project folder's row while saying "It is selected now".
 
 - Escape with a tooltip showing and keyboard focus inside the narrow window's side panel closes only the tooltip; a second Escape closes the panel. Before, one Escape closed both (with focus outside the panel the tooltip already took the first Escape).

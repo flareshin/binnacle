@@ -21,10 +21,12 @@ type ListedWorktrees = { ok: true; worktrees: WorktreeView[] } | { ok: false; er
 export class ProjectRegistry {
   readonly #projects: ProjectView[] = [];
   readonly #presence: (folder: string) => FolderPresence;
+  readonly #rootsChanged: (roots: readonly string[]) => void;
   #nextId = 1;
 
-  constructor(presence: (folder: string) => FolderPresence) {
+  constructor(presence: (folder: string) => FolderPresence, rootsChanged: (roots: readonly string[]) => void = () => undefined) {
     this.#presence = presence;
+    this.#rootsChanged = rootsChanged;
   }
 
   async addFromFolder(folder: string, git: GitRunner): Promise<AddProjectResult> {
@@ -75,6 +77,7 @@ export class ProjectRegistry {
     const index = this.#projects.findIndex((project) => project.id === projectId);
     if (index === -1) return null;
     const [removed] = this.#projects.splice(index, 1);
+    this.#announceRoots();
     return structuredClone(removed!);
   }
 
@@ -106,7 +109,12 @@ export class ProjectRegistry {
   #push(root: string, worktrees: WorktreeView[], problem: string | null): ProjectView {
     const project: ProjectView = { id: this.#newId('p'), name: path.basename(root), root, problem, worktrees };
     this.#projects.push(project);
+    this.#announceRoots();
     return project;
+  }
+
+  #announceRoots(): void {
+    this.#rootsChanged(this.#projects.map((project) => project.root));
   }
 
   async #readProject(root: string, git: GitRunner, knownAfterRead?: () => readonly WorktreeView[]): Promise<ListedWorktrees> {
