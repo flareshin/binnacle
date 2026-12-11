@@ -3,6 +3,8 @@ import { describedTip, tip } from './Tooltip.tsx';
 import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, type DenyReading, type GateView, type GitReading, type ReadinessReason } from '../../shared/gate.ts';
 import type { SessionView } from '../../shared/ipc.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
+import { heldWhile } from './Sheets.tsx';
+import { PR_LABEL, PR_OPENING_LABEL, PR_TIP, PUSH_LABEL, PUSH_TIP, PUSHING_LABEL, pushOffered, type PushOutcome } from '../state/pushText.ts';
 import { CHECKING_TEXT, clockTime, commitTip, GATE_TERM_TIPS, gateRowValue, MERGE_READINESS_TOOLTIP, REGISTRY_NOTE, REGISTRY_NOTE_TIP, UNGATED_MEANING, UNGATED_NOTE } from '../state/gateText.ts';
 
 const Checking = createContext(false);
@@ -14,9 +16,17 @@ interface GatePanelProps {
   openSessions: SessionView[];
   onJumpToSession: (sessionId: string) => void;
   onClose?: () => void;
+  push?: PushControl;
 }
 
-export function GatePanel({ worktreeName, folderGone = false, view, openSessions, onJumpToSession, onClose }: GatePanelProps) {
+export interface PushControl {
+  busy: 'branch' | 'pull-request' | null;
+  outcome: PushOutcome | null;
+  onPush: () => void;
+  onOpenPullRequest: () => void;
+}
+
+export function GatePanel({ worktreeName, folderGone = false, view, openSessions, onJumpToSession, onClose, push }: GatePanelProps) {
   return (
     <>
       <div className="gp-title-row">
@@ -36,9 +46,33 @@ export function GatePanel({ worktreeName, folderGone = false, view, openSessions
       ) : (
         <Checking value={view.checking}>
           <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} />
+          {push && <PushRows offered={pushOffered(view)} push={push} />}
         </Checking>
       )}
     </>
+  );
+}
+
+function PushRows({ offered, push }: { offered: boolean; push: PushControl }) {
+  if (!offered && push.outcome === null) return null;
+  return (
+    <div className="gp-group" role="group" aria-label="Push and pull request">
+      {offered && (
+        <div className="gp-push">
+          <button type="button" className="btn-ui" {...describedTip(PUSH_TIP)} {...heldWhile(push.busy !== null, push.onPush)}>
+            {push.busy === 'branch' ? PUSHING_LABEL : PUSH_LABEL}
+          </button>
+          <button type="button" className="btn-ui" {...describedTip(PR_TIP)} {...heldWhile(push.busy !== null, push.onOpenPullRequest)}>
+            {push.busy === 'pull-request' ? PR_OPENING_LABEL : PR_LABEL}
+          </button>
+        </div>
+      )}
+      {push.outcome !== null && (
+        <p className={push.outcome.ok ? 'gp-plain' : 'inline-error'} role={push.outcome.ok ? 'status' : 'alert'}>
+          {push.outcome.text}
+        </p>
+      )}
+    </div>
   );
 }
 

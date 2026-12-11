@@ -199,6 +199,8 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   assert.equal(await invoke(INVOKE_CHANNELS.chatQueued, session, 'u1; rm', 'withdraw'), false);
   assert.equal(await invoke(INVOKE_CHANNELS.chatQueued, 'not-a-uuid', 'u1', 'withdraw'), false);
   assert.deepEqual(await invoke(INVOKE_CHANNELS.pastChats, '/Users/owner/git/keel'), { kind: 'failed', error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.pushWorktree, '/Users/owner/git/keel'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.openPullRequest, '/Users/owner/git/keel'), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.openPastChat, 'w1', '../x'), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.openPastChat, '/tmp', session), { ok: false, error: 'Invalid request' });
   assert.equal(await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q1', []), false);
@@ -218,6 +220,8 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'deny');
   await invoke(INVOKE_CHANNELS.chatQueued, session, 'u4', 'withdraw');
   await invoke(INVOKE_CHANNELS.pastChats, 'w1');
+  await invoke(INVOKE_CHANNELS.pushWorktree, 'w1');
+  await invoke(INVOKE_CHANNELS.openPullRequest, 'w1');
   await invoke(INVOKE_CHANNELS.openPastChat, 'w1', session);
   await invoke(INVOKE_CHANNELS.chatAnswer, session, 'q2', ['main']);
   await invoke(INVOKE_CHANNELS.chatSetModel, session, 'opus');
@@ -231,6 +235,8 @@ test('chat requests need a session id, a request id, a known choice and bounded 
     `chatPermission("${session}","p1","deny")`,
     `chatQueued("${session}","u4","withdraw")`,
     'pastChats("w1")',
+    'pushWorktree("w1")',
+    'openPullRequest("w1")',
     `openPastChat("w1","${session}")`,
     `chatAnswer("${session}","q2",["main"])`,
     `chatSetModel("${session}","opus")`,

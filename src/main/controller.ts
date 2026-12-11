@@ -14,6 +14,8 @@ import type {
   RemoveWorktreeResult,
   SetWorktreeArchivedResult,
   PastChatList,
+  PullRequestResult,
+  PushWorktreeResult,
   PtySessionKind,
   RestorableSessionKind,
   SessionKind,
@@ -31,6 +33,9 @@ import { FOLDER_GONE_TEXT, OPEN_TABS_ARCHIVE_ERROR, REMOVAL_PATHS_SHOWN } from '
 import { compareNaturally } from './diff.ts';
 import { ignoredFilesSeen, ignoredRefusal, readIgnoredEntries, type IgnoredEntries } from './worktreeFiles.ts';
 import { shownTitle } from './worktreeTitles.ts';
+import { pushWorktree, type PushDeps } from './pushWorktree.ts';
+import { openPullRequest, type GhRunner } from './pullRequest.ts';
+import type { KeelRunner } from './gateCheck.ts';
 import { binaryPath } from './binaries.ts';
 import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
 import type { GateDetection } from './gateCheck.ts';
@@ -62,6 +67,7 @@ export function editorOpenFailedError(editor: EditorChoice): string {
 }
 export const MAIN_WORKTREE_ARCHIVE_ERROR = 'The project folder cannot be archived';
 export const PAST_CHATS_LIMIT = 30;
+export const PUBLISH_BUSY_ERROR = 'Another push or pull request is still running or waiting for your answer';
 export const PAST_CHAT_NOT_LISTED_ERROR = 'This chat is not among the saved chats of this worktree';
 const DATA_DIRS_UNCONFIRMED_ERROR = 'Confirm the data directories first';
 export const PROJECTS_REREAD_MIN_INTERVAL_MS = 5000;
@@ -90,6 +96,9 @@ export interface ControllerDeps {
   shownWorktreeChanged?: () => void;
   now: () => Date;
   askOwner: AskOwner;
+  runKeel: KeelRunner;
+  ghPath(): string | null;
+  runGh: GhRunner;
   savedSessions: SavedSessions | null;
   openInMacOs: (argv: readonly string[]) => Promise<CommandRun>;
   applyTheme: (choice: ThemeChoice) => void;
@@ -99,6 +108,7 @@ const NO_IGNORED_ENTRIES: IgnoredEntries = { kind: 'read', entries: [], cut: fal
 
 export class AppController {
   readonly #deps: ControllerDeps;
+  #publishing = false;
   #ownerDialogOpen = false;
   #shownWorktreeId: string | null = null;
   #projectListRead = false;
@@ -311,6 +321,43 @@ export class AppController {
       if (saved.kind === 'none') return { ok: false, error: NOTHING_SAVED_ERROR };
     }
     return this.#startSession(view.worktreeId, view.kind, cols, rows, sessionId);
+  }
+
+  pushWorktree(worktreeId: string): Promise<PushWorktreeResult> {
+    return this.#onePublishAtATime(() => pushWorktree(this.#pushDeps(), worktreeId));
+  }
+
+  openPullRequest(worktreeId: string): Promise<PullRequestResult> {
+    const { ghPath, runGh } = this.#deps;
+    return this.#onePublishAtATime(() => openPullRequest({ ...this.#pushDeps(), ghPath, runGh }, worktreeId));
+  }
+
+  async #onePublishAtATime<T>(publish: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+    if (this.#publishing) return { ok: false, error: PUBLISH_BUSY_ERROR };
+    this.#publishing = true;
+    try {
+      return await publish();
+    } finally {
+      this.#publishing = false;
+    }
+  }
+
+  #pushDeps(): PushDeps {
+    const { projects, git, runtime, runKeel, askOwner, log } = this.#deps;
+    return {
+        locate: (id) => {
+          const location = projects.locate(id);
+          if (!location) return null;
+          const { worktree, project } = location;
+          return { path: worktree.path, projectRoot: project.root, branch: worktree.branch, folderGone: worktree.folderGone === true, unlisted: worktree.unlisted === true };
+        },
+        git,
+        runKeel,
+        keelPath: binaryPath(runtime.binaries, 'keel'),
+        env: runtime.spawnEnv,
+        askOwner,
+        log,
+    };
   }
 
   async pastChats(worktreeId: string): Promise<PastChatList> {

@@ -78,6 +78,8 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     chatSetEffort: async () => false,
     chatPermission: async () => false,
     chatQueued: async () => false,
+    pushWorktree: async () => ({ ok: false, error: 'Not pushed: not in the showcase' }),
+    openPullRequest: async () => ({ ok: false, error: 'No pull request opened: not in the showcase' }),
     pastChats: async () => ({
       kind: 'read',
       chats: [

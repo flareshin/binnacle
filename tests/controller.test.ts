@@ -12,7 +12,7 @@ import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { ThemeChoice } from '../src/shared/menu.ts';
 import type { Preferences } from '../src/shared/preferences.ts';
-import { AppController, MAIN_WORKTREE_ARCHIVE_ERROR, NOTHING_SAVED_ERROR, UNKNOWN_WORKTREE_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
+import { AppController, MAIN_WORKTREE_ARCHIVE_ERROR, NOTHING_SAVED_ERROR, UNKNOWN_WORKTREE_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PUBLISH_BUSY_ERROR, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
 import { OPEN_TABS_ARCHIVE_ERROR } from '../src/shared/worktreeFolder.ts';
 import type { SavedSessionInfo } from '../src/main/chat/sdkHistory.ts';
 import { PAST_CHAT_UNTITLED } from '../src/shared/ipc.ts';
@@ -173,6 +173,9 @@ function controllerFor(
     git: (command, ...rest) => (gitFault.command === command ? Promise.resolve({ ok: false, code: 128, stderr: 'fatal: fixture fault\n' }) : box.git(command, ...rest)),
     pathExists: existsSync,
     detectGate: async () => ({ kind: 'ungated' }),
+    runKeel: async () => ({ exitCode: 1, stdout: JSON.stringify({ gated: false, ok: false, risk: null, root_run_id: null, reasons: [] }), stderr: '' }),
+    ghPath: () => null,
+    runGh: async () => ({ exitCode: 1, stdout: '', stderr: '' }),
     keelSetup,
     log: () => {},
     notifyChanged: () => void changeNotices.count++,
@@ -1674,6 +1677,25 @@ test('a shell tab is refused for a worktree binnacle does not know and for a log
   assert.deepEqual(await controller.createSession('w404', 80, 24, 'shell'), { ok: false, error: 'Unknown worktree' });
   assert.deepEqual(await controller.createSession(added.project.worktrees[0]!.id, 80, 24, 'shell'), { ok: false, error: 'unsupported login shell /tmp/planted-sh' });
   assert.deepEqual(ptys, []);
+});
+
+test('push and pull request reach the worktree the id names and get as far as asking keel, and are refused with no owner window when keel is not found; an unknown id is refused', async (t) => {
+  const { box, controller, dialog } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  box.fixtureGit(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  box.fixtureGit(repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  box.fixtureGit(repo, 'checkout', '-q', '-b', 'feat/login');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const worktreeId = added.project.worktrees[0]!.id;
+  const shownBefore = dialog.shown.length;
+  assert.deepEqual(await controller.pushWorktree(worktreeId), { ok: false, error: 'Not pushed: keel not found' });
+  assert.deepEqual(await controller.openPullRequest(worktreeId), { ok: false, error: 'No pull request opened: keel not found' });
+  assert.deepEqual(await controller.pushWorktree('w404'), { ok: false, error: 'Not pushed: Unknown worktree' });
+  assert.equal(dialog.shown.length, shownBefore);
+  const both = await Promise.all([controller.pushWorktree(worktreeId), controller.openPullRequest(worktreeId)]);
+  assert.deepEqual(both, [{ ok: false, error: 'Not pushed: keel not found' }, { ok: false, error: PUBLISH_BUSY_ERROR }]);
+  assert.deepEqual(await controller.openPullRequest(worktreeId), { ok: false, error: 'No pull request opened: keel not found' });
 });
 
 test('past chats of a worktree are listed newest first with one-line titles, without the tabs already open; one opens as an ended chat tab holding its history, ready to resume', async (t) => {

@@ -46,6 +46,7 @@ import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } fr
 import { closedTabFocus, sessionReadyForFocus, tabCommandCarriesFocusIntoContent, selectedTabAfter, sessionPanelId, tabShownOnReturn, withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { ownedWorktree, selectedWorktreeNote, archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, movedSelectionFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
+import { pullRequestOutcome, pushOutcome, type PushOutcome } from './state/pushText.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
@@ -89,6 +90,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const [sessionToFocus, setSessionToFocus] = useState<string | null>(null);
   const [closedFromContent, setClosedFromContent] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState<DraftNote | null>(null);
+  const [publishing, setPublishing] = useState<{ worktreeId: string; kind: 'branch' | 'pull-request' } | null>(null);
+  const [pushed, setPushed] = useState<{ worktreeId: string; outcome: PushOutcome } | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [newShellSignal, setNewShellSignal] = useState(0);
   const [findSignal, setFindSignal] = useState(0);
@@ -425,6 +428,16 @@ export function App({ api }: { api: BinnacleApi }) {
   const runningSessions = sessions.filter((session) => isLiveSession(session.state)).length;
   const sessionCap = snapshot?.sessionCap ?? 0;
   useEffect(() => setStartError((current) => withoutStaleCapRefusal(current, runningSessions, sessionCap)), [runningSessions, sessionCap]);
+
+  const publishSelectedWorktree = async (kind: 'branch' | 'pull-request') => {
+    if (selectedWorktreeId === null || publishing !== null) return;
+    const worktreeId = selectedWorktreeId;
+    setPublishing({ worktreeId, kind });
+    setPushed(null);
+    const outcome = kind === 'branch' ? pushOutcome(await api.pushWorktree(worktreeId)) : pullRequestOutcome(await api.openPullRequest(worktreeId));
+    setPublishing(null);
+    setPushed({ worktreeId, outcome });
+  };
 
   const createSession = useCallback(async (kind: SessionKind, size: TerminalSize) => {
     if (selectedWorktreeId === null) return;
@@ -772,6 +785,7 @@ export function App({ api }: { api: BinnacleApi }) {
           openSessions={sessions}
           onJumpToSession={setActiveSessionId}
           onClose={closePanel}
+          push={{ busy: publishing?.worktreeId === selectedWorktreeId ? publishing.kind : null, outcome: pushed?.worktreeId === selectedWorktreeId ? pushed.outcome : null, onPush: () => void publishSelectedWorktree('branch'), onOpenPullRequest: () => void publishSelectedWorktree('pull-request') }}
         />
       ) : panelTab === 'delivery' ? (
         <DeliveryPanel

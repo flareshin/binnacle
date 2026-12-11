@@ -28,6 +28,7 @@ import { NoticeCenter, type NativeNotice } from './noticeCenter.ts';
 import { chimesInApp, KeelUpdateNotices, sessionIsOnScreen, VerdictNotices, WaitingNotices } from './notices.ts';
 import appCss from '../renderer/styles/app.css?raw';
 import { openApprovalDialog } from './approvalDialog.ts';
+import { execGh, findGh } from './pullRequest.ts';
 import { askInOwnerWindow } from './ownerWindow.ts';
 import { openOwnerWindow } from './ownerWindowElectron.ts';
 import { keepWindowBackgroundInTheme, windowBackground } from './windowBackground.ts';
@@ -333,6 +334,9 @@ async function startServices(
     shownWorktreeChanged: showCurrentTabCount,
     now: () => new Date(),
     askOwner: (options) => askOwner(currentWindow(), options, log),
+    runKeel: execKeel,
+    ghPath: () => findGh(existsSync),
+    runGh: execGh(runtime.spawnEnv),
     applyTheme,
     savedSessions: restoresSessions ? sdkSavedSessions : null,
     openInMacOs,

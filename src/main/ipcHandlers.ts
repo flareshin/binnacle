@@ -24,6 +24,8 @@ import {
   type CloseSessionResult,
   type CreateSessionResult,
   type PastChatList,
+  type PullRequestResult,
+  type PushWorktreeResult,
   type PtySessionKind,
   type CreateWorktreeResult,
   type OpenApprovalResult,
@@ -93,6 +95,8 @@ export interface AppServices {
   gateSnapshot(): GateSnapshot;
   focusWorktree(worktreeId: string): void;
   openApproval(chainId: string): Promise<OpenApprovalResult>;
+  pushWorktree(worktreeId: string): Promise<PushWorktreeResult>;
+  openPullRequest(worktreeId: string): Promise<PullRequestResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, change: FileChange, full: boolean): Promise<FileDiff>;
   diffShowInFinder(worktreeId: string, path: string): Promise<ShowInFinderResult>;
@@ -214,6 +218,8 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.focusWorktree, (worktreeId) => {
     if (isWorktreeId(worktreeId)) services.focusWorktree(worktreeId);
   });
+  handle(INVOKE_CHANNELS.pushWorktree, (worktreeId) => (isWorktreeId(worktreeId) ? services.pushWorktree(worktreeId) : ({ ok: false, error: 'Invalid request' } satisfies PushWorktreeResult)));
+  handle(INVOKE_CHANNELS.openPullRequest, (worktreeId) => (isWorktreeId(worktreeId) ? services.openPullRequest(worktreeId) : ({ ok: false, error: 'Invalid request' } satisfies PullRequestResult)));
   handle(INVOKE_CHANNELS.openApproval, (chainId) => {
     if (!isChainId(chainId)) {
       log('approval.invalid_chain_id', { received: typeof chainId === 'string' ? chainId.slice(0, 80) : typeof chainId });

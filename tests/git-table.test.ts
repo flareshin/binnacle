@@ -5,13 +5,16 @@ import {
   GIT_BINARY,
   GIT_COMMAND_CONFIG,
   GIT_COMMAND_TABLE,
+  GIT_HARDENING_CONFIG,
+  PUSH_ENV,
+  PUSH_HARDENING_CONFIG,
   gitArgv,
   missingRequiredFlags,
   type GitCommandName,
 } from '../src/main/git.ts';
 
 test('the allowed subcommands are pinned', () => {
-  assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files', 'config']);
+  assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files', 'config', 'push']);
   assert.equal(GIT_BINARY, '/usr/bin/git');
 });
 
@@ -44,6 +47,11 @@ test('the command table is pinned', () => {
     trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
     untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
     ignoredFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
+    originPushUrl: ['remote', 'get-url', '--push', '--all', 'origin'],
+    pushCommit: ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<branch>'],
+    originBranchTip: ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/<branch>^{commit}'],
+    branchCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '200', '-z', '--format=%s', '--end-of-options', '<base>..<commit>'],
+    pushConfigKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', '^(credential\\..*|http\\..*proxy.*|remote\\..*\\.proxy|core\\.gitproxy)$'],
     repoCommandKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.uploadpack)$'],
   });
 });
@@ -70,9 +78,9 @@ test('the keel update check only reads: one ls-remote of origin HEAD, with no cr
   assert.deepEqual(gitArgv('commitPresent', { commit }).slice(2), ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
 });
 
-test('the only remote entry reads the origin URL; nothing adds, removes or rewrites a remote', () => {
+test('the only remote entries read origin\'s fetch URL and push URL; nothing adds, removes or rewrites a remote', () => {
   const remoteEntries = Object.values(GIT_COMMAND_TABLE).filter((argv) => argv[0] === 'remote');
-  assert.deepEqual(remoteEntries, [['remote', 'get-url', 'origin']]);
+  assert.deepEqual(remoteEntries, [['remote', 'get-url', 'origin'], ['remote', 'get-url', '--push', '--all', 'origin']]);
   assert.deepEqual(gitArgv('originUrl'), ['-c', 'core.fsmonitor=false', 'remote', 'get-url', 'origin']);
 });
 
@@ -109,6 +117,7 @@ test('fetch runs with no credential helper, and a file diff reads its path liter
     trackedFiles: ['--no-optional-locks'],
     untrackedFiles: ['--no-optional-locks'],
     ignoredFiles: ['--no-optional-locks'],
+    pushCommit: ['-c', 'remote.origin.receivepack=git-receive-pack', '-c', 'push.followTags=false', '-c', 'push.pushOption='],
   });
   assert.deepEqual(gitArgv('fetchAll'), ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'fetch', '--all', '--quiet', '--no-recurse-submodules']);
 });
@@ -158,10 +167,29 @@ test('hostile parameter values cannot add an option or force', () => {
 });
 
 test('no table entry carries a forcing, hook-skipping or command-running argument', () => {
-  const forbidden = /^(push|merge|approve|--force|-f|--no-verify|--upload-pack.*|--receive-pack.*|--exec.*|--output.*|--ext-diff|-c|--config.*|core\.hooksPath.*)$/;
-  for (const argv of Object.values(GIT_COMMAND_TABLE)) {
-    for (const token of argv) assert.doesNotMatch(token, forbidden);
+  const forbidden = /^(push|merge|approve|--force.*|-f|--no-verify|--mirror|--all|--tags|--follow-tags|--delete|-d|--prune|-u|--set-upstream|\+.*|--upload-pack.*|--receive-pack.*|--exec.*|--output.*|--ext-diff|-c|--config.*|core\.hooksPath.*)$/;
+  for (const [name, argv] of Object.entries(GIT_COMMAND_TABLE)) {
+    for (const [index, token] of argv.entries()) {
+      if (name === 'pushCommit' && index === 0) continue;
+      if ((name === 'fetchAll' || name === 'originPushUrl') && token === '--all') continue;
+      assert.doesNotMatch(token, forbidden, `${name}: ${token}`);
+    }
   }
+});
+
+test('the one push entry sends one commit to one branch of origin: no force, no tags, no upstream, no other remote, and the repo cannot name the program origin runs', () => {
+  const pushEntries = Object.entries(GIT_COMMAND_TABLE).filter(([, argv]) => argv[0] === 'push');
+  assert.deepEqual(pushEntries, [['pushCommit', ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<branch>']]]);
+  const commit = '0123456789abcdef0123456789abcdef01234567';
+  assert.deepEqual(gitArgv('pushCommit', { commit, branch: 'feat/login' }), [
+    '-c', 'core.fsmonitor=false', '-c', 'remote.origin.receivepack=git-receive-pack', '-c', 'push.followTags=false', '-c', 'push.pushOption=',
+    'push', '--porcelain', '--no-recurse-submodules', '--', 'origin', `${commit}:refs/heads/feat/login`,
+  ]);
+  for (const hostile of ['HEAD', '+' + commit, 'main', commit.slice(1), '--all', '']) assert.throws(() => gitArgv('pushCommit', { commit: hostile, branch: 'feat/login' }), /refused/, hostile);
+  for (const hostile of ['--force', '+main', 'a:b', 'refs/heads/x', 'a b', '']) assert.throws(() => gitArgv('pushCommit', { commit, branch: hostile }), /refused/, hostile);
+  assert.deepEqual(PUSH_HARDENING_CONFIG, GIT_HARDENING_CONFIG.slice(2));
+  assert.deepEqual(GIT_HARDENING_CONFIG.slice(0, 2), ['-c', 'core.hooksPath=/dev/null']);
+  assert.deepEqual(PUSH_ENV, { GIT_TERMINAL_PROMPT: '0' });
 });
 
 test('a file diff puts the file after the end of options and its pathspec magic is off', () => {
@@ -171,9 +199,10 @@ test('a file diff puts the file after the end of options and its pathspec magic 
   ]);
 });
 
-test('the only config entry lists key names with their scope; nothing sets, unsets or edits a value', () => {
+test('the two config entries list key names with their scope; nothing sets, unsets or edits a value', () => {
   const configEntries = Object.values(GIT_COMMAND_TABLE).filter((argv) => argv[0] === 'config');
-  assert.deepEqual(configEntries, [GIT_COMMAND_TABLE.repoCommandKeys]);
+  assert.deepEqual(configEntries, [GIT_COMMAND_TABLE.pushConfigKeys, GIT_COMMAND_TABLE.repoCommandKeys]);
+  assert.deepEqual(GIT_COMMAND_TABLE.pushConfigKeys, ['config', '--show-scope', '--name-only', '-z', '--get-regexp', '^(credential\\..*|http\\..*proxy.*|remote\\..*\\.proxy|core\\.gitproxy)$']);
   assert.deepEqual(GIT_COMMAND_TABLE.repoCommandKeys.slice(0, 5), ['config', '--show-scope', '--name-only', '-z', '--get-regexp']);
 });
 

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { isSessionId, isTerminalDimension, isTerminalInput, isWorktreeId, MAX_INPUT_CHARS } from '../src/main/ipcArgs.ts';
 import { EVENT_CHANNELS, INVOKE_CHANNELS, SEND_CHANNELS } from '../src/shared/ipc.ts';
 
-test('the IPC allowlist is pinned and names no approve, push or merge call', () => {
+test('the IPC allowlist is pinned; it names no approve or merge call, and its one push call is the owner-confirmed push of a keel-approved worktree', () => {
   const channels = [...Object.values(INVOKE_CHANNELS), ...Object.values(SEND_CHANNELS), ...Object.values(EVENT_CHANNELS)];
   assert.deepEqual(channels, [
     'app:snapshot',
@@ -39,6 +39,8 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'gate:snapshot',
     'gate:focus',
     'approval:open',
+    'worktree:push',
+    'worktree:pull-request',
     'diff:summary',
     'diff:file',
     'diff:show-in-finder',
@@ -75,7 +77,8 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'chat:delivery-changed',
     'update:changed',
   ]);
-  for (const channel of channels) assert.doesNotMatch(channel, /approve|push|merge|exec|shell|spawn|env/);
+  for (const channel of channels) assert.doesNotMatch(channel, /approve|merge|exec|shell|spawn|env/);
+  assert.deepEqual(channels.filter((channel) => /push/.test(channel)), ['worktree:push']);
 });
 
 test('session ids must be UUIDs and worktree ids must be registry ids, never paths', () => {

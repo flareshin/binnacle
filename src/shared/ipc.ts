@@ -47,6 +47,8 @@ export const INVOKE_CHANNELS = {
   gateSnapshot: 'gate:snapshot',
   focusWorktree: 'gate:focus',
   openApproval: 'approval:open',
+  pushWorktree: 'worktree:push',
+  openPullRequest: 'worktree:pull-request',
   diffSummary: 'diff:summary',
   diffFile: 'diff:file',
   diffShowInFinder: 'diff:show-in-finder',
@@ -172,6 +174,10 @@ export type SessionState =
   | { phase: 'stopped'; finding: SettingsFinding };
 
 export type SessionPhase = SessionState['phase'];
+
+export type PullRequestResult = { ok: true; url: string } | { ok: false; error: string };
+
+export type PushWorktreeResult = { ok: true; branch: string; commit: string } | { ok: false; error: string };
 
 export const PAST_CHAT_UNTITLED = '(no title)';
 
@@ -354,6 +360,8 @@ export interface BinnacleApi {
   gateSnapshot(): Promise<GateSnapshot>;
   focusWorktree(worktreeId: string): Promise<void>;
   openApproval(chainId: string): Promise<OpenApprovalResult>;
+  pushWorktree(worktreeId: string): Promise<PushWorktreeResult>;
+  openPullRequest(worktreeId: string): Promise<PullRequestResult>;
   diffSummary(worktreeId: string): Promise<DiffSummary>;
   diffFile(worktreeId: string, path: string, change: FileChange, full: boolean): Promise<FileDiff>;
   diffShowInFinder(worktreeId: string, path: string): Promise<ShowInFinderResult>;

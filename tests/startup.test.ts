@@ -238,3 +238,30 @@ test('while starting the snapshot says the last selection is not read yet and a 
   assert.equal(services.setSelection('w1', null), true);
   assert.deepEqual(saved, [['w1', null]]);
 });
+
+test('a push waits for the services, hands back what the controller answered, and has the gate read again for that worktree once the push has settled', async () => {
+  const starting = deferred<StartedApp>();
+  const services = servicesWhileStarting(starting.promise, shell());
+  const order: string[] = [];
+  const started = fakeStarted([]);
+  const pushed = { ok: true as const, branch: 'feat/login', commit: 'a'.repeat(40) };
+  starting.resolve({
+    ...started,
+    controller: {
+      ...started.controller,
+      pushWorktree: async (worktreeId: string) => {
+        order.push(`push ${worktreeId}`);
+        return pushed;
+      },
+      openPullRequest: async (worktreeId: string) => {
+        order.push(`pull request ${worktreeId}`);
+        return { ok: false as const, error: 'No pull request opened: cancelled' };
+      },
+    },
+    gate: { ...started.gate, refresh: async (worktreeId: string, reason: string) => void order.push(`refresh ${worktreeId} ${reason}`) },
+  } as unknown as StartedApp);
+  assert.equal(await services.pushWorktree('w1'), pushed);
+  assert.deepEqual(order, ['push w1', 'refresh w1 after-push']);
+  assert.deepEqual(await services.openPullRequest('w1'), { ok: false, error: 'No pull request opened: cancelled' });
+  assert.deepEqual(order, ['push w1', 'refresh w1 after-push', 'pull request w1']);
+});

@@ -77,6 +77,7 @@ test('only the known modules spawn processes, and every keel call takes its argv
     'main/nodePty.ts',
     'main/orphans.ts',
     'main/processControl.ts',
+    'main/pullRequest.ts',
     'main/update/bundle.ts',
     'main/update/electronUpdater.ts',
   ]);
@@ -93,15 +94,16 @@ test('only the known modules spawn processes, and every keel call takes its argv
   }
 });
 
-test('push, merge and approve never appear as a quoted argv word, and the approve text lives only in the dialog text', () => {
+test('merge and approve never appear as a quoted argv word, push appears only in the git table (the allowed subcommand and the one entry), and the approve text lives only in the dialog text', () => {
   for (const file of sourceFiles()) {
     const text = readFileSync(file, 'utf8');
-    assert.deepEqual(counted(text, QUOTED_PUSH_MERGE_APPROVE), {}, path.relative(REPO, file));
+    const expected = path.relative(SRC, file) === 'main/git.ts' ? { "'push'": 2 } : {};
+    assert.deepEqual(counted(text, QUOTED_PUSH_MERGE_APPROVE), expected, path.relative(REPO, file));
     if (/keel approve/.test(text)) assert.equal(path.relative(SRC, file), 'main/approvalDialog.ts');
   }
 });
 
-test('the built app: main writes the clipboard once and preload never; neither has a push, merge or approve argv; the renderer holds only the pinned xterm clipboard code', (t) => {
+test('the built app: main writes the clipboard once and preload never; neither has a merge or approve argv, and main has the one push entry of the git table; the renderer holds only the pinned xterm clipboard code', (t) => {
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-grep-build-'));
   t.after(() => rmSync(outDir, { recursive: true, force: true }));
   execFileSync('npm', ['run', 'build', '--silent', '--', '--outDir', outDir, '--logLevel', 'error'], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -112,7 +114,7 @@ test('the built app: main writes the clipboard once and preload never; neither h
     const text = readFileSync(file, 'utf8');
     const expected = file.endsWith('.cjs') ? {} : { clipboard: 1, 'clipboard.writeText': 1 };
     assert.deepEqual(counted(text, /clipboard(?:\.writeText)?/g), expected, file);
-    assert.deepEqual(counted(text, QUOTED_PUSH_MERGE_APPROVE), {}, file);
+    assert.deepEqual(counted(text, QUOTED_PUSH_MERGE_APPROVE), file.endsWith('.cjs') ? {} : { '"push"': 1 }, file);
   }
 
   const renderer = filesUnder(path.join(outDir, 'renderer'), ['.js']).map((file) => readFileSync(file, 'utf8')).join('\n');

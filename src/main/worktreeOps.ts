@@ -14,6 +14,15 @@ export type PathExists = (file: string) => boolean;
 type ListedBases = Extract<BaseBranches, { ok: true }>;
 type ReadBases = Omit<ListedBases, 'notListed'> | Extract<BaseBranches, { ok: false }>;
 
+export const ORIGIN_PREFIX = 'origin/';
+
+export async function originDefaultRef(git: GitRunner, root: string): Promise<string | null> {
+  const head = await git('originHead', root);
+  const named = head.ok ? head.stdout.trim() : '';
+  if (!named.startsWith(ORIGIN_PREFIX) || named === `${ORIGIN_PREFIX}HEAD`) return null;
+  return named;
+}
+
 export async function fetchBaseBranches(git: GitRunner, root: string): Promise<BaseBranchList> {
   const fetched = await git('fetchAll', root);
   const listed = await listBaseBranches(git, root);

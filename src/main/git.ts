@@ -7,7 +7,7 @@ import type { SpawnEnv } from './spawnEnv.ts';
 
 export const GIT_BINARY = '/usr/bin/git';
 export const GIT_GLOBAL_ARGS = ['-c', 'core.fsmonitor=false'] as const;
-export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files', 'config'] as const;
+export const ALLOWED_GIT_SUBCOMMANDS = ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files', 'config', 'push'] as const;
 
 export const GIT_HARDENING_CONFIG = [
   '-c', 'core.hooksPath=/dev/null',
@@ -23,6 +23,11 @@ export const GIT_HARDENING_CONFIG = [
 
 export const GIT_ENV_OVERRIDES = { GIT_PROXY_COMMAND: '', GIT_NO_LAZY_FETCH: '1' } as const;
 
+const HOOKS_OFF = 'core.hooksPath=/dev/null';
+export const PUSH_HARDENING_CONFIG = GIT_HARDENING_CONFIG.filter((token, index, tokens) => token !== HOOKS_OFF && tokens[index + 1] !== HOOKS_OFF);
+export const PUSH_ENV = { GIT_TERMINAL_PROMPT: '0' } as const;
+
+const PUSH_CONFIG_KEYS = '^(credential\\..*|http\\..*proxy.*|remote\\..*\\.proxy|core\\.gitproxy)$';
 const REPO_COMMAND_KEYS = '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.uploadpack)$';
 
 export const GIT_COMMAND_TABLE = {
@@ -53,6 +58,11 @@ export const GIT_COMMAND_TABLE = {
   trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
   untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
   ignoredFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
+  originPushUrl: ['remote', 'get-url', '--push', '--all', 'origin'],
+  pushCommit: ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<branch>'],
+  originBranchTip: ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/<branch>^{commit}'],
+  branchCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '200', '-z', '--format=%s', '--end-of-options', '<base>..<commit>'],
+  pushConfigKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', PUSH_CONFIG_KEYS],
   repoCommandKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', REPO_COMMAND_KEYS],
 } as const satisfies Record<string, readonly [(typeof ALLOWED_GIT_SUBCOMMANDS)[number], ...string[]]>;
 
@@ -71,6 +81,7 @@ export const GIT_COMMAND_CONFIG = {
   trackedFiles: ['--no-optional-locks'],
   untrackedFiles: ['--no-optional-locks'],
   ignoredFiles: ['--no-optional-locks'],
+  pushCommit: ['-c', 'remote.origin.receivepack=git-receive-pack', '-c', 'push.followTags=false', '-c', 'push.pushOption='],
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 
 const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {
@@ -78,6 +89,7 @@ const REQUIRED_FLAGS: Partial<Record<string, readonly string[]>> = {
   log: ['--no-ext-diff', '--no-textconv'],
   status: ['--ignore-submodules=dirty'],
   fetch: ['--no-recurse-submodules'],
+  push: ['--porcelain', '--no-recurse-submodules'],
 };
 
 export function missingRequiredFlags(argv: readonly string[]): string[] {
@@ -148,10 +160,11 @@ const LAZY_FETCHERS: ReadonlySet<GitCommandName> = new Set(['worktreeAdd']);
 const UPLOAD_PACK_USERS: ReadonlySet<GitCommandName> = new Set(['fetchAll', 'originHeadCommit', ...LAZY_FETCHERS]);
 const LAZY_FETCH_ALLOWED = { GIT_NO_LAZY_FETCH: '0' } as const;
 const TRUSTED_CONFIG_SCOPES: ReadonlySet<string> = new Set(['system', 'global']);
+const REPO_CONFIG_SCOPES: ReadonlySet<string> = new Set(['local', 'worktree']);
 const FILTER_COMMAND_KEY = /^filter\.(.*)\.(?:clean|smudge|process)$/s;
 const UPLOAD_PACK_KEY = /^remote\..*\.uploadpack$/s;
 const FILTER_DRIVER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const CONFIG_NO_MATCH_EXIT = 1;
+export const CONFIG_NO_MATCH_EXIT = 1;
 const ODD_FILTER_NAME = 'git refused: the repo config names a filter driver whose name binnacle cannot override safely';
 const UPLOAD_PACK_SET = 'git refused: the repo config sets remote.<name>.uploadpack, a command git would run to fetch';
 
@@ -177,6 +190,15 @@ export function repoCommandKeys(scopedKeys: string): RepoCommandKeys {
     if (UPLOAD_PACK_KEY.test(key)) uploadPackSet = true;
   }
   return { filterDrivers: [...drivers], uploadPackSet };
+}
+
+export function repoScopedKeys(scopedKeys: string): string[] {
+  const fields = scopedKeys.split('\0');
+  const keys: string[] = [];
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    if (REPO_CONFIG_SCOPES.has(fields[index]!)) keys.push(fields[index + 1]!);
+  }
+  return keys;
 }
 
 export function filterDriverOverrides(drivers: readonly string[]): string[] {
@@ -242,6 +264,7 @@ async function runInFolder(name: GitCommandName, cwd: string, env: SpawnEnv, par
   const listsRepoConfig = REPO_CONFIG_READERS.has(name) || LAZY_FETCHERS.has(name);
   const overrides: RepoOverrides = listsRepoConfig ? await readRepoOverrides(name, configListingFolder(name, cwd, params), env) : { ok: true, args: [] };
   if (!overrides.ok) return overrides.failure;
+  if (name === 'pushCommit') return execGit([...PUSH_HARDENING_CONFIG, ...argv], cwd, { ...env, ...PUSH_ENV });
   return execGit(hardenedGitArgv(argv, overrides.args), cwd, env, LAZY_FETCHERS.has(name) ? LAZY_FETCH_ALLOWED : {});
 }
 

@@ -7,7 +7,7 @@ body:
       value: |
         Before you write, read the limits and non-goals: https://github.com/flareshin/binnacle#limits-and-non-goals
 
-        Some things are left out by design and will not be added: a shell inside the app, a permanent "Always allow", and any approve, push or merge action.
+        Some things are left out by design and will not be added: a shell inside the app, a permanent "Always allow", and any approve or merge action, or a push other than the one for keel-approved worktrees.
   - type: textarea
     id: problem
     attributes:
@@ -50,5 +50,5 @@ body:
       options:
         - label: I searched the existing issues.
           required: true
-        - label: This does not ask binnacle to approve, push or merge, or to run a shell inside the app.
+        - label: This does not ask binnacle to approve or merge, to push without keel's approval, or to run a shell inside the app.
           required: true

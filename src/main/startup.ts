@@ -32,6 +32,8 @@ export interface StartedApp {
     | 'removeProject'
     | 'listBases'
     | 'pastChats'
+    | 'pushWorktree'
+    | 'openPullRequest'
     | 'openPastChat'
     | 'createWorktree'
     | 'removalPlan'
@@ -141,6 +143,13 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     gateSnapshot: () => started?.gate.snapshot() ?? NO_GATE_READINGS,
     focusWorktree: (worktreeId) => void started?.gate.refresh(worktreeId, 'focus'),
     openApproval: async (chainId) => window.openApproval((await ready()).gate, chainId),
+    openPullRequest: async (worktreeId) => (await ready()).controller.openPullRequest(worktreeId),
+    pushWorktree: async (worktreeId) => {
+      const app = await ready();
+      const pushed = await app.controller.pushWorktree(worktreeId);
+      void app.gate.refresh(worktreeId, 'after-push');
+      return pushed;
+    },
     diffSummary: async (worktreeId) => (await ready()).diff.summary(worktreeId),
     diffFile: async (worktreeId, path, change, full) => (await ready()).diff.file(worktreeId, path, change, full),
     diffShowInFinder: async (worktreeId, path) => (await ready()).showDiffFileInFinder(worktreeId, path),

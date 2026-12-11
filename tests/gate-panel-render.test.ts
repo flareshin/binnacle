@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
@@ -98,4 +99,64 @@ test('no badge tooltip says an approval is signed or asks for Touch ID, and the 
   const { GATE_BADGES } = await import('../src/shared/types.ts');
   assert.equal(gateBadgeTip('approval recorded'), 'keel reports an approval for this chain');
   for (const badge of GATE_BADGES) assert.doesNotMatch(gateBadgeTip(badge), /sign|touch id/i, badge);
+});
+
+test('Push is offered while the last reading says gated, ready and approved, and stays while keel is being read again so the button keeps its focus', async () => {
+  const { pullRequestOutcome, pushOffered, pushOutcome } = await import('../src/renderer/state/pushText.ts');
+  const ready = gatedView(false);
+  assert.equal(pushOffered(ready), true);
+  assert.equal(pushOffered(gatedView(true)), true);
+  assert.equal(pushOffered(null), false);
+  assert.equal(pushOffered({ ...ready, check: { kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: null, reasons: [] } }), false);
+  assert.equal(pushOffered({ ...ready, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] } }), false);
+  assert.equal(pushOffered({ ...ready, check: { kind: 'unknown', detail: 'x' } }), false);
+  assert.equal(pushOffered({ ...ready, show: { kind: 'read', repo: 'owner/web-app', chain: { id: 'rv-20261207T101712Z-f58ac8', repo: 'owner/web-app', verdict: 'PASS', headEvidenceId: 'review-1', approved: false }, testsRecorded: true } }), false);
+  assert.equal(pushOffered({ ...ready, show: { kind: 'unknown', detail: 'x' } }), false);
+  assert.equal(pushOffered({ ...ready, check: null }), false);
+  assert.deepEqual(pushOutcome({ ok: true, branch: 'feat/login', commit: '0123456789abcdef0123456789abcdef01234567' }), { ok: true, text: 'Pushed feat/login at 0123456' });
+  assert.deepEqual(pushOutcome({ ok: false, error: 'Not pushed: cancelled' }), { ok: false, text: 'Not pushed: cancelled' });
+  assert.deepEqual(pullRequestOutcome({ ok: true, url: 'https://github.com/owner/web-app/pull/12' }), { ok: true, text: 'Pull request opened: https://github.com/owner/web-app/pull/12' });
+  assert.deepEqual(pullRequestOutcome({ ok: false, error: 'No pull request opened: cancelled' }), { ok: false, text: 'No pull request opened: cancelled' });
+});
+
+test('the gate panel draws the Push button for an approved worktree, a busy label while it runs with both buttons held but still focusable, the outcome under it, and nothing for an unapproved one', () => {
+  const draw = (view: GateView, push: Record<string, unknown>) =>
+    renderToStaticMarkup(createElement(GatePanel, { worktreeName: 'feat-login', view, openSessions: [], onJumpToSession: () => {}, push: { busy: null, outcome: null, onPush: () => {}, onOpenPullRequest: () => {}, ...push } }));
+  const offered = draw(gatedView(false), {});
+  assert.match(offered, /<div class="gp-group" role="group" aria-label="Push and pull request"><div class="gp-push"><button type="button" class="btn-ui" data-tip="[^"]+" aria-description="[^"]+">Push…<\/button><button type="button" class="btn-ui" data-tip="[^"]+" aria-description="[^"]+">Open pull request…<\/button><\/div><\/div>/);
+  assert.match(draw(gatedView(false), { busy: 'branch' }), /<button type="button" class="btn-ui"[^>]* aria-disabled="true">Pushing…<\/button><button type="button" class="btn-ui"[^>]* aria-disabled="true">Open pull request…<\/button>/);
+  assert.match(draw(gatedView(false), { busy: 'pull-request' }), / aria-disabled="true">Push…<\/button><button type="button" class="btn-ui"[^>]* aria-disabled="true">Opening…<\/button>/);
+  assert.doesNotMatch(draw(gatedView(false), { busy: 'branch' }), / disabled=""/);
+  assert.match(draw(gatedView(false), { outcome: { ok: false, text: 'Not pushed: cancelled' } }), /<p class="inline-error" role="alert">Not pushed: cancelled<\/p>/);
+  assert.match(draw(gatedView(false), { outcome: { ok: true, text: 'Pushed feat/login at 0123456' } }), /<p class="gp-plain" role="status">Pushed feat\/login at 0123456<\/p>/);
+  const unapproved = { ...gatedView(false), check: { kind: 'read' as const, ok: false, gated: true, risk: 'standard', rootRunId: null, reasons: [] } };
+  assert.doesNotMatch(draw(unapproved, {}), /aria-label="Push and pull request"|Push…/);
+  const refusedSinceUnapproved = draw(unapproved, { outcome: { ok: false, text: 'Not pushed: review chain rv-1 is not approved' } });
+  assert.match(refusedSinceUnapproved, /<div class="gp-group" role="group" aria-label="Push and pull request"><p class="inline-error" role="alert">Not pushed: review chain rv-1 is not approved<\/p><\/div>/);
+  assert.doesNotMatch(refusedSinceUnapproved, /Push…|Open pull request…/);
+  assert.doesNotMatch(render(gatedView(false)), /Push…/);
+});
+
+test('App runs one push or pull request at a time for the selected worktree and shows its busy state and outcome only on that worktree', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(
+    app.includes(
+      [
+        "  const publishSelectedWorktree = async (kind: 'branch' | 'pull-request') => {",
+        '    if (selectedWorktreeId === null || publishing !== null) return;',
+        '    const worktreeId = selectedWorktreeId;',
+        '    setPublishing({ worktreeId, kind });',
+        '    setPushed(null);',
+        "    const outcome = kind === 'branch' ? pushOutcome(await api.pushWorktree(worktreeId)) : pullRequestOutcome(await api.openPullRequest(worktreeId));",
+        '    setPublishing(null);',
+        '    setPushed({ worktreeId, outcome });',
+        '  };\n',
+      ].join('\n'),
+    ),
+  );
+  assert.ok(
+    app.includes(
+      "          push={{ busy: publishing?.worktreeId === selectedWorktreeId ? publishing.kind : null, outcome: pushed?.worktreeId === selectedWorktreeId ? pushed.outcome : null, onPush: () => void publishSelectedWorktree('branch'), onOpenPullRequest: () => void publishSelectedWorktree('pull-request') }}\n",
+    ),
+  );
 });
