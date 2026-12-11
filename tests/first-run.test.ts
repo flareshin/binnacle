@@ -552,7 +552,7 @@ test('a failed Add project says which folder on one line, and an already added p
   assert.match(app, /setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(target\.worktreeId\);/);
   assert.match(app, /async \(project: ProjectView, ownFolderBeside: string \| null\) => \{\n\s+setAddProjectError\(null\);\n\s+setSheet\(null\);\n\s+setOwnCollapsedRoots/);
   assert.match(app, /const showSession = \(worktreeId: string, sessionId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
-  assert.match(app, /else if \(action\.kind === 'session'\) showSession\(action\.worktreeId, action\.sessionId\);/);
+  assert.match(app, /else if \(action\.kind === 'session'\) showSessionForUse\(action\.worktreeId, action\.sessionId\);/);
   assert.match(app, /const existingWorktreeId = alreadyAddedWorktreeId\(projects, result\.projectId\);\n\s+setAddProjectError\(addProjectErrorText\(result, existingWorktreeId !== null\)\);\n\s+if \(existingWorktreeId !== null\) setSelectedWorktreeId\(existingWorktreeId\);/);
 });
 

@@ -210,7 +210,7 @@ test('the archive entry carries the worktree and the new state, is found by the 
 
 test('an archive palette entry archives through the handler the sidebar row uses, and the row takes its buttons from the shared rule', async () => {
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes("    else if (action.kind === 'session') showSession(action.worktreeId, action.sessionId);\n    else archiveWorktreeWithId(action.worktreeId, action.archived);\n"));
+  assert.ok(app.includes("    else if (action.kind === 'session') showSessionForUse(action.worktreeId, action.sessionId);\n    else archiveWorktreeWithId(action.worktreeId, action.archived);\n"));
   assert.ok(app.includes('  const worktreeWithId = (worktreeId: string | null) => ownedWorktree(projects, worktreeId)?.worktree;\n'));
   assert.ok(app.includes('    const worktree = worktreeWithId(worktreeId);\n    if (worktree) void setWorktreeArchivedFromRow(worktree, archived);\n'));
   const sidebar = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');

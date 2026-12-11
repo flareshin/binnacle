@@ -199,7 +199,7 @@ test('focus handed back after the overlay closes goes to the first candidate tha
   assert.deepEqual(calls, ['toggle']);
 });
 
-test('selecting another worktree (a row, the rail, Next or Previous Worktree, the palette), a palette entry for a tab in another worktree, or a created worktree asks for focus on the row now selected, an archived row included, and the opener of the overlay is forgotten once the selected tab or worktree changes', async () => {
+test('selecting another worktree (a row, the rail, Next or Previous Worktree, the palette) or a created worktree asks for focus on the row now selected, an archived row included, and the opener of the overlay is forgotten once the selected tab or worktree changes', async () => {
   const { movedSelectionFocusRequest, sidebarFocusKeys } = await import('../src/renderer/state/viewModel.ts');
   const worktree = (id: string, path: string) => ({ id, path, branch: 'main', head: 'abc1234', isMain: path === '/repo', detached: false });
   const projects = [{ id: 'p1', name: 'repo', root: '/repo', worktrees: [worktree('w1', '/repo'), worktree('w2', '/repo-feat')] }] as unknown as Parameters<typeof movedSelectionFocusRequest>[2];
@@ -210,7 +210,7 @@ test('selecting another worktree (a row, the rail, Next or Previous Worktree, th
   assert.equal(movedSelectionFocusRequest('w2', 'w1', [], []), null);
   assert.equal(movedSelectionFocusRequest('w2', 'w2', projects, []), null);
   assert.equal(movedSelectionFocusRequest('gone', 'w1', projects, []), null);
-  assert.ok(app.includes("    if (action.kind === 'session') setSidebarFocusRequest((pending) => pending ?? movedSelectionFocusRequest(action.worktreeId, selectedWorktreeId, projects, archivedPaths));\n"));
+  assert.ok(!app.includes("if (action.kind === 'session') setSidebarFocusRequest"), 'a palette entry for a tab puts focus in that tab, not on its worktree row');
   assert.ok(app.includes('      setSidebarFocusRequest((pending) => pending ?? movedSelectionFocusRequest(worktreeId, selectedWorktreeId, projects, snapshot?.archivedWorktrees ?? NO_ARCHIVED_PATHS));\n    },\n    [sessions, selectedWorktreeId, projects, snapshot],\n'));
   assert.ok(app.includes("      selectWorktree(created.id);\n      if (firstMessage.trim() === '') return setSidebarFocusRequest({ worktreeId: created.id, archived: false });\n"));
   assert.ok(app.includes('  useEffect(() => {\n    overlayOpener.current = null;\n  }, [activeSessionId, selectedWorktreeId]);\n'));

@@ -300,6 +300,10 @@ export function App({ api }: { api: BinnacleApi }) {
     setSelectedWorktreeId(worktreeId);
     setActiveSessionId(sessionId);
   };
+  const showSessionForUse = (worktreeId: string, sessionId: string) => {
+    setSessionToFocus(sessionId);
+    showSession(worktreeId, sessionId);
+  };
   const needingYou = sessionsNeedingYou(projects, sessions, chatItems, unseen.ids);
   useEffect(() => setNothingNeedsYouShown(false), [selectedWorktreeId, activeSessionId]);
 
@@ -369,9 +373,8 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (action.kind === 'add-project') void addProject();
     else if (action.kind === 'new-worktree') openNewWorktreeSheet(action.projectId);
     else if (action.kind === 'worktree') selectWorktree(action.worktreeId);
-    else if (action.kind === 'session') showSession(action.worktreeId, action.sessionId);
+    else if (action.kind === 'session') showSessionForUse(action.worktreeId, action.sessionId);
     else archiveWorktreeWithId(action.worktreeId, action.archived);
-    if (action.kind === 'session') setSidebarFocusRequest((pending) => pending ?? movedSelectionFocusRequest(action.worktreeId, selectedWorktreeId, projects, archivedPaths));
   };
 
   const readPendingConfirmations = useCallback(() => {
