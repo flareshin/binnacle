@@ -259,7 +259,7 @@ export function App({ api }: { api: BinnacleApi }) {
     } else if (result.error === 'Cancelled') {
       setAddProjectError(null);
     } else {
-      const existingWorktreeId = alreadyAddedWorktreeId(projects, result.projectId);
+      const existingWorktreeId = alreadyAddedWorktreeId(projects, result.projectId, result.worktreeId);
       setAddProjectError(addProjectErrorText(result, existingWorktreeId !== null));
       if (existingWorktreeId !== null) setSelectedWorktreeId(existingWorktreeId);
     }

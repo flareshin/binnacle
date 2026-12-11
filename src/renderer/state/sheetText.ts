@@ -109,7 +109,9 @@ export function addProjectErrorText(failure: { error: string; detail?: string },
   return selectedExisting ? `${located}. ${ALREADY_ADDED_NOTE}` : located;
 }
 
-export function alreadyAddedWorktreeId(projects: readonly ProjectView[], projectId: string | undefined): string | null {
+export function alreadyAddedWorktreeId(projects: readonly ProjectView[], projectId: string | undefined, pickedWorktreeId?: string): string | null {
   if (projectId === undefined) return null;
-  return projects.find((project) => project.id === projectId)?.worktrees[0]?.id ?? null;
+  const worktrees = projects.find((project) => project.id === projectId)?.worktrees ?? [];
+  const picked = worktrees.find((worktree) => worktree.id === pickedWorktreeId);
+  return (picked ?? worktrees[0])?.id ?? null;
 }

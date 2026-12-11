@@ -268,7 +268,7 @@ export const BARE_REPOSITORY_ERROR = 'This is a bare repository. binnacle needs 
 
 export type AddProjectError = 'Not a git repository' | typeof BARE_REPOSITORY_ERROR | 'Already added' | 'Cancelled' | 'Git failed';
 
-export type AddProjectResult = { ok: true; project: ProjectView } | { ok: false; error: AddProjectError; detail?: string; projectId?: string };
+export type AddProjectResult = { ok: true; project: ProjectView } | { ok: false; error: AddProjectError; detail?: string; projectId?: string; worktreeId?: string };
 
 export type CreateSessionResult = { ok: true; session: SessionView } | { ok: false; error: string };
 

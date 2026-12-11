@@ -546,9 +546,21 @@ test('a failed Add project says which folder on one line, and an already added p
   assert.equal(addProjectErrorText({ error: BARE_REPOSITORY_ERROR }, false), 'This is a bare repository. binnacle needs a folder with checked-out files: add one of its worktree folders, or make one with git worktree add.');
   assert.equal(addProjectErrorText({ error: 'Not a git repository', detail: '/tmp/a\nGit failed\u202e' }, false), 'Not a git repository: /tmp/a Git failed');
 
-  const listed = { id: 'p1', name: 'web-app', root: '/repos/web-app', problem: null, worktrees: [{ id: 'w1', path: '/repos/web-app', branch: 'main', head: null }] };
+  const listed = {
+    id: 'p1',
+    name: 'web-app',
+    root: '/repos/web-app',
+    problem: null,
+    worktrees: [
+      { id: 'w1', path: '/repos/web-app', branch: 'main', head: null },
+      { id: 'w2', path: '/repos/web-app-feat', branch: 'feat', head: null },
+    ],
+  };
   const broken = { id: 'p2', name: 'gone', root: '/repos/gone', problem: 'Not a git repository', worktrees: [] };
   assert.equal(alreadyAddedWorktreeId([listed, broken], 'p1'), 'w1');
+  assert.equal(alreadyAddedWorktreeId([listed, broken], 'p1', 'w2'), 'w2', 'the worktree whose folder was picked');
+  assert.equal(alreadyAddedWorktreeId([listed, broken], 'p1', 'w9'), 'w1', 'a worktree the page does not list yet');
+  assert.equal(alreadyAddedWorktreeId([listed, broken], 'p2', 'w2'), null, 'a worktree of another project is not selected');
   assert.equal(alreadyAddedWorktreeId([listed, broken], 'p2'), null);
   assert.equal(alreadyAddedWorktreeId([listed, broken], 'p9'), null);
   assert.equal(alreadyAddedWorktreeId([listed, broken], undefined), null);
@@ -559,7 +571,7 @@ test('a failed Add project says which folder on one line, and an already added p
   assert.match(app, /async \(project: ProjectView, ownFolderBeside: string \| null\) => \{\n\s+setAddProjectError\(null\);\n\s+setSheet\(null\);\n\s+setOwnCollapsedRoots/);
   assert.match(app, /const showSession = \(worktreeId: string, sessionId: string\) => \{\n\s+setAddProjectError\(null\);\n\s+setSelectedWorktreeId\(worktreeId\);/);
   assert.match(app, /else if \(action\.kind === 'session'\) showSessionForUse\(action\.worktreeId, action\.sessionId\);/);
-  assert.match(app, /const existingWorktreeId = alreadyAddedWorktreeId\(projects, result\.projectId\);\n\s+setAddProjectError\(addProjectErrorText\(result, existingWorktreeId !== null\)\);\n\s+if \(existingWorktreeId !== null\) setSelectedWorktreeId\(existingWorktreeId\);/);
+  assert.match(app, /const existingWorktreeId = alreadyAddedWorktreeId\(projects, result\.projectId, result\.worktreeId\);\n\s+setAddProjectError\(addProjectErrorText\(result, existingWorktreeId !== null\)\);\n\s+if \(existingWorktreeId !== null\) setSelectedWorktreeId\(existingWorktreeId\);/);
 });
 
 test('the setup screen says binnacle looks only at start and offers Quit', async () => {

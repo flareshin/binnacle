@@ -33,7 +33,7 @@ export class ProjectRegistry {
     const listedThere = await git('worktreeList', checkout.toplevel);
     const root = await this.#mainCheckoutOf(checkout.toplevel, listedThere, git);
     const existing = this.#projects.find((project) => project.root === root);
-    if (existing) return { ok: false, error: 'Already added', detail: root, projectId: existing.id };
+    if (existing) return { ok: false, error: 'Already added', detail: root, projectId: existing.id, ...pickedWorktreeOf(existing, checkout.toplevel) };
 
     const listed = await this.#worktreesFrom(listedThere, root, git);
     if (!listed.ok) return { ok: false, error: 'Git failed', detail: root };
@@ -190,4 +190,9 @@ function mainEntryAt(root: string, entries: WorktreeEntry[]): WorktreeEntry[] {
   const [main, ...linked] = entries;
   if (main === undefined || entries.some((entry) => entry.path === root)) return entries;
   return [{ ...main, path: root }, ...linked];
+}
+
+function pickedWorktreeOf(project: ProjectView, toplevel: string): { worktreeId?: string } {
+  const picked = project.worktrees.find((worktree) => worktree.path === toplevel);
+  return picked ? { worktreeId: picked.id } : {};
 }

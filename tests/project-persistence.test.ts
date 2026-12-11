@@ -77,8 +77,9 @@ test('a linked worktree folder, or a folder inside one, adds the repository unde
   assert.deepEqual(added.project.worktrees.map((worktree) => worktree.path), [repo, linked]);
   assert.equal(registry.locate(added.project.worktrees[0]!.id)?.isMain, true);
   assert.equal(registry.locate(added.project.worktrees[1]!.id)?.isMain, false);
-  assert.deepEqual(await registry.addFromFolder(linked, box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id });
-  assert.deepEqual(await registry.addFromFolder(repo, box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id });
+  assert.deepEqual(await registry.addFromFolder(linked, box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id, worktreeId: added.project.worktrees[1]!.id }, 'the linked worktree that was picked');
+  assert.deepEqual(await registry.addFromFolder(path.join(linked, 'src'), box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id, worktreeId: added.project.worktrees[1]!.id }, 'a folder inside it');
+  assert.deepEqual(await registry.addFromFolder(repo, box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id, worktreeId: added.project.worktrees[0]!.id });
 });
 
 test('a submodule checkout is added under its own folder, not the git directory git lists first, and re-reads without a problem', async (t) => {
@@ -285,10 +286,11 @@ test('real git: a repository\'s own .git folder or a folder deeper inside it add
   assert.ok(added.ok);
   assert.equal(added.project.root, repo);
   assert.deepEqual(added.project.worktrees.map((worktree) => worktree.path), [repo, linked]);
-  assert.deepEqual(await registry.addFromFolder(path.join(repo, '.git'), box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id });
+  const mainCheckout = { ok: false, error: 'Already added', detail: repo, projectId: added.project.id, worktreeId: added.project.worktrees[0]!.id };
+  assert.deepEqual(await registry.addFromFolder(path.join(repo, '.git'), box.git), mainCheckout);
 
   for (const folder of [path.join(repo, '.git', 'refs'), path.join(repo, '.git', 'refs', 'heads'), path.join(repo, '.git', 'worktrees', 'web-app-feat')]) {
-    assert.deepEqual(await registry.addFromFolder(folder, box.git), { ok: false, error: 'Already added', detail: repo, projectId: added.project.id }, folder);
+    assert.deepEqual(await registry.addFromFolder(folder, box.git), mainCheckout, folder);
   }
   assert.deepEqual(await registry.addFromFolder(separateGitDir, box.git), { ok: false, error: 'Not a git repository', detail: separateGitDir });
   assert.equal(registry.views().length, 1);

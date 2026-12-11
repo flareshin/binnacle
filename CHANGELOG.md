@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Add project on the folder of a worktree whose project is already added selects that worktree. Before, it selected the project folder's row while saying "It is selected now".
+
 - Escape with a tooltip showing and keyboard focus inside the narrow window's side panel closes only the tooltip; a second Escape closes the panel. Before, one Escape closed both (with focus outside the panel the tooltip already took the first Escape).
 
 - A mouse click on a session tab puts keyboard focus in that tab's terminal or chat, so typing goes to the session. Before, focus stayed on the tab button and the first keys were lost. Arrow keys, Enter and Space on a focused tab button still only select.

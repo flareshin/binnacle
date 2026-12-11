@@ -232,7 +232,7 @@ test('removing a clean worktree stops its sessions first and drops it from the l
   const session = await controller.createSession(worktree.id, 80, 24);
   assert.ok(session.ok);
 
-  assert.deepEqual(await controller.addProjectFrom(repo), { ok: false, error: 'Already added', detail: added.project.root, projectId: added.project.id });
+  assert.deepEqual(await controller.addProjectFrom(repo), { ok: false, error: 'Already added', detail: added.project.root, projectId: added.project.id, worktreeId: added.project.worktrees[0]!.id });
   assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [{ id: session.session.id, label: 'Agent terminal 1' }], ignored: null });
   assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: true });
   assert.equal(killed.length, 1);

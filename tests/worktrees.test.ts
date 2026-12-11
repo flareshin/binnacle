@@ -143,7 +143,7 @@ test('a folder outside git is refused and a second add of the same root is refus
   });
   const first = await registry.addFromFolder('/repos/web-app', git.run);
   assert.ok(first.ok);
-  assert.deepEqual(await registry.addFromFolder('/repos/web-app/lib', git.run), { ok: false, error: 'Already added', detail: '/repos/web-app', projectId: first.project.id });
+  assert.deepEqual(await registry.addFromFolder('/repos/web-app/lib', git.run), { ok: false, error: 'Already added', detail: '/repos/web-app', projectId: first.project.id, worktreeId: first.project.worktrees[0]!.id });
   assert.equal(registry.views().length, 1);
 });
 
