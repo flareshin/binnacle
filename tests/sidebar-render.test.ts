@@ -728,6 +728,10 @@ test('in the rail a focus request goes to the requested worktree row, then to wh
   assert.deepEqual(railFocusKeys({ worktreeId: 'w2', archived: false }, projects, []), ['worktree:w2', 'project-toggle:p1', 'add-project']);
   assert.deepEqual(railFocusKeys({ worktreeId: 'w3', archived: true }, projects, ['/repo-old', '/repo-live']), ['worktree:w3', 'archived-toggle:p1', 'worktree:w1', 'add-project']);
   assert.deepEqual(railFocusKeys({ worktreeId: 'gone', archived: false }, projects, []), ['worktree:gone', 'add-project']);
+  assert.equal(railFocusKeys({ worktreeId: 'w3', archived: true }, projects, []), null, 'a row just archived keeps its request until the snapshot shows it archived, so focus is not put on a row about to leave the rail');
+  assert.equal(railFocusKeys({ worktreeId: 'w3', archived: false }, projects, ['/repo-live']), null);
+  assert.deepEqual(railFocusKeys({ worktreeId: 'w3', archived: false }, projects, ['/repo-old']), ['worktree:w3', 'project-toggle:p1', 'add-project']);
+  assert.deepEqual(railFocusKeys({ projectId: 'p1' }, projects, []), ['project-toggle:p1', 'add-project']);
   assert.deepEqual(railFocusKeys('add-project', projects, []), ['add-project']);
   assert.equal(railFocusKeys(null, projects, []), null);
 

@@ -45,11 +45,11 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
   assert.deepEqual(paletteEntries([{ ...PROJECTS[0]!, problem: 'Not a git repository' }], []).filter((entry) => entry.action.kind === 'new-worktree'), []);
 });
 
-test('no palette entry approves, pushes, merges, removes or closes anything: every action is a listed menu command, Add Project, the new worktree sheet or a jump', () => {
-  const entries = paletteEntries(PROJECTS, SESSIONS);
+test('no palette entry approves, pushes, merges, removes or closes anything: every action is a listed menu command, Add Project, the new worktree sheet, archiving or unarchiving the selected worktree, or a jump', () => {
+  const entries = [...paletteEntries(PROJECTS, SESSIONS, [], undefined, undefined, 'w2'), ...paletteEntries(PROJECTS, SESSIONS, ['/repos/web-app-detached'], undefined, undefined, 'w2')];
   for (const entry of entries) assert.doesNotMatch(entry.label, /approve|push|merge|remove|delete|close/i);
-  assert.deepEqual([...new Set(entries.map((entry) => entry.action.kind))].sort(), ['add-project', 'menu', 'new-worktree', 'session', 'worktree']);
-  const menuCommands = entries.flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
+  assert.deepEqual([...new Set(entries.map((entry) => entry.action.kind))].sort(), ['add-project', 'archive-worktree', 'menu', 'new-worktree', 'session', 'worktree']);
+  const menuCommands = paletteEntries(PROJECTS, SESSIONS).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
   assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup']);
 });
 
@@ -62,7 +62,7 @@ test('while Settings or another overlay is open beneath the palette, it leaves o
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), sheetCommands.filter((command) => command !== 'open-preferences'));
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, appSheet: true }), sheetCommands.filter((command) => command !== 'open-preferences' && command !== 'open-keel-setup'));
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes("  const paletteList = () => paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, palette: true, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'));\n"));
+  assert.ok(app.includes("  const paletteList = () => paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, palette: true, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'), selectedWorktreeId);\n"));
   assert.ok(app.includes("    else if (command === 'command-palette') setPaletteOpen(paletteOpen || paletteList().length > 0);\n"), 'the palette does not open when it would list nothing');
   for (const overlay of ['appSheet', 'keelSetup', 'dataDirs', 'pluginDirs', 'credentialHelper'] as const) assert.deepEqual(paletteEntries(PROJECTS, SESSIONS, [], { ...NO_OVERLAYS, palette: true, [overlay]: true }), [], overlay);
   assert.deepEqual(paletteEntries(PROJECTS, SESSIONS, [], { ...NO_OVERLAYS, palette: true, preferences: true }).map((entry) => entry.id), ['menu:open-keel-setup']);
@@ -176,4 +176,44 @@ test('over Settings or any sheet the palette lists no entry that adds a project,
     assert.deepEqual(needingYouEntries(PROJECTS, needing, open), [], overlay);
     assert.ok(!paletteEntries(PROJECTS, SESSIONS, [], open).some((entry) => entry.id === 'menu:next-session-needing-you'), overlay);
   }
+});
+
+function archiveLabels(selectedWorktreeId: string | null, sessions: SessionView[] = [], archivedPaths: string[] = [], projects: ProjectView[] = PROJECTS): string[] {
+  return paletteEntries(projects, sessions, archivedPaths, undefined, undefined, selectedWorktreeId).filter((entry) => entry.action.kind === 'archive-worktree').map((entry) => entry.label);
+}
+
+test('the palette offers Archive or Unarchive for the selected worktree under the rules its sidebar row follows', () => {
+  assert.deepEqual(archiveLabels(null), []);
+  assert.deepEqual(archiveLabels('not listed'), []);
+  assert.deepEqual(archiveLabels('w1'), [], 'the project folder itself is never archived');
+  assert.deepEqual(archiveLabels('w2'), ['Archive Worktree: web-app-detached']);
+  const withTab: SessionView[] = [{ id: 's9', worktreeId: 'w2', kind: 'terminal', label: 'Shell 1', state: { phase: 'ended', exitCode: 0 } }];
+  assert.deepEqual(archiveLabels('w2', withTab), []);
+  assert.deepEqual(archiveLabels('w2', SESSIONS), ['Archive Worktree: web-app-detached'], 'tabs of other worktrees do not count');
+  assert.deepEqual(archiveLabels('w2', [], ['/repos/web-app-detached']), ['Unarchive Worktree: web-app-detached']);
+  const unlisted: ProjectView[] = [{ ...PROJECTS[0]!, worktrees: [PROJECTS[0]!.worktrees[0]!, { ...PROJECTS[0]!.worktrees[1]!, unlisted: true }] }];
+  assert.deepEqual(archiveLabels('w2', [], [], unlisted), []);
+});
+
+test('the archive entry carries the worktree and the new state, is found by the folder path, sits before the Go to entries and is left out over a sheet', async () => {
+  const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
+  const entries = paletteEntries(PROJECTS, [], [], undefined, undefined, 'w2');
+  const archive = entries.filter((entry) => entry.action.kind === 'archive-worktree');
+  assert.deepEqual(archive.map((entry) => [entry.id, entry.action]), [['archive-worktree:w2', { kind: 'archive-worktree', worktreeId: 'w2', archived: true }]]);
+  const unarchive = paletteEntries(PROJECTS, [], ['/repos/web-app-detached'], undefined, undefined, 'w2').filter((entry) => entry.action.kind === 'archive-worktree');
+  assert.deepEqual(unarchive.map((entry) => [entry.id, entry.action]), [['unarchive-worktree:w2', { kind: 'archive-worktree', worktreeId: 'w2', archived: false }]]);
+  assert.deepEqual(matchingEntries(archive, '/repos/web-app-detached').map((entry) => entry.id), ['archive-worktree:w2']);
+  const ids = entries.map((entry) => entry.id);
+  assert.ok(ids.indexOf('new-worktree:p2') < ids.indexOf('archive-worktree:w2') && ids.indexOf('archive-worktree:w2') < ids.indexOf('worktree:w1'));
+  assert.deepEqual(paletteEntries(PROJECTS, [], [], { ...NO_OVERLAYS, appSheet: true }, undefined, 'w2').filter((entry) => entry.action.kind === 'archive-worktree'), []);
+});
+
+test('an archive palette entry archives through the handler the sidebar row uses, and the row takes its buttons from the shared rule', async () => {
+  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes("    else if (action.kind === 'session') showSession(action.worktreeId, action.sessionId);\n    else archiveWorktreeWithId(action.worktreeId, action.archived);\n"));
+  assert.ok(app.includes('  const worktreeWithId = (worktreeId: string | null) => projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === worktreeId);\n'));
+  assert.ok(app.includes('    const worktree = worktreeWithId(worktreeId);\n    if (worktree) void setWorktreeArchivedFromRow(worktree, archived);\n'));
+  const sidebar = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
+  assert.ok(sidebar.includes('  const actions = worktreeRowActions(isMain, worktree.unlisted === true, archived, sessions.length);\n'));
+  for (const shown of ['{actions.archive && (', '{actions.unarchive && (', '{actions.remove && (']) assert.ok(sidebar.includes(shown), shown);
 });

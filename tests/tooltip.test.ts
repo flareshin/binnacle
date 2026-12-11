@@ -75,7 +75,7 @@ test('the selected tab is scrolled into view with its close button, clear of the
   const bar = readFileSync(path.join(RENDERER, 'components/SessionTabBar.tsx'), 'utf8');
   assert.ok(bar.includes("  const revealSelectedTab = useEffectEvent(() => {\n    if (activeSessionId !== null) document.getElementById(sessionTabId(activeSessionId))?.closest('.session-tab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });\n  });\n"));
   assert.ok(bar.includes('  useEffect(() => {\n    revealSelectedTab();\n  }, [activeSessionId]);\n'), 'the selected tab is revealed when the selection changes');
-  assert.ok(bar.includes('    const observer = new ResizeObserver(() => {\n      update();\n      onStripOrTabResized();\n    });\n    observeStripAndTabs(element, observer);\n'), 'and again whenever the strip or a tab changes width');
+  assert.ok(bar.includes('    const observer = new ResizeObserver((resized) => {\n      update();\n      if (resized.some((entry) => entry.target === element)) onStripResized();\n    });\n    observeStripAndTabs(element, observer);\n'), 'and again whenever the strip or a tab changes width');
 });
 
 test('the message box grows with its text between three lines and 40% of the window, with no system resize grip', () => {

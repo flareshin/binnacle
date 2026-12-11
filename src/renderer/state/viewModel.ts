@@ -349,6 +349,17 @@ export interface ArchiveError {
   tabsKey: string;
 }
 
+export interface WorktreeRowActions {
+  archive: boolean;
+  unarchive: boolean;
+  remove: boolean;
+}
+
+export function worktreeRowActions(isOwnFolder: boolean, unlisted: boolean, archived: boolean, tabCount: number): WorktreeRowActions {
+  const ownedByGitWorktree = !isOwnFolder && !unlisted;
+  return { archive: ownedByGitWorktree && !archived && tabCount === 0, unarchive: archived, remove: ownedByGitWorktree };
+}
+
 export function archiveRefusal(worktreeId: string, text: string, sessions: readonly SessionView[]): ArchiveError {
   return { worktreeId, text, tabsKey: tabsKeyOf(sessions, worktreeId) };
 }
@@ -398,8 +409,13 @@ export function railFocusKeys(request: SidebarFocusRequest | null, projects: rea
   const addProject = sidebarFocusKey({ kind: 'add-project' });
   if (request === ADD_PROJECT_FOCUS) return [addProject];
   const sidebarKeys = (sidebarFocusTargets(request, projects, archivedPaths) ?? []).map(sidebarFocusKey);
-  const requestedRow = 'projectId' in request ? [] : [sidebarFocusKey({ kind: 'worktree', worktreeId: request.worktreeId })];
-  return [...new Set([...requestedRow, ...sidebarKeys, addProject])];
+  if ('projectId' in request) return [...sidebarKeys, addProject];
+  if (archiveChangeNotShownYet(request.worktreeId, request.archived, projects, archivedPaths)) return null;
+  return [...new Set([sidebarFocusKey({ kind: 'worktree', worktreeId: request.worktreeId }), ...sidebarKeys, addProject])];
+}
+
+function archiveChangeNotShownYet(worktreeId: string, archived: boolean, projects: readonly ProjectView[], archivedPaths: readonly string[]): boolean {
+  return projects.some((project) => project.worktrees.some((worktree) => worktree.id === worktreeId && isArchivedWorktree(worktree, project.root, archivedPaths) !== archived));
 }
 
 export function sidebarFocusKeys(request: SidebarFocusRequest | null, projects: readonly ProjectView[], archivedPaths: readonly string[]): string[] | null {

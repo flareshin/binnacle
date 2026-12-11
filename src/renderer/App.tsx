@@ -351,13 +351,20 @@ export function App({ api }: { api: BinnacleApi }) {
     if (project) setSheet({ kind: 'newWorktree', project });
   };
 
+  const worktreeWithId = (worktreeId: string | null) => projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === worktreeId);
+  const archiveWorktreeWithId = (worktreeId: string, archived: boolean) => {
+    const worktree = worktreeWithId(worktreeId);
+    if (worktree) void setWorktreeArchivedFromRow(worktree, archived);
+  };
+
   const runPaletteEntry = (entry: PaletteEntry) => {
     const action = entry.action;
     if (action.kind === 'menu') runMenuCommand.current(action.command, true);
     else if (action.kind === 'add-project') void addProject();
     else if (action.kind === 'new-worktree') openNewWorktreeSheet(action.projectId);
     else if (action.kind === 'worktree') selectWorktree(action.worktreeId);
-    else showSession(action.worktreeId, action.sessionId);
+    else if (action.kind === 'session') showSession(action.worktreeId, action.sessionId);
+    else archiveWorktreeWithId(action.worktreeId, action.archived);
     if (action.kind === 'session') setSidebarFocusRequest((pending) => pending ?? movedSelectionFocusRequest(action.worktreeId, selectedWorktreeId, projects, archivedPaths));
   };
 
@@ -591,7 +598,7 @@ export function App({ api }: { api: BinnacleApi }) {
     setSidebarFocusRequest((pending) => pending ?? carriedFocusRequest(held.key, projects, selectedWorktreeId, archivedPaths));
   });
   useEffect(() => carrySidebarFocus(), [sidebarRegion]);
-  const paletteList = () => paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, palette: true, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'));
+  const paletteList = () => paletteEntries(projects, sessions, archivedPaths, { ...openOverlays, palette: true, modalDialog: false }, sheetCommandsNotReady(snapshot?.firstLaunch.dataDirsConfirmed ?? false, keelSetup?.state === 'read'), selectedWorktreeId);
   const dismissKeelSheet = () => {
     setKeelSheetRequested(false);
     void api.dismissKeelSetup();
@@ -716,7 +723,7 @@ export function App({ api }: { api: BinnacleApi }) {
     setSheet(null);
   };
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
-  const selectedWorktree = projects.flatMap((project) => project.worktrees).find((worktree) => worktree.id === selectedWorktreeId);
+  const selectedWorktree = worktreeWithId(selectedWorktreeId);
   const goneFolder = goneFolderOf(projects, selectedWorktreeId);
   const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
   const titleBar = (

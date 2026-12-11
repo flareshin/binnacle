@@ -8,7 +8,7 @@ import { SIGNED_MARK, WAITING_MARK } from '../../shared/statusMarks.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
-import { archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, focusFirstKeyed, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusKeys, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
+import { worktreeRowActions, archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, focusFirstKeyed, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusKeys, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
 
@@ -307,6 +307,7 @@ interface WorktreeRowProps {
 }
 
 function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, sessionTitle, sessions, unseen, gate, keelLessBadge, projectBadge, badgesSettled, selected, onSelect, onRemove, onArchive }: WorktreeRowProps) {
+  const actions = worktreeRowActions(isMain, worktree.unlisted === true, archived, sessions.length);
   const activity = worktreeActivityMark(sessions.map((session) => session.state));
   const hasUnseen = anyUnseen(sessions, unseen);
   const name = shownWorktreeName(worktree);
@@ -376,17 +377,17 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
           </span>
         )}
       </button>
-      {!isMain && !worktree.unlisted && !archived && sessions.length === 0 && (
+      {actions.archive && (
         <button type="button" className="icon-btn wt-remove" {...tip('Archive worktree')} aria-label={`Archive worktree ${actionName}`} onClick={() => onArchive(true)}>
           ↓
         </button>
       )}
-      {archived && (
+      {actions.unarchive && (
         <button type="button" className="link-btn wt-unarchive" {...tip('Show this worktree in the sidebar again')} aria-label={`Unarchive worktree ${actionName}`} onClick={() => onArchive(false)}>
           Unarchive
         </button>
       )}
-      {!isMain && !worktree.unlisted && (
+      {actions.remove && (
         <button type="button" className="icon-btn wt-remove" {...tip('Remove worktree')} aria-label={`Remove worktree ${actionName}`} onClick={onRemove}>
           ×
         </button>

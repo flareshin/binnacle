@@ -5,7 +5,7 @@ import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { withStatusMarksEscaped } from '../../shared/statusMarks.ts';
 import { needText, type SessionNeedingYou } from './attention.ts';
 import { NO_OVERLAYS, overlayOpen, tabCommandRuns, type OpenOverlays } from './tabCommands.ts';
-import { ARCHIVED_ROW_TEXT, isArchivedWorktree, NO_ARCHIVED_PATHS } from './viewModel.ts';
+import { ARCHIVED_ROW_TEXT, isArchivedWorktree, NO_ARCHIVED_PATHS, worktreeRowActions } from './viewModel.ts';
 
 const MAX_LABEL_CHARS = 120;
 
@@ -14,7 +14,8 @@ export type PaletteAction =
   | { kind: 'add-project' }
   | { kind: 'new-worktree'; projectId: string }
   | { kind: 'worktree'; worktreeId: string }
-  | { kind: 'session'; worktreeId: string; sessionId: string };
+  | { kind: 'session'; worktreeId: string; sessionId: string }
+  | { kind: 'archive-worktree'; worktreeId: string; archived: boolean };
 
 export interface PaletteEntry {
   id: string;
@@ -26,7 +27,7 @@ export interface PaletteEntry {
 
 const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'new-shell', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
 
-export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[] = NO_ARCHIVED_PATHS, overlays: OpenOverlays = NO_OVERLAYS, notReady: readonly NamedMenuCommand[] = ALL_READY): PaletteEntry[] {
+export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[] = NO_ARCHIVED_PATHS, overlays: OpenOverlays = NO_OVERLAYS, notReady: readonly NamedMenuCommand[] = ALL_READY, selectedWorktreeId: string | null = null): PaletteEntry[] {
   const commands = PALETTE_COMMANDS.filter((command) => tabCommandRuns(command, overlays, true) && !opensNoSheetNow(command, overlays) && !notReady.includes(command)).map((command): PaletteEntry => ({ ...textEntry(MENU_ITEMS[command].label), id: `menu:${command}`, hint: shortcutText(MENU_ITEMS[command].accelerator), action: { kind: 'menu', command } }));
   if (overlayOpen(overlays, true)) return commands;
   const worktreeNames = worktreeNamesOf(projects);
@@ -39,7 +40,20 @@ export function paletteEntries(projects: readonly ProjectView[], sessions: reado
     return [{ ...textEntry(`Go to tab: ${session.label} in ${worktreeName}`), id: `session:${session.id}`, hint: '', action: { kind: 'session', worktreeId: session.worktreeId, sessionId: session.id } }];
   });
   const newWorktrees = projects.filter((project) => project.problem === null).map((project): PaletteEntry => ({ ...textEntry(`New Worktree in ${project.name}…`), id: `new-worktree:${project.id}`, hint: '', action: { kind: 'new-worktree', projectId: project.id } }));
-  return [...commands, { ...textEntry('Add Project…'), id: 'add-project', hint: '', action: { kind: 'add-project' } }, ...newWorktrees, ...worktrees, ...tabs];
+  return [...commands, { ...textEntry('Add Project…'), id: 'add-project', hint: '', action: { kind: 'add-project' } }, ...newWorktrees, ...selectedWorktreeEntries(projects, sessions, archivedPaths, selectedWorktreeId), ...worktrees, ...tabs];
+}
+
+function selectedWorktreeEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[], selectedWorktreeId: string | null): PaletteEntry[] {
+  const owned = projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === selectedWorktreeId);
+  if (owned === undefined) return [];
+  const { project, worktree } = owned;
+  const name = worktree.branch ?? baseName(worktree.path);
+  const tabCount = sessions.filter((session) => session.worktreeId === worktree.id).length;
+  const actions = worktreeRowActions(worktree.path === project.root, worktree.unlisted === true, isArchivedWorktree(worktree, project.root, archivedPaths), tabCount);
+  const offered: PaletteEntry[] = [];
+  if (actions.archive) offered.push({ ...textEntry(`Archive Worktree: ${name}`, worktree.path), id: `archive-worktree:${worktree.id}`, hint: '', action: { kind: 'archive-worktree', worktreeId: worktree.id, archived: true } });
+  if (actions.unarchive) offered.push({ ...textEntry(`Unarchive Worktree: ${name}`, worktree.path), id: `unarchive-worktree:${worktree.id}`, hint: '', action: { kind: 'archive-worktree', worktreeId: worktree.id, archived: false } });
+  return offered;
 }
 
 const ALL_READY: readonly NamedMenuCommand[] = [];

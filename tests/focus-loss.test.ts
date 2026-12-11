@@ -215,3 +215,12 @@ test('selecting another worktree (a row, the rail, Next or Previous Worktree, th
   assert.ok(app.includes("      selectWorktree(created.id);\n      if (firstMessage.trim() === '') return setSidebarFocusRequest({ worktreeId: created.id, archived: false });\n"));
   assert.ok(app.includes('  useEffect(() => {\n    overlayOpener.current = null;\n  }, [activeSessionId, selectedWorktreeId]);\n'));
 });
+
+test('a worktree row offers Archive only to a listed git worktree with no tab, Unarchive to an archived one, Remove to any listed git worktree', async () => {
+  const { worktreeRowActions } = await import('../src/renderer/state/viewModel.ts');
+  assert.deepEqual(worktreeRowActions(false, false, false, 0), { archive: true, unarchive: false, remove: true });
+  assert.deepEqual(worktreeRowActions(false, false, false, 1), { archive: false, unarchive: false, remove: true });
+  assert.deepEqual(worktreeRowActions(false, false, true, 0), { archive: false, unarchive: true, remove: true });
+  assert.deepEqual(worktreeRowActions(true, false, false, 0), { archive: false, unarchive: false, remove: false });
+  assert.deepEqual(worktreeRowActions(false, true, false, 0), { archive: false, unarchive: false, remove: false });
+});

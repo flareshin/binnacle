@@ -104,7 +104,7 @@ export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, w
   );
 }
 
-function useScrollEdges<T extends HTMLElement>(contentKey: unknown, onStripOrTabResized: () => void): [RefObject<T | null>, ScrollEdges] {
+function useScrollEdges<T extends HTMLElement>(contentKey: unknown, onStripResized: () => void): [RefObject<T | null>, ScrollEdges] {
   const ref = useRef<T>(null);
   const [edges, setEdges] = useState<ScrollEdges>('none');
   useEffect(() => {
@@ -112,9 +112,9 @@ function useScrollEdges<T extends HTMLElement>(contentKey: unknown, onStripOrTab
     if (!element) return;
     const update = () => setEdges(scrollEdges(element.scrollLeft, element.scrollWidth, element.clientWidth));
     update();
-    const observer = new ResizeObserver(() => {
+    const observer = new ResizeObserver((resized) => {
       update();
-      onStripOrTabResized();
+      if (resized.some((entry) => entry.target === element)) onStripResized();
     });
     observeStripAndTabs(element, observer);
     element.addEventListener('scroll', update, { passive: true });
