@@ -36,9 +36,8 @@ export function drawerReadsDiff(open: boolean, worktreeId: string | null, folder
 }
 
 export function drawerHeaderText(open: boolean, worktreeId: string | null, folderGone: boolean, summary: DiffSummary | null): string {
-  if (worktreeId === null || folderGone) return 'DIFF';
-  if (summary !== null) return diffHeaderText(summary);
-  return open ? `DIFF · ${READING_TEXT}` : 'DIFF';
+  if (!open || worktreeId === null || folderGone) return 'DIFF';
+  return summary === null ? `DIFF · ${READING_TEXT}` : diffHeaderText(summary);
 }
 
 function listsFiles(summary: DiffSummary): boolean {

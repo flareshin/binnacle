@@ -287,13 +287,13 @@ test('the diff header carries its whole text as a tip, since a narrow window cut
   assert.ok(SOURCE.includes('disabled={worktreeId === null} {...tip(headerText)} onClick={onToggle}>\n          <span>{headerText}</span>'));
 });
 
-test('a closed diff drawer with nothing read says DIFF alone, since it reads only while open; an open one says it is reading, and a read one keeps its summary', async () => {
+test('a closed diff drawer says DIFF alone, read or not, since it reads only while open; an open one says it is reading until it shows its summary', async () => {
   type HeaderText = (open: boolean, worktreeId: string | null, folderGone: boolean, summary: unknown) => string;
   const { drawerHeaderText } = await importTsx<{ drawerHeaderText: HeaderText }>('src/renderer/components/DiffDrawer.tsx');
   const read = { kind: 'read', base: 'refs/heads/main', added: 1, deleted: 0, files: [], cut: false };
   assert.equal(drawerHeaderText(false, 'w2', false, null), 'DIFF');
   assert.equal(drawerHeaderText(true, 'w2', false, null), 'DIFF · reading diff…');
-  assert.match(drawerHeaderText(false, 'w2', false, read), /^DIFF vs main · /);
+  assert.equal(drawerHeaderText(false, 'w2', false, read), 'DIFF', 'a closed drawer reads nothing, so the counts it last read may be stale');
   assert.match(drawerHeaderText(true, 'w2', false, read), /^DIFF vs main · /);
   assert.equal(drawerHeaderText(true, null, false, read), 'DIFF');
   assert.equal(drawerHeaderText(true, 'w2', true, read), 'DIFF');
