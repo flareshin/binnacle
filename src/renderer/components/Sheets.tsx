@@ -3,7 +3,7 @@ import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi,
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
-import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, addedIgnoredPaths, changedFilesMessage, ignoredAcceptLabel, ignoredFilesText, ignoredListChanged, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
+import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, addedIgnoredPaths, changedFilesMessage, ignoredAcceptLabel, ignoredFilesText, ignoredListChanged, ignoredToConfirm, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
 import { readShellHolds, rereadShellHold } from '../state/shellHoldReread.ts';
@@ -396,10 +396,6 @@ export function RemovalActions({ plan, error, busy, ignoredAccepted, remove, onD
       )}
     </div>
   );
-}
-
-export function ignoredToConfirm(plan: WorktreeRemovalPlan | null): IgnoredFilesSeen | null {
-  return plan?.ok && plan.changedFiles === 0 ? plan.ignored : null;
 }
 
 interface IgnoredFilesConfirmProps {

@@ -500,6 +500,15 @@ test('archived worktrees are not drawn; one muted line counts them with a Show b
   assert.doesNotMatch(html, /aria-label="Remove worktree main/);
 });
 
+test('a worktree that holds a tab shows Archive disabled with the reason as its tooltip and description, and one without a tab shows it enabled', () => {
+  const held = renderArchive({ sessions: [{ id: 's1', worktreeId: 'w3', kind: 'shell', label: 'Shell 1', state: { phase: 'waiting', estimated: false } }] });
+  assert.match(held, /<button type="button" class="icon-btn wt-remove" disabled="" data-tip="Close this worktree&#x27;s tabs before archiving it" aria-description="Close this worktree&#x27;s tabs before archiving it" aria-label="Archive worktree live">↓<\/button><button type="button" class="icon-btn wt-remove" data-tip="Remove worktree"/);
+  assert.equal(held.match(/aria-label="Archive worktree /g)?.length, 1);
+  assert.doesNotMatch(renderArchive(), /disabled=""[^>]*aria-label="Archive worktree/);
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('.icon-btn:hover:not(:disabled) {\n  background: var(--bg-hover);'));
+});
+
 test('a project with nothing archived draws no archived line, and a stored path that is the project folder is never treated as archived', () => {
   assert.doesNotMatch(renderArchive({ archivedPaths: [] }), /archived/);
   assert.doesNotMatch(renderArchive({ archivedPaths: undefined }), /archived/);
@@ -544,14 +553,14 @@ test('an archived worktree of a collapsed project is not drawn and the archived 
   assert.doesNotMatch(html, /archived-line|Archive worktree/);
 });
 
-test('a worktree holding a tab offers no Archive button but keeps Remove; once its tabs are gone Archive is offered again', () => {
+test('a worktree holding a tab, running or ended, has its Archive button disabled and keeps Remove; a tab in another worktree leaves Archive enabled', () => {
   const tab = (state: object) => ({ id: 's1', worktreeId: 'w3', kind: 'shell', label: 'Shell 1', state });
   for (const state of [{ phase: 'open' }, { phase: 'ended', exitCode: 0 }]) {
     const html = renderArchive({ sessions: [tab(state)] });
-    assert.doesNotMatch(html, /aria-label="Archive worktree /);
+    assert.match(html, /<button type="button" class="icon-btn wt-remove" disabled=""[^>]*aria-label="Archive worktree live">/);
     assert.match(html, /aria-label="Remove worktree live"/);
   }
-  assert.match(renderArchive({ sessions: [{ ...tab({ phase: 'open' }), worktreeId: 'w1' }] }), /aria-label="Archive worktree live"/);
+  assert.match(renderArchive({ sessions: [{ ...tab({ phase: 'open' }), worktreeId: 'w1' }] }), /<button type="button" class="icon-btn wt-remove" data-tip="Archive worktree" aria-label="Archive worktree live">/);
 });
 
 test('a refused archive is shown until the tabs of that worktree change, and a tab opening or closing elsewhere leaves it', async () => {

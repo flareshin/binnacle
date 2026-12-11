@@ -218,11 +218,13 @@ test('selecting another worktree (a row, the rail, Next or Previous Worktree, th
 
 test('a worktree row offers Archive only to a listed git worktree with no tab, Unarchive to an archived one, Remove to any listed git worktree', async () => {
   const { worktreeRowActions } = await import('../src/renderer/state/viewModel.ts');
-  assert.deepEqual(worktreeRowActions(false, false, false, 0), { archive: true, unarchive: false, remove: true });
-  assert.deepEqual(worktreeRowActions(false, false, false, 1), { archive: false, unarchive: false, remove: true });
-  assert.deepEqual(worktreeRowActions(false, false, true, 0), { archive: false, unarchive: true, remove: true });
-  assert.deepEqual(worktreeRowActions(true, false, false, 0), { archive: false, unarchive: false, remove: false });
-  assert.deepEqual(worktreeRowActions(false, true, false, 0), { archive: false, unarchive: false, remove: false });
+  assert.deepEqual(worktreeRowActions(false, false, false, 0), { archive: true, archiveHeldByTabs: false, unarchive: false, remove: true });
+  assert.deepEqual(worktreeRowActions(false, false, false, 1), { archive: false, archiveHeldByTabs: true, unarchive: false, remove: true });
+  assert.deepEqual(worktreeRowActions(false, false, true, 0), { archive: false, archiveHeldByTabs: false, unarchive: true, remove: true });
+  assert.deepEqual(worktreeRowActions(true, false, false, 0), { archive: false, archiveHeldByTabs: false, unarchive: false, remove: false });
+  assert.deepEqual(worktreeRowActions(false, true, false, 0), { archive: false, archiveHeldByTabs: false, unarchive: false, remove: false });
+  assert.deepEqual(worktreeRowActions(false, false, true, 2), { archive: false, archiveHeldByTabs: false, unarchive: true, remove: true });
+  assert.deepEqual(worktreeRowActions(true, false, false, 2), { archive: false, archiveHeldByTabs: false, unarchive: false, remove: false });
 });
 
 test('a worktree is found with its project by id; an id that is not listed, or none, finds nothing', async () => {

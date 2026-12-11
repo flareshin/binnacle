@@ -557,7 +557,7 @@ dialog.sheet .ignored-files .inline-error {
   transition: background-color var(--ease-quick), border-color var(--ease-quick), color var(--ease-quick);
 }
 
-.icon-btn:hover {
+.icon-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--border);
   color: var(--text-primary);

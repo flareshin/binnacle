@@ -27,7 +27,8 @@ import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import { editorLabel, type EditorChoice, type PreferencesPatch } from '../shared/preferences.ts';
-import { FOLDER_GONE_TEXT, REMOVAL_PATHS_SHOWN, compareFileNames } from '../shared/worktreeFolder.ts';
+import { FOLDER_GONE_TEXT, OPEN_TABS_ARCHIVE_ERROR, REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
+import { compareNaturally } from './diff.ts';
 import { ignoredFilesSeen, ignoredRefusal, readIgnoredEntries, type IgnoredEntries } from './worktreeFiles.ts';
 import { shownTitle } from './worktreeTitles.ts';
 import { binaryPath } from './binaries.ts';
@@ -60,7 +61,6 @@ export function editorOpenFailedError(editor: EditorChoice): string {
   return `macOS could not open ${editorLabel(editor)}, the editor chosen in Settings. Check that it is installed.`;
 }
 export const MAIN_WORKTREE_ARCHIVE_ERROR = 'The project folder cannot be archived';
-export const OPEN_TABS_ARCHIVE_ERROR = 'Close this worktree\'s tabs before archiving it';
 export const PAST_CHATS_LIMIT = 30;
 export const PAST_CHAT_NOT_LISTED_ERROR = 'This chat is not among the saved chats of this worktree';
 const DATA_DIRS_UNCONFIRMED_ERROR = 'Confirm the data directories first';
@@ -267,7 +267,7 @@ export class AppController {
       .sessionsIn([worktreeId])
       .filter((view) => this.#deps.sessions.isRunning(view.id))
       .map((view) => ({ id: view.id, label: view.label }));
-    const changed = folder.kind === 'read' ? folder.changed.toSorted(compareFileNames) : [];
+    const changed = folder.kind === 'read' ? folder.changed.toSorted(compareNaturally) : [];
     const ignored = folder.kind === 'read' ? await readIgnoredEntries(this.#deps.git, location.worktree.path) : NO_IGNORED_ENTRIES;
     if (ignored.kind === 'failed') return { ok: false, error: ignored.error };
     return { ok: true, folderGone: folder.kind === 'gone', changedFiles: changed.length, changedPaths: changed.slice(0, REMOVAL_PATHS_SHOWN), runningSessions, ignored: ignoredFilesSeen(ignored) };

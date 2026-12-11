@@ -3,7 +3,7 @@ import { gateBadgesSettled, projectWideBadge, rowDrawsBadge, rowShowsGate, workt
 import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
-import { containedText, containedTip, FOLDER_GONE_ROW_TEXT, folderGoneTip, UNLISTED_WORKTREE_NOTE, UNLISTED_WORKTREE_TEXT } from '../../shared/worktreeFolder.ts';
+import { containedText, containedTip, FOLDER_GONE_ROW_TEXT, folderGoneTip, OPEN_TABS_ARCHIVE_ERROR, UNLISTED_WORKTREE_NOTE, UNLISTED_WORKTREE_TEXT } from '../../shared/worktreeFolder.ts';
 import { SIGNED_MARK, WAITING_MARK } from '../../shared/statusMarks.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
@@ -379,6 +379,11 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
       </button>
       {actions.archive && (
         <button type="button" className="icon-btn wt-remove" {...tip('Archive worktree')} aria-label={`Archive worktree ${actionName}`} onClick={() => onArchive(true)}>
+          ↓
+        </button>
+      )}
+      {actions.archiveHeldByTabs && (
+        <button type="button" className="icon-btn wt-remove" disabled {...describedTip(OPEN_TABS_ARCHIVE_ERROR)} aria-label={`Archive worktree ${actionName}`}>
           ↓
         </button>
       )}

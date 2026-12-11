@@ -262,7 +262,8 @@ test('the first project added, from the empty window whose Add project button th
 });
 
 test('the removal sheet lists git-ignored files with a box to tick, holds Remove worktree until it is ticked, and shows nothing of it when there are none or changed files block the removal', async () => {
-  const sheets = await importTsx<{ ignoredToConfirm: (plan: unknown) => unknown; IgnoredFilesConfirm: FunctionComponent<Record<string, unknown>>; RemovalActions: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const { ignoredToConfirm } = (await import('../src/shared/worktreeFolder.ts')) as unknown as { ignoredToConfirm: (plan: unknown) => unknown };
+  const sheets = await importTsx<{ IgnoredFilesConfirm: FunctionComponent<Record<string, unknown>>; RemovalActions: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
   const ignored = { count: 11, paths: ['.env', 'node_modules/', 'bad\nname/'], countCut: false, token: 'a'.repeat(64) };
   const plan = { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored };
   const confirm = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(sheets.IgnoredFilesConfirm, { ignored, changed: false, accepted: false, busy: false, onAccept: () => {}, ...props }));
@@ -277,11 +278,11 @@ test('the removal sheet lists git-ignored files with a box to tick, holds Remove
   assert.match(confirm({ changed: true }), /^<div class="sheet-text ignored-files"><p class="inline-error" role="alert">The git-ignored files changed\. Check the list\.<\/p><p>11 /);
   assert.equal(confirm({ ignored: { ...ignored, count: 3 } }).includes('changed-paths-more'), false);
   assert.match(confirm({ ignored: { ...ignored, count: 3 } }), /<li>bad\[U\+000A\]name\/<\/li><\/ul>/);
-  assert.equal(sheets.ignoredToConfirm(plan), ignored);
-  assert.equal(sheets.ignoredToConfirm({ ...plan, ignored: null }), null);
-  assert.equal(sheets.ignoredToConfirm({ ...plan, changedFiles: 2 }), null);
-  assert.equal(sheets.ignoredToConfirm(null), null);
-  assert.equal(sheets.ignoredToConfirm({ ok: false, error: 'Unknown worktree' }), null);
+  assert.equal(ignoredToConfirm(plan), ignored);
+  assert.equal(ignoredToConfirm({ ...plan, ignored: null }), null);
+  assert.equal(ignoredToConfirm({ ...plan, changedFiles: 2 }), null);
+  assert.equal(ignoredToConfirm(null), null);
+  assert.equal(ignoredToConfirm({ ok: false, error: 'Unknown worktree' }), null);
 
   const actions = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(sheets.RemovalActions, { plan, error: null, busy: false, ignoredAccepted: false, remove: async () => {}, onDone: () => {}, ...props }));
   assert.match(actions({}), /^<div class="sheet-actions"><span class="sheet-actions-note">Tick the box to remove<\/span><button type="button" class="btn-ui"[^>]*>Cancel<\/button><button type="button" class="btn-ui danger" disabled="">Remove worktree<\/button><\/div>$/);

@@ -1,4 +1,4 @@
-import type { WorktreeRemovalPlan } from './ipc.ts';
+import type { IgnoredFilesSeen, WorktreeRemovalPlan } from './ipc.ts';
 import { isBranchName } from './refName.ts';
 import { withUnseenEscaped } from './shownText.ts';
 
@@ -37,6 +37,7 @@ export const UNLISTED_WORKTREE_NOTE = `${UNLISTED_WORKTREE_TEXT}. Its sessions k
 
 export const REMOVAL_PATHS_SHOWN = 5;
 export const IGNORED_PATHS_SHOWN = 8;
+export const OPEN_TABS_ARCHIVE_ERROR = "Close this worktree's tabs before archiving it";
 export const IGNORED_CHANGED_ERROR = 'The git-ignored files changed. Check the list.';
 const IGNORED_TOKEN = /^[0-9a-f]{64}$/;
 
@@ -86,18 +87,13 @@ export function changedFilesMessage(count: number): string {
   return `Commit or discard the ${count} uncommitted ${count === 1 ? 'file' : 'files'} first.`;
 }
 
-const NAME_ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-
-export function compareFileNames(one: string, other: string): number {
-  const byName = NAME_ORDER.compare(one, other);
-  if (byName !== 0) return byName;
-  if (one < other) return -1;
-  return one > other ? 1 : 0;
+export function ignoredToConfirm(plan: WorktreeRemovalPlan | null): IgnoredFilesSeen | null {
+  return plan?.ok && plan.changedFiles === 0 ? plan.ignored : null;
 }
 
 export function addedIgnoredPaths(shown: WorktreeRemovalPlan | null, reread: WorktreeRemovalPlan): string[] {
-  const before = shown?.ok ? shown.ignored : null;
-  const after = reread.ok ? reread.ignored : null;
+  const before = ignoredToConfirm(shown);
+  const after = ignoredToConfirm(reread);
   if (before === null || after === null) return [];
   if (before.countCut || before.count > before.paths.length) return [];
   return after.paths.filter((path) => !before.paths.includes(path));

@@ -12,7 +12,8 @@ import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { ThemeChoice } from '../src/shared/menu.ts';
 import type { Preferences } from '../src/shared/preferences.ts';
-import { AppController, MAIN_WORKTREE_ARCHIVE_ERROR, NOTHING_SAVED_ERROR, OPEN_TABS_ARCHIVE_ERROR, UNKNOWN_WORKTREE_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
+import { AppController, MAIN_WORKTREE_ARCHIVE_ERROR, NOTHING_SAVED_ERROR, UNKNOWN_WORKTREE_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
+import { OPEN_TABS_ARCHIVE_ERROR } from '../src/shared/worktreeFolder.ts';
 import type { SavedSessionInfo } from '../src/main/chat/sdkHistory.ts';
 import { PAST_CHAT_UNTITLED } from '../src/shared/ipc.ts';
 import { gatedReposFile, readGatedRegistry } from '../src/main/gatedRegistry.ts';
@@ -335,7 +336,7 @@ test('a dirty worktree keeps its sessions running and the main worktree cannot b
 
   for (const name of ['a10.txt', 'B.txt', 'a2.txt']) writeFileSync(path.join(created.path, name), 'x');
   const sorted = await controller.removalPlan(worktree.id);
-  assert.deepEqual(sorted.ok && sorted.changedPaths, ['a2.txt', 'a10.txt', 'B.txt', 'scratch.txt']);
+  assert.deepEqual(sorted.ok && sorted.changedPaths, ['B.txt', 'a2.txt', 'a10.txt', 'scratch.txt']);
 });
 
 test('a worktree whose folder was deleted outside binnacle can be removed: git drops only its record, the branch stays and the other gone entry is still listed', async (t) => {

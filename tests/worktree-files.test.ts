@@ -239,17 +239,15 @@ test('a re-read removal plan counts as a changed ignored list only when its toke
   assert.equal(ignoredListChanged(plan('a'.repeat(64)), refused), true);
   const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.ok(sheets.includes("    if (busy || plan === null) return;\n    let current = true;\n    const showReread = (reread: WorktreeRemovalPlan) => {\n      if (!current) return;\n      setPlan(reread);\n      if (!ignoredListChanged(plan, reread)) return;\n      setIgnoredAccepted(false);\n      setIgnoredChanged(true);\n      setAddedIgnored(addedIgnoredPaths(plan, reread));\n    };\n    const reread = () => void api.removalPlan(worktree.id).then(showReread, keepShownPlan);\n    window.addEventListener('focus', reread);\n"));
+  assert.ok(sheets.includes('const keepShownPlan = () => undefined;\n'));
   assert.ok(sheets.includes("      current = false;\n      window.removeEventListener('focus', reread);\n    };\n  }, [api, worktree.id, plan, busy]);\n"));
 });
 
-test('names in the removal sheet are in name order, and an added git-ignored entry is named only against a list that was shown whole', async () => {
-  const { addedIgnoredPaths, changedFilesMessage, compareFileNames } = await import('../src/shared/worktreeFolder.ts');
+test('git-ignored names are in the order of the diff file list, and an added entry is named only against a list that was shown whole', async () => {
+  const { addedIgnoredPaths, changedFilesMessage } = await import('../src/shared/worktreeFolder.ts');
   const { readIgnoredEntries } = await import('../src/main/worktreeFiles.ts');
-  assert.deepEqual(['cache-b.txt', 'cache-a10.txt', 'Cache-A.txt', 'cache-a2.txt', '.env', 'sub/', 'cache-a.txt'].sort(compareFileNames), ['.env', 'Cache-A.txt', 'cache-a.txt', 'cache-a2.txt', 'cache-a10.txt', 'cache-b.txt', 'sub/']);
-  assert.deepEqual(['b', 'B', 'a', 'A'].sort(compareFileNames), ['A', 'a', 'B', 'b'], 'names that differ only in case keep one fixed order');
-  assert.equal(compareFileNames('same', 'same'), 0);
-  const listed = await readIgnoredEntries(() => Promise.resolve({ ok: true, stdout: 'cache-b.txt\0cache-a10.txt\0cache-a2.txt\0.env\0' }), '/repos/x');
-  assert.deepEqual(listed, { kind: 'read', entries: ['.env', 'cache-a2.txt', 'cache-a10.txt', 'cache-b.txt'], cut: false });
+  const listed = await readIgnoredEntries(() => Promise.resolve({ ok: true, stdout: 'cache-b.txt\0cache-a10.txt\0cache-a2.txt\0Zeta.txt\0.env\0' }), '/repos/x');
+  assert.deepEqual(listed, { kind: 'read', entries: ['.env', 'Zeta.txt', 'cache-a2.txt', 'cache-a10.txt', 'cache-b.txt'], cut: false }, 'the name order of the diff file list: a capital before every small letter, a2 before a10');
 
   const plan = (paths: string[], count = paths.length, countCut = false) => ({ ok: true as const, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: { count, paths, countCut, token: 'a'.repeat(64) } });
   const none = { ok: true as const, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null };
@@ -263,6 +261,7 @@ test('names in the removal sheet are in name order, and an added git-ignored ent
   assert.deepEqual(addedIgnoredPaths(refused, plan(['.env'])), []);
   assert.deepEqual(addedIgnoredPaths(plan(['.env']), refused), []);
   assert.deepEqual(addedIgnoredPaths(plan(['.env']), none), []);
+  assert.deepEqual(addedIgnoredPaths({ ...plan(['.env']), changedFiles: 1, changedPaths: ['late.txt'] }, plan(['.env', 'cache.txt'])), [], 'uncommitted files hid the list before, so nothing in it was seen');
 
   assert.equal(changedFilesMessage(1), 'Commit or discard the 1 uncommitted file first.');
   assert.equal(changedFilesMessage(3), 'Commit or discard the 3 uncommitted files first.');

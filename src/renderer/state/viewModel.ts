@@ -365,13 +365,15 @@ export interface ArchiveError {
 
 export interface WorktreeRowActions {
   archive: boolean;
+  archiveHeldByTabs: boolean;
   unarchive: boolean;
   remove: boolean;
 }
 
 export function worktreeRowActions(isOwnFolder: boolean, unlisted: boolean, archived: boolean, tabCount: number): WorktreeRowActions {
   const ownedByGitWorktree = !isOwnFolder && !unlisted;
-  return { archive: ownedByGitWorktree && !archived && tabCount === 0, unarchive: archived, remove: ownedByGitWorktree };
+  const archivable = ownedByGitWorktree && !archived;
+  return { archive: archivable && tabCount === 0, archiveHeldByTabs: archivable && tabCount > 0, unarchive: archived, remove: ownedByGitWorktree };
 }
 
 export function archiveRefusal(worktreeId: string, text: string, sessions: readonly SessionView[]): ArchiveError {
