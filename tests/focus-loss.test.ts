@@ -42,7 +42,7 @@ test('Escape inside the panel drawn over the session area closes it, except whil
   assert.equal(overlayClosesOn('Escape', ''), true);
   assert.equal(overlayClosesOn('Escape', 'log'), false);
   assert.equal(overlayClosesOn('Enter', null), false);
-  assert.ok(app.includes('    if (!overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) return;\n    event.preventDefault();\n    setGateExpanded(false);\n'));
+  assert.ok(app.includes('    if (openPopoverTakesEscape(document)) return;\n    if (!overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) return;\n    event.preventDefault();\n    setGateExpanded(false);\n'));
   assert.ok(app.includes('        {!gateInColumn && gateExpanded && (\n          <div className="gate-overlay" onKeyDown={closeOverlayOnEscape}>\n            {gatePanel}\n'));
   const detail = readFileSync(new URL('../src/renderer/components/ArtifactsPanel.tsx', import.meta.url), 'utf8');
   assert.ok(detail.includes("    if (event.key !== 'Escape') return;\n    event.preventDefault();\n    event.stopPropagation();\n    onBack();\n"));
@@ -167,7 +167,7 @@ test('while the panel is drawn over the session area, Escape pressed outside it 
   assert.equal(overlayClosesUnderFocus(['rail', 'overlay-panel']), true);
   assert.equal(overlayClosesUnderFocus(['column-panel']), false);
   assert.equal(overlayClosesUnderFocus(['rail']), false);
-  assert.ok(app.includes("    const claimedElsewhere = event.defaultPrevented || event.isComposing || sheetShown || modalDialogOpen(document) || document.querySelector(':popover-open') !== null;\n    if (!overlayTakesEscape(gateRegionsDrawn(gateInColumn, gateExpanded), claimedElsewhere)) return;\n    if (overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) setGateExpanded(false);\n"));
+  assert.ok(app.includes("    const claimedElsewhere = event.defaultPrevented || event.isComposing || sheetShown || modalDialogOpen(document) || openPopoverTakesEscape(document);\n    if (!overlayTakesEscape(gateRegionsDrawn(gateInColumn, gateExpanded), claimedElsewhere)) return;\n    if (overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) setGateExpanded(false);\n"));
   assert.ok(app.includes("    const onKeyDown = (event: globalThis.KeyboardEvent) => closeOverlayOnEscapeOutsideIt(event);\n    window.addEventListener('keydown', onKeyDown);\n    return () => window.removeEventListener('keydown', onKeyDown);\n"));
   assert.ok(app.includes('    if (overlayClosesUnderFocus(gateRegionsDrawn(gateInColumn, gateExpanded))) setGateExpanded(false);\n'));
   assert.ok(app.includes('        <main className="center-pane" onFocus={closeOverlayUnderFocus}>\n'));
@@ -246,4 +246,11 @@ test('a press on a disabled control keeps keyboard focus where it was', async ()
   assert.equal(pressLandsOnDisabledControl(null), false);
   assert.ok(app.includes("      if (pressLandsOnDisabledControl(event.target as Element | null)) event.preventDefault();\n    };\n    document.addEventListener('pointerdown', keepFocus, true);\n    return () => document.removeEventListener('pointerdown', keepFocus, true);\n"));
   assert.ok(app.includes('  useFocusKeptOnDisabledPress();\n'));
+});
+
+test('an open tooltip takes Escape before the overlay side panel, wherever focus is', async () => {
+  const { openPopoverTakesEscape } = await import('../src/renderer/state/focusLoss.ts');
+  const page = (openPopover: object | null) => ({ querySelector: (selector: string) => (selector === ':popover-open' ? openPopover : null) });
+  assert.equal(openPopoverTakesEscape(page({})), true);
+  assert.equal(openPopoverTakesEscape(page(null)), false);
 });

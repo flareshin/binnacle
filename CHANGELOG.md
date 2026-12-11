@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Escape with a tooltip showing and keyboard focus inside the narrow window's side panel closes only the tooltip; a second Escape closes the panel. Before, one Escape closed both (with focus outside the panel the tooltip already took the first Escape).
+
 - A mouse click on a session tab puts keyboard focus in that tab's terminal or chat, so typing goes to the session. Before, focus stayed on the tab button and the first keys were lost. Arrow keys, Enter and Space on a focused tab button still only select.
 - Next Session Needing You (`⌘J`) puts keyboard focus in the session it shows, as the command palette's entries for waiting sessions already did.
 - The Remove worktree and Remove project sheets say what each Shell that will stop is doing: `Shell 1 is running sleep`, `Shell 2 has sleep stopped in the background`, `Shell 3 may be running a command`. Before, they listed only the tab's name, so a running command ended with no word about it. Two tabs with the same name in different worktrees of a project are both listed.

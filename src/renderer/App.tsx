@@ -5,7 +5,7 @@ import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, Se
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
-import { bannerFocusAfterLoss, closedWithFocusLost, pressLandsOnDisabledControl, focusFirstTaking, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayClosesUnderFocus, overlayJustOpened, overlayOpenerAmong, overlayTakesEscape, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus, type GateRegion, type HeldSidebarFocus, type SidebarRegion } from './state/focusLoss.ts';
+import { bannerFocusAfterLoss, closedWithFocusLost, openPopoverTakesEscape, pressLandsOnDisabledControl, focusFirstTaking, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayClosesUnderFocus, overlayJustOpened, overlayOpenerAmong, overlayTakesEscape, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus, type GateRegion, type HeldSidebarFocus, type SidebarRegion } from './state/focusLoss.ts';
 import { needingYouEntries, paletteEntries, sheetCommandsNotReady, type PaletteEntry } from './state/palette.ts';
 import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
@@ -680,12 +680,13 @@ export function App({ api }: { api: BinnacleApi }) {
     overlayOpener.current = null;
   }, [activeSessionId, selectedWorktreeId]);
   const closeOverlayOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (openPopoverTakesEscape(document)) return;
     if (!overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) return;
     event.preventDefault();
     setGateExpanded(false);
   };
   const closeOverlayOnEscapeOutsideIt = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    const claimedElsewhere = event.defaultPrevented || event.isComposing || sheetShown || modalDialogOpen(document) || document.querySelector(':popover-open') !== null;
+    const claimedElsewhere = event.defaultPrevented || event.isComposing || sheetShown || modalDialogOpen(document) || openPopoverTakesEscape(document);
     if (!overlayTakesEscape(gateRegionsDrawn(gateInColumn, gateExpanded), claimedElsewhere)) return;
     if (overlayClosesOn(event.key, event.target instanceof HTMLInputElement ? event.target.value : null)) setGateExpanded(false);
   });

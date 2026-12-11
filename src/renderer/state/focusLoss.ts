@@ -67,6 +67,10 @@ export function bannerFocusAfterLoss(held: boolean, focusOnBody: boolean, banner
   return bannerButtonDrawn ? 'next-banner' : 'selected-row';
 }
 
+export function openPopoverTakesEscape(page: Pick<Document, 'querySelector'>): boolean {
+  return page.querySelector(':popover-open') !== null;
+}
+
 export function overlayTakesEscape(drawn: readonly GateRegion[], claimedElsewhere: boolean): boolean {
   return drawn.includes('overlay-panel') && !claimedElsewhere;
 }
