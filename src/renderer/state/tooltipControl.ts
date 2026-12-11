@@ -1,5 +1,18 @@
 export const TIP_HOVER_DELAY_MS = 500;
 
+const FOCUS_NAVIGATION_KEYS: ReadonlySet<string> = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
+
+export interface PressedKey {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+}
+
+export function movesFocusByNavigation(pressed: PressedKey): boolean {
+  return FOCUS_NAVIGATION_KEYS.has(pressed.key) && !pressed.ctrlKey && !pressed.metaKey && !pressed.altKey;
+}
+
 export interface TooltipSurface<Trigger> {
   triggerAt(target: unknown): Trigger | null;
   tipText(trigger: Trigger): string;
@@ -19,6 +32,8 @@ export class TooltipControl<Trigger> {
   readonly #timers: TooltipTimers;
   #shownFor: Trigger | null = null;
   #hoverTimer: unknown = null;
+  #navigationKeyPending = false;
+  #pointerMovedSinceKey = true;
 
   constructor(surface: TooltipSurface<Trigger>, timers: TooltipTimers) {
     this.#surface = surface;
@@ -28,7 +43,7 @@ export class TooltipControl<Trigger> {
   pointerOver(target: unknown): void {
     if (this.#shownFor !== null && !this.#stillOver(this.#shownFor, target)) this.dismiss();
     const trigger = this.#surface.triggerAt(target);
-    if (trigger === null || trigger === this.#shownFor) return;
+    if (trigger === null || trigger === this.#shownFor || !this.#pointerMovedSinceKey) return;
     this.#cancelHover();
     this.#hoverTimer = this.#timers.set(() => this.#show(trigger), TIP_HOVER_DELAY_MS);
   }
@@ -38,9 +53,31 @@ export class TooltipControl<Trigger> {
     this.dismiss();
   }
 
-  focusIn(target: unknown, keyboardFocus: boolean): void {
+  pointerMove(target: unknown): void {
+    if (this.#pointerMovedSinceKey) return;
+    this.#pointerMovedSinceKey = true;
+    this.pointerOver(target);
+  }
+
+  keyDown(pressed: PressedKey): void {
+    this.#navigationKeyPending = movesFocusByNavigation(pressed);
+    this.#pointerMovedSinceKey = false;
+  }
+
+  pointerDown(): void {
+    this.#navigationKeyPending = false;
+    this.dismiss();
+  }
+
+  windowBlur(): void {
+    this.#navigationKeyPending = false;
+  }
+
+  focusIn(target: unknown, focusRingShown: boolean): void {
+    const followsNavigationKey = this.#navigationKeyPending;
+    this.#navigationKeyPending = false;
     const trigger = this.#surface.triggerAt(target);
-    if (trigger !== null && keyboardFocus) this.#show(trigger);
+    if (trigger !== null && focusRingShown && followsNavigationKey) this.#show(trigger);
   }
 
   dismiss(): void {

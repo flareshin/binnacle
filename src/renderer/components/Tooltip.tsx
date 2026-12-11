@@ -35,22 +35,32 @@ export function TooltipLayer() {
     );
     const onPointerOver = (event: PointerEvent) => control.pointerOver(event.target);
     const onPointerOut = (event: PointerEvent) => control.pointerOut(event.relatedTarget);
+    const onPointerMove = (event: PointerEvent) => control.pointerMove(event.target);
     const onFocusIn = (event: FocusEvent) => control.focusIn(event.target, event.target instanceof Element && event.target.matches(':focus-visible'));
     const dismiss = () => control.dismiss();
+    const onKeyDown = (event: KeyboardEvent) => control.keyDown(event);
+    const onPointerDown = () => control.pointerDown();
+    const onWindowBlur = () => control.windowBlur();
 
     document.addEventListener('pointerover', onPointerOver);
     document.addEventListener('pointerout', onPointerOut);
+    document.addEventListener('pointermove', onPointerMove);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', dismiss);
-    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', onWindowBlur);
     document.addEventListener('scroll', dismiss, true);
     return () => {
       control.dismiss();
       document.removeEventListener('pointerover', onPointerOver);
       document.removeEventListener('pointerout', onPointerOut);
+      document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', dismiss);
-      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', onWindowBlur);
       document.removeEventListener('scroll', dismiss, true);
     };
   }, []);

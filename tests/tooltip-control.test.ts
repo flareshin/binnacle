@@ -107,13 +107,83 @@ test('a trigger removed during the delay, or one with an empty tip, opens nothin
   assert.deepEqual(events, []);
 });
 
-test('keyboard focus opens the tip at once; pointer focus does not', () => {
+const pressed = (key: string, modifiers: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, ...modifiers });
+
+test('focus that follows Tab or an arrow key opens the tip at once; pointer focus and focus a command moved do not', () => {
   const { control, clock, events } = tooltip();
+  control.keyDown(pressed('Tab'));
   control.focusIn(trigger('New session'), false);
   assert.deepEqual(events, []);
   control.focusIn(trigger('New session'), true);
+  assert.deepEqual(events, [], 'the Tab press covers one focus move only');
+  control.keyDown(pressed('Tab'));
+  control.focusIn(trigger('New session'), true);
   assert.deepEqual(events, ['open New session']);
   assert.equal(clock.pending.size, 0);
+  control.keyDown(pressed('Tab'));
+  control.focusIn('an element with no tip', true);
+  assert.deepEqual(events, ['open New session'], 'focus on an element with no tip leaves the open tip to focusout');
+  control.keyDown(pressed('Enter'));
+  control.focusIn(trigger('Archive'), true);
+  control.keyDown(pressed('ArrowDown'));
+  control.keyDown(pressed(']', { metaKey: true }));
+  control.focusIn(trigger('Archive'), true);
+  control.keyDown(pressed('Tab'));
+  control.pointerDown();
+  control.focusIn(trigger('Archive'), true);
+  control.keyDown(pressed('Tab'));
+  control.windowBlur();
+  control.focusIn(trigger('Archive'), true);
+  assert.deepEqual(events, ['open New session', 'close']);
+  control.keyDown(pressed('ArrowDown'));
+  control.focusIn(trigger('Archive'), true);
+  assert.deepEqual(events, ['open New session', 'close', 'open Archive']);
+});
+
+test('after a key press a resting pointer opens no tip, whatever comes to lie under it; the first pointer move opens the tip of what it is over', () => {
+  const { control, clock, events } = tooltip();
+  const row = trigger('m1');
+  control.keyDown(pressed('Enter'));
+  control.pointerOver(row);
+  assert.equal(clock.pending.size, 0);
+  control.pointerMove(row);
+  assert.equal(clock.pending.size, 1);
+  clock.fire();
+  assert.deepEqual(events, ['open m1']);
+  control.pointerOver(row);
+  assert.equal(clock.pending.size, 0, 'the row whose tip is shown starts no second timer');
+  row.children.push('a part of the row the surface maps to no trigger');
+  control.pointerOver(row.children[0]);
+  assert.equal(clock.pending.size, 0);
+  assert.deepEqual(events, ['open m1']);
+  control.pointerOver('an element with no tip');
+  assert.equal(clock.pending.size, 0);
+  assert.deepEqual(events, ['open m1', 'close']);
+  control.pointerMove(trigger('late'));
+  assert.equal(clock.pending.size, 0, 'a move after the first one starts nothing: pointerover does');
+  control.pointerOver(trigger('late'));
+  assert.equal(clock.pending.size, 1);
+  control.keyDown(pressed('a'));
+  control.pointerMove('an element with no tip');
+  control.pointerOver(trigger('many'));
+  assert.equal(clock.pending.size, 1);
+});
+
+test('Tab, the arrows, Home and End are the keys that move focus by navigation, and only without Control, Command or Option', async () => {
+  const { movesFocusByNavigation } = await import('../src/renderer/state/tooltipControl.ts');
+  for (const key of ['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) assert.equal(movesFocusByNavigation(pressed(key)), true, key);
+  for (const key of ['Enter', ' ', 'Escape', 'a', ']']) assert.equal(movesFocusByNavigation(pressed(key)), false, key);
+  assert.equal(movesFocusByNavigation({ ...pressed('Tab'), shiftKey: true } as ReturnType<typeof pressed>), true);
+  assert.equal(movesFocusByNavigation(pressed('Tab', { ctrlKey: true })), false);
+  assert.equal(movesFocusByNavigation(pressed('ArrowDown', { metaKey: true })), false);
+  assert.equal(movesFocusByNavigation(pressed('ArrowLeft', { altKey: true })), false);
+  const layer = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Tooltip.tsx', import.meta.url), 'utf8');
+  assert.ok(layer.includes("    const onPointerMove = (event: PointerEvent) => control.pointerMove(event.target);\n"));
+  assert.ok(layer.includes("    document.addEventListener('pointermove', onPointerMove);\n"));
+  assert.ok(layer.includes("      document.removeEventListener('pointermove', onPointerMove);\n"));
+  assert.ok(layer.includes("    const onKeyDown = (event: KeyboardEvent) => control.keyDown(event);\n    const onPointerDown = () => control.pointerDown();\n    const onWindowBlur = () => control.windowBlur();\n"));
+  assert.ok(layer.includes("    document.addEventListener('pointerdown', onPointerDown);\n    document.addEventListener('keydown', onKeyDown, true);\n    window.addEventListener('blur', onWindowBlur);\n"));
+  assert.ok(layer.includes("      document.removeEventListener('pointerdown', onPointerDown);\n      document.removeEventListener('keydown', onKeyDown, true);\n      window.removeEventListener('blur', onWindowBlur);\n"));
 });
 
 test('dismiss closes an open tip once and cancels a pending one', () => {
@@ -121,6 +191,7 @@ test('dismiss closes an open tip once and cancels a pending one', () => {
   control.pointerOver(trigger('Close'));
   control.dismiss();
   assert.equal(clock.pending.size, 0);
+  control.keyDown(pressed('Tab'));
   control.focusIn(trigger('Close'), true);
   control.dismiss();
   control.dismiss();
