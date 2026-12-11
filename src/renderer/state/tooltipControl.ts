@@ -27,13 +27,15 @@ export interface TooltipTimers {
   clear(handle: unknown): void;
 }
 
+type PointerRest = 'moved' | 'resting-since-key' | 'resting-since-press';
+
 export class TooltipControl<Trigger> {
   readonly #surface: TooltipSurface<Trigger>;
   readonly #timers: TooltipTimers;
   #shownFor: Trigger | null = null;
   #hoverTimer: unknown = null;
   #navigationKeyPending = false;
-  #pointerMovedSinceKey = true;
+  #pointer: PointerRest = 'moved';
 
   constructor(surface: TooltipSurface<Trigger>, timers: TooltipTimers) {
     this.#surface = surface;
@@ -51,18 +53,19 @@ export class TooltipControl<Trigger> {
   }
 
   pointerMove(target: unknown): void {
-    if (this.#pointerMovedSinceKey) return;
-    this.#pointerMovedSinceKey = true;
-    if (this.#shownFor === null) this.#startHover(target);
+    const restedSinceKey = this.#pointer === 'resting-since-key';
+    this.#pointer = 'moved';
+    if (restedSinceKey && this.#shownFor === null) this.#startHover(target);
   }
 
   keyDown(pressed: PressedKey): void {
     this.#navigationKeyPending = movesFocusByNavigation(pressed);
-    this.#pointerMovedSinceKey = false;
+    this.#pointer = 'resting-since-key';
   }
 
   pointerDown(): void {
     this.#navigationKeyPending = false;
+    this.#pointer = 'resting-since-press';
     this.dismiss();
   }
 
@@ -86,7 +89,7 @@ export class TooltipControl<Trigger> {
 
   #startHover(target: unknown): void {
     const trigger = this.#surface.triggerAt(target);
-    if (trigger === null || trigger === this.#shownFor || !this.#pointerMovedSinceKey) return;
+    if (trigger === null || trigger === this.#shownFor || this.#pointer !== 'moved') return;
     this.#cancelHover();
     this.#hoverTimer = this.#timers.set(() => this.#show(trigger), TIP_HOVER_DELAY_MS);
   }

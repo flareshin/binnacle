@@ -169,6 +169,26 @@ test('after a key press a resting pointer opens no tip, whatever comes to lie un
   assert.equal(clock.pending.size, 1);
 });
 
+test('after a click a control that slides under the resting pointer opens no tip, a move over it opens none either, and entering a control afterwards opens its tip', () => {
+  const { control, clock, events } = tooltip();
+  control.pointerOver(trigger('Archive late'));
+  clock.fire();
+  control.pointerDown();
+  assert.deepEqual(events, ['open Archive late', 'close']);
+  control.pointerOver(trigger('Archive many'));
+  assert.equal(clock.pending.size, 0, 'the layout moved the control under the pointer; the pointer did not move');
+  control.pointerMove(trigger('Archive many'));
+  assert.equal(clock.pending.size, 0, 'a move after a click starts no tip on what the click left under the pointer');
+  control.pointerOver(trigger('Remove many'));
+  assert.equal(clock.pending.size, 1);
+  clock.fire();
+  assert.deepEqual(events, ['open Archive late', 'close', 'open Remove many']);
+  control.pointerDown();
+  control.keyDown(pressed('a'));
+  control.pointerMove(trigger('Archive many'));
+  assert.equal(clock.pending.size, 1, 'a key after the click brings back the rule for keys: the first move starts the tip under the pointer');
+});
+
 test('the first pointer move after Tab keeps the tip Tab opened when the pointer is over nothing with a tip; leaving for another element still closes it', () => {
   const { control, clock, events } = tooltip();
   control.keyDown(pressed('Tab'));

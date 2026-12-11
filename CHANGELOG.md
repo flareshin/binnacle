@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Tooltips: after a click, a control that slides under the resting pointer opens no tooltip (Archive on the next row right after a row is archived). Before, it opened one though the pointer had not moved.
+
 - Menu: Edit > Find… is disabled while the shown worktree has no tab. Before, it was enabled and did nothing.
 - Tabs: the keyboard focus ring of a tab no longer touches the last letter of its label.
 
