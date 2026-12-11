@@ -281,3 +281,8 @@ test('when an open row closes because its entry is listed no more, focus that wa
     ),
   );
 });
+
+test('the diff header carries its whole text as a tip, since a narrow window cuts the text short', () => {
+  assert.ok(SOURCE.includes("  const headerText = worktreeId === null || folderGone ? 'DIFF' : summary === null ? `DIFF · ${READING_TEXT}` : diffHeaderText(summary);\n"));
+  assert.ok(SOURCE.includes('disabled={worktreeId === null} {...tip(headerText)} onClick={onToggle}>\n          <span>{headerText}</span>'));
+});

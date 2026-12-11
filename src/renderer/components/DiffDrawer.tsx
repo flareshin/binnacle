@@ -15,7 +15,7 @@ import { DiffAllFiles, FoldAllControl, type AllFilesView } from './DiffAllFiles.
 import { ADD_TO_CHAT_LABEL, addToChatTip, hasSelectedDiffLines, selectedDiffNote } from '../state/diffNote.ts';
 import { READING_TEXT } from './DiffFileLines.tsx';
 import { DiffFileFilter, DiffFileList, type ExpandedFile, type FinderNote } from './DiffFileList.tsx';
-import { describedTip } from './Tooltip.tsx';
+import { describedTip, tip } from './Tooltip.tsx';
 
 export const DIFF_POLL_MS = 15_000;
 
@@ -296,6 +296,8 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     stepFile(step);
   };
 
+  const headerText = worktreeId === null || folderGone ? 'DIFF' : summary === null ? `DIFF · ${READING_TEXT}` : diffHeaderText(summary);
+
   return (
     <section
       ref={drawerRef}
@@ -325,8 +327,8 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
         />
       )}
       <div className="diff-header">
-        <button type="button" className="diff-toggle" aria-expanded={bodyShown} disabled={worktreeId === null} onClick={onToggle}>
-          <span>{worktreeId === null || folderGone ? 'DIFF' : summary === null ? `DIFF · ${READING_TEXT}` : diffHeaderText(summary)}</span>
+        <button type="button" className="diff-toggle" aria-expanded={bodyShown} disabled={worktreeId === null} {...tip(headerText)} onClick={onToggle}>
+          <span>{headerText}</span>
           <span aria-hidden="true">{bodyShown ? '▾' : '▴'}</span>
         </button>
         {sized && (
