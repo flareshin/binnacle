@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Remove worktree: the sheet reads the worktree again each time the window gets focus back, so files deleted or added while it was open show as they are; when the git-ignored list changed, the box is unticked and the sheet says so. A git-ignored folder that holds no file is no longer listed or counted. Before, the sheet kept the list it opened with, and empty folders were counted.
+
 - Window › Select Tab enables only the numbers that have a tab in the shown worktree. Before, `Tab 1` to `Tab 9` were all enabled, and a number past the last tab did nothing.
 
 - A closed diff drawer no longer says `reading diff…` after another worktree is selected: it reads only while open, so it now says `DIFF` alone until it is opened. Before, the closed header stayed on `reading diff…` for as long as it was closed.

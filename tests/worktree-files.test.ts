@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { gitArgv, type GitRunner } from '../src/main/git.ts';
@@ -186,4 +187,57 @@ test('an ignored entry inside a listed folder is not listed again: the outermost
   const grown: GitRunner = (command) => Promise.resolve(command === 'ignoredFiles' ? { ok: true, stdout: 'sub/\0sub/.env\0sub/new.log\0' } : { ok: false, code: 1, stderr: 'unexpected' });
   const afterGrowth = await readIgnoredEntries(grown, '/repos/x');
   assert.equal(afterGrowth.kind === 'read' && ignoredEntriesToken(afterGrowth.entries), ignoredEntriesToken(['sub/']));
+});
+
+test('an ignored folder that holds no file is left out of the list and its token; a folder that cannot be read, holds a link or is too large to scan counts as holding one', async (t) => {
+  const { EMPTY_FOLDER_SCAN_LIMIT, folderHoldsAFile, ignoredEntriesToken, ignoredFilesSeen, readIgnoredEntries } = await import('../src/main/worktreeFiles.ts');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'binnacle-ignored-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, 'empty'));
+  mkdirSync(path.join(root, 'hollow/a/b'), { recursive: true });
+  mkdirSync(path.join(root, 'hollow/c'));
+  mkdirSync(path.join(root, 'deep/a/b'), { recursive: true });
+  writeFileSync(path.join(root, 'deep/a/b/.env'), 'x');
+  mkdirSync(path.join(root, 'linked'));
+  symlinkSync(path.join(root, 'empty'), path.join(root, 'linked/to-empty'));
+  mkdirSync(path.join(root, 'wide'));
+  for (let index = 0; index < EMPTY_FOLDER_SCAN_LIMIT - 1; index++) mkdirSync(path.join(root, 'wide', `d${index}`));
+  mkdirSync(path.join(root, 'wider'));
+  for (let index = 0; index < EMPTY_FOLDER_SCAN_LIMIT; index++) mkdirSync(path.join(root, 'wider', `d${index}`));
+
+  assert.equal(folderHoldsAFile(path.join(root, 'empty')), false);
+  assert.equal(folderHoldsAFile(path.join(root, 'hollow')), false);
+  assert.equal(folderHoldsAFile(path.join(root, 'deep')), true);
+  assert.equal(folderHoldsAFile(path.join(root, 'linked')), true);
+  assert.equal(folderHoldsAFile(path.join(root, 'missing')), true);
+  assert.equal(folderHoldsAFile(path.join(root, 'wide')), false, 'the limit counts folders read, and this one has exactly that many');
+  assert.equal(folderHoldsAFile(path.join(root, 'wider')), true);
+
+  const listing: GitRunner = () => Promise.resolve({ ok: true, stdout: '.env\0deep/\0empty/\0hollow/\0' });
+  const read = await readIgnoredEntries(listing, root);
+  assert.deepEqual(read, { kind: 'read', entries: ['.env', 'deep/'], cut: false });
+  assert.equal(read.kind === 'read' && ignoredFilesSeen(read)?.token, ignoredEntriesToken(['.env', 'deep/']));
+  const asked: string[] = [];
+  const onlyEmpty = await readIgnoredEntries(() => Promise.resolve({ ok: true, stdout: 'a.log\0b/\0' }), '/repos/x', (folder) => {
+    asked.push(folder);
+    return false;
+  });
+  assert.deepEqual(onlyEmpty, { kind: 'read', entries: ['a.log'], cut: false });
+  assert.deepEqual(asked, ['/repos/x/b/'], 'only folder entries are looked into, by their path inside the worktree');
+});
+
+test('a re-read removal plan counts as a changed ignored list only when its token differs from the one shown', async () => {
+  const { ignoredListChanged } = await import('../src/shared/worktreeFolder.ts');
+  const plan = (token: string | null) => ({ ok: true as const, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: token === null ? null : { count: 1, paths: ['.env'], countCut: false, token } });
+  const refused = { ok: false as const, error: 'This worktree is locked.' };
+  assert.equal(ignoredListChanged(plan('a'.repeat(64)), plan('a'.repeat(64))), false);
+  assert.equal(ignoredListChanged(plan('a'.repeat(64)), plan('b'.repeat(64))), true);
+  assert.equal(ignoredListChanged(plan('a'.repeat(64)), plan(null)), true);
+  assert.equal(ignoredListChanged(plan(null), plan('a'.repeat(64))), true);
+  assert.equal(ignoredListChanged(plan(null), plan(null)), false);
+  assert.equal(ignoredListChanged(refused, plan(null)), false);
+  assert.equal(ignoredListChanged(plan('a'.repeat(64)), refused), true);
+  const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.ok(sheets.includes("    if (busy || plan === null) return;\n    let current = true;\n    const showReread = (reread: WorktreeRemovalPlan) => {\n      if (!current) return;\n      setPlan(reread);\n      if (!ignoredListChanged(plan, reread)) return;\n      setIgnoredAccepted(false);\n      setIgnoredChanged(true);\n    };\n    const reread = () => void api.removalPlan(worktree.id).then(showReread);\n    window.addEventListener('focus', reread);\n"));
+  assert.ok(sheets.includes("      current = false;\n      window.removeEventListener('focus', reread);\n    };\n  }, [api, worktree.id, plan, busy]);\n"));
 });

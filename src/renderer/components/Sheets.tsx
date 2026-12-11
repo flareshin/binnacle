@@ -3,7 +3,7 @@ import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi,
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
-import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, ignoredAcceptLabel, ignoredFilesText, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
+import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, ignoredAcceptLabel, ignoredFilesText, ignoredListChanged, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
 import { readShellHolds, rereadShellHold } from '../state/shellHoldReread.ts';
@@ -317,6 +317,24 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
       current = false;
     };
   }, [api, worktree.id]);
+
+  useEffect(() => {
+    if (busy || plan === null) return;
+    let current = true;
+    const showReread = (reread: WorktreeRemovalPlan) => {
+      if (!current) return;
+      setPlan(reread);
+      if (!ignoredListChanged(plan, reread)) return;
+      setIgnoredAccepted(false);
+      setIgnoredChanged(true);
+    };
+    const reread = () => void api.removalPlan(worktree.id).then(showReread);
+    window.addEventListener('focus', reread);
+    return () => {
+      current = false;
+      window.removeEventListener('focus', reread);
+    };
+  }, [api, worktree.id, plan, busy]);
 
   const remove = async () => {
     const sheet = document.activeElement?.closest('dialog') ?? null;

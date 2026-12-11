@@ -64,6 +64,10 @@ export function seenIgnoredToken(plan: WorktreeRemovalPlan | null): string | nul
   return plan?.ok ? (plan.ignored?.token ?? null) : null;
 }
 
+export function ignoredListChanged(shown: WorktreeRemovalPlan, reread: WorktreeRemovalPlan): boolean {
+  return seenIgnoredToken(shown) !== seenIgnoredToken(reread);
+}
+
 export function ignoredAcceptLabel(count: number, shown: number, countCut: boolean): string {
   if (unlistedIgnoredText(count, shown, countCut) !== null || countCut) return 'Delete all of them too, including the ones not listed here';
   return count === 1 ? 'Delete this git-ignored file or folder too' : 'Delete these git-ignored files and folders too';

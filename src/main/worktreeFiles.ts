@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { readdirSync, type Dirent } from 'node:fs';
+import path from 'node:path';
 import type { IgnoredFilesSeen, RemoveWorktreeResult } from '../shared/ipc.ts';
 import { IGNORED_CHANGED_ERROR, IGNORED_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
 import { hasUnseenNameChars } from '../shared/singleLine.ts';
@@ -21,11 +23,34 @@ export async function readWorktreeFiles(git: GitRunner, worktreePath: string | n
 
 export type IgnoredEntries = { kind: 'read'; entries: string[]; cut: boolean } | { kind: 'failed'; error: string };
 
-export async function readIgnoredEntries(git: GitRunner, worktreePath: string): Promise<IgnoredEntries> {
+export async function readIgnoredEntries(git: GitRunner, worktreePath: string, holdsAFile: (folder: string) => boolean = folderHoldsAFile): Promise<IgnoredEntries> {
   const listed = await git('ignoredFiles', worktreePath);
   const ignored = listedPaths(listed);
   if (ignored === null) return { kind: 'failed', error: `Could not list the git-ignored files: ${listFailure(listed)}` };
-  return { kind: 'read', entries: outermostEntries(ignored.paths), cut: ignored.cut };
+  const entries = outermostEntries(ignored.paths).filter((entry) => !entry.endsWith('/') || holdsAFile(path.join(worktreePath, entry)));
+  return { kind: 'read', entries, cut: ignored.cut };
+}
+
+export const EMPTY_FOLDER_SCAN_LIMIT = 200;
+
+export function folderHoldsAFile(folder: string): boolean {
+  const unread = [folder];
+  for (let scanned = 0; unread.length > 0; scanned++) {
+    if (scanned === EMPTY_FOLDER_SCAN_LIMIT) return true;
+    const current = unread.pop()!;
+    const children = childrenOf(current);
+    if (children === null || children.some((child) => !child.isDirectory())) return true;
+    unread.push(...children.map((child) => path.join(current, child.name)));
+  }
+  return false;
+}
+
+function childrenOf(folder: string): Dirent[] | null {
+  try {
+    return readdirSync(folder, { withFileTypes: true });
+  } catch {
+    return null;
+  }
 }
 
 export function outermostEntries(entries: readonly string[]): string[] {
