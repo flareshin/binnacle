@@ -131,10 +131,10 @@ test('focus that follows Tab or an arrow key opens the tip at once; pointer focu
   control.keyDown(pressed('Tab'));
   control.pointerDown();
   control.focusIn(trigger('Archive'), true);
-  control.keyDown(pressed('Tab'));
-  control.windowBlur();
+  control.keyDown(pressed('ArrowDown'));
+  control.keyUp();
   control.focusIn(trigger('Archive'), true);
-  assert.deepEqual(events, ['open New session', 'close']);
+  assert.deepEqual(events, ['open New session', 'close'], 'a navigation key already released did not move this focus');
   control.keyDown(pressed('ArrowDown'));
   control.focusIn(trigger('Archive'), true);
   assert.deepEqual(events, ['open New session', 'close', 'open Archive']);
@@ -210,9 +210,9 @@ test('Tab, the arrows, Home and End are the keys that move focus by navigation, 
   assert.ok(layer.includes("    const onPointerMove = (event: PointerEvent) => control.pointerMove(event.target);\n"));
   assert.ok(layer.includes("    document.addEventListener('pointermove', onPointerMove);\n"));
   assert.ok(layer.includes("      document.removeEventListener('pointermove', onPointerMove);\n"));
-  assert.ok(layer.includes("    const onKeyDown = (event: KeyboardEvent) => control.keyDown(event);\n    const onPointerDown = () => control.pointerDown();\n    const onWindowBlur = () => control.windowBlur();\n"));
-  assert.ok(layer.includes("    document.addEventListener('pointerdown', onPointerDown);\n    document.addEventListener('keydown', onKeyDown, true);\n    window.addEventListener('blur', onWindowBlur);\n"));
-  assert.ok(layer.includes("      document.removeEventListener('pointerdown', onPointerDown);\n      document.removeEventListener('keydown', onKeyDown, true);\n      window.removeEventListener('blur', onWindowBlur);\n"));
+  assert.ok(layer.includes("    const onKeyDown = (event: KeyboardEvent) => control.keyDown(event);\n    const onPointerDown = () => control.pointerDown();\n    const onKeyUp = () => control.keyUp();\n"));
+  assert.ok(layer.includes("    document.addEventListener('pointerdown', onPointerDown);\n    document.addEventListener('keydown', onKeyDown, true);\n    document.addEventListener('keyup', onKeyUp, true);\n"));
+  assert.ok(layer.includes("      document.removeEventListener('pointerdown', onPointerDown);\n      document.removeEventListener('keydown', onKeyDown, true);\n      document.removeEventListener('keyup', onKeyUp, true);\n"));
 });
 
 test('dismiss closes an open tip once and cancels a pending one', () => {

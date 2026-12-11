@@ -66,7 +66,7 @@ export class TooltipControl<Trigger> {
     this.dismiss();
   }
 
-  windowBlur(): void {
+  keyUp(): void {
     this.#navigationKeyPending = false;
   }
 

@@ -40,7 +40,7 @@ export function TooltipLayer() {
     const dismiss = () => control.dismiss();
     const onKeyDown = (event: KeyboardEvent) => control.keyDown(event);
     const onPointerDown = () => control.pointerDown();
-    const onWindowBlur = () => control.windowBlur();
+    const onKeyUp = () => control.keyUp();
 
     document.addEventListener('pointerover', onPointerOver);
     document.addEventListener('pointerout', onPointerOut);
@@ -49,7 +49,7 @@ export function TooltipLayer() {
     document.addEventListener('focusout', dismiss);
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('blur', onWindowBlur);
+    document.addEventListener('keyup', onKeyUp, true);
     document.addEventListener('scroll', dismiss, true);
     return () => {
       control.dismiss();
@@ -60,7 +60,7 @@ export function TooltipLayer() {
       document.removeEventListener('focusout', dismiss);
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('keyup', onKeyUp, true);
       document.removeEventListener('scroll', dismiss, true);
     };
   }, []);
