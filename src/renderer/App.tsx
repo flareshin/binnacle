@@ -5,7 +5,7 @@ import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, Se
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
-import { bannerFocusAfterLoss, closedWithFocusLost, focusFirstTaking, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayClosesUnderFocus, overlayJustOpened, overlayOpenerAmong, overlayTakesEscape, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus, type GateRegion, type HeldSidebarFocus, type SidebarRegion } from './state/focusLoss.ts';
+import { bannerFocusAfterLoss, closedWithFocusLost, pressLandsOnDisabledControl, focusFirstTaking, gateFocusAfterLoss, gateRegionsDrawn, leftWithFocus, overlayClosesOn, overlayClosesUnderFocus, overlayJustOpened, overlayOpenerAmong, overlayTakesEscape, panelFocusPlace, panelTabSwitchedUnderFocus, shownTabTakesFocus, type GateRegion, type HeldSidebarFocus, type SidebarRegion } from './state/focusLoss.ts';
 import { needingYouEntries, paletteEntries, sheetCommandsNotReady, type PaletteEntry } from './state/palette.ts';
 import { chatForDiffNote, type DraftNote } from './state/diffNote.ts';
 import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessionOnScreen, sessionsNeedingYou, unseenAfter } from './state/attention.ts';
@@ -113,6 +113,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [unseen, noteUnseen] = useReducer(unseenAfter, NOTHING_UNSEEN);
   const [nothingNeedsYouShown, setNothingNeedsYouShown] = useState(false);
   const windowFocused = useWindowFocused();
+  useFocusKeptOnDisabledPress();
   const onScreenSessionId = sessionOnScreen(activeSessionId, windowFocused);
   const notePhase = useEffectEvent((sessionId: string, state: SessionState) => noteUnseen({ kind: 'state', sessionId, phase: state.phase, onScreenSessionId }));
 
@@ -1087,6 +1088,16 @@ function useElementWidth(): [(element: HTMLElement | null) => void, number] {
       ),
   );
   return [tracker.attach, width];
+}
+
+function useFocusKeptOnDisabledPress(): void {
+  useEffect(() => {
+    const keepFocus = (event: PointerEvent) => {
+      if (pressLandsOnDisabledControl(event.target as Element | null)) event.preventDefault();
+    };
+    document.addEventListener('pointerdown', keepFocus, true);
+    return () => document.removeEventListener('pointerdown', keepFocus, true);
+  }, []);
 }
 
 function useWindowFocused(): boolean {

@@ -1,3 +1,9 @@
+const DISABLED_CONTROL_SELECTOR = ':disabled';
+
+export function pressLandsOnDisabledControl(target: { closest?: (selector: string) => unknown } | null): boolean {
+  return (target?.closest?.(DISABLED_CONTROL_SELECTOR) ?? null) !== null;
+}
+
 export function leftWithFocus<Key>(present: readonly Key[], held: Key | null, focusOnBody: boolean): boolean {
   return held !== null && focusOnBody && !present.includes(held);
 }

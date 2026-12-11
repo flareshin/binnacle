@@ -236,3 +236,14 @@ test('a worktree is found with its project by id; an id that is not listed, or n
   assert.equal(ownedWorktree(projects, 'gone'), undefined);
   assert.equal(ownedWorktree(projects, null), undefined);
 });
+
+test('a press on a disabled control keeps keyboard focus where it was', async () => {
+  const { pressLandsOnDisabledControl } = await import('../src/renderer/state/focusLoss.ts');
+  const inside = (disabledAncestor: object | null) => ({ closest: (selector: string) => (selector === ':disabled' ? disabledAncestor : null) });
+  assert.equal(pressLandsOnDisabledControl(inside({})), true, 'the + button at the tab limit, or a glyph inside a disabled button');
+  assert.equal(pressLandsOnDisabledControl(inside(null)), false, 'an enabled control takes focus as usual');
+  assert.equal(pressLandsOnDisabledControl({}), false, 'the document itself has no closest');
+  assert.equal(pressLandsOnDisabledControl(null), false);
+  assert.ok(app.includes("      if (pressLandsOnDisabledControl(event.target as Element | null)) event.preventDefault();\n    };\n    document.addEventListener('pointerdown', keepFocus, true);\n    return () => document.removeEventListener('pointerdown', keepFocus, true);\n"));
+  assert.ok(app.includes('  useFocusKeptOnDisabledPress();\n'));
+});
