@@ -328,10 +328,14 @@ test('a dirty worktree keeps its sessions running and the main worktree cannot b
   writeFileSync(path.join(created.path, 'scratch.txt'), 'x');
 
   assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 1, changedPaths: ['scratch.txt'], runningSessions: [{ id: sessions.views()[0]!.id, label: 'Agent terminal 1' }], ignored: null });
-  assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: false, error: 'Commit or discard the 1 changed file first', changedFiles: 1 });
+  assert.deepEqual(await controller.removeWorktree(worktree.id, null), { ok: false, error: 'Commit or discard the 1 uncommitted file first.', changedFiles: 1 });
   assert.deepEqual(killed, []);
   assert.equal(sessions.runningCount(), 1);
   assert.deepEqual(await controller.removeWorktree(added.project.worktrees[0]!.id, null), { ok: false, error: 'The main worktree cannot be removed' });
+
+  for (const name of ['a10.txt', 'B.txt', 'a2.txt']) writeFileSync(path.join(created.path, name), 'x');
+  const sorted = await controller.removalPlan(worktree.id);
+  assert.deepEqual(sorted.ok && sorted.changedPaths, ['a2.txt', 'a10.txt', 'B.txt', 'scratch.txt']);
 });
 
 test('a worktree whose folder was deleted outside binnacle can be removed: git drops only its record, the branch stays and the other gone entry is still listed', async (t) => {

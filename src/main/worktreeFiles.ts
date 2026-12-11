@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, type Dirent } from 'node:fs';
 import path from 'node:path';
 import type { IgnoredFilesSeen, RemoveWorktreeResult } from '../shared/ipc.ts';
-import { IGNORED_CHANGED_ERROR, IGNORED_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
+import { IGNORED_CHANGED_ERROR, IGNORED_PATHS_SHOWN, compareFileNames } from '../shared/worktreeFolder.ts';
 import { hasUnseenNameChars } from '../shared/singleLine.ts';
 import { MAX_WORKTREE_FILES, type WorktreeFiles } from '../shared/worktreeFiles.ts';
 import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
@@ -27,7 +27,9 @@ export async function readIgnoredEntries(git: GitRunner, worktreePath: string, h
   const listed = await git('ignoredFiles', worktreePath);
   const ignored = listedPaths(listed);
   if (ignored === null) return { kind: 'failed', error: `Could not list the git-ignored files: ${listFailure(listed)}` };
-  const entries = outermostEntries(ignored.paths).filter((entry) => !entry.endsWith('/') || holdsAFile(path.join(worktreePath, entry)));
+  const entries = outermostEntries(ignored.paths)
+    .filter((entry) => !entry.endsWith('/') || holdsAFile(path.join(worktreePath, entry)))
+    .sort(compareFileNames);
   return { kind: 'read', entries, cut: ignored.cut };
 }
 

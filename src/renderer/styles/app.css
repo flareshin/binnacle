@@ -398,6 +398,11 @@ button.tb-chip.warn[aria-expanded='true'] {
   color: var(--text-muted);
 }
 
+.changed-paths-new {
+  font-family: var(--font-sans);
+  color: var(--rose);
+}
+
 .ignored-files p {
   margin: 0 0 6px;
 }

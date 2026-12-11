@@ -218,7 +218,7 @@ test('a dirty worktree is not removed and reports its changed file count', async
   writeFileSync(path.join(created.path, '.claude', 'settings.local.json'), '{}\n');
   assert.deepEqual(await removeWorktree(box.git, repo, created.path, false), {
     ok: false,
-    error: 'Commit or discard the 2 changed files first',
+    error: 'Commit or discard the 2 uncommitted files first.',
     changedFiles: 2,
   });
   assert.equal(existsSync(created.path), true);

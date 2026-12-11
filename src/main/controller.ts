@@ -27,7 +27,7 @@ import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import { editorLabel, type EditorChoice, type PreferencesPatch } from '../shared/preferences.ts';
-import { FOLDER_GONE_TEXT, REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
+import { FOLDER_GONE_TEXT, REMOVAL_PATHS_SHOWN, compareFileNames } from '../shared/worktreeFolder.ts';
 import { ignoredFilesSeen, ignoredRefusal, readIgnoredEntries, type IgnoredEntries } from './worktreeFiles.ts';
 import { shownTitle } from './worktreeTitles.ts';
 import { binaryPath } from './binaries.ts';
@@ -267,7 +267,7 @@ export class AppController {
       .sessionsIn([worktreeId])
       .filter((view) => this.#deps.sessions.isRunning(view.id))
       .map((view) => ({ id: view.id, label: view.label }));
-    const changed = folder.kind === 'read' ? folder.changed : [];
+    const changed = folder.kind === 'read' ? folder.changed.toSorted(compareFileNames) : [];
     const ignored = folder.kind === 'read' ? await readIgnoredEntries(this.#deps.git, location.worktree.path) : NO_IGNORED_ENTRIES;
     if (ignored.kind === 'failed') return { ok: false, error: ignored.error };
     return { ok: true, folderGone: folder.kind === 'gone', changedFiles: changed.length, changedPaths: changed.slice(0, REMOVAL_PATHS_SHOWN), runningSessions, ignored: ignoredFilesSeen(ignored) };

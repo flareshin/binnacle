@@ -83,5 +83,22 @@ export function removalNameShown(name: string): string {
 }
 
 export function changedFilesMessage(count: number): string {
-  return `Commit or discard the ${count} changed ${count === 1 ? 'file' : 'files'} first`;
+  return `Commit or discard the ${count} uncommitted ${count === 1 ? 'file' : 'files'} first.`;
+}
+
+const NAME_ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+export function compareFileNames(one: string, other: string): number {
+  const byName = NAME_ORDER.compare(one, other);
+  if (byName !== 0) return byName;
+  if (one < other) return -1;
+  return one > other ? 1 : 0;
+}
+
+export function addedIgnoredPaths(shown: WorktreeRemovalPlan | null, reread: WorktreeRemovalPlan): string[] {
+  const before = shown?.ok ? shown.ignored : null;
+  const after = reread.ok ? reread.ignored : null;
+  if (before === null || after === null) return [];
+  if (before.countCut || before.count > before.paths.length) return [];
+  return after.paths.filter((path) => !before.paths.includes(path));
 }

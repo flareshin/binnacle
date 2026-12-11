@@ -269,6 +269,8 @@ test('the removal sheet lists git-ignored files with a box to tick, holds Remove
   assert.equal(confirm({}), '<div class="sheet-text ignored-files"><p>11 git-ignored files or folders are deleted with the worktree. Git keeps no copy.</p><ul class="mono changed-paths" aria-label="Git-ignored files"><li>.env</li><li>node_modules/</li><li>bad[U+000A]name/</li><li class="changed-paths-more">and 8 more</li></ul><label class="update-toggle"><input type="checkbox"/><span>Delete all of them too, including the ones not listed here</span></label></div>');
   assert.match(confirm({ ignored: { ...ignored, count: 3 } }), /<span>Delete these git-ignored files and folders too<\/span>/);
   assert.doesNotMatch(confirm({ changed: true, accepted: true }), /role="alert"/);
+  assert.match(confirm({ changed: true, added: ['node_modules/'] }), /<li>\.env<\/li><li>node_modules\/<span class="changed-paths-new"> new<\/span><\/li><li>bad\[U\+000A\]name\/<\/li>/);
+  assert.doesNotMatch(confirm({ changed: true }), /changed-paths-new/);
   const odd = { count: 2, paths: ['cache-\u202etxt.exe/', `cache-${'L'.repeat(150)}/`], countCut: false, token: 'a'.repeat(64) };
   assert.match(confirm({ ignored: odd }), new RegExp(`<li>cache-\\[U\\+202E\\]txt\\.exe/</li><li>cache-L{112}…/</li>`));
   assert.match(confirm({ accepted: true, busy: true }), /<input type="checkbox" disabled="" checked=""\/>/);
@@ -294,7 +296,7 @@ test('the removal sheet lists git-ignored files with a box to tick, holds Remove
   assert.ok(css.includes('dialog.sheet .inline-error {\n  margin: 8px 0 0;\n'));
   assert.ok(css.includes('dialog.sheet .ignored-files .inline-error {\n  margin: 0 0 10px;\n}\n'));
   assert.ok(css.includes('.ignored-files p {\n  margin: 0 0 6px;\n}\n'));
-  assert.ok(source.includes('      {ignored !== null && <IgnoredFilesConfirm ignored={ignored} changed={ignoredChanged} accepted={ignoredAccepted} busy={busy} onAccept={setIgnoredAccepted} />}\n      <RemovalActions plan={plan} error={error} busy={busy} ignoredAccepted={ignoredAccepted} remove={remove} onDone={onDone} />\n'));
+  assert.ok(source.includes('      {ignored !== null && <IgnoredFilesConfirm ignored={ignored} changed={ignoredChanged} added={addedIgnored} accepted={ignoredAccepted} busy={busy} onAccept={setIgnoredAccepted} />}\n      <RemovalActions plan={plan} error={error} busy={busy} ignoredAccepted={ignoredAccepted} remove={remove} onDone={onDone} />\n'));
 });
 
 test('while a worktree is being created or removed its sheet cannot be dismissed: Escape is held and Cancel is shown held and does nothing', async () => {
@@ -363,13 +365,13 @@ test('a sheet is opened once, and the marked element is focused only after the d
   showSheetOnce(dialogWith(false));
 
   const sheets = await importTsx<{ refusalBesidePlan: (plan: Record<string, unknown>, refusal: string) => string | null }>('src/renderer/components/Sheets.tsx');
-  assert.equal(sheets.refusalBesidePlan({ ok: true, changedFiles: 1, changedPaths: ['late.txt'] }, 'Commit or discard the 1 changed file first'), null, 'the plan read again already says it and lists the file');
+  assert.equal(sheets.refusalBesidePlan({ ok: true, changedFiles: 1, changedPaths: ['late.txt'] }, 'Commit or discard the 1 uncommitted file first.'), null, 'the plan read again already says it and lists the file');
   assert.equal(sheets.refusalBesidePlan({ ok: true, changedFiles: 0, changedPaths: [] }, 'git refused'), 'git refused');
   assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'Could not read the worktree status' }, 'git refused'), 'git refused');
   assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'This worktree is locked.' }, 'This worktree is locked.'), null, 'the plan read again already shows the same words');
   assert.equal(sheets.refusalBesidePlan({ ok: false, error: 'Could not read the worktree status', changedFiles: 2 }, 'git refused'), 'git refused', 'a plan that could not be read shows no file count, so the refusal stays');
   const sheetsSource = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
-  assert.ok(sheetsSource.includes("    const sheet = document.activeElement?.closest('dialog') ?? null;\n    setBusy(true);\n    if (sheet !== null) focusInitial(sheet);\n    const result = await api.removeWorktree(worktree.id, seenIgnoredToken(plan)).catch(() => NOT_FINISHED);\n    if (result.ok) {\n      setBusy(false);\n      onRemoved();\n      return;\n    }\n    const planNow = await api.removalPlan(worktree.id).catch(() => NOT_FINISHED);\n    setBusy(false);\n    setPlan(planNow);\n    setIgnoredAccepted(false);\n    const listChanged = 'ignoredChanged' in result && result.ignoredChanged === true;\n    setIgnoredChanged(listChanged);\n    setError(listChanged ? null : refusalBesidePlan(planNow, result.error));\n"));
+  assert.ok(sheetsSource.includes("    const sheet = document.activeElement?.closest('dialog') ?? null;\n    setBusy(true);\n    if (sheet !== null) focusInitial(sheet);\n    const result = await api.removeWorktree(worktree.id, seenIgnoredToken(plan)).catch(() => NOT_FINISHED);\n    if (result.ok) {\n      setBusy(false);\n      onRemoved();\n      return;\n    }\n    const planNow = await api.removalPlan(worktree.id).catch(() => NOT_FINISHED);\n    setBusy(false);\n    setPlan(planNow);\n    setIgnoredAccepted(false);\n    const listChanged = 'ignoredChanged' in result && result.ignoredChanged === true;\n    setIgnoredChanged(listChanged);\n    setAddedIgnored(listChanged ? addedIgnoredPaths(plan, planNow) : []);\n    setError(listChanged ? null : refusalBesidePlan(planNow, result.error));\n"));
   const appSource = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(appSource.includes('    const ownFolderId = ownFolderIdOfProjectWith(projects, worktree.id);\n    if (worktree.id === selectedWorktreeId) setSelectedWorktreeId(ownFolderId);\n    if (ownFolderId !== null && ownFolderId !== worktree.id) setSidebarFocusRequest({ worktreeId: ownFolderId, archived: false });\n    setSheet(null);\n'));
   assert.ok(appSource.includes("      {sheet?.kind === 'removeWorktree' && <RemoveWorktreeSheet api={api} worktree={sheet.worktree} onRemoved={() => worktreeRemoved(sheet.worktree)} onDone={closeSheet} />}\n"));
@@ -529,8 +531,8 @@ test('the removal sheet names the changed files it stops on, and says how many m
   const { RemovalPlanText } = await importTsx<Record<string, FunctionComponent<Record<string, unknown>>>>('src/renderer/components/Sheets.tsx');
   const worktree = { id: 'w2', path: '/repo-feat', branch: 'feat', head: null };
   const stopped = (changedFiles: number, changedPaths: string[]) => renderToStaticMarkup(createElement(RemovalPlanText!, { worktree, plan: { ok: true, folderGone: false, changedFiles, changedPaths, runningSessions: [{ id: 's1', label: 'Chat 1' }], ignored: null }, error: null }));
-  assert.ok(stopped(7, ['src/a  b.ts', 'bad\nname.ts', `${'d'.repeat(130)}/`]).endsWith(`<p class="inline-error" role="alert">Commit or discard the 7 changed files first</p><ul class="sheet-text mono changed-paths" aria-label="Changed files"><li>src/a  b.ts</li><li>bad[U+000A]name.ts</li><li>${'d'.repeat(118)}…/</li><li class="changed-paths-more">and 4 more</li></ul>`));
-  assert.ok(stopped(1, ['only.ts']).endsWith('<p class="inline-error" role="alert">Commit or discard the 1 changed file first</p><ul class="sheet-text mono changed-paths" aria-label="Changed files"><li>only.ts</li></ul>'));
+  assert.ok(stopped(7, ['src/a  b.ts', 'bad\nname.ts', `${'d'.repeat(130)}/`]).endsWith(`<p class="inline-error" role="alert">Commit or discard the 7 uncommitted files first.</p><ul class="sheet-text mono changed-paths" aria-label="Changed files"><li>src/a  b.ts</li><li>bad[U+000A]name.ts</li><li>${'d'.repeat(118)}…/</li><li class="changed-paths-more">and 4 more</li></ul>`));
+  assert.ok(stopped(1, ['only.ts']).endsWith('<p class="inline-error" role="alert">Commit or discard the 1 uncommitted file first.</p><ul class="sheet-text mono changed-paths" aria-label="Changed files"><li>only.ts</li></ul>'));
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.ok(css.includes('.changed-paths li {\n  white-space: pre-wrap;\n}\n'));
   assert.ok(css.includes('.stopping-sessions {\n  margin: 2px 0 0;\n  padding: 0;\n  list-style: none;\n  color: var(--text-primary);\n  overflow-wrap: anywhere;\n}\n'));

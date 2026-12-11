@@ -238,6 +238,32 @@ test('a re-read removal plan counts as a changed ignored list only when its toke
   assert.equal(ignoredListChanged(refused, plan(null)), false);
   assert.equal(ignoredListChanged(plan('a'.repeat(64)), refused), true);
   const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
-  assert.ok(sheets.includes("    if (busy || plan === null) return;\n    let current = true;\n    const showReread = (reread: WorktreeRemovalPlan) => {\n      if (!current) return;\n      setPlan(reread);\n      if (!ignoredListChanged(plan, reread)) return;\n      setIgnoredAccepted(false);\n      setIgnoredChanged(true);\n    };\n    const reread = () => void api.removalPlan(worktree.id).then(showReread);\n    window.addEventListener('focus', reread);\n"));
+  assert.ok(sheets.includes("    if (busy || plan === null) return;\n    let current = true;\n    const showReread = (reread: WorktreeRemovalPlan) => {\n      if (!current) return;\n      setPlan(reread);\n      if (!ignoredListChanged(plan, reread)) return;\n      setIgnoredAccepted(false);\n      setIgnoredChanged(true);\n      setAddedIgnored(addedIgnoredPaths(plan, reread));\n    };\n    const reread = () => void api.removalPlan(worktree.id).then(showReread, keepShownPlan);\n    window.addEventListener('focus', reread);\n"));
   assert.ok(sheets.includes("      current = false;\n      window.removeEventListener('focus', reread);\n    };\n  }, [api, worktree.id, plan, busy]);\n"));
+});
+
+test('names in the removal sheet are in name order, and an added git-ignored entry is named only against a list that was shown whole', async () => {
+  const { addedIgnoredPaths, changedFilesMessage, compareFileNames } = await import('../src/shared/worktreeFolder.ts');
+  const { readIgnoredEntries } = await import('../src/main/worktreeFiles.ts');
+  assert.deepEqual(['cache-b.txt', 'cache-a10.txt', 'Cache-A.txt', 'cache-a2.txt', '.env', 'sub/', 'cache-a.txt'].sort(compareFileNames), ['.env', 'Cache-A.txt', 'cache-a.txt', 'cache-a2.txt', 'cache-a10.txt', 'cache-b.txt', 'sub/']);
+  assert.deepEqual(['b', 'B', 'a', 'A'].sort(compareFileNames), ['A', 'a', 'B', 'b'], 'names that differ only in case keep one fixed order');
+  assert.equal(compareFileNames('same', 'same'), 0);
+  const listed = await readIgnoredEntries(() => Promise.resolve({ ok: true, stdout: 'cache-b.txt\0cache-a10.txt\0cache-a2.txt\0.env\0' }), '/repos/x');
+  assert.deepEqual(listed, { kind: 'read', entries: ['.env', 'cache-a2.txt', 'cache-a10.txt', 'cache-b.txt'], cut: false });
+
+  const plan = (paths: string[], count = paths.length, countCut = false) => ({ ok: true as const, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: { count, paths, countCut, token: 'a'.repeat(64) } });
+  const none = { ok: true as const, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null };
+  const refused = { ok: false as const, error: 'This worktree is locked.' };
+  assert.deepEqual(addedIgnoredPaths(plan(['.env', 'dist/']), plan(['.cache', '.env', 'out/'])), ['.cache', 'out/']);
+  assert.deepEqual(addedIgnoredPaths(plan(['.env', 'dist/']), plan(['.env'])), []);
+  assert.deepEqual(addedIgnoredPaths(plan(['.env'], 9), plan(['.env', 'late/'], 10)), [], 'the list before had entries that were not shown');
+  assert.deepEqual(addedIgnoredPaths(plan(['.env'], 1, true), plan(['.env', 'late/'])), []);
+  assert.deepEqual(addedIgnoredPaths(none, plan(['.env'])), []);
+  assert.deepEqual(addedIgnoredPaths(null, plan(['.env'])), []);
+  assert.deepEqual(addedIgnoredPaths(refused, plan(['.env'])), []);
+  assert.deepEqual(addedIgnoredPaths(plan(['.env']), refused), []);
+  assert.deepEqual(addedIgnoredPaths(plan(['.env']), none), []);
+
+  assert.equal(changedFilesMessage(1), 'Commit or discard the 1 uncommitted file first.');
+  assert.equal(changedFilesMessage(3), 'Commit or discard the 3 uncommitted files first.');
 });

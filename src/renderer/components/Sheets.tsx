@@ -3,7 +3,7 @@ import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi,
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
-import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, ignoredAcceptLabel, ignoredFilesText, ignoredListChanged, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
+import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, addedIgnoredPaths, changedFilesMessage, ignoredAcceptLabel, ignoredFilesText, ignoredListChanged, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
 import { readShellHolds, rereadShellHold } from '../state/shellHoldReread.ts';
@@ -286,6 +286,10 @@ export function BranchNameField({ value, onChange }: { value: string; onChange: 
   );
 }
 
+const keepShownPlan = () => undefined;
+
+const ADDED_IGNORED_MARK = 'new';
+
 const NOT_FINISHED = { ok: false, error: 'binnacle could not finish this. Close the sheet and try again.' } as const;
 
 export function submitHeldWhile(busy: boolean, blocked: boolean): { 'aria-disabled': true } | { disabled: boolean } {
@@ -307,6 +311,7 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
   const [busy, setBusy] = useState(false);
   const [ignoredAccepted, setIgnoredAccepted] = useState(false);
   const [ignoredChanged, setIgnoredChanged] = useState(false);
+  const [addedIgnored, setAddedIgnored] = useState<readonly string[]>([]);
   const name = worktreeName(worktree);
   const ignored = error === null ? ignoredToConfirm(plan) : null;
 
@@ -327,8 +332,9 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
       if (!ignoredListChanged(plan, reread)) return;
       setIgnoredAccepted(false);
       setIgnoredChanged(true);
+      setAddedIgnored(addedIgnoredPaths(plan, reread));
     };
-    const reread = () => void api.removalPlan(worktree.id).then(showReread);
+    const reread = () => void api.removalPlan(worktree.id).then(showReread, keepShownPlan);
     window.addEventListener('focus', reread);
     return () => {
       current = false;
@@ -352,13 +358,14 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
     setIgnoredAccepted(false);
     const listChanged = 'ignoredChanged' in result && result.ignoredChanged === true;
     setIgnoredChanged(listChanged);
+    setAddedIgnored(listChanged ? addedIgnoredPaths(plan, planNow) : []);
     setError(listChanged ? null : refusalBesidePlan(planNow, result.error));
   };
 
   return (
     <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone} dismissible={!busy}>
       <RemovalPlanText worktree={worktree} plan={plan} error={error} readHold={api.sessionHold} />
-      {ignored !== null && <IgnoredFilesConfirm ignored={ignored} changed={ignoredChanged} accepted={ignoredAccepted} busy={busy} onAccept={setIgnoredAccepted} />}
+      {ignored !== null && <IgnoredFilesConfirm ignored={ignored} changed={ignoredChanged} added={addedIgnored} accepted={ignoredAccepted} busy={busy} onAccept={setIgnoredAccepted} />}
       <RemovalActions plan={plan} error={error} busy={busy} ignoredAccepted={ignoredAccepted} remove={remove} onDone={onDone} />
     </Sheet>
   );
@@ -398,12 +405,13 @@ export function ignoredToConfirm(plan: WorktreeRemovalPlan | null): IgnoredFiles
 interface IgnoredFilesConfirmProps {
   ignored: IgnoredFilesSeen;
   changed: boolean;
+  added?: readonly string[];
   accepted: boolean;
   busy: boolean;
   onAccept: (accepted: boolean) => void;
 }
 
-export function IgnoredFilesConfirm({ ignored, changed, accepted, busy, onAccept }: IgnoredFilesConfirmProps) {
+export function IgnoredFilesConfirm({ ignored, changed, added = [], accepted, busy, onAccept }: IgnoredFilesConfirmProps) {
   const unlisted = unlistedIgnoredText(ignored.count, ignored.paths.length, ignored.countCut);
   return (
     <div className="sheet-text ignored-files">
@@ -415,7 +423,10 @@ export function IgnoredFilesConfirm({ ignored, changed, accepted, busy, onAccept
       <p>{ignoredFilesText(ignored.count, ignored.countCut)}</p>
       <ul className="mono changed-paths" aria-label="Git-ignored files">
         {ignored.paths.map((ignoredPath) => (
-          <li key={ignoredPath}>{removalNameShown(ignoredPath)}</li>
+          <li key={ignoredPath}>
+            {removalNameShown(ignoredPath)}
+            {added.includes(ignoredPath) && <span className="changed-paths-new"> {ADDED_IGNORED_MARK}</span>}
+          </li>
         ))}
         {unlisted !== null && <li className="changed-paths-more">{unlisted}</li>}
       </ul>
@@ -437,7 +448,7 @@ export function RemovalPlanText({ worktree, plan, error, readHold }: { worktree:
       {plan !== null && !plan.ok && <p className="inline-error" role="alert">{plan.error}</p>}
       {plan?.ok && plan.changedFiles > 0 && (
         <p className="inline-error" role="alert">
-          Commit or discard the {plan.changedFiles} changed {plan.changedFiles === 1 ? 'file' : 'files'} first
+          {changedFilesMessage(plan.changedFiles)}
         </p>
       )}
       {plan?.ok && plan.changedPaths.length > 0 && (
