@@ -16,6 +16,15 @@ test('the commands that act on the tabs, the selection or the view behind a shee
   }
 });
 
+test('Select Tab 1 to 9 do nothing while a sheet, the command palette or Preferences is open, and run from the palette or with nothing open', () => {
+  const selectTab = Array.from({ length: 9 }, (_, index) => `select-tab-${index + 1}` as const);
+  for (const command of selectTab) {
+    assert.equal(tabCommandRuns(command, NOTHING_OPEN), true, command);
+    assert.equal(tabCommandRuns(command, { ...NOTHING_OPEN, palette: true }, true), true, `${command} from the palette`);
+    for (const overlay of Object.keys(NOTHING_OPEN) as Array<keyof OpenOverlays>) assert.equal(tabCommandRuns(command, { ...NOTHING_OPEN, [overlay]: true }), false, `${command} under ${overlay}`);
+  }
+});
+
 test('a new session or a worktree step started from the command palette runs although the palette is still counted as open, but not under any other overlay', () => {
   for (const command of ['new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree'] as const) {
     assert.equal(tabCommandRuns(command, { ...NOTHING_OPEN, palette: true }, true), true, command);
@@ -34,7 +43,7 @@ test('the window tells the guard when a command comes from the palette', async (
 
 test('every other menu command is left to its own handling while a sheet is open', () => {
   const everyOverlay: OpenOverlays = { appSheet: true, palette: true, preferences: true, keelSetup: true, dataDirs: true, pluginDirs: true, credentialHelper: true, modalDialog: true };
-  const others = MENU_COMMANDS.filter((command) => !(GUARDED as readonly string[]).includes(command));
+  const others = MENU_COMMANDS.filter((command) => !(GUARDED as readonly string[]).includes(command) && !command.startsWith('select-tab-'));
   assert.ok(others.length > 0);
   for (const command of others) assert.equal(tabCommandRuns(command, everyOverlay), true, command);
 });
