@@ -1,4 +1,5 @@
 export const TIP_HOVER_DELAY_MS = 500;
+export const PRESS_SLOP_PX = 4;
 
 const FOCUS_NAVIGATION_KEYS: ReadonlySet<string> = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
@@ -18,7 +19,6 @@ export interface TooltipSurface<Trigger> {
   tipText(trigger: Trigger): string;
   isAttached(trigger: Trigger): boolean;
   isInsideTrigger(trigger: Trigger, target: unknown): boolean;
-  scrollsWith(scroller: unknown, target: unknown): boolean;
   open(trigger: Trigger, text: string): void;
   close(): void;
 }
@@ -41,8 +41,7 @@ export class TooltipControl<Trigger> {
   #navigationKeyPending = false;
   #pointerRests = false;
   #pointerAt: PointerPosition | null = null;
-  #pressedSinceEntering = false;
-  #under: unknown = null;
+  #pressedAt: PointerPosition | null = null;
 
   constructor(surface: TooltipSurface<Trigger>, timers: TooltipTimers) {
     this.#surface = surface;
@@ -50,14 +49,14 @@ export class TooltipControl<Trigger> {
   }
 
   pointerOver(target: unknown, at: PointerPosition): void {
-    this.#under = target;
     if (this.#shownFor !== null && !this.#stillOver(this.#shownFor, target)) this.dismiss();
-    if (!this.#isWhereThePointerWas(at)) {
-      this.#pressedSinceEntering = false;
-      this.#startHover(target);
-    } else if (!this.#pressedSinceEntering) {
-      this.#pointerRests = true;
+    if (this.#isWhereThePointerWas(at)) {
+      if (this.#pressedAt === null) this.#pointerRests = true;
+      return;
     }
+    if (this.#pressedAt !== null && isWithinPressSlop(this.#pressedAt, at)) return;
+    this.#pressedAt = null;
+    this.#startHover(target);
   }
 
   pointerOut(nextTarget: unknown): void {
@@ -81,16 +80,15 @@ export class TooltipControl<Trigger> {
   pointerDown(at: PointerPosition): void {
     this.#navigationKeyPending = false;
     this.#pointerAt = at;
-    this.#pressedSinceEntering = true;
+    this.#pressedAt = at;
     this.#pointerRests = false;
     this.dismiss();
   }
 
-  scrolled(scroller: unknown): void {
-    this.dismiss();
-    if (!this.#surface.scrollsWith(scroller, this.#under)) return;
-    this.#pressedSinceEntering = false;
+  wheeled(): void {
+    this.#pressedAt = null;
     this.#pointerRests = true;
+    this.dismiss();
   }
 
   keyUp(): void {
@@ -139,4 +137,8 @@ export class TooltipControl<Trigger> {
     this.#timers.clear(this.#hoverTimer);
     this.#hoverTimer = null;
   }
+}
+
+function isWithinPressSlop(pressedAt: PointerPosition, at: PointerPosition): boolean {
+  return Math.abs(at.x - pressedAt.x) <= PRESS_SLOP_PX && Math.abs(at.y - pressedAt.y) <= PRESS_SLOP_PX;
 }

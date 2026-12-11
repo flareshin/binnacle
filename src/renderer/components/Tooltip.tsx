@@ -23,7 +23,6 @@ export function TooltipLayer() {
         tipText: (trigger) => trigger.dataset.tip ?? '',
         isAttached: (trigger) => trigger.isConnected,
         isInsideTrigger: (trigger, target) => target instanceof Node && trigger.contains(target),
-        scrollsWith: (scroller, target) => scroller instanceof Node && target instanceof Node && scroller.contains(target),
         open: (trigger, text) => {
           tooltip.textContent = text;
           (tooltip.showPopover as (options: { source: HTMLElement }) => void)({ source: trigger });
@@ -42,7 +41,7 @@ export function TooltipLayer() {
     const onKeyDown = (event: KeyboardEvent) => control.keyDown(event);
     const onPointerDown = (event: PointerEvent) => control.pointerDown(positionOf(event));
     const onKeyUp = () => control.keyUp();
-    const onScroll = (event: Event) => control.scrolled(event.target);
+    const onWheel = () => control.wheeled();
 
     document.addEventListener('pointerover', onPointerOver);
     document.addEventListener('pointerout', onPointerOut);
@@ -52,7 +51,8 @@ export function TooltipLayer() {
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('keyup', onKeyUp, true);
-    document.addEventListener('scroll', onScroll, true);
+    document.addEventListener('scroll', dismiss, true);
+    document.addEventListener('wheel', onWheel, { capture: true, passive: true });
     return () => {
       control.dismiss();
       document.removeEventListener('pointerover', onPointerOver);
@@ -63,7 +63,8 @@ export function TooltipLayer() {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('keyup', onKeyUp, true);
-      document.removeEventListener('scroll', onScroll, true);
+      document.removeEventListener('scroll', dismiss, true);
+      document.removeEventListener('wheel', onWheel, true);
     };
   }, []);
 

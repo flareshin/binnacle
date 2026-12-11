@@ -25,8 +25,6 @@ class FakeClock {
   }
 }
 
-const LIST = 'the list that scrolls';
-
 function tooltip() {
   const events: string[] = [];
   const clock = new FakeClock();
@@ -35,7 +33,6 @@ function tooltip() {
     tipText: (trigger) => trigger.tip,
     isAttached: (trigger) => trigger.attached,
     isInsideTrigger: (trigger, target) => target === trigger || trigger.children.includes(target),
-    scrollsWith: (scroller, target) => scroller === LIST && target !== 'outside the list',
     open: (_trigger, text) => events.push(`open ${text}`),
     close: () => events.push('close'),
   };
@@ -207,40 +204,38 @@ test('a button that row hover reveals under the pointer, once clicked, leaves th
   assert.equal(clock.pending.size, 0);
 });
 
-test('a scroll after a click ends the click rule: the row that scrolls under the pointer opens its tip on the first move', () => {
+test('a wheel turn after a click ends the click rule: the row that scrolls under the pointer opens its tip on the first move', () => {
   const { control, clock, events } = tooltip();
   control.pointerOver(trigger('row 1'), { x: 40, y: 10 });
   control.pointerMove(trigger('row 1'), { x: 40, y: 10 });
   clock.fire();
   control.pointerDown({ x: 40, y: 10 });
   control.pointerOver(trigger('row 5'), { x: 40, y: 10 });
-  control.scrolled(LIST);
+  control.wheeled();
   assert.deepEqual(events, ['open row 1', 'close']);
   assert.equal(clock.pending.size, 0);
   control.pointerMove(trigger('row 5'), { x: 41, y: 10 });
-  assert.equal(clock.pending.size, 1, 'the row arrived under the pointer before the scroll event was heard');
+  assert.equal(clock.pending.size, 1, 'the row arrived under the pointer before the wheel event was heard');
   clock.fire();
-  control.scrolled(LIST);
+  control.wheeled();
   control.pointerMove(trigger('row 5'), { x: 42, y: 10 });
-  assert.equal(clock.pending.size, 1, 'a scroll closes the tip; the next move starts it again');
+  assert.equal(clock.pending.size, 1, 'a wheel turn closes the tip; the next move starts it again');
 });
 
-test('a scroll somewhere else closes the tip and leaves the click rule in force', () => {
-  const { control, clock, events } = tooltip();
-  control.pointerOver(trigger('Archive late'), { x: 40, y: 10 });
-  control.pointerMove(trigger('Archive late'), { x: 40, y: 10 });
+test('after a click a pointerover within 4 px of the press is the click settling, not the pointer entering: it opens no tip; farther away it does', () => {
+  const { control, clock } = tooltip();
+  control.pointerMove('the row', { x: 40, y: 10 });
   control.pointerDown({ x: 40, y: 10 });
-  control.pointerOver(trigger('Archive many'), { x: 40, y: 10 });
-  control.scrolled('the chat that scrolls as it streams');
-  control.pointerMove(trigger('Archive many'), { x: 41, y: 10 });
+  control.pointerOver(trigger('Archive many'), { x: 43, y: 14 });
+  control.pointerMove(trigger('Archive many'), { x: 43, y: 14 });
+  assert.equal(clock.pending.size, 0, 'the row went away and a 3 px move reported the button that slid under');
+  control.pointerOver(trigger('a child of it'), { x: 36, y: 6 });
   assert.equal(clock.pending.size, 0);
-  control.pointerOver(trigger('Remove many'), { x: 60, y: 10 });
-  control.pointerMove(trigger('Remove many'), { x: 60, y: 10 });
-  clock.fire();
-  control.scrolled('the chat that scrolls as it streams');
-  assert.deepEqual(events, ['open Remove many', 'close']);
-  control.pointerMove(trigger('Remove many'), { x: 61, y: 10 });
-  assert.equal(clock.pending.size, 0, 'the pointer does not rest for a scroll that moved nothing under it');
+  control.pointerOver(trigger('Remove many'), { x: 45, y: 10 });
+  assert.equal(clock.pending.size, 1, '5 px across');
+  control.pointerDown({ x: 45, y: 10 });
+  control.pointerOver(trigger('Archive many'), { x: 45, y: 15 });
+  assert.equal(clock.pending.size, 1, '5 px down');
 });
 
 test('with no click, what comes under a still pointer opens no tip until the pointer moves; a move event at the same place is no move', () => {
@@ -312,10 +307,9 @@ test('Tab, the arrows, Home and End are the keys that move focus by navigation, 
   const layer = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Tooltip.tsx', import.meta.url), 'utf8');
   assert.ok(layer.includes("    const onPointerMove = (event: PointerEvent) => control.pointerMove(event.target, positionOf(event));\n"));
   assert.ok(layer.includes("    const onPointerOver = (event: PointerEvent) => control.pointerOver(event.target, positionOf(event));\n"));
-  assert.ok(layer.includes("    const onScroll = (event: Event) => control.scrolled(event.target);\n"));
-  assert.ok(layer.includes("        scrollsWith: (scroller, target) => scroller instanceof Node && target instanceof Node && scroller.contains(target),\n"));
-  assert.ok(layer.includes("    document.addEventListener('scroll', onScroll, true);\n"));
-  assert.ok(layer.includes("      document.removeEventListener('scroll', onScroll, true);\n"));
+  assert.ok(layer.includes("    const onWheel = () => control.wheeled();\n"));
+  assert.ok(layer.includes("    document.addEventListener('scroll', dismiss, true);\n    document.addEventListener('wheel', onWheel, { capture: true, passive: true });\n"));
+  assert.ok(layer.includes("      document.removeEventListener('scroll', dismiss, true);\n      document.removeEventListener('wheel', onWheel, true);\n"));
   assert.ok(layer.includes("function positionOf(event: PointerEvent): PointerPosition {\n  return { x: event.clientX, y: event.clientY };\n}\n"));
   assert.ok(layer.includes("    document.addEventListener('pointermove', onPointerMove);\n"));
   assert.ok(layer.includes("      document.removeEventListener('pointermove', onPointerMove);\n"));

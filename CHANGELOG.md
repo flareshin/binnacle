@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Tooltips: the control a click leaves under the pointer opens no tooltip also when the pointer moves a few pixels in the first moments after the click, or when the click itself scrolls the list. Before, a 1 to 3 pixel move 5 to 10 ms after the release opened one, and so did a move after the sidebar scrolled because a row was archived. A pointer within 4 pixels of where it pressed counts as not having left; the wheel, not any scroll, ends that rule.
+
 - A closed diff drawer says `DIFF` alone also after it was open: it reads only while open, so the counts it kept were no longer checked. Before, a drawer closed after a read kept showing `DIFF vs main · 1 file +1 −0` while files changed.
 
 - Command palette: Find… is left out while the selected worktree has no tab, as Edit > Find is disabled then. Before, the palette still listed it and running it did nothing.
