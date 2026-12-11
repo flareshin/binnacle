@@ -305,6 +305,10 @@ export function App({ api }: { api: BinnacleApi }) {
     setSessionToFocus(sessionId);
     showSession(worktreeId, sessionId);
   };
+  const selectTabForUse = (sessionId: string) => {
+    setSessionToFocus(sessionId);
+    setActiveSessionId(sessionId);
+  };
   const needingYou = sessionsNeedingYou(projects, sessions, chatItems, unseen.ids);
   useEffect(() => setNothingNeedsYouShown(false), [selectedWorktreeId, activeSessionId]);
 
@@ -352,7 +356,7 @@ export function App({ api }: { api: BinnacleApi }) {
     } else if (command === 'next-session-needing-you') {
       const next = nextSessionNeedingYou(needingYou, activeSessionId);
       if (next === null) setNothingNeedsYouShown(true);
-      else showSession(next.session.worktreeId, next.session.id);
+      else showSessionForUse(next.session.worktreeId, next.session.id);
     }
   };
   useEffect(() => api.onMenuCommand((command) => runMenuCommand.current(command)), [api]);
@@ -1032,6 +1036,7 @@ export function App({ api }: { api: BinnacleApi }) {
             draftNote={draftNote}
             findSignal={findSignal}
             onSelectSession={setActiveSessionId}
+            onUseSession={selectTabForUse}
             onCreateSession={(kind, size) => void createSession(kind, size)}
             onCloseSession={requestCloseTab}
             onResumeSession={(sessionId, size) => void resumeSession(sessionId, size)}

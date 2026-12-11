@@ -37,6 +37,7 @@ interface SessionAreaProps {
   focusSignal: number;
   findSignal: number;
   onSelectSession: (sessionId: string) => void;
+  onUseSession: (sessionId: string) => void;
   onCreateSession: (kind: SessionKind, size: TerminalSize) => void;
   onCloseSession: (sessionId: string) => void;
   onResumeSession: (sessionId: string, size: TerminalSize) => void;
@@ -104,6 +105,7 @@ export function SessionArea(props: SessionAreaProps) {
         menuCloseSignal={props.newSessionSignal + props.newChatSignal + props.newShellSignal}
         onCreate={create}
         onSelectSession={props.onSelectSession}
+        onUseSession={props.onUseSession}
         onCloseSession={props.onCloseSession}
         editor={props.editor}
         onOpenWorktree={props.onOpenWorktree}

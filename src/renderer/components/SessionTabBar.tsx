@@ -5,7 +5,7 @@ import { scrollEdges, type ScrollEdges } from '../state/layout.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 import { SESSION_KIND_GLYPHS, SHELL_UNCHECKED_TIP } from '../state/shortcuts.ts';
 import { selectedTabAfter, sessionPanelId, sessionTabId } from '../state/sessionList.ts';
-import { emptyStateFocusTarget, focusAfterTabsChanged, focusPlace, NO_TABS_SEEN, observeStripAndTabs, type TabsSeen } from '../state/tabFocus.ts';
+import { clickCameFromPointer, emptyStateFocusTarget, focusAfterTabsChanged, focusPlace, NO_TABS_SEEN, observeStripAndTabs, type TabsSeen } from '../state/tabFocus.ts';
 import { sessionTabMark } from '../state/viewModel.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { NO_UNSEEN_IDS, UNSEEN_TEXT } from '../state/attention.ts';
@@ -29,13 +29,14 @@ interface SessionTabBarProps {
   menuCloseSignal: number;
   onCreate: (kind: SessionKind) => void;
   onSelectSession: (sessionId: string) => void;
+  onUseSession?: (sessionId: string) => void;
   onCloseSession: (sessionId: string) => void;
   onOpenWorktree: (opener: WorktreeOpener) => void;
   onShowPastChats: () => void;
   onDismissError: () => void;
 }
 
-export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, worktreeSelected, folderGone, editor = 'none', refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onShowPastChats, onDismissError }: SessionTabBarProps) {
+export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, worktreeSelected, folderGone, editor = 'none', refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onUseSession, onCloseSession, onOpenWorktree, onShowPastChats, onDismissError }: SessionTabBarProps) {
   const focusableTabId = tabs.some((session) => session.id === activeSessionId) ? activeSessionId : (tabs[0]?.id ?? null);
   const startsFromTabBar = worktreeSelected && tabs.length > 0;
   const revealSelectedTab = useEffectEvent(() => {
@@ -71,6 +72,7 @@ export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, w
               active={session.id === activeSessionId}
               focusable={session.id === focusableTabId}
               onSelect={() => onSelectSession(session.id)}
+              onUse={() => (onUseSession ?? onSelectSession)(session.id)}
               onClose={() => onCloseSession(session.id)}
             />
           ))}
@@ -146,10 +148,11 @@ interface SessionTabProps {
   active: boolean;
   focusable: boolean;
   onSelect: () => void;
+  onUse: () => void;
   onClose: () => void;
 }
 
-function SessionTab({ session, unseen, active, focusable, onSelect, onClose }: SessionTabProps) {
+function SessionTab({ session, unseen, active, focusable, onSelect, onUse, onClose }: SessionTabProps) {
   const mark = sessionTabMark(session.state);
   return (
     <span className={`session-tab ${active ? 'active' : ''} phase-${session.state.phase}`}>
@@ -161,7 +164,7 @@ function SessionTab({ session, unseen, active, focusable, onSelect, onClose }: S
         aria-controls={sessionPanelId(session.id)}
         tabIndex={focusable ? 0 : -1}
         aria-label={`${session.label}, ${mark.label}${unseen ? `, ${UNSEEN_TEXT}` : ''}`}
-        onClick={onSelect}
+        onClick={(event) => (clickCameFromPointer(event.detail) ? onUse() : onSelect())}
       >
         <span className={`tab-kind tab-kind-${session.kind}`} {...(session.kind === 'shell' ? tip(SHELL_UNCHECKED_TIP) : {})} aria-hidden="true">{SESSION_KIND_GLYPHS[session.kind]}</span>
         <span className="row-marks">

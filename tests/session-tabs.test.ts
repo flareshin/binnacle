@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { SessionView } from '../src/shared/ipc.ts';
 import { scrollEdges } from '../src/renderer/state/layout.ts';
 import { rovingTarget } from '../src/renderer/state/rovingFocus.ts';
+import { clickCameFromPointer } from '../src/renderer/state/tabFocus.ts';
 import { ariaKeyShortcuts } from '../src/renderer/state/shortcuts.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
@@ -139,4 +140,24 @@ test('the shortcut signals create a session through an effect event, not a ref w
   const source = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
   assert.match(source, /const createFromShortcut = useEffectEvent\(\(kind: SessionKind\) => \{\n\s+if \(!worktreeSelected\) return;\n\s+if \(refusal === null\) \{\n\s+create\(kind\);\n\s+return;\n\s+\}\n\s+const note = shortcutRefusalNote\(running, props\.sessionCap, props\.goneFolder !== null\);\n\s+if \(note !== null\) props\.onStartRefused\(note\);\n\s+\}\);/);
   assert.doesNotMatch(source, /\.current = /);
+});
+
+test('a pointer click on a tab puts focus in its session; a key press on the tab button only selects', () => {
+  assert.equal(clickCameFromPointer(1), true);
+  assert.equal(clickCameFromPointer(2), true, 'the second click of a double click');
+  assert.equal(clickCameFromPointer(0), false, 'Enter or Space on the focused tab button');
+  const source = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
+  assert.ok(source.includes('        onClick={(event) => (clickCameFromPointer(event.detail) ? onUse() : onSelect())}\n'));
+  assert.ok(source.includes('              onSelect={() => onSelectSession(session.id)}\n              onUse={() => (onUseSession ?? onSelectSession)(session.id)}\n'));
+  const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.ok(area.includes('        onSelectSession={props.onSelectSession}\n        onUseSession={props.onUseSession}\n'));
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('            onSelectSession={setActiveSessionId}\n            onUseSession={selectTabForUse}\n'));
+  assert.ok(app.includes('  const selectTabForUse = (sessionId: string) => {\n    setSessionToFocus(sessionId);\n    setActiveSessionId(sessionId);\n  };\n'), 'a tab click stays in its worktree and keeps the add-project error shown');
+});
+
+test('Next Session Needing You puts focus in the session it shows', () => {
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes("      const next = nextSessionNeedingYou(needingYou, activeSessionId);\n      if (next === null) setNothingNeedsYouShown(true);\n      else showSessionForUse(next.session.worktreeId, next.session.id);\n"));
+  assert.ok(app.includes('  const showSessionForUse = (worktreeId: string, sessionId: string) => {\n    setSessionToFocus(sessionId);\n    showSession(worktreeId, sessionId);\n  };\n  const selectTabForUse'));
 });

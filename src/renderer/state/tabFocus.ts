@@ -8,6 +8,10 @@ export function emptyStateFocusTarget(area: Pick<ParentNode, 'querySelector'> | 
   return area.querySelector<HTMLElement>(FOLDER_GONE_FOCUS_SELECTOR) ?? area.querySelector<HTMLElement>(SESSION_START_FOCUS_SELECTOR);
 }
 
+export function clickCameFromPointer(clickDetail: number): boolean {
+  return clickDetail > 0;
+}
+
 export type FocusPlace = 'tab' | 'lost' | 'elsewhere';
 
 const SESSION_TAB_SELECTOR = '.session-tab';
