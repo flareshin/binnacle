@@ -18,7 +18,18 @@ const CLOSE_TAB_WARNING_TEXT: Record<CloseTabWarning, string> = {
   awaiting_owner: 'is waiting for your answer.',
 };
 
-export type CloseTabReason = CloseTabWarning | CloseHold;
+export const SHELL_AT_PROMPT = { kind: 'at_prompt' } as const;
+export const SHELL_ENDED = { kind: 'shell_ended' } as const;
+
+export type CloseTabReason = CloseTabWarning | CloseHold | typeof SHELL_AT_PROMPT | typeof SHELL_ENDED;
+
+export function closeTabReasonAfterReread(hold: CloseHold | null): CloseTabReason {
+  return hold ?? SHELL_AT_PROMPT;
+}
+
+export function closeTabReasonShown(reason: CloseTabReason, shellIsOpen: boolean): CloseTabReason {
+  return typeof reason === 'string' || shellIsOpen ? reason : SHELL_ENDED;
+}
 
 const STOPS_IT = 'Closing the tab stops it.';
 
@@ -28,6 +39,8 @@ export function closeTabText(label: string, reason: CloseTabReason): string {
 
 function closeTabReasonText(reason: CloseTabReason): string {
   if (typeof reason === 'string') return `${CLOSE_TAB_WARNING_TEXT[reason]} ${STOPS_IT}`;
+  if (reason.kind === 'at_prompt') return 'is at its prompt now. Nothing is running in it.';
+  if (reason.kind === 'shell_ended') return 'has ended. Nothing is running in it.';
   if (reason.kind === 'unknown') return `may be running a command. ${STOPS_IT}`;
   if (reason.kind === 'running') return runningText(reason.name, reason.background);
   return backgroundText(reason.name, reason.count, reason.stopped);

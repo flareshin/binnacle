@@ -18,6 +18,7 @@ const api: BinnacleApi = {
   addProject: () => ipcRenderer.invoke(INVOKE_CHANNELS.addProject),
   createSession: (worktreeId, cols, rows, kind = 'terminal') => ipcRenderer.invoke(INVOKE_CHANNELS.createSession, worktreeId, cols, rows, kind),
   closeSession: (sessionId, confirmed) => ipcRenderer.invoke(INVOKE_CHANNELS.closeSession, sessionId, confirmed),
+  sessionHold: (sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.sessionHold, sessionId),
   resumeSession: (sessionId, cols, rows) => ipcRenderer.invoke(INVOKE_CHANNELS.resumeSession, sessionId, cols, rows),
   removeProject: (projectId) => ipcRenderer.invoke(INVOKE_CHANNELS.removeProject, projectId),
   listBases: (projectId) => ipcRenderer.invoke(INVOKE_CHANNELS.listBases, projectId),

@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
-import type { SessionState } from '../src/shared/ipc.ts';
-import { closeTabText } from '../src/renderer/state/sheetText.ts';
+import type { CloseHold, SessionState } from '../src/shared/ipc.ts';
+import type { TickTimer } from '../src/renderer/chat/chatView.ts';
+import { rereadShellHold } from '../src/renderer/state/shellHoldReread.ts';
+import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, SHELL_AT_PROMPT, SHELL_ENDED } from '../src/renderer/state/sheetText.ts';
 import { closeTabWarning, dockBadgeText, isAwaitingOwner, ownerWaitingCount } from '../src/shared/ownerAttention.ts';
 
 const OPEN_PERMISSION: ChatItem = { kind: 'permission', id: 'p1', tool: 'Bash', target: 'npm test', detail: null, input: '{}', allowSession: true, resolution: null };
@@ -61,8 +63,15 @@ test('the tab close button and Close Tab both go through the one close request i
   assert.ok(preload.includes('  closeSession: (sessionId, confirmed) => ipcRenderer.invoke(INVOKE_CHANNELS.closeSession, sessionId, confirmed),\n'));
   const startup = readFileSync(path.join(import.meta.dirname, '../src/main/startup.ts'), 'utf8');
   assert.ok(startup.includes('    closeSession: async (sessionId, confirmed) => (await ready()).controller.closeSession(sessionId, confirmed),\n'));
+  assert.ok(preload.includes('  sessionHold: (sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.sessionHold, sessionId),\n'));
+  assert.ok(startup.includes('    sessionHold: async (sessionId) => (await ready()).controller.sessionHold(sessionId),\n'));
+  const sheets = readFileSync(path.join(import.meta.dirname, '../src/renderer/components/Sheets.tsx'), 'utf8');
+  assert.ok(sheets.includes("    if (typeof opened === 'string' || readHold === undefined) return;\n    return rereadShellHold(() => readHold(sessionId), (hold) => setReread(closeTabReasonAfterReread(hold)));\n  }, [sessionId, opened, readHold]);\n"), 'a chat or agent terminal warning is not re-read');
+  assert.ok(sheets.includes('  const shown = closeTabReasonShown(useShellHoldReread(session.id, reason, readHold), shellIsOpen);\n'));
+  assert.ok(app.includes("          readHold={api.sessionHold}\n          shellIsOpen={sessions.some((session) => session.id === sheet.session.id && session.state.phase === 'open')}\n        />"));
+  assert.ok(sheets.includes('      <p className="sheet-text">{closeTabText(session.label, shown)}</p>'));
   assert.ok(app.includes("      forgetSession(sessionId);\n      await api.closeSession(sessionId, true);\n"));
-  assert.ok(app.includes("      {sheet?.kind === 'closeTab' && (\n        <CloseTabSheet\n          session={sheet.session}\n          reason={sheet.reason}\n          onClose={() => {\n            setSheet(null);\n            void closeSession(sheet.session.id, sheet.fromContent);\n          }}\n          onDone={closeSheet}\n        />\n      )}\n"));
+  assert.ok(app.includes("      {sheet?.kind === 'closeTab' && (\n        <CloseTabSheet\n          session={sheet.session}\n          reason={sheet.reason}\n          onClose={() => {\n            setSheet(null);\n            void closeSession(sheet.session.id, sheet.fromContent);\n          }}\n          onDone={closeSheet}\n          readHold={api.sessionHold}\n          shellIsOpen={sessions.some((session) => session.id === sheet.session.id && session.state.phase === 'open')}\n        />\n      )}\n"));
 });
 
 test('the close sheet says why it asks and that closing stops the session', () => {
@@ -73,6 +82,15 @@ test('the close sheet says why it asks and that closing stops the session', () =
   assert.equal(closeTabText('Shell 1', { kind: 'running', name: null, background: 0 }), 'Shell 1 is running a command. Closing the tab stops it.');
   assert.equal(closeTabText('Shell 1', { kind: 'running', name: 'sleep', background: 1 }), 'Shell 1 is running sleep and has 1 more command in the background. Closing the tab stops them.');
   assert.equal(closeTabText('Shell 1', { kind: 'running', name: null, background: 3 }), 'Shell 1 is running a command and has 3 more commands in the background. Closing the tab stops them.');
+  assert.deepEqual(closeTabReasonAfterReread(null), SHELL_AT_PROMPT);
+  assert.deepEqual(closeTabReasonAfterReread({ kind: 'unknown' }), { kind: 'unknown' });
+  assert.equal(closeTabText('Shell 1', SHELL_AT_PROMPT), 'Shell 1 is at its prompt now. Nothing is running in it.');
+  assert.equal(closeTabText('Shell 1', SHELL_ENDED), 'Shell 1 has ended. Nothing is running in it.');
+  const sleeping = { kind: 'running', name: 'sleep', background: 0 } as const;
+  assert.deepEqual(closeTabReasonShown(sleeping, true), sleeping);
+  assert.deepEqual(closeTabReasonShown(sleeping, false), SHELL_ENDED, 'a shell that exited under the open sheet is not described by its last read');
+  assert.deepEqual(closeTabReasonShown(SHELL_AT_PROMPT, false), SHELL_ENDED);
+  assert.equal(closeTabReasonShown('working', false), 'working', 'a chat or agent terminal warning is not a shell read');
   assert.equal(closeTabText('Shell 2', { kind: 'unknown' }), 'Shell 2 may be running a command. Closing the tab stops it.');
   assert.equal(closeTabText('Shell 1', { kind: 'background', name: 'sleep', count: 1, stopped: 0 }), 'Shell 1 has sleep running in the background. Closing the tab stops it.');
   assert.equal(closeTabText('Shell 1', { kind: 'background', name: 'a\u202eb', count: 1, stopped: 0 }), 'Shell 1 has a[U+202E]b running in the background. Closing the tab stops it.');
@@ -91,4 +109,41 @@ test('Show Next Tab and Show Previous Tab step through the selected worktree\'s 
   assert.match(app, /\} else if \(command === 'next-worktree' \|\| command === 'previous-worktree'\) \{/);
   const palette = readFileSync(path.join(import.meta.dirname, '../src/renderer/state/palette.ts'), 'utf8');
   assert.doesNotMatch(palette, /close-tab/);
+});
+
+test('the open Close tab sheet asks for the shell hold once a second, one read at a time, and stops when it closes', async () => {
+  const ticks: Array<() => void> = [];
+  const cleared: unknown[] = [];
+  const timer: TickTimer = { set: (run, intervalMs) => (ticks.push(run), intervalMs), clear: (handle) => void cleared.push(handle) };
+  const answers: Array<(hold: CloseHold | null) => void> = [];
+  const failures: Array<(error: Error) => void> = [];
+  const shown: Array<CloseHold | null> = [];
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const stop = rereadShellHold(() => new Promise((resolve, reject) => (answers.push(resolve), failures.push(reject))), (hold) => shown.push(hold), timer);
+  assert.equal(ticks.length, 1);
+  assert.equal(answers.length, 0, 'nothing is read before the first second');
+
+  ticks[0]!();
+  ticks[0]!();
+  assert.equal(answers.length, 1, 'a tick during a read starts no second read');
+  answers[0]!({ kind: 'unknown' });
+  await settle();
+  assert.deepEqual(shown, [{ kind: 'unknown' }]);
+
+  ticks[0]!();
+  failures[1]!(new Error('read failed'));
+  await settle();
+  assert.deepEqual(shown, [{ kind: 'unknown' }], 'a failed read keeps what was shown');
+  ticks[0]!();
+  assert.equal(answers.length, 3, 'a failed read does not stop the next one');
+  answers[2]!(null);
+  await settle();
+  assert.deepEqual(shown, [{ kind: 'unknown' }, null]);
+
+  ticks[0]!();
+  stop();
+  assert.deepEqual(cleared, [1000]);
+  answers[3]!({ kind: 'unknown' });
+  await settle();
+  assert.deepEqual(shown, [{ kind: 'unknown' }, null], 'an answer that lands after the sheet closed is dropped');
 });

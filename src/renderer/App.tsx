@@ -902,6 +902,8 @@ export function App({ api }: { api: BinnacleApi }) {
             void closeSession(sheet.session.id, sheet.fromContent);
           }}
           onDone={closeSheet}
+          readHold={api.sessionHold}
+          shellIsOpen={sessions.some((session) => session.id === sheet.session.id && session.state.phase === 'open')}
         />
       )}
       {paletteOpen && <CommandPalette entries={paletteList()} needingYou={needingYouEntries(projects, needingYou, { ...openOverlays, modalDialog: false })} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}

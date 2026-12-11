@@ -26,6 +26,7 @@ export interface StartedApp {
     | 'createSession'
     | 'createChat'
     | 'closeSession'
+    | 'sessionHold'
     | 'resumeSession'
     | 'openWorktree'
     | 'removeProject'
@@ -108,6 +109,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     },
     createSession: async (worktreeId, cols, rows, kind) => (await ready()).controller.createSession(worktreeId, cols, rows, kind),
     closeSession: async (sessionId, confirmed) => (await ready()).controller.closeSession(sessionId, confirmed),
+    sessionHold: async (sessionId) => (await ready()).controller.sessionHold(sessionId),
     resumeSession: async (sessionId, cols, rows) => (await ready()).controller.resumeSession(sessionId, cols, rows),
     openWorktree: async (worktreeId, opener) => (await ready()).controller.openWorktree(worktreeId, opener),
     removeProject: async (projectId) => (await ready()).controller.removeProject(projectId),

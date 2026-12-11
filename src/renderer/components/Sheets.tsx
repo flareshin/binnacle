@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { type BaseBranchList, type DataDirUse, type BinnacleApi, type IgnoredFilesSeen, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
+import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi, type IgnoredFilesSeen, type LoginShellView, type ProjectView, type SessionView, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, ignoredAcceptLabel, ignoredFilesText, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
-import { closeTabText, type CloseTabReason, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
+import { rereadShellHold } from '../state/shellHoldReread.ts';
+import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, type CloseTabReason, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { focusInitial, initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 
@@ -474,10 +475,31 @@ export function RemoveProjectSheet({ project, runningSessions, archivedCount, on
   );
 }
 
-export function CloseTabSheet({ session, reason, onClose, onDone }: { session: SessionView; reason: CloseTabReason; onClose: () => void; onDone: () => void }) {
+type ShellHoldReader = (sessionId: string) => Promise<CloseHold | null>;
+
+function useShellHoldReread(sessionId: string, opened: CloseTabReason, readHold: ShellHoldReader | undefined): CloseTabReason {
+  const [reread, setReread] = useState(opened);
+  useEffect(() => {
+    if (typeof opened === 'string' || readHold === undefined) return;
+    return rereadShellHold(() => readHold(sessionId), (hold) => setReread(closeTabReasonAfterReread(hold)));
+  }, [sessionId, opened, readHold]);
+  return reread;
+}
+
+interface CloseTabSheetProps {
+  session: SessionView;
+  reason: CloseTabReason;
+  onClose: () => void;
+  onDone: () => void;
+  readHold?: ShellHoldReader;
+  shellIsOpen?: boolean;
+}
+
+export function CloseTabSheet({ session, reason, onClose, onDone, readHold, shellIsOpen = true }: CloseTabSheetProps) {
+  const shown = closeTabReasonShown(useShellHoldReread(session.id, reason, readHold), shellIsOpen);
   return (
     <Sheet title={`Close tab · ${session.label}`} onDismiss={onDone}>
-      <p className="sheet-text">{closeTabText(session.label, reason)}</p>
+      <p className="sheet-text">{closeTabText(session.label, shown)}</p>
       <div className="sheet-actions">
         <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
           Cancel

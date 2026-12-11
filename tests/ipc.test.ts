@@ -11,6 +11,7 @@ test('the IPC allowlist is pinned and names no approve, push or merge call', () 
     'project:add',
     'session:create',
     'session:close',
+    'session:hold',
     'session:resume',
     'project:remove',
     'worktree:bases',

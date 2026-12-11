@@ -20,6 +20,7 @@ import {
   type AppMetrics,
   type AppSnapshot,
   type BaseBranchList,
+  type CloseHold,
   type CloseSessionResult,
   type CreateSessionResult,
   type PastChatList,
@@ -60,6 +61,7 @@ export interface AppServices {
   addProject(): Promise<AddProjectResult>;
   createSession(worktreeId: string, cols: number, rows: number, kind: PtySessionKind): Promise<CreateSessionResult>;
   closeSession(sessionId: string, confirmed: boolean): Promise<CloseSessionResult>;
+  sessionHold(sessionId: string): Promise<CloseHold | null>;
   resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult>;
   removeProject(projectId: string): Promise<void>;
@@ -148,6 +150,7 @@ export function registerIpc(
     if (!isSessionId(sessionId) || typeof confirmed !== 'boolean') return SESSION_CLOSED;
     return services.closeSession(sessionId, confirmed);
   });
+  handle(INVOKE_CHANNELS.sessionHold, async (sessionId) => (isSessionId(sessionId) ? services.sessionHold(sessionId) : null));
   handle(INVOKE_CHANNELS.resumeSession, (sessionId, cols, rows) => {
     if (!isSessionId(sessionId) || !isTerminalDimension(cols) || !isTerminalDimension(rows)) {
       return { ok: false, error: 'Invalid session request' } satisfies CreateSessionResult;

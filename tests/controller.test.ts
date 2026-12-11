@@ -787,6 +787,13 @@ test('an unconfirmed close of a Shell tab with a command in the foreground close
   assert.deepEqual(await controller.closeSession(busy.session.id, false), { closed: false, hold: { kind: 'background', name: null, count: 2, stopped: 0 } });
   foreground.read = { kind: 'unknown' };
   assert.deepEqual(await controller.closeSession(busy.session.id, false), { closed: false, hold: { kind: 'unknown' } });
+  assert.deepEqual(await controller.sessionHold(busy.session.id), { kind: 'unknown' });
+  assert.equal(await controller.sessionHold(agent.session.id), null, 'only a Shell has a hold to read');
+  assert.equal(await controller.sessionHold('00000000-0000-4000-8000-00000000dead'), null);
+  foreground.read = { kind: 'idle' };
+  assert.equal(await controller.sessionHold(busy.session.id), null);
+  assert.deepEqual(open(), [busy.session.id, agent.session.id], 'reading the hold of a shell at its prompt closes nothing');
+  foreground.read = { kind: 'unknown' };
   assert.deepEqual(open(), [busy.session.id, agent.session.id]);
   assert.deepEqual(killed, []);
   assert.equal(changeNotices.count, before);

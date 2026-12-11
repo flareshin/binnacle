@@ -56,6 +56,7 @@ test('bad arguments are rejected without reaching the services', async () => {
   assert.deepEqual(await invoke(INVOKE_CHANNELS.listBases, 42), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.closeSession, '../../etc', true), { closed: true });
   for (const confirmed of [undefined, 'true', 1, null]) assert.deepEqual(await invoke(INVOKE_CHANNELS.closeSession, '00000000-0000-4000-8000-000000000000', confirmed), { closed: true }, String(confirmed));
+  for (const badId of ['../../etc', 7, null, undefined, ['00000000-0000-4000-8000-000000000000']]) assert.equal(await invoke(INVOKE_CHANNELS.sessionHold, badId), null, String(badId));
   await invoke(INVOKE_CHANNELS.removeProject, { id: 'p1' });
   listeners.get(SEND_CHANNELS.sessionResize)!(APP_FRAME, '00000000-0000-4000-8000-000000000000', 0, 24);
   listeners.get(SEND_CHANNELS.sessionInput)!(APP_FRAME, 'not-a-uuid', 'ls\r');
@@ -71,6 +72,9 @@ test('bad arguments are rejected without reaching the services', async () => {
   await handlers.get(INVOKE_CHANNELS.closeSession)!(APP_FRAME, '00000000-0000-4000-8000-000000000000', false);
   await handlers.get(INVOKE_CHANNELS.closeSession)!(APP_FRAME, '00000000-0000-4000-8000-000000000000', true);
   assert.deepEqual(calls, ['closeSession("00000000-0000-4000-8000-000000000000",false)', 'closeSession("00000000-0000-4000-8000-000000000000",true)']);
+  calls.length = 0;
+  await handlers.get(INVOKE_CHANNELS.sessionHold)!(APP_FRAME, '00000000-0000-4000-8000-000000000000');
+  assert.deepEqual(calls, ['sessionHold("00000000-0000-4000-8000-000000000000")']);
 });
 
 test('an approval request with an invalid chain id never reaches main and is logged', async () => {

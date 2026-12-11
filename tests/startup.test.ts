@@ -27,6 +27,7 @@ function fakeStarted(calls: string[]): StartedApp {
         return { ok: false, error: 'stub' };
       },
       closeSession: async () => ({ closed: true }),
+      sessionHold: async () => null,
       removeProject: async () => undefined,
       listBases: async () => ({ ok: false, error: 'stub' }),
       createWorktree: async () => ({ ok: false, error: 'stub' }),

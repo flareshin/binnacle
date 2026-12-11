@@ -21,7 +21,7 @@ import type {
   WorktreeRemovalPlan,
   WorktreeView,
 } from '../shared/ipc.ts';
-import { PAST_CHAT_UNTITLED, SESSION_CLOSED, type CloseSessionResult } from '../shared/ipc.ts';
+import { PAST_CHAT_UNTITLED, SESSION_CLOSED, type CloseHold, type CloseSessionResult } from '../shared/ipc.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
@@ -425,6 +425,10 @@ export class AppController {
     if (hold !== null) return { closed: false, hold };
     void this.#closeAndNotify(sessionId);
     return SESSION_CLOSED;
+  }
+
+  sessionHold(sessionId: string): Promise<CloseHold | null> {
+    return this.#deps.sessions.closeHold(sessionId);
   }
 
   async #closeAndNotify(sessionId: string): Promise<void> {

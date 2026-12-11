@@ -19,6 +19,7 @@ export const INVOKE_CHANNELS = {
   addProject: 'project:add',
   createSession: 'session:create',
   closeSession: 'session:close',
+  sessionHold: 'session:hold',
   resumeSession: 'session:resume',
   removeProject: 'project:remove',
   listBases: 'worktree:bases',
@@ -320,6 +321,7 @@ export interface BinnacleApi {
   addProject(): Promise<AddProjectResult>;
   createSession(worktreeId: string, cols: number, rows: number, kind?: PtySessionKind): Promise<CreateSessionResult>;
   closeSession(sessionId: string, confirmed: boolean): Promise<CloseSessionResult>;
+  sessionHold(sessionId: string): Promise<CloseHold | null>;
   resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult>;
   removeProject(projectId: string): Promise<void>;
   listBases(projectId: string): Promise<BaseBranchList>;
