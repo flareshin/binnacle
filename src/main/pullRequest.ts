@@ -18,6 +18,7 @@ const GH_MAX_OUTPUT_BYTES = 1024 * 1024;
 const PR_URL = /^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/pull\/[0-9]+$/;
 const MAX_TITLE_CHARS = 200;
 const MAX_LISTED_COMMITS = 50;
+export const GH_LOGIN_HINT = 'gh used its own saved login; run `gh auth status` in a terminal to see which account that is.';
 const GH_NOTE = 'gh signs in with its own saved login, on the repository origin names. binnacle adds nothing to the title or body.';
 
 export interface GhRun {
@@ -109,7 +110,7 @@ export async function openPullRequest(deps: PullRequestDeps, worktreeId: string)
   if (run.exitCode !== 0) {
     const firstLine = hideSecrets(run.stderr.trim().split('\n')[0] ?? '') || `gh exited with ${String(run.exitCode)}`;
     deps.log('pull_request.failed', { worktreeId, branch, detail: firstLine });
-    return { ok: false, error: `gh failed: ${firstLine}` };
+    return { ok: false, error: `gh failed: ${firstLine}. ${GH_LOGIN_HINT}` };
   }
   const url = run.stdout.trim().split('\n').at(-1) ?? '';
   if (!PR_URL.test(url)) return { ok: false, error: 'gh exited 0 but printed no pull request URL; check the repo on GitHub' };

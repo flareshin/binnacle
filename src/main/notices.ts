@@ -89,10 +89,10 @@ function isExactWaiting(state: SessionState): boolean {
 export class KeelUpdateNotices {
   #announcedOriginCommit: string | null = null;
 
-  onUpdateRead(update: KeelUpdateResult): Notice | null {
+  onUpdateRead(update: KeelUpdateResult, updateButtonUsable: boolean): Notice | null {
     if (update.kind !== 'available' || update.latest === this.#announcedOriginCommit) return null;
     this.#announcedOriginCommit = update.latest;
-    return { text: keelUpdateNoticeText(update.head, update.latest), target: { kind: 'keel_setup' } };
+    return { text: keelUpdateNoticeText(update.head, update.latest, updateButtonUsable), target: { kind: 'keel_setup' } };
   }
 }
 

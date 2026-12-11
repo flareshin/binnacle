@@ -4,7 +4,7 @@ import { gitChangesText, gitUpstreamText, type ChainReading, type CheckReading, 
 import type { SessionView } from '../../shared/ipc.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { heldWhile } from './Sheets.tsx';
-import { PR_LABEL, PR_OPENING_LABEL, PR_TIP, PUSH_LABEL, PUSH_TIP, PUSHING_LABEL, pushOffered, type PushOutcome } from '../state/pushText.ts';
+import { PR_LABEL, PR_OPENING_LABEL, PR_TIP, PUSH_LABEL, PUSH_TIP, PUSHING_LABEL, pushStanding, type PushOutcome, type PushStanding } from '../state/pushText.ts';
 import { CHECKING_TEXT, clockTime, commitTip, GATE_TERM_TIPS, gateRowValue, MERGE_READINESS_TOOLTIP, REGISTRY_NOTE, REGISTRY_NOTE_TIP, UNGATED_MEANING, UNGATED_NOTE } from '../state/gateText.ts';
 
 const Checking = createContext(false);
@@ -46,18 +46,18 @@ export function GatePanel({ worktreeName, folderGone = false, view, openSessions
       ) : (
         <Checking value={view.checking}>
           <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} />
-          {push && <PushRows offered={pushOffered(view)} push={push} />}
+          {push && <PushRows standing={pushStanding(view.check, view.show)} push={push} />}
         </Checking>
       )}
     </>
   );
 }
 
-function PushRows({ offered, push }: { offered: boolean; push: PushControl }) {
-  if (!offered && push.outcome === null) return null;
+function PushRows({ standing, push }: { standing: PushStanding; push: PushControl }) {
   return (
     <div className="gp-group" role="group" aria-label="Push and pull request">
-      {offered && (
+      {!standing.offered && <p className="gp-plain">{standing.whyNot}</p>}
+      {standing.offered && (
         <div className="gp-push">
           <button type="button" className="btn-ui" {...describedTip(PUSH_TIP)} {...heldWhile(push.busy !== null, push.onPush)}>
             {push.busy === 'branch' ? PUSHING_LABEL : PUSH_LABEL}

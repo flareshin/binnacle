@@ -305,8 +305,8 @@ async function startServices(
     installScript: () => bundledScript(INSTALL_SCRIPT_NAME),
     updateScript: () => bundledScript(UPDATE_SCRIPT_NAME),
     readUpdate: () => checkKeelUpdate(git, keelCheckoutDir(runtime.host.home)),
-    onUpdateRead: (update) => {
-      const notice = keelUpdateNotices.onUpdateRead(update);
+    onUpdateRead: (update, updateButtonUsable) => {
+      const notice = keelUpdateNotices.onUpdateRead(update, updateButtonUsable);
       if (notice) void noticeCenter.sendWhereTheOwnerLooks(notice, currentWindow()?.isFocused() ?? false);
     },
     openTerminal: ([file, ...args]) => execSetupCommand(file ?? '', args, runtime.spawnEnv),

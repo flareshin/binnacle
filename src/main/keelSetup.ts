@@ -187,7 +187,7 @@ export interface KeelSetupDeps {
   installScript: () => string | null;
   updateScript: () => string | null;
   readUpdate: () => Promise<KeelUpdateResult>;
-  onUpdateRead: (update: KeelUpdateResult) => void;
+  onUpdateRead: (update: KeelUpdateResult, updateButtonUsable: boolean) => void;
   openTerminal: (argv: readonly string[]) => Promise<CommandRun>;
   copyCommands: () => void;
   seen: () => boolean;
@@ -240,7 +240,7 @@ export class KeelSetup {
     if (supersededByNewerCheck) return;
     this.#update = update;
     this.#deps.notifyChanged();
-    this.#deps.onUpdateRead(update);
+    this.#deps.onUpdateRead(update, this.#updateScriptAvailable());
   }
 
   async absence(cwd: string): Promise<KeelAbsence | null> {
@@ -275,8 +275,12 @@ export class KeelSetup {
       firstRun: !this.#deps.seen(),
       dismissed: this.#dismissed,
       installAvailable: this.#deps.isPackaged && this.#deps.installScript() !== null,
-      updateScriptAvailable: this.#deps.isPackaged && this.#deps.updateScript() !== null,
+      updateScriptAvailable: this.#updateScriptAvailable(),
     };
+  }
+
+  #updateScriptAvailable(): boolean {
+    return this.#deps.isPackaged && this.#deps.updateScript() !== null;
   }
 
   dismiss(): void {

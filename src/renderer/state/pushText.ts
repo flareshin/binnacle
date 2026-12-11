@@ -1,4 +1,4 @@
-import type { GateView } from '../../shared/gate.ts';
+import type { CheckReading, ShowReading } from '../../shared/gate.ts';
 import type { PullRequestResult, PushWorktreeResult } from '../../shared/ipc.ts';
 
 export const PUSH_LABEL = 'Push…';
@@ -14,10 +14,18 @@ export interface PushOutcome {
   text: string;
 }
 
-export function pushOffered(view: GateView | null): boolean {
-  if (view === null || view.check?.kind !== 'read') return false;
-  const chain = view.show.kind === 'read' ? view.show.chain : null;
-  return view.check.gated && view.check.ok && chain?.approved === true;
+export type PushStanding = { offered: true } | { offered: false; whyNot: string };
+
+const NOT_OFFERED = 'Push and pull request are not offered:';
+
+export function pushStanding(check: CheckReading, show: ShowReading): PushStanding {
+  if (check.kind !== 'read') return { offered: false, whyNot: `${NOT_OFFERED} keel's check could not be read.` };
+  if (!check.gated) return { offered: false, whyNot: `${NOT_OFFERED} keel does not gate this repo, and binnacle publishes only a worktree whose keel chain is approved.` };
+  if (!check.ok) return { offered: false, whyNot: `${NOT_OFFERED} keel says this push is not ready.` };
+  if (show.kind !== 'read') return { offered: false, whyNot: `${NOT_OFFERED} the keel chain could not be read.` };
+  if (show.chain === null) return { offered: false, whyNot: `${NOT_OFFERED} this worktree has no keel chain yet.` };
+  if (!show.chain.approved) return { offered: false, whyNot: `${NOT_OFFERED} the keel chain is not approved yet.` };
+  return { offered: true };
 }
 
 export function pushOutcome(result: PushWorktreeResult): PushOutcome {

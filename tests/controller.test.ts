@@ -57,6 +57,7 @@ interface KeelWorld {
   update: KeelUpdateResult;
   slowUpdates: Array<Promise<KeelUpdateResult>>;
   updatesRead: KeelUpdateResult[];
+  updateButtonUsableAtRead: boolean[];
   updateReads: number;
   opened: Array<readonly string[]>;
   copied: number;
@@ -127,6 +128,7 @@ function controllerFor(
     update: { kind: 'current', head: 'a'.repeat(40) },
     slowUpdates: [],
     updatesRead: [],
+    updateButtonUsableAtRead: [],
     updateReads: 0,
     opened: [],
     copied: 0,
@@ -146,7 +148,10 @@ function controllerFor(
       keel.updateReads++;
       return keel.slowUpdates.shift() ?? Promise.resolve(keel.update);
     },
-    onUpdateRead: (update) => void keel.updatesRead.push(update),
+    onUpdateRead: (update, updateButtonUsable) => {
+      keel.updatesRead.push(update);
+      keel.updateButtonUsableAtRead.push(updateButtonUsable);
+    },
     openTerminal: async (argv): Promise<CommandRun> => {
       keel.opened.push(argv);
       return { exitCode: 0, stdout: '' };
@@ -1355,6 +1360,7 @@ test('a slow earlier update check never replaces the answer of a later one, and 
   await setImmediatePromise();
   assert.deepEqual(updateOf(controller.snapshot().keelSetup), { kind: 'current', head: 'c'.repeat(40) });
   assert.deepEqual(keel.updatesRead, [{ kind: 'current', head: 'c'.repeat(40) }]);
+  assert.deepEqual(keel.updateButtonUsableAtRead, [true]);
 });
 
 test('an update check that throws ends as could-not-check, not as checking forever', async (t) => {
@@ -1391,6 +1397,11 @@ test('update opens only the bundled update script with the fixed open -a Termina
   assert.deepEqual(dev.keel.opened, []);
   const devView = await dev.controller.checkKeel();
   assert.equal(devView.state === 'read' && devView.updateScriptAvailable, false);
+  await setImmediatePromise();
+  assert.deepEqual(dev.keel.updateButtonUsableAtRead, [false]);
+  await packaged.controller.checkKeel();
+  await setImmediatePromise();
+  assert.deepEqual(packaged.keel.updateButtonUsableAtRead, [false]);
 });
 
 test('a check that finds keel healthy ends the first run without a sheet, so a check that fails later is not treated as a first run', async (t) => {

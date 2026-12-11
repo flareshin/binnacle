@@ -102,24 +102,28 @@ test('no badge tooltip says an approval is signed or asks for Touch ID, and the 
 });
 
 test('Push is offered while the last reading says gated, ready and approved, and stays while keel is being read again so the button keeps its focus', async () => {
-  const { pullRequestOutcome, pushOffered, pushOutcome } = await import('../src/renderer/state/pushText.ts');
+  const { pullRequestOutcome, pushOutcome, pushStanding } = await import('../src/renderer/state/pushText.ts');
   const ready = gatedView(false);
-  assert.equal(pushOffered(ready), true);
-  assert.equal(pushOffered(gatedView(true)), true);
-  assert.equal(pushOffered(null), false);
-  assert.equal(pushOffered({ ...ready, check: { kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: null, reasons: [] } }), false);
-  assert.equal(pushOffered({ ...ready, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] } }), false);
-  assert.equal(pushOffered({ ...ready, check: { kind: 'unknown', detail: 'x' } }), false);
-  assert.equal(pushOffered({ ...ready, show: { kind: 'read', repo: 'owner/web-app', chain: { id: 'rv-20261207T101712Z-f58ac8', repo: 'owner/web-app', verdict: 'PASS', headEvidenceId: 'review-1', approved: false }, testsRecorded: true } }), false);
-  assert.equal(pushOffered({ ...ready, show: { kind: 'unknown', detail: 'x' } }), false);
-  assert.equal(pushOffered({ ...ready, check: null }), false);
+  const readyCheck = ready.check!;
+  const approvedChain = { id: 'rv-20261207T101712Z-f58ac8', repo: 'owner/web-app', verdict: 'PASS' as const, headEvidenceId: 'review-1', approved: true };
+  const whyNot = (text: string) => ({ offered: false, whyNot: `Push and pull request are not offered: ${text}` });
+  assert.deepEqual(pushStanding(readyCheck, ready.show), { offered: true });
+  assert.deepEqual(pushStanding(gatedView(true).check!, gatedView(true).show), { offered: true });
+  assert.deepEqual(pushStanding({ kind: 'unknown', detail: 'x' }, ready.show), whyNot("keel's check could not be read."));
+  assert.deepEqual(pushStanding({ kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, ready.show), whyNot('keel does not gate this repo, and binnacle publishes only a worktree whose keel chain is approved.'));
+  assert.deepEqual(pushStanding({ kind: 'read', ok: false, gated: true, risk: 'standard', rootRunId: null, reasons: [] }, ready.show), whyNot('keel says this push is not ready.'));
+  assert.deepEqual(pushStanding(readyCheck, { kind: 'unknown', detail: 'x' }), whyNot('the keel chain could not be read.'));
+  assert.deepEqual(pushStanding(readyCheck, { kind: 'not_read' }), whyNot('the keel chain could not be read.'));
+  assert.deepEqual(pushStanding(readyCheck, { kind: 'read', repo: 'owner/web-app', chain: null, testsRecorded: true }), whyNot('this worktree has no keel chain yet.'));
+  assert.deepEqual(pushStanding(readyCheck, { kind: 'read', repo: 'owner/web-app', chain: { ...approvedChain, approved: false }, testsRecorded: true }), whyNot('the keel chain is not approved yet.'));
+  assert.deepEqual(pushStanding(readyCheck, { kind: 'read', repo: 'owner/web-app', chain: approvedChain, testsRecorded: true }), { offered: true });
   assert.deepEqual(pushOutcome({ ok: true, branch: 'feat/login', commit: '0123456789abcdef0123456789abcdef01234567' }), { ok: true, text: 'Pushed feat/login at 0123456' });
   assert.deepEqual(pushOutcome({ ok: false, error: 'Not pushed: cancelled' }), { ok: false, text: 'Not pushed: cancelled' });
   assert.deepEqual(pullRequestOutcome({ ok: true, url: 'https://github.com/owner/web-app/pull/12' }), { ok: true, text: 'Pull request opened: https://github.com/owner/web-app/pull/12' });
   assert.deepEqual(pullRequestOutcome({ ok: false, error: 'No pull request opened: cancelled' }), { ok: false, text: 'No pull request opened: cancelled' });
 });
 
-test('the gate panel draws the Push button for an approved worktree, a busy label while it runs with both buttons held but still focusable, the outcome under it, and nothing for an unapproved one', () => {
+test('the gate panel draws the Push button for an approved worktree, a busy label while it runs with both buttons held but still focusable, the outcome under it, and for an unapproved one the reason in place of the buttons', () => {
   const draw = (view: GateView, push: Record<string, unknown>) =>
     renderToStaticMarkup(createElement(GatePanel, { worktreeName: 'feat-login', view, openSessions: [], onJumpToSession: () => {}, push: { busy: null, outcome: null, onPush: () => {}, onOpenPullRequest: () => {}, ...push } }));
   const offered = draw(gatedView(false), {});
@@ -130,9 +134,10 @@ test('the gate panel draws the Push button for an approved worktree, a busy labe
   assert.match(draw(gatedView(false), { outcome: { ok: false, text: 'Not pushed: cancelled' } }), /<p class="inline-error" role="alert">Not pushed: cancelled<\/p>/);
   assert.match(draw(gatedView(false), { outcome: { ok: true, text: 'Pushed feat/login at 0123456' } }), /<p class="gp-plain" role="status">Pushed feat\/login at 0123456<\/p>/);
   const unapproved = { ...gatedView(false), check: { kind: 'read' as const, ok: false, gated: true, risk: 'standard', rootRunId: null, reasons: [] } };
-  assert.doesNotMatch(draw(unapproved, {}), /aria-label="Push and pull request"|Push…/);
+  assert.match(draw(unapproved, {}), /<div class="gp-group" role="group" aria-label="Push and pull request"><p class="gp-plain">Push and pull request are not offered: keel says this push is not ready\.<\/p><\/div>/);
+  assert.doesNotMatch(draw(unapproved, {}), /Push…|<button/);
   const refusedSinceUnapproved = draw(unapproved, { outcome: { ok: false, text: 'Not pushed: review chain rv-1 is not approved' } });
-  assert.match(refusedSinceUnapproved, /<div class="gp-group" role="group" aria-label="Push and pull request"><p class="inline-error" role="alert">Not pushed: review chain rv-1 is not approved<\/p><\/div>/);
+  assert.match(refusedSinceUnapproved, /<div class="gp-group" role="group" aria-label="Push and pull request"><p class="gp-plain">Push and pull request are not offered: keel says this push is not ready\.<\/p><p class="inline-error" role="alert">Not pushed: review chain rv-1 is not approved<\/p><\/div>/);
   assert.doesNotMatch(refusedSinceUnapproved, /Push…|Open pull request…/);
   assert.doesNotMatch(render(gatedView(false)), /Push…/);
 });

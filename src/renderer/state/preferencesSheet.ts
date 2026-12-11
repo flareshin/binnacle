@@ -38,3 +38,19 @@ export function fontFamilyCommit(draft: string, current: string): FontFamilyComm
 export function savedFontButtonLabel(savedFamily: string): string {
   return `Use ${savedFamily}`;
 }
+
+export const RESET_LABEL = 'Reset to defaults';
+export const RESET_CONFIRM_LABEL = 'Reset every setting?';
+
+export interface ResetPress {
+  armed: boolean;
+  resets: boolean;
+}
+
+export function resetPress(armed: boolean): ResetPress {
+  return armed ? { armed: false, resets: true } : { armed: true, resets: false };
+}
+
+export function resetLabel(armed: boolean): string {
+  return armed ? RESET_CONFIRM_LABEL : RESET_LABEL;
+}

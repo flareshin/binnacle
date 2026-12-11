@@ -118,7 +118,7 @@ test('picking a theme, a font size or a scrollback sends that one field, in the 
 
 test('Reset to defaults hands keyboard focus to Close, since the reset button disables itself, and a worktree row keeps its remove buttons focusable while they are not shown', () => {
   const sheet = readFileSync(new URL('../src/renderer/components/PreferencesSheet.tsx', import.meta.url), 'utf8');
-  assert.ok(sheet.includes('          onClick={() => {\n            closeButton.current?.focus();\n            onChange({ ...DEFAULT_PREFERENCES });\n            fontField.current?.showSaved(DEFAULT_PREFERENCES.terminalFontFamily);\n          }}\n'));
+  assert.ok(sheet.includes('          onReset={() => {\n            closeButton.current?.focus();\n            onChange({ ...DEFAULT_PREFERENCES });\n            fontField.current?.showSaved(DEFAULT_PREFERENCES.terminalFontFamily);\n          }}\n'));
   assert.ok(sheet.includes('        <button ref={closeButton} type="button" className="btn-ui primary" onClick={onDismiss}>\n'));
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.ok(css.includes('.wt-remove {\n  clip-path: inset(50%);\n  pointer-events: none;\n}\n'));
@@ -131,8 +131,8 @@ test('a committed font name sends only the font, and Reset to defaults sends eve
   const elements = sheetElements({ ...DEFAULT_PREFERENCES, terminalFontSize: 20 }, (patch) => sent.push(patch));
   const fontField = elements.find((element) => typeof element.props.onCommit === 'function');
   (fontField!.props.onCommit as (family: string) => void)('JetBrains Mono');
-  const reset = elements.find((element) => element.type === 'button' && element.props.children === 'Reset to defaults');
-  (reset!.props.onClick as () => void)();
+  const reset = elements.find((element) => typeof element.props.onReset === 'function');
+  (reset!.props.onReset as () => void)();
   assert.deepEqual(sent, [
     { terminalFontFamily: 'JetBrains Mono' },
     { theme: 'system', terminalFontFamily: 'SF Mono', terminalFontSize: 13, terminalScrollback: 5000, terminalScreenReader: false, checkForUpdates: true, noticeSound: true, editor: 'none' },
@@ -303,4 +303,18 @@ test('a rejected font name comes with a button that puts the saved font back in 
   assert.ok(sheet.includes('  const showSavedAgain = () => {\n    input.current?.focus();\n    showSaved(family);\n  };\n'));
   assert.ok(sheet.includes('      {rejected && (\n        <button type="button" className="link-btn" onClick={showSavedAgain}>\n          {savedFontButtonLabel(family)}\n        </button>\n      )}\n'));
   assert.ok(sheet.includes('      <input\n        ref={input}\n'));
+});
+
+test('Reset to defaults asks once more on its own button: the first press only changes the label, the second resets, and leaving the button drops the question', async () => {
+  const { RESET_CONFIRM_LABEL, RESET_LABEL, resetLabel, resetPress } = await import('../src/renderer/state/preferencesSheet.ts');
+  assert.deepEqual(resetPress(false), { armed: true, resets: false });
+  assert.deepEqual(resetPress(true), { armed: false, resets: true });
+  assert.equal(resetLabel(false), 'Reset to defaults');
+  assert.equal(resetLabel(true), 'Reset every setting?');
+  assert.equal(RESET_LABEL, 'Reset to defaults');
+  assert.equal(RESET_CONFIRM_LABEL, 'Reset every setting?');
+  assert.match(renderSheet({ ...DEFAULT_PREFERENCES, terminalFontSize: 14 }), /<button type="button" class="btn-ui">Reset to defaults<\/button>/);
+  const sheet = readFileSync(new URL('../src/renderer/components/PreferencesSheet.tsx', import.meta.url), 'utf8');
+  assert.ok(sheet.includes('  const press = () => {\n    const pressed = resetPress(armed);\n    setArmed(pressed.armed);\n    if (pressed.resets) onReset();\n  };\n'));
+  assert.ok(sheet.includes('    <button type="button" className="btn-ui" disabled={disabled} onBlur={() => setArmed(false)} onClick={press}>\n      {resetLabel(armed)}\n    </button>\n'));
 });

@@ -13,7 +13,7 @@ import {
   type PreferencesPatch,
 } from '../../shared/preferences.ts';
 import type { UpdateView } from '../../shared/update.ts';
-import { fontFamilyCommit, savedFontButtonLabel, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
+import { fontFamilyCommit, resetLabel, resetPress, savedFontButtonLabel, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
 import { checkNowDisabled, installFailureText, restartWarningText, updateStatusText } from '../state/updateText.ts';
 import { Sheet } from './Sheet.tsx';
 
@@ -135,18 +135,14 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
         <span className="kv-v">{CHAT_PERMISSION_MODE}</span>
       </div>
       <div className="sheet-actions">
-        <button
-          type="button"
-          className="btn-ui"
+        <ResetButton
           disabled={isDefault}
-          onClick={() => {
+          onReset={() => {
             closeButton.current?.focus();
             onChange({ ...DEFAULT_PREFERENCES });
             fontField.current?.showSaved(DEFAULT_PREFERENCES.terminalFontFamily);
           }}
-        >
-          Reset to defaults
-        </button>
+        />
         <button ref={closeButton} type="button" className="btn-ui primary" onClick={onDismiss}>
           Close
         </button>
@@ -193,6 +189,20 @@ function UpdateSection({ view, runningSessions, installFailure, onCheckNow, onRe
       {view.state.phase === 'ready' && warning !== null && <p className="sheet-text">{warning}</p>}
       {view.state.phase === 'ready' && <p className="update-notes">{view.state.notes}</p>}
     </>
+  );
+}
+
+function ResetButton({ disabled, onReset }: { disabled: boolean; onReset: () => void }) {
+  const [armed, setArmed] = useState(false);
+  const press = () => {
+    const pressed = resetPress(armed);
+    setArmed(pressed.armed);
+    if (pressed.resets) onReset();
+  };
+  return (
+    <button type="button" className="btn-ui" disabled={disabled} onBlur={() => setArmed(false)} onClick={press}>
+      {resetLabel(armed)}
+    </button>
   );
 }
 

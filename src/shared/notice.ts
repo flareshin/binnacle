@@ -65,9 +65,10 @@ export function needsFixesNoticeText(repo: string, chainId: string): string {
 
 const NOTICE_COMMIT_LENGTH = 10;
 
-export function keelUpdateNoticeText(installedCommit: string, originCommit: string): string {
+export function keelUpdateNoticeText(installedCommit: string, originCommit: string, updateButtonUsable: boolean): string {
   const shown = (commit: string) => commit.slice(0, NOTICE_COMMIT_LENGTH);
-  return `keel was updated: origin is at ${shown(originCommit)}, installed is ${shown(installedCommit)}. Open the keel sheet and press Update keel.`;
+  const next = updateButtonUsable ? 'Open the keel sheet and press Update keel.' : 'Open the keel sheet for the command to run in Terminal.app.';
+  return `keel was updated: origin is at ${shown(originCommit)}, installed is ${shown(installedCommit)}. ${next}`;
 }
 
 export function settingsChangedNoticeText(worktreeName: string, sessionLabel: string, file: string): string {

@@ -142,16 +142,19 @@ test('a keel whose origin commit differs from the installed one gives one notice
   const released = '2222222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
   const releasedLater = '3333333333cccccccccccccccccccccccccccccc';
 
-  assert.equal(notices.onUpdateRead({ kind: 'current', head: installed }), null);
-  assert.equal(notices.onUpdateRead({ kind: 'unknown', detail: 'origin not reached' }), null);
-  assert.deepEqual(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }), {
+  assert.equal(notices.onUpdateRead({ kind: 'current', head: installed }, true), null);
+  assert.equal(notices.onUpdateRead({ kind: 'unknown', detail: 'origin not reached' }, true), null);
+  assert.deepEqual(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }, true), {
     text: 'keel was updated: origin is at 2222222222, installed is 1111111111. Open the keel sheet and press Update keel.',
     target: { kind: 'keel_setup' },
   });
-  assert.equal(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }), null);
-  assert.equal(notices.onUpdateRead({ kind: 'unknown', detail: 'origin not reached' }), null);
-  assert.equal(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }), null);
-  assert.equal(notices.onUpdateRead({ kind: 'available', head: installed, latest: releasedLater })?.target.kind, 'keel_setup');
+  assert.equal(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }, true), null);
+  assert.equal(notices.onUpdateRead({ kind: 'unknown', detail: 'origin not reached' }, true), null);
+  assert.equal(notices.onUpdateRead({ kind: 'available', head: installed, latest: released }, true), null);
+  assert.deepEqual(notices.onUpdateRead({ kind: 'available', head: installed, latest: releasedLater }, false), {
+    text: 'keel was updated: origin is at 3333333333, installed is 1111111111. Open the keel sheet for the command to run in Terminal.app.',
+    target: { kind: 'keel_setup' },
+  });
 });
 
 test('no waiting notice while the window is focused', () => {
