@@ -14,7 +14,6 @@ import { RefusalPanel } from './RefusalPanel.tsx';
 import { FolderGoneStatement, SessionEmptyState } from './SessionEmptyState.tsx';
 import { SessionTabBar } from './SessionTabBar.tsx';
 
-const FOCUS_CREATED = true;
 
 interface SessionAreaProps {
   api: BinnacleApi;
@@ -38,7 +37,7 @@ interface SessionAreaProps {
   focusSignal: number;
   findSignal: number;
   onSelectSession: (sessionId: string) => void;
-  onCreateSession: (kind: SessionKind, size: TerminalSize, focusCreated: boolean) => void;
+  onCreateSession: (kind: SessionKind, size: TerminalSize) => void;
   onCloseSession: (sessionId: string) => void;
   onResumeSession: (sessionId: string, size: TerminalSize) => void;
   editor?: EditorChoice;
@@ -60,9 +59,9 @@ export function SessionArea(props: SessionAreaProps) {
   const pendingNote = pendingConfirmationNote(props.pendingConfirmations);
   const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
   const measureRef = useRef<HTMLDivElement>(null);
-  const create = (kind: SessionKind, focusCreated = false) => {
+  const create = (kind: SessionKind) => {
     const measured = kind !== 'chat' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
-    props.onCreateSession(kind, spawnSize(measured), focusCreated);
+    props.onCreateSession(kind, spawnSize(measured));
   };
   const resume = (session: SessionView) => {
     const measured = session.kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
@@ -75,7 +74,7 @@ export function SessionArea(props: SessionAreaProps) {
   const createFromShortcut = useEffectEvent((kind: SessionKind) => {
     if (!worktreeSelected) return;
     if (refusal === null) {
-      create(kind, FOCUS_CREATED);
+      create(kind);
       return;
     }
     const note = shortcutRefusalNote(running, props.sessionCap, props.goneFolder !== null);
@@ -126,7 +125,7 @@ export function SessionArea(props: SessionAreaProps) {
           <div className="terminal-host" ref={measureRef} />
         </div>
         {(!worktreeSelected || tabs.length === 0) && (
-          <SessionEmptyState hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} canCreate={refusal === null} refusedReason={refusal ?? ''} pendingNote={pendingNote} goneFolder={props.goneFolder} onOpenConfirmation={props.onOpenConfirmation} onCreate={(kind) => create(kind, FOCUS_CREATED)} onAddProject={props.onAddProject} onRemoveWorktree={props.onRemoveWorktree} />
+          <SessionEmptyState hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} canCreate={refusal === null} refusedReason={refusal ?? ''} pendingNote={pendingNote} goneFolder={props.goneFolder} onOpenConfirmation={props.onOpenConfirmation} onCreate={create} onAddProject={props.onAddProject} onRemoveWorktree={props.onRemoveWorktree} />
         )}
         {sessions.map((session) => {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;

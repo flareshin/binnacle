@@ -406,7 +406,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const sessionCap = snapshot?.sessionCap ?? 0;
   useEffect(() => setStartError((current) => withoutStaleCapRefusal(current, runningSessions, sessionCap)), [runningSessions, sessionCap]);
 
-  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize, focusCreated: boolean) => {
+  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize) => {
     if (selectedWorktreeId === null) return;
     const refusedAtCap = capRefusal(runningSessions, sessionCap);
     if (refusedAtCap !== null) {
@@ -422,7 +422,7 @@ export function App({ api }: { api: BinnacleApi }) {
     if (result.session.state.phase === 'refused') readPendingConfirmations();
     setSessions((current) => [...current, result.session]);
     setActiveSessionId(result.session.id);
-    if (focusCreated) setFocusCreated(result.session.id);
+    setFocusCreated(result.session.id);
   }, [api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap]);
 
   useEffect(() => {
@@ -500,7 +500,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const startAgainAfterRefusal = useCallback(
     async (sessionId: string, kind: SessionKind, size: TerminalSize) => {
       await closeSession(sessionId);
-      await createSession(kind, size, true);
+      await createSession(kind, size);
     },
     [closeSession, createSession],
   );
@@ -1012,7 +1012,7 @@ export function App({ api }: { api: BinnacleApi }) {
             draftNote={draftNote}
             findSignal={findSignal}
             onSelectSession={setActiveSessionId}
-            onCreateSession={(kind, size, focusCreated) => void createSession(kind, size, focusCreated)}
+            onCreateSession={(kind, size) => void createSession(kind, size)}
             onCloseSession={requestCloseTab}
             onResumeSession={(sessionId, size) => void resumeSession(sessionId, size)}
             editor={preferences.editor}

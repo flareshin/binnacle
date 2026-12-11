@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { worktreeOpenerLinks, type SessionKind, type SessionView, type WorktreeOpener } from '../../shared/ipc.ts';
 import type { EditorChoice } from '../../shared/preferences.ts';
 import { scrollEdges, type ScrollEdges } from '../state/layout.ts';
@@ -38,11 +38,14 @@ interface SessionTabBarProps {
 export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, worktreeSelected, folderGone, editor = 'none', refusedReason, pendingNote, createError, menuCloseSignal, onCreate, onSelectSession, onCloseSession, onOpenWorktree, onShowPastChats, onDismissError }: SessionTabBarProps) {
   const focusableTabId = tabs.some((session) => session.id === activeSessionId) ? activeSessionId : (tabs[0]?.id ?? null);
   const startsFromTabBar = worktreeSelected && tabs.length > 0;
-  const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\n'));
+  const revealSelectedTab = useEffectEvent(() => {
+    if (activeSessionId !== null) document.getElementById(sessionTabId(activeSessionId))?.closest('.session-tab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  const [stripRef, stripEdges] = useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\n'), revealSelectedTab);
   const barRef = useRef<HTMLDivElement>(null);
   useFocusAfterTabsChanged(tabs, activeSessionId, barRef);
   useEffect(() => {
-    if (activeSessionId !== null) document.getElementById(sessionTabId(activeSessionId))?.closest('.session-tab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    revealSelectedTab();
   }, [activeSessionId]);
 
   return (
@@ -101,7 +104,7 @@ export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, w
   );
 }
 
-function useScrollEdges<T extends HTMLElement>(contentKey: unknown): [RefObject<T | null>, ScrollEdges] {
+function useScrollEdges<T extends HTMLElement>(contentKey: unknown, onStripOrTabResized: () => void): [RefObject<T | null>, ScrollEdges] {
   const ref = useRef<T>(null);
   const [edges, setEdges] = useState<ScrollEdges>('none');
   useEffect(() => {
@@ -109,7 +112,10 @@ function useScrollEdges<T extends HTMLElement>(contentKey: unknown): [RefObject<
     if (!element) return;
     const update = () => setEdges(scrollEdges(element.scrollLeft, element.scrollWidth, element.clientWidth));
     update();
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(() => {
+      update();
+      onStripOrTabResized();
+    });
     observeStripAndTabs(element, observer);
     element.addEventListener('scroll', update, { passive: true });
     return () => {

@@ -42,10 +42,7 @@ export class TooltipControl<Trigger> {
 
   pointerOver(target: unknown): void {
     if (this.#shownFor !== null && !this.#stillOver(this.#shownFor, target)) this.dismiss();
-    const trigger = this.#surface.triggerAt(target);
-    if (trigger === null || trigger === this.#shownFor || !this.#pointerMovedSinceKey) return;
-    this.#cancelHover();
-    this.#hoverTimer = this.#timers.set(() => this.#show(trigger), TIP_HOVER_DELAY_MS);
+    this.#startHover(target);
   }
 
   pointerOut(nextTarget: unknown): void {
@@ -56,7 +53,7 @@ export class TooltipControl<Trigger> {
   pointerMove(target: unknown): void {
     if (this.#pointerMovedSinceKey) return;
     this.#pointerMovedSinceKey = true;
-    this.pointerOver(target);
+    this.#startHover(target);
   }
 
   keyDown(pressed: PressedKey): void {
@@ -85,6 +82,13 @@ export class TooltipControl<Trigger> {
     if (this.#shownFor === null) return;
     this.#shownFor = null;
     this.#surface.close();
+  }
+
+  #startHover(target: unknown): void {
+    const trigger = this.#surface.triggerAt(target);
+    if (trigger === null || trigger === this.#shownFor || !this.#pointerMovedSinceKey) return;
+    this.#cancelHover();
+    this.#hoverTimer = this.#timers.set(() => this.#show(trigger), TIP_HOVER_DELAY_MS);
   }
 
   #show(trigger: Trigger): void {

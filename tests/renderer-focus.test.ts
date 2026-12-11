@@ -123,7 +123,7 @@ test('the tab strip watches its own box and each tab, so a tab whose label grows
   assert.deepEqual(observed, [strip, 'tab 1', 'tab 2']);
   const bar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
   assert.ok(bar.includes('    observeStripAndTabs(element, observer);'));
-  assert.ok(bar.includes("useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\\n'))"));
+  assert.ok(bar.includes("useScrollEdges<HTMLDivElement>(tabs.map((session) => session.id).join('\\n'), revealSelectedTab)"));
 });
 
 test('Escape in the new session menu closes it back to its button, Tab closes it and lets focus move on, and the arrows move inside it', () => {
@@ -143,7 +143,10 @@ test('a session made from the empty state gets focus once it is the selected, re
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /if \(!createdSessionToFocus\(focusCreated, activeSessionId, sessions\.map\(\(session\) => session\.id\)\)\) return;\n\s+setFocusCreated\(null\);\n\s+setFocusSignal\(\(count\) => count \+ 1\);/);
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
-  assert.ok(area.includes('onCreate={(kind) => create(kind, FOCUS_CREATED)}'));
+  assert.equal(area.split('onCreate={create}').length - 1, 2, 'the tab bar menu and the empty session area both start a session that takes focus');
+  assert.ok(area.includes('    props.onCreateSession(kind, spawnSize(measured));\n'));
+  assert.ok(area.includes('        {(!worktreeSelected || tabs.length === 0) && (\n          <SessionEmptyState '), 'the empty session area is drawn only with no worktree or no tab');
+  assert.ok(app.includes('    setActiveSessionId(result.session.id);\n    setFocusCreated(result.session.id);\n'));
 });
 
 test('the working clock ticks on an interval and its stop clears exactly that interval', () => {

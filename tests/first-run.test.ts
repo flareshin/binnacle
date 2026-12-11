@@ -46,7 +46,7 @@ test('the empty-state buttons call the same create handler as the New session me
   assert.ok(tabBarCall.includes('onCreate={create}'));
   const tabBar = readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
   assert.match(tabBar, /<NewSessionMenu allowed=\{refusedReason === null\} refusedReason=\{refusedReason \?\? ''\} pendingNote=\{pendingNote\} onCreate=\{onCreate\}/);
-  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{refusal === null\} refusedReason=\{refusal \?\? ''\} pendingNote=\{pendingNote\} goneFolder=\{props\.goneFolder\} onOpenConfirmation=\{props\.onOpenConfirmation\} onCreate=\{\(kind\) => create\(kind, FOCUS_CREATED\)\}/);
+  assert.match(source, /<SessionEmptyState [^\n]*canCreate=\{refusal === null\} refusedReason=\{refusal \?\? ''\} pendingNote=\{pendingNote\} goneFolder=\{props\.goneFolder\} onOpenConfirmation=\{props\.onOpenConfirmation\} onCreate=\{create\}/);
 });
 
 test('the plugin directories to confirm are listed one per line, each whole, in the saved order', () => {
@@ -398,7 +398,7 @@ test('the window wires the first-use paths: the sheet effect opens through showS
   assert.match(app, /pendingConfirmations=\{\{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper \}\}\n            onOpenConfirmation=\{reopenConfirmSheets\}/);
   assert.match(sessionArea, /const nextStep = refusalNextStep\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{nextStep === 'confirm' \? props\.onOpenConfirmation : undefined\} onStartAgain=\{nextStep === 'start-again' && refusal === null \? \(\) => startAgain\(session\) : undefined\}/);
   assert.match(sessionArea, /props\.onStartAgain\(session\.id, session\.kind, spawnSize\(measured\)\);/);
-  assert.match(app, /const startAgainAfterRefusal = useCallback\(\n    async \(sessionId: string, kind: SessionKind, size: TerminalSize\) => \{\n      await closeSession\(sessionId\);\n      await createSession\(kind, size, true\);/);
+  assert.match(app, /const startAgainAfterRefusal = useCallback\(\n    async \(sessionId: string, kind: SessionKind, size: TerminalSize\) => \{\n      await closeSession\(sessionId\);\n      await createSession\(kind, size\);/);
   assert.match(app, /onStartAgain=\{\(sessionId, kind, size\) => void startAgainAfterRefusal\(sessionId, kind, size\)\}/);
 });
 

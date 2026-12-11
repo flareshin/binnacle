@@ -169,6 +169,23 @@ test('after a key press a resting pointer opens no tip, whatever comes to lie un
   assert.equal(clock.pending.size, 1);
 });
 
+test('the first pointer move after Tab keeps the tip Tab opened when the pointer is over nothing with a tip; leaving for another element still closes it', () => {
+  const { control, clock, events } = tooltip();
+  control.keyDown(pressed('Tab'));
+  control.focusIn(trigger('Add project'), true);
+  control.pointerMove('an element with no tip');
+  assert.deepEqual(events, ['open Add project']);
+  assert.equal(clock.pending.size, 0);
+  control.pointerOver('another element with no tip');
+  assert.deepEqual(events, ['open Add project', 'close']);
+  control.keyDown(pressed('Tab'));
+  control.focusIn(trigger('Add project'), true);
+  control.pointerMove(trigger('m1'));
+  assert.equal(clock.pending.size, 1);
+  clock.fire();
+  assert.deepEqual(events, ['open Add project', 'close', 'open Add project', 'close', 'open m1']);
+});
+
 test('Tab, the arrows, Home and End are the keys that move focus by navigation, and only without Control, Command or Option', async () => {
   const { movesFocusByNavigation } = await import('../src/renderer/state/tooltipControl.ts');
   for (const key of ['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) assert.equal(movesFocusByNavigation(pressed(key)), true, key);
