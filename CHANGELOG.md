@@ -148,6 +148,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A closed diff drawer no longer says `reading diff…` after another worktree is selected: it reads only while open, so it now says `DIFF` alone until it is opened. Before, the closed header stayed on `reading diff…` for as long as it was closed.
+
 - The find bar's previous, next and close buttons (terminal and chat) have tooltips that name them and their keys. Before, they had none, and the close `×` sat beside the field's own clear `×` with nothing to tell them apart.
 
 - The diff header shows its whole text as a tooltip. Before, a narrow window cut the text short (`DIFF vs main · 2 fi…`) and nothing showed the rest.
