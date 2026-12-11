@@ -30,8 +30,15 @@ function closeTabReasonText(reason: CloseTabReason): string {
   if (typeof reason === 'string') return `${CLOSE_TAB_WARNING_TEXT[reason]} ${STOPS_IT}`;
   if (reason.kind === 'unknown') return `may be running a command. ${STOPS_IT}`;
   if (reason.kind === 'running') return `is running ${commandShown(reason.name)}. ${STOPS_IT}`;
-  if (reason.count > 1) return `has ${reason.count} commands running in the background. Closing the tab stops them.`;
-  return `has ${commandShown(reason.name)} running in the background. ${STOPS_IT}`;
+  return backgroundText(reason.name, reason.count, reason.stopped);
+}
+
+function backgroundText(name: string | null, count: number, stopped: number): string {
+  if (count > 1 && stopped === 0) return `has ${count} commands running in the background. Closing the tab stops them.`;
+  if (count > 1 && stopped === count) return `has ${count} stopped commands in the background. Closing the tab ends them.`;
+  if (count > 1) return `has ${count} commands in the background, ${stopped} of them stopped. Closing the tab ends them.`;
+  if (stopped > 0) return `has ${commandShown(name)} stopped in the background. Closing the tab ends it.`;
+  return `has ${commandShown(name)} running in the background. ${STOPS_IT}`;
 }
 
 function commandShown(name: string | null): string {

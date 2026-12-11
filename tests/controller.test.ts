@@ -783,8 +783,8 @@ test('an unconfirmed close of a Shell tab with a command in the foreground close
   foreground.read = { kind: 'running', name: 'sleep' };
   const before = changeNotices.count;
   assert.deepEqual(await controller.closeSession(busy.session.id, false), { closed: false, hold: { kind: 'running', name: 'sleep' } });
-  foreground.read = { kind: 'background', name: null, count: 2 };
-  assert.deepEqual(await controller.closeSession(busy.session.id, false), { closed: false, hold: { kind: 'background', name: null, count: 2 } });
+  foreground.read = { kind: 'background', name: null, count: 2, stopped: 0 };
+  assert.deepEqual(await controller.closeSession(busy.session.id, false), { closed: false, hold: { kind: 'background', name: null, count: 2, stopped: 0 } });
   foreground.read = { kind: 'unknown' };
   assert.deepEqual(await controller.closeSession(busy.session.id, false), { closed: false, hold: { kind: 'unknown' } });
   assert.deepEqual(open(), [busy.session.id, agent.session.id]);

@@ -148,6 +148,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The Close tab sheet of a Shell says when a background job is stopped (after `Ctrl+Z` or `kill -STOP`): "has sleep stopped in the background", or how many of several are stopped. Before, a stopped job was described as running.
 - `⌘1` to `⌘9` (Select Tab) do nothing while a sheet, Settings or the command palette is open, as Show Next Tab and Show Previous Tab already did. Before, the tab changed behind the open sheet (a Close tab sheet kept naming the tab it was opened for), and Escape then left focus on a sidebar row.
 - A click on a disabled control keeps keyboard focus where it was. Before, clicking the `+` of the tab bar at the session limit, or a disabled button in Settings, moved focus to the page body, so the next key reached neither the terminal nor any control.
 - Select Tab 1 to 9, Show Next Tab and Show Previous Tab from inside a terminal or a chat put keyboard focus in the terminal or chat of the tab they show, as Close Tab already did. Before, focus went to the tab's button and what was typed next reached no session. From a tab button focus still goes to the selected tab's button, focus elsewhere (the sidebar, the side panel) stays where it was, and a command that selects the tab already shown moves nothing.

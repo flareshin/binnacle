@@ -9,14 +9,15 @@ const PS_FOREGROUND_TIMEOUT_MS = 1000;
 const PS_FOREGROUND_MAX_BYTES = 64 * 1024;
 const FOREGROUND_NAME_CHARS = 40;
 
-export type ForegroundRead = { kind: 'idle' } | { kind: 'running'; name: string | null } | { kind: 'background'; name: string | null; count: number } | { kind: 'unknown' };
+export type ForegroundRead = { kind: 'idle' } | { kind: 'running'; name: string | null } | { kind: 'background'; name: string | null; count: number; stopped: number } | { kind: 'unknown' };
 export type ForegroundReader = (shellPid: number) => Promise<ForegroundRead>;
-export type PsForegroundQuery = 'tpgid' | 'group-members';
+export type PsForegroundQuery = 'tpgid' | 'group-members' | 'group-states';
 export type PsForeground = (query: PsForegroundQuery, id: number) => Promise<string | null>;
 
 const PS_FOREGROUND_ARGS: Record<PsForegroundQuery, (id: string) => string[]> = {
   tpgid: (pid) => ['-o', 'tpgid=', '-p', pid],
   'group-members': (group) => ['-o', 'pid=,comm=', '-g', group],
+  'group-states': (group) => ['-o', 'stat=', '-g', group],
 };
 
 export const psForeground: PsForeground = (query, id) =>
@@ -43,7 +44,16 @@ async function readBackground(shellPid: number, ps: PsForeground, list: ProcessL
   const groups = backgroundGroups(rows, shellPid);
   if (groups.length === 0) return { kind: 'idle' };
   const named = groups.length === 1 ? groups.find((group) => group !== shellPid) : undefined;
-  return { kind: 'background', name: named === undefined ? null : groupCommandName(await ps('group-members', named), named), count: groups.length };
+  const name = named === undefined ? null : groupCommandName(await ps('group-members', named), named);
+  const stopped = await Promise.all(groups.map(async (group) => everyProcessIsStopped(await ps('group-states', group))));
+  return { kind: 'background', name, count: groups.length, stopped: stopped.filter(Boolean).length };
+}
+
+const STOPPED_STATE = 'T';
+
+function everyProcessIsStopped(psOutput: string | null): boolean {
+  const states = (psOutput ?? '').split('\n').map((row) => row.trim()).filter((state) => state !== '');
+  return states.length > 0 && states.every((state) => state.startsWith(STOPPED_STATE));
 }
 
 function backgroundGroups(rows: readonly ProcessRow[], shellPid: number): number[] {
