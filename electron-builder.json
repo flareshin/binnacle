@@ -59,19 +59,19 @@
     "background": "build-resources/dmg-background.tiff",
     "window": {
       "width": 660,
-      "height": 440
+      "height": 400
     },
     "iconSize": 96,
     "iconTextSize": 13,
     "contents": [
       {
         "x": 180,
-        "y": 220,
+        "y": 156,
         "type": "file"
       },
       {
         "x": 480,
-        "y": 220,
+        "y": 156,
         "type": "link",
         "path": "/Applications"
       }

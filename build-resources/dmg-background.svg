@@ -1,26 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="660" height="440" viewBox="0 0 660 440">
-  <rect width="660" height="440" fill="#F6F8FA"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
+  <rect width="660" height="400" fill="#F6F8FA"/>
   <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif" text-anchor="middle">
-    <text x="330" y="62" font-size="26" font-weight="600" fill="#1F2328">Install binnacle</text>
+    <text x="330" y="40" font-size="26" font-weight="600" fill="#1F2328">Install binnacle</text>
     <g font-size="14" fill="#1F2328">
-      <circle cx="231" cy="97" r="10" fill="#F59E0B"/>
-      <text x="231" y="101.5" font-size="12" font-weight="700" fill="#1F2328">1</text>
-      <text x="249" y="102" text-anchor="start">Drag binnacle to Applications</text>
+      <circle cx="231" cy="67" r="10" fill="#F59E0B"/>
+      <text x="231" y="71.5" font-size="12" font-weight="700" fill="#1F2328">1</text>
+      <text x="249" y="72" text-anchor="start">Drag binnacle to Applications</text>
     </g>
     <g font-size="13" fill="#4B5563">
-      <circle cx="122" cy="362" r="10" fill="#F59E0B"/>
-      <text x="122" y="366.5" font-size="12" font-weight="700" fill="#1F2328">2</text>
-      <text x="140" y="367" text-anchor="start" fill="#1F2328" font-size="14">The first time you open it, macOS says it cannot check the app.</text>
-      <text x="330" y="392">Close that message, then open System Settings, Privacy &amp; Security</text>
-      <text x="330" y="411">and choose Open Anyway. This is needed once.</text>
+      <circle cx="122" cy="262" r="10" fill="#F59E0B"/>
+      <text x="122" y="266.5" font-size="12" font-weight="700" fill="#1F2328">2</text>
+      <text x="140" y="267" text-anchor="start" fill="#1F2328" font-size="14">The first time you open it, macOS says it cannot check the app.</text>
+      <text x="330" y="288">Close that message, then open System Settings, Privacy &amp; Security</text>
+      <text x="330" y="306">and choose Open Anyway. This is needed once.</text>
     </g>
   </g>
   <g fill="#767676">
-    <rect x="115" y="270" width="130" height="24" rx="12"/>
-    <rect x="415" y="270" width="130" height="24" rx="12"/>
+    <rect x="115" y="206" width="130" height="24" rx="12"/>
+    <rect x="415" y="206" width="130" height="24" rx="12"/>
   </g>
   <g fill="none" stroke="#6B7280" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M280 220 H376"/>
-    <path d="M362 206 L378 220 L362 234"/>
+    <path d="M280 156 H376"/>
+    <path d="M362 142 L378 156 L362 170"/>
   </g>
 </svg>

@@ -118,6 +118,29 @@ test('the dmg window shows the two install steps on a background drawn for its s
   const nameBands = [...drawing.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="\d+" rx/g)].map((found) => ({ centre: Number(found[1]) + Number(found[3]) / 2, top: Number(found[2]) }));
   assert.deepEqual(nameBands.map((band) => band.centre), contents.map((icon) => icon.x));
   for (const band of nameBands) assert.ok(band.top >= appIcon!.y + iconSize / 2);
+  const bandFill = /<g fill="#([0-9A-Fa-f]{6})">\s*<rect x="\d+" y="\d+" width="\d+" height="(\d+)" rx/.exec(drawing)!;
+  const probeDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-dmg-background-'));
+  try {
+    const bitmapFile = path.join(probeDir, 'background.bmp');
+    execFileSync('/usr/bin/sips', ['-s', 'format', 'bmp', path.join(REPO, background), '--out', bitmapFile]);
+    const bitmap = readFileSync(bitmapFile);
+    const [pixelsAt, bitmapWidth, bitmapHeight, bytesPerPixel] = [bitmap.readUInt32LE(10), bitmap.readInt32LE(18), bitmap.readInt32LE(22), bitmap.readUInt16LE(28) / 8];
+    const rowBytes = Math.ceil((bitmapWidth * bytesPerPixel) / 4) * 4;
+    const colourAt = (x: number, y: number): string => {
+      const row = bitmapHeight < 0 ? y : bitmapHeight - 1 - y;
+      const at = pixelsAt + row * rowBytes + x * bytesPerPixel;
+      return [bitmap[at + 2]!, bitmap[at + 1]!, bitmap[at]!].map((channel) => channel.toString(16).padStart(2, '0')).join('');
+    };
+    for (const band of nameBands) {
+      assert.equal(colourAt(band.centre, band.top + Number(bandFill[2]) / 2), bandFill[1]!.toLowerCase(), 'the picture in the dmg has the name bands where the drawing puts them');
+    }
+    assert.notEqual(colourAt(window.width / 2, nameBands[0]!.top + Number(bandFill[2]) / 2), bandFill[1]!.toLowerCase());
+  } finally {
+    rmSync(probeDir, { recursive: true, force: true });
+  }
+  const FINDER_BARS = 80;
+  const lowestText = Math.max(...[...drawing.matchAll(/<text x="[\d.]+" y="([\d.]+)"/g)].map((found) => Number(found[1])));
+  assert.ok(lowestText <= window.height - FINDER_BARS, 'the title bar, path bar and status bar take window height, so the last line of text stays above them');
   assert.match(drawing, />Install binnacle</);
   assert.match(drawing, />Drag binnacle to Applications</);
   assert.match(drawing, /Privacy &amp; Security/);
