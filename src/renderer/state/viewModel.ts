@@ -1,6 +1,6 @@
 import type { ChatAuth } from '../../shared/auth.ts';
 import type { ChatItemKind } from '../../shared/chat.ts';
-import type { ProjectView, SessionState, SessionView, SettingsFinding, StartRefusal, WorktreeView } from '../../shared/ipc.ts';
+import { shellIsBusy, type ProjectView, type SessionState, type SessionView, type SettingsFinding, type StartRefusal, type WorktreeView } from '../../shared/ipc.ts';
 import type {
   DataDirEntry,
   GateBadge,
@@ -26,14 +26,18 @@ export const GATE_BADGE_CODES: Record<GateBadge, string> = {
 
 export type ActivityMark = { mark: typeof WAITING_MARK; label: 'waiting for your input' }
   | { mark: typeof FAILED_MARK; label: 'a session failed' | 'a session was refused at start' }
-  | { mark: typeof WORKING_MARK; label: 'working' }
+  | { mark: typeof WORKING_MARK; label: 'working' | typeof SHELL_BUSY_ROW_TEXT }
   | { mark: ''; label: string };
+
+export const SHELL_BUSY_TEXT = 'running a command';
+export const SHELL_BUSY_ROW_TEXT = 'a Shell is running a command';
 
 export function worktreeActivityMark(states: readonly SessionState[]): ActivityMark {
   if (states.some((state) => state.phase === 'waiting')) return { mark: WAITING_MARK, label: 'waiting for your input' };
   if (states.some((state) => state.phase === 'error' || state.phase === 'stopped')) return { mark: FAILED_MARK, label: 'a session failed' };
   if (states.some((state) => state.phase === 'refused')) return { mark: FAILED_MARK, label: 'a session was refused at start' };
   if (states.some((state) => state.phase === 'working' || state.phase === 'starting')) return { mark: WORKING_MARK, label: 'working' };
+  if (states.some(shellIsBusy)) return { mark: WORKING_MARK, label: SHELL_BUSY_ROW_TEXT };
   return { mark: '', label: quietWorktreeLabel(states.filter((state) => state.phase === 'open').length) };
 }
 
@@ -53,7 +57,7 @@ export function sessionTabMark(state: SessionState): { mark: string; label: stri
     case 'working':
       return { mark: WORKING_MARK, label: 'working' };
     case 'open':
-      return { mark: OPEN_SHELL_MARK, label: 'open' };
+      return shellIsBusy(state) ? { mark: WORKING_MARK, label: SHELL_BUSY_TEXT } : { mark: OPEN_SHELL_MARK, label: 'open' };
     case 'waiting':
       return { mark: WAITING_MARK, label: state.estimated ? ESTIMATED_WAITING_TEXT : 'waiting for input' };
     case 'ended':
@@ -65,6 +69,10 @@ export function sessionTabMark(state: SessionState): { mark: string; label: stri
     case 'stopped':
       return { mark: FAILED_MARK, label: 'stopped by settings watcher' };
   }
+}
+
+export function tabPhaseClass(state: SessionState): string {
+  return `phase-${shellIsBusy(state) ? 'working' : state.phase}`;
 }
 
 export function isFailedSession(state: SessionState): boolean {

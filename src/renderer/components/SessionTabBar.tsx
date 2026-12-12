@@ -6,7 +6,7 @@ import { moveRovingFocus } from '../state/rovingFocus.ts';
 import { SESSION_KIND_GLYPHS, SHELL_UNCHECKED_TIP } from '../state/shortcuts.ts';
 import { selectedTabAfter, sessionPanelId, sessionTabId } from '../state/sessionList.ts';
 import { clickCameFromPointer, emptyStateFocusTarget, focusAfterTabsChanged, focusPlace, NO_TABS_SEEN, observeStripAndTabs, type TabsSeen } from '../state/tabFocus.ts';
-import { sessionTabMark } from '../state/viewModel.ts';
+import { sessionTabMark, tabPhaseClass } from '../state/viewModel.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { NO_UNSEEN_IDS, UNSEEN_TEXT } from '../state/attention.ts';
 import { NewSessionMenu } from './NewSessionMenu.tsx';
@@ -155,7 +155,7 @@ interface SessionTabProps {
 function SessionTab({ session, unseen, active, focusable, onSelect, onUse, onClose }: SessionTabProps) {
   const mark = sessionTabMark(session.state);
   return (
-    <span className={`session-tab ${active ? 'active' : ''} phase-${session.state.phase}`}>
+    <span className={`session-tab ${active ? 'active' : ''} ${tabPhaseClass(session.state)}`}>
       <button
         type="button"
         role="tab"

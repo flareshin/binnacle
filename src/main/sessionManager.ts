@@ -1,10 +1,11 @@
 import type { ChatAuth } from '../shared/auth.ts';
 import type { ChatControls, ChatItem, ChatUsage } from '../shared/chat.ts';
 import type { SessionDelivery } from '../shared/delivery.ts';
-import type { CloseHold, CreateSessionResult, RestorableSessionKind, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
+import { shellIsBusy, type CloseHold, type CreateSessionResult, type RestorableSessionKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
 import type { ForegroundReader } from './processControl.ts';
+import { ShellBusyWatch } from './shellBusyWatch.ts';
 import type { KillReport } from './processTree.ts';
 import type { PtyProcess, PtySpawner } from './pty.ts';
 import type { SettingsWatchHandlers } from './settingsEnv.ts';
@@ -112,6 +113,7 @@ interface Session {
   activity: ActivityEstimate;
   stopWatching: (() => void) | null;
   shellOutput: ShellOutput | null;
+  shellBusy: ShellBusyWatch | null;
 }
 
 const TERMINAL_PHASES: ReadonlySet<SessionState['phase']> = new Set(['ended', 'error', 'refused', 'stopped']);
@@ -307,6 +309,7 @@ export class SessionManager {
     const session = this.#sessions.get(sessionId);
     if (!session?.pty) return;
     session.activity.noteWritten(data, this.#deps.now());
+    session.shellBusy?.noteActivity();
     session.pty.write(data);
   }
 
@@ -321,7 +324,27 @@ export class SessionManager {
   }
 
   refreshEstimates(): void {
-    for (const id of this.#sessions.keys()) this.#refreshLivePhase(id);
+    for (const id of this.#sessions.keys()) {
+      this.#refreshLivePhase(id);
+      this.#refreshShellBusy(id);
+    }
+  }
+
+  #refreshShellBusy(sessionId: string): void {
+    const session = this.#sessions.get(sessionId);
+    const readForeground = this.#deps.readForeground;
+    if (!session?.pty || !session.shellBusy || !readForeground) return;
+    const now = this.#deps.now();
+    if (!session.shellBusy.readIsDue(now, shellIsBusy(session.view.state))) return;
+    const { pty, shellBusy } = session;
+    shellBusy.readStarted(now);
+    void readForeground(pty.pid).then((foreground) => {
+      shellBusy.readFinished();
+      if (this.#sessions.get(sessionId) !== session || session.view.state.phase !== 'open') return;
+      const busy = foreground.kind === 'running';
+      if (busy === shellIsBusy(session.view.state)) return;
+      this.#setState(sessionId, session, busy ? { phase: 'open', busy: true } : { phase: 'open' });
+    });
   }
 
   async closeHold(sessionId: string): Promise<CloseHold | null> {
@@ -415,6 +438,7 @@ export class SessionManager {
       activity: new ActivityEstimate(),
       stopWatching: null,
       shellOutput: kind === 'shell' ? new ShellOutput() : null,
+      shellBusy: kind === 'shell' ? new ShellBusyWatch() : null,
     };
     this.#sessions.set(id, session);
     this.#worktreeOfSession.set(id, worktreeId);
@@ -502,6 +526,7 @@ export class SessionManager {
     if (!session) return;
     session.activity.noteOutput(this.#deps.now());
     session.shellOutput?.append(data);
+    session.shellBusy?.noteActivity();
     this.#events.data(sessionId, data);
     this.#refreshLivePhase(sessionId);
   }

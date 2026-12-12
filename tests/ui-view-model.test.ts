@@ -152,3 +152,20 @@ test('an open shell tab is live, draws an open circle on its tab and gives its w
   assert.deepEqual(worktreeActivityMark([]), { mark: '', label: 'no session activity' });
   assert.deepEqual(worktreeActivityMark([open, { phase: 'working' }]).label, 'working');
 });
+
+test('a Shell with a command in its foreground draws the working mark on its tab and its worktree row, named as a Shell command, and an agent state still wins the row', async () => {
+  const { tabPhaseClass, SHELL_BUSY_TEXT, SHELL_BUSY_ROW_TEXT } = await import('../src/renderer/state/viewModel.ts');
+  const busy = { phase: 'open', busy: true } as const;
+  const idle = { phase: 'open' } as const;
+  assert.deepEqual(sessionTabMark(busy), { mark: '◌', label: 'running a command' });
+  assert.deepEqual(sessionTabMark(idle), { mark: '○', label: 'open' });
+  assert.deepEqual([SHELL_BUSY_TEXT, SHELL_BUSY_ROW_TEXT], ['running a command', 'a Shell is running a command']);
+  assert.deepEqual(worktreeActivityMark([idle, busy]), { mark: '◌', label: 'a Shell is running a command' });
+  assert.deepEqual(worktreeActivityMark([idle, idle]), { mark: '', label: '2 Shell tabs open' });
+  assert.deepEqual(worktreeActivityMark([busy, { phase: 'working' }]), { mark: '◌', label: 'working' });
+  assert.deepEqual(worktreeActivityMark([busy, { phase: 'waiting', estimated: false }]).mark, '●');
+  assert.deepEqual(worktreeActivityMark([busy, { phase: 'error', message: 'x' }]).mark, '▲');
+  assert.deepEqual([tabPhaseClass(busy), tabPhaseClass(idle), tabPhaseClass({ phase: 'working' }), tabPhaseClass({ phase: 'ended', exitCode: 0 })], ['phase-working', 'phase-open', 'phase-working', 'phase-ended']);
+  const tabBar = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/SessionTabBar.tsx', import.meta.url), 'utf8');
+  assert.ok(tabBar.includes("<span className={`session-tab ${active ? 'active' : ''} ${tabPhaseClass(session.state)}`}>"));
+});

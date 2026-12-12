@@ -163,10 +163,14 @@ export type KeelLessReason = 'listed' | 'origin_unknown' | 'registry_broken';
 
 export type KeelAbsenceCause = 'not_installed' | 'link_drift' | 'project_disabled' | 'hooks_disabled';
 
+export function shellIsBusy(state: SessionState): boolean {
+  return 'busy' in state;
+}
+
 export type SessionState =
   | { phase: 'starting' }
   | { phase: 'working' }
-  | { phase: 'open' }
+  | { phase: 'open'; busy?: true }
   | { phase: 'waiting'; estimated: boolean }
   | { phase: 'ended'; exitCode: number }
   | { phase: 'error'; message: string }

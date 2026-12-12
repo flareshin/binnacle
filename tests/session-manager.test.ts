@@ -545,3 +545,104 @@ test('a new Shell tab takes the lowest number no Shell tab of its worktree holds
   assert.equal(terminal.ok && terminal.session.label, 'Agent terminal 1');
   assert.equal(labelOf(mixed.createShell()), 'Shell 1');
 });
+
+test('an open Shell reads as busy while a command runs in its foreground: the read follows output or keys, waits two seconds between reads, repeats while busy and stops when the shell is idle and quiet', async () => {
+  const reads: number[] = [];
+  let foreground: Awaited<ReturnType<ForegroundReader>> = { kind: 'idle' };
+  const { manager, ptys, states, createShell, advance } = shellHarness((pid) => {
+    reads.push(pid);
+    return Promise.resolve(foreground);
+  });
+  const shell = createShell();
+  assert.ok(shell.ok);
+  const id = shell.session.id;
+  const tick = async (ms: number) => {
+    advance(ms);
+    manager.refreshEstimates();
+    await flush();
+  };
+
+  await tick(0);
+  assert.equal(reads.length, 1, 'a new Shell is read once');
+  await tick(5000);
+  assert.equal(reads.length, 1, 'an idle Shell with no output and no keys is not read again');
+
+  foreground = { kind: 'running', name: 'sleep', background: 0 };
+  manager.write(id, 'sleep 60\r');
+  await tick(500);
+  assert.equal(reads.length, 2);
+  assert.deepEqual(states, [[id, { phase: 'open', busy: true }]]);
+  assert.deepEqual(manager.views()[0]!.state, { phase: 'open', busy: true });
+
+  await tick(1500);
+  assert.equal(reads.length, 2, 'no second read within two seconds of the last');
+  await tick(500);
+  assert.equal(reads.length, 3, 'a busy Shell is read again with no output, so a silent finish is seen');
+  assert.equal(states.length, 1, 'the same answer sends no state');
+
+  foreground = { kind: 'background', name: 'sleep', count: 1, stopped: 0 };
+  ptys[0]!.emit('owner@host scratch % ');
+  await tick(2000);
+  assert.deepEqual(states.at(-1), [id, { phase: 'open' }], 'a command left in the background does not hold the mark');
+  assert.equal(reads.length, 4, 'the read that found the Shell idle followed its output');
+  await tick(10_000);
+  assert.equal(reads.length, 4, 'and no read follows it while nothing happens');
+
+  foreground = { kind: 'unknown' };
+  ptys[0]!.emit('x');
+  await tick(2000);
+  assert.deepEqual(manager.views()[0]!.state, { phase: 'open' }, 'a read that could not tell does not claim a command runs');
+  assert.equal(reads.length, 5, 'output alone, on an idle Shell, asks for a read');
+
+  foreground = { kind: 'running', name: 'vim', background: 0 };
+  manager.write(id, 'vim\r');
+  manager.refreshEstimates();
+  advance(2000);
+  manager.refreshEstimates();
+  ptys[0]!.exit(0);
+  await flush();
+  assert.deepEqual(manager.views()[0]!.state, { phase: 'ended', exitCode: 0 }, 'a read that returns after the shell ended changes nothing');
+  const sentAfterExit = states.length;
+  const readsAtExit = reads.length;
+  ptys[0]!.emit('output that arrives after the exit');
+  await tick(5000);
+  assert.deepEqual([states.length, reads.length], [sentAfterExit, readsAtExit], 'an ended Shell is not read');
+
+  let answer: (read: Awaited<ReturnType<ForegroundReader>>) => void = () => undefined;
+  const closing = shellHarness(() => new Promise((resolve) => (answer = resolve)));
+  const closed = closing.createShell();
+  assert.ok(closed.ok);
+  closing.manager.refreshEstimates();
+  const closeDone = closing.manager.close(closed.session.id);
+  closing.ptys[0]!.exit(0);
+  await closeDone;
+  const sentAtClose = closing.states.length;
+  answer({ kind: 'running', name: 'sleep', background: 0 });
+  await flush();
+  assert.equal(closing.states.length, sentAtClose, 'a read that returns after the tab closed sends no state');
+
+  const terminals = harness({ readForeground: () => Promise.reject(new Error('an agent terminal is never read')) });
+  assert.equal(terminals.create().ok, true);
+  terminals.advance(5000);
+  terminals.manager.refreshEstimates();
+  await flush();
+});
+
+test('the Shell busy watch asks for a read after activity or while busy, never during a read and never within two seconds of the last', async () => {
+  const { ShellBusyWatch, SHELL_BUSY_READ_GAP_MS } = await import('../src/main/shellBusyWatch.ts');
+  assert.equal(SHELL_BUSY_READ_GAP_MS, 2000);
+  const watch = new ShellBusyWatch();
+  assert.equal(watch.readIsDue(0, false), true);
+  watch.readStarted(0);
+  assert.equal(watch.readIsDue(5000, true), false, 'a read is running');
+  watch.readFinished();
+  assert.equal(watch.readIsDue(5000, false), false, 'nothing happened since the read');
+  assert.equal(watch.readIsDue(1999, true), false);
+  assert.equal(watch.readIsDue(2000, true), true);
+  watch.noteActivity();
+  assert.equal(watch.readIsDue(1999, false), false);
+  assert.equal(watch.readIsDue(2000, false), true);
+  watch.readStarted(2000);
+  watch.readFinished();
+  assert.equal(watch.readIsDue(9000, false), false);
+});
