@@ -97,6 +97,33 @@ test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privi
   });
 });
 
+test('the dmg window shows the two install steps on a background drawn for its size at 1x and 2x, with the app left of the Applications link', () => {
+  interface DmgEntry { x: number; y: number; type: string; path?: string }
+  const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { dmg: { background: string; window: { width: number; height: number }; iconSize: number; contents: DmgEntry[] } };
+  const { background, window, iconSize, contents } = builder.dmg;
+  const info = execFileSync('/usr/bin/tiffutil', ['-info', path.join(REPO, background)], { encoding: 'utf8' });
+  const sizes = [...info.matchAll(/Image Width: (\d+) Image Length: (\d+)/g)].map((found) => [Number(found[1]), Number(found[2])]);
+  assert.deepEqual(sizes, [[window.width, window.height], [window.width * 2, window.height * 2]]);
+  const [appIcon, applicationsLink] = contents;
+  assert.equal(contents.length, 2);
+  assert.equal(appIcon!.type, 'file');
+  assert.deepEqual({ type: applicationsLink!.type, path: applicationsLink!.path }, { type: 'link', path: '/Applications' });
+  assert.ok(appIcon!.x < applicationsLink!.x);
+  for (const icon of contents) {
+    assert.ok(icon.x - iconSize / 2 >= 0 && icon.x + iconSize / 2 <= window.width);
+    assert.ok(icon.y - iconSize / 2 >= 0 && icon.y + iconSize / 2 <= window.height);
+  }
+  const drawing = readFileSync(path.join(REPO, 'build-resources', 'dmg-background.svg'), 'utf8');
+  assert.match(drawing, new RegExp(`width="${window.width}" height="${window.height}"`));
+  const nameBands = [...drawing.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="\d+" rx/g)].map((found) => ({ centre: Number(found[1]) + Number(found[3]) / 2, top: Number(found[2]) }));
+  assert.deepEqual(nameBands.map((band) => band.centre), contents.map((icon) => icon.x));
+  for (const band of nameBands) assert.ok(band.top >= appIcon!.y + iconSize / 2);
+  assert.match(drawing, />Install binnacle</);
+  assert.match(drawing, />Drag binnacle to Applications</);
+  assert.match(drawing, /Privacy &amp; Security/);
+  assert.match(drawing, /choose Open Anyway/);
+});
+
 test('the keel install and update scripts ship outside the asar next to the library they source, with the third-party notices as the only other extra resource', () => {
   const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { extraResources: unknown };
   assert.deepEqual(builder.extraResources, [

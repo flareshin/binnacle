@@ -164,7 +164,7 @@ binnacle is a direct download: an ad-hoc signed `binnacle-<version>-arm64.dmg`. 
 
 binnacle is ad-hoc signed and not notarized (there is no Apple Developer account behind it), so macOS asks before the first launch.
 
-1. Open `binnacle-<version>-arm64.dmg` and drag binnacle to Applications.
+1. Open `binnacle-<version>-arm64.dmg` and drag binnacle to Applications. The dmg window shows this step and the next two.
 2. Open binnacle once. macOS says it cannot check the app; close that message.
 3. Open System Settings, Privacy & Security, scroll to the message about binnacle and choose **Open Anyway**. This is needed once.
 
