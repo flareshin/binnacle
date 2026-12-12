@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -190,6 +191,8 @@ test('the dmg tool is told to put its two hidden files below the window, so Find
     { path: '.VolumeIcon.icns', x: 440, y: 900, type: 'position' },
   ]);
   assert.deepEqual(HIDDEN_DMG_FILES, ['.background.tiff', '.VolumeIcon.icns']);
+  const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { dmg: { background: string } };
+  assert.equal(`.background${path.extname(builder.dmg.background)}`, HIDDEN_DMG_FILES[0], 'the dmg tool names its hidden copy after the background file\'s extension');
   assert.equal(settings.contents.length, 1);
 });
 
@@ -205,6 +208,8 @@ test('the wrapper asks for the same dmgbuild download the installed builder pins
   assert.throws(() => dmgbuildDownloadOf('releaseName: "dmg-builder@1.2.5"', 'arm64'), /no longer names its dmgbuild download/);
   assert.throws(() => dmgbuildDownloadOf('filenameWithExt: `dmgbuild-bundle-${arch}-75c8a6c.tar.gz`', 'arm64'), /no longer names its dmgbuild download/);
   assert.deepEqual([dmgbuildArchOf('arm64'), dmgbuildArchOf('x64')], ['arm64', 'x86_64']);
+  const builderDownloads = createRequire(import.meta.url)('app-builder-lib/out/util/electronGet') as { downloadBuilderToolset: unknown };
+  assert.equal(typeof builderDownloads.downloadBuilderToolset, 'function', 'the wrapper downloads through this function of the installed builder');
   assert.throws(() => dmgbuildDownloadOf(builderSource, 'riscv'), /lists no checksum for dmgbuild-bundle-riscv/);
 });
 
