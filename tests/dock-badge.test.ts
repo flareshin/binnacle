@@ -38,6 +38,6 @@ test('the badge is refreshed when a card arrives or is answered, a session chang
   assert.match(MAIN_SOURCE, /if \(item\.kind === 'permission' \|\| item\.kind === 'question'\) refreshDockBadge\(\);/);
   const stateHandler = MAIN_SOURCE.slice(MAIN_SOURCE.indexOf('      state: (sessionId, state) => {'));
   assert.match(stateHandler.slice(0, stateHandler.indexOf('\n      },\n')), /refreshDockBadge\(\);/);
-  assert.match(MAIN_SOURCE, /const notifyChanged = \(\) => \{\n\s+currentWindow\(\)\?\.webContents\.send\(EVENT_CHANNELS\.appChanged\);\n\s+refreshDockBadge\(\);\n\s+showCurrentTabCount\(\);\n\s+\};/);
+  assert.match(MAIN_SOURCE, /const notifyChanged = \(\) => \{\n\s+currentWindow\(\)\?\.webContents\.send\(EVENT_CHANNELS\.appChanged\);\n\s+refreshDockBadge\(\);\n\s+showShownWorktree\(\);\n\s+\};/);
   assert.match(MAIN_SOURCE, /notifyChanged: \(\) => \{\n\s+currentWindow\(\)\?\.webContents\.send\(EVENT_CHANNELS\.gateChanged\);\n\s+refreshDockBadge\(\);\n\s+\},/);
 });

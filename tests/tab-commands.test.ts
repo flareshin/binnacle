@@ -4,7 +4,7 @@ import { MENU_COMMANDS } from '../src/shared/menu.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from '../src/renderer/state/tabCommands.ts';
 
 const NOTHING_OPEN: OpenOverlays = { appSheet: false, palette: false, preferences: false, keelSetup: false, dataDirs: false, pluginDirs: false, credentialHelper: false, modalDialog: false };
-const GUARDED = ['close-tab', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal'] as const;
+const GUARDED = ['close-tab', 'remove-worktree', 'remove-project', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal'] as const;
 
 test('the commands that act on the tabs, the selection or the view behind a sheet run when nothing covers the window', () => {
   for (const command of GUARDED) assert.equal(tabCommandRuns(command, NOTHING_OPEN), true, command);

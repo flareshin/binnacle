@@ -202,7 +202,7 @@ test('when the app failed to start, a theme picked in the menu is applied withou
 test('main applies the stored theme while the state loads and saves a theme picked from the menu', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   assert.ok(main.includes('const appMenu = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice), () => void services.updateCheck());\n  const applyTheme = appMenu.applyTheme;'));
-  assert.ok(main.includes('const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme, appMenu.showTabCount);'));
+  assert.ok(main.includes('const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme, appMenu.showTabCount, appMenu.showRemovals);'));
   assert.ok(main.includes('const saveThemeChoice = themeChoiceSaver(starting, applyTheme);'));
   assert.ok(main.includes('  const appState = new AppStateStore(dataDir, loggedDelayedSave(log, path.join(dataDir, STATE_FILE)));\n  loadAppState(appState, applyTheme, log);\n'));
   assert.ok(main.includes('        setTheme: onThemeChosen,'));

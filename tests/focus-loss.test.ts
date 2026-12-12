@@ -239,6 +239,38 @@ test('a worktree is found with its project by id; an id that is not listed, or n
   assert.equal(ownedWorktree(projects, null), undefined);
 });
 
+test('Remove Worktree asks for the sheet of the selected worktree only where git owns it, Remove Project for the sheet of the focused project row or else of the selection\'s project, and neither with nothing to act on', async () => {
+  const { removalSheetFor } = await import('../src/renderer/state/viewModel.ts');
+  const { worktreeRemovable } = await import('../src/shared/worktreeFolder.ts');
+  assert.deepEqual([worktreeRemovable(false, false), worktreeRemovable(true, false), worktreeRemovable(false, true), worktreeRemovable(true, true)], [true, false, false, false]);
+  const main = { id: 'w1', path: '/repo', branch: 'main', head: 'a' };
+  const side = { id: 'w2', path: '/repo-side', branch: 'side', head: 'b' };
+  const unlisted = { id: 'w3', path: '/repo-gone', branch: 'gone', head: 'c', unlisted: true as const };
+  const projects = [{ id: 'p1', name: 'repo', root: '/repo', problem: null, worktrees: [main, side, unlisted] }];
+  const broken = { id: 'p2', name: 'moved', root: '/moved', problem: 'The folder is not there', worktrees: [] };
+  const withBroken = [...projects, broken];
+  assert.deepEqual(removalSheetFor('remove-worktree', projects, 'w2', null), { kind: 'removeWorktree', worktree: side });
+  assert.deepEqual(removalSheetFor('remove-worktree', withBroken, 'w2', 'p2'), { kind: 'removeWorktree', worktree: side });
+  assert.equal(removalSheetFor('remove-worktree', projects, 'w1', null), null);
+  assert.equal(removalSheetFor('remove-worktree', projects, 'w3', null), null);
+  assert.equal(removalSheetFor('remove-worktree', projects, null, 'p1'), null);
+  assert.deepEqual(removalSheetFor('remove-project', projects, 'w1', null), { kind: 'removeProject', project: projects[0] });
+  assert.deepEqual(removalSheetFor('remove-project', projects, 'w2', null), { kind: 'removeProject', project: projects[0] });
+  assert.equal(removalSheetFor('remove-project', projects, 'w9', null), null);
+  assert.equal(removalSheetFor('remove-project', projects, null, null), null);
+  assert.deepEqual(removalSheetFor('remove-project', withBroken, null, 'p2'), { kind: 'removeProject', project: broken }, 'a project with no worktree to select is reached from its focused row');
+  assert.deepEqual(removalSheetFor('remove-project', withBroken, 'w2', 'p2'), { kind: 'removeProject', project: broken }, 'the focused project row wins over the selection');
+  assert.deepEqual(removalSheetFor('remove-project', withBroken, 'w2', 'p9'), { kind: 'removeProject', project: projects[0] });
+  const { projectIdOfFocusedRow, sidebarFocusKey } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(projectIdOfFocusedRow(sidebarFocusKey({ kind: 'project-toggle', projectId: 'p2' })), 'p2');
+  assert.equal(projectIdOfFocusedRow(sidebarFocusKey({ kind: 'worktree', worktreeId: 'w2' })), null);
+  assert.equal(projectIdOfFocusedRow(sidebarFocusKey({ kind: 'archived-toggle', projectId: 'p2' })), null);
+  assert.equal(projectIdOfFocusedRow(sidebarFocusKey({ kind: 'add-project' })), null);
+  assert.equal(projectIdOfFocusedRow(undefined), null);
+  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes("    } else if (command === 'remove-worktree' || command === 'remove-project') {\n      const removal = removalSheetFor(command, projects, selectedWorktreeId, projectIdOfFocusedRow((document.activeElement as HTMLElement | null)?.dataset.focusKey));\n      if (removal !== null) setSheet(removal);\n"));
+});
+
 test('a press on a disabled control keeps keyboard focus where it was', async () => {
   const { pressLandsOnDisabledControl } = await import('../src/renderer/state/focusLoss.ts');
   const inside = (disabledAncestor: object | null) => ({ closest: (selector: string) => (selector === ':disabled' ? disabledAncestor : null) });

@@ -44,7 +44,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { closedTabFocus, sessionReadyForFocus, tabCommandCarriesFocusIntoContent, selectedTabAfter, sessionPanelId, tabShownOnReturn, withoutSession, type TerminalSize } from './state/sessionList.ts';
-import { ownedWorktree, selectedWorktreeNote, archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, movedSelectionFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
+import { ownedWorktree, projectIdOfFocusedRow, removalSheetFor, selectedWorktreeNote, archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, movedSelectionFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
 import { pullRequestOutcome, pushOutcome, type PushOutcome } from './state/pushText.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
@@ -349,6 +349,9 @@ export function App({ api }: { api: BinnacleApi }) {
       const target = closeTabTarget(gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel'), activeSessionId);
       if (target === 'overlay-panel') setGateExpanded(false);
       else if (target === 'tab' && activeSessionId !== null) requestCloseTab(activeSessionId);
+    } else if (command === 'remove-worktree' || command === 'remove-project') {
+      const removal = removalSheetFor(command, projects, selectedWorktreeId, projectIdOfFocusedRow((document.activeElement as HTMLElement | null)?.dataset.focusKey));
+      if (removal !== null) setSheet(removal);
     } else if (command === 'next-tab' || command === 'previous-tab') {
       const next = neighborId(tabs.map((tab) => tab.id), activeSessionId, command === 'next-tab' ? 1 : -1);
       if (next !== null) selectTabByCommand(next);

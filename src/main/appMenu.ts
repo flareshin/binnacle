@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { findEnabled, MENU_ITEMS, SECOND_ACCELERATORS, TAB_SHORTCUT_COUNT, THEME_LABELS, type MenuCommand, type NamedMenuCommand, type ThemeChoice } from '../shared/menu.ts';
+import { findEnabled, MENU_ITEMS, removeProjectEnabled, removeWorktreeEnabled, SECOND_ACCELERATORS, TAB_SHORTCUT_COUNT, THEME_LABELS, type MenuCommand, type NamedMenuCommand, type ShownRemovals, type ThemeChoice } from '../shared/menu.ts';
 import type { ZoomStep } from './windowZoom.ts';
 
 export interface AppMenuActions {
@@ -33,26 +33,26 @@ export function tabShortcutEnabled(tabNumber: number, shownTabCount: number | nu
   return shownTabCount === null || tabNumber <= shownTabCount;
 }
 
-export class ShownTabCount {
-  #count: number | null = null;
+export class ShownFact<Fact extends number | string> {
+  #fact: Fact | null = null;
   readonly #changed: () => void;
 
   constructor(changed: () => void) {
     this.#changed = changed;
   }
 
-  get count(): number | null {
-    return this.#count;
+  get fact(): Fact | null {
+    return this.#fact;
   }
 
-  show(count: number | null): void {
-    if (count === this.#count) return;
-    this.#count = count;
+  show(fact: Fact | null): void {
+    if (fact === this.#fact) return;
+    this.#fact = fact;
     this.#changed();
   }
 }
 
-export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice, shownTabCount: number | null = null): MenuItemConstructorOptions[] {
+export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice, shownTabCount: number | null = null, shownRemovals: ShownRemovals | null = null): MenuItemConstructorOptions[] {
   const command = (name: NamedMenuCommand): MenuItemConstructorOptions => {
     const { label, accelerator } = MENU_ITEMS[name];
     return { label, ...(accelerator === null ? {} : { accelerator }), click: () => actions.send(name) };
@@ -98,7 +98,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice, sho
     },
     {
       label: 'File',
-      submenu: [command('close-tab')],
+      submenu: [command('close-tab'), { type: 'separator' }, { ...command('remove-worktree'), enabled: removeWorktreeEnabled(shownRemovals) }, { ...command('remove-project'), enabled: removeProjectEnabled(shownRemovals) }],
     },
     {
       label: 'Edit',

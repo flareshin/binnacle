@@ -4,6 +4,10 @@ import { withUnseenEscaped } from './shownText.ts';
 
 const NO_FOLDER_YET = '—';
 
+export function worktreeRemovable(isOwnFolder: boolean, unlisted: boolean): boolean {
+  return !isOwnFolder && !unlisted;
+}
+
 export function worktreeFolderPreview(projectRoot: string, branch: string): string {
   return isBranchName(branch) ? worktreeFolder(projectRoot, branch) : NO_FOLDER_YET;
 }

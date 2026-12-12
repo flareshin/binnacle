@@ -242,6 +242,8 @@ test('removing a clean worktree stops its sessions first and drops it from the l
   const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
   const session = await controller.createSession(worktree.id, 80, 24);
   assert.ok(session.ok);
+  assert.equal(controller.setSelection(worktree.id, session.session.id), true);
+  assert.equal(controller.shownRemovals(), 'worktree-and-project');
 
   assert.deepEqual(await controller.addProjectFrom(repo), { ok: false, error: 'Already added', detail: added.project.root, projectId: added.project.id, worktreeId: added.project.worktrees[0]!.id });
   assert.deepEqual(await controller.removalPlan(worktree.id), { ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [{ id: session.session.id, label: 'Agent terminal 1' }], ignored: null });
@@ -507,6 +509,8 @@ test('creating another worktree drops a moved worktree whose session ended, and 
   box.fixtureGit(repo, 'worktree', 'move', created.path, path.join(box.dir, 'web-app-moved'));
   await controller.rereadProjects('window_focus');
   assert.equal(controller.snapshot().projects[0]!.worktrees.find((row) => row.id === worktree.id)?.unlisted, true);
+  assert.equal(controller.setSelection(worktree.id, live.session.id), true);
+  assert.equal(controller.shownRemovals(), 'project', 'a worktree git no longer lists is not one git can remove');
   ptys[0]!.exit(0);
 
   const other = await controller.createWorktree(added.project.id, 'main', 'other');
@@ -595,6 +599,7 @@ test('removing a project stops its sessions, keeps the repo and persists the sho
 test('a collapsed project is kept by its root, reaches the snapshot, and is forgotten when the project is removed', async (t) => {
   const { box, controller, appState } = controllerFor(t);
   const repo = box.initRepo('web-app');
+  assert.equal(controller.shownRemovals(), 'none', 'with no project listed there is nothing to remove');
   const added = await controller.addProjectFrom(repo);
   assert.ok(added.ok);
   assert.deepEqual(controller.snapshot().collapsedProjects, []);
@@ -604,6 +609,7 @@ test('a collapsed project is kept by its root, reaches the snapshot, and is forg
   assert.equal(controller.setProjectCollapsed('p999', true), false);
   await controller.removeProject(added.project.id);
   assert.deepEqual(appState.state().collapsedProjects, []);
+  assert.equal(controller.shownRemovals(), 'none');
 });
 
 test('archiving a worktree is kept by its path and reaches the snapshot; the project folder, an unknown id and a worktree with an open tab are refused; unarchiving needs none of that', async (t) => {
@@ -1640,8 +1646,10 @@ test('a selection is stored by worktree path and comes back in the snapshot, and
   const started = await controller.createSession(worktree.id, 80, 24);
   assert.ok(started.ok);
   assert.equal(controller.shownTabCount(), null, 'before any selection main does not know which worktree is shown');
+  assert.equal(controller.shownRemovals(), null, 'a project is listed, and main does not know which worktree is shown');
   assert.equal(controller.setSelection(worktree.id, started.session.id), true);
   assert.equal(controller.shownTabCount(), 1);
+  assert.equal(controller.shownRemovals(), 'project', 'the project folder itself is not a worktree git can remove');
   assert.deepEqual(appState.state().selection, { worktreePath: worktree.path, sessionId: started.session.id });
   assert.equal(sessionIsOnScreen(started.session.id, appState.state().selection?.sessionId ?? null, true), true);
   assert.deepEqual(controller.snapshot().lastSelection, { kind: 'restored', worktreeId: worktree.id, sessionId: started.session.id });

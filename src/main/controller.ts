@@ -26,10 +26,10 @@ import type {
 import { PAST_CHAT_UNTITLED, SESSION_CLOSED, type CloseHold, type CloseSessionResult } from '../shared/ipc.ts';
 import type { ChatItem } from '../shared/chat.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
-import type { ThemeChoice } from '../shared/menu.ts';
+import type { ShownRemovals, ThemeChoice } from '../shared/menu.ts';
 import type { PaneSide } from '../shared/paneWidths.ts';
 import { editorLabel, type EditorChoice, type PreferencesPatch } from '../shared/preferences.ts';
-import { FOLDER_GONE_TEXT, OPEN_TABS_ARCHIVE_ERROR, REMOVAL_PATHS_SHOWN } from '../shared/worktreeFolder.ts';
+import { FOLDER_GONE_TEXT, OPEN_TABS_ARCHIVE_ERROR, REMOVAL_PATHS_SHOWN, worktreeRemovable } from '../shared/worktreeFolder.ts';
 import { compareNaturally } from './diff.ts';
 import { ignoredFilesSeen, ignoredRefusal, readIgnoredEntries, type IgnoredEntries } from './worktreeFiles.ts';
 import { shownTitle } from './worktreeTitles.ts';
@@ -580,6 +580,13 @@ export class AppController {
     if (worktreeId === null) return null;
     if (!this.#deps.projects.locate(worktreeId)) return null;
     return this.#deps.sessions.sessionsIn([worktreeId]).length;
+  }
+
+  shownRemovals(): ShownRemovals | null {
+    if (this.#deps.projects.roots().length === 0) return 'none';
+    const shown = this.#shownWorktreeId === null ? null : this.#deps.projects.locate(this.#shownWorktreeId);
+    if (!shown) return null;
+    return worktreeRemovable(shown.isMain, shown.worktree.unlisted === true) ? 'worktree-and-project' : 'project';
   }
 
   setProjectCollapsed(projectId: string, collapsed: boolean): boolean {

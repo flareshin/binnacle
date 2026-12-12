@@ -6,9 +6,9 @@ import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, protocol, screen, session as electronSession, shell } from 'electron';
 import { APP_INDEX_URL, APP_SCHEME, appAssetHeaders, resolveAppAsset } from './appProtocol.ts';
 import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
-import type { ThemeChoice } from '../shared/menu.ts';
+import type { ShownRemovals, ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
-import { appMenuTemplate, ShownTabCount, type FinderPlace } from './appMenu.ts';
+import { appMenuTemplate, ShownFact, type FinderPlace } from './appMenu.ts';
 import { aboutPanelOptions } from './aboutPanel.ts';
 import { denyEveryPermission } from './permissions.ts';
 import { dockBadgeRefresher } from './dockBadge.ts';
@@ -123,7 +123,7 @@ async function main(): Promise<void> {
     focus: (target) => focusNoticeTarget(window, target),
     log,
   });
-  const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme, appMenu.showTabCount);
+  const starting = startServices(dataDir, log, () => window, noticeCenter, applyTheme, appMenu.showTabCount, appMenu.showRemovals);
   const saveThemeChoice = themeChoiceSaver(starting, applyTheme);
   const services = servicesWhileStarting(starting, {
     isPackaged: app.isPackaged,
@@ -187,6 +187,7 @@ async function startServices(
   noticeCenter: NoticeCenter,
   applyTheme: (choice: ThemeChoice) => void,
   showTabCount: (count: number | null) => void,
+  showRemovals: (removals: ShownRemovals | null) => void,
 ): Promise<Services> {
   const appState = new AppStateStore(dataDir, loggedDelayedSave(log, path.join(dataDir, STATE_FILE)));
   loadAppState(appState, applyTheme, log);
@@ -203,6 +204,10 @@ async function startServices(
 
   let gate: GateProvider | null = null;
   const showCurrentTabCount = () => showTabCount(controller.shownTabCount());
+  const showShownWorktree = () => {
+    showCurrentTabCount();
+    showRemovals(controller.shownRemovals());
+  };
   const refreshDockBadge = dockBadgeRefresher({
     queueLength: () => gate?.snapshot().queue.length ?? 0,
     liveChatItems: () => sessions.views().filter((view) => view.kind === 'chat' && sessions.isRunning(view.id)).map((view) => sessions.chatItems(view.id)),
@@ -263,7 +268,7 @@ async function startServices(
         log('session.state', { sessionId, state });
         currentWindow()?.webContents.send(EVENT_CHANNELS.sessionState, sessionId, state);
         refreshDockBadge();
-        showCurrentTabCount();
+        showShownWorktree();
         if (state.phase === 'ended' || state.phase === 'error') currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
         const worktreeId = sessions.worktreeOf(sessionId);
         if (worktreeId === undefined) return;
@@ -284,7 +289,7 @@ async function startServices(
   const notifyChanged = () => {
     currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
     refreshDockBadge();
-    showCurrentTabCount();
+    showShownWorktree();
   };
   const keelSetup = new KeelSetup({
     isPackaged: app.isPackaged,
@@ -331,7 +336,7 @@ async function startServices(
     keelSetup,
     log,
     notifyChanged,
-    shownWorktreeChanged: showCurrentTabCount,
+    shownWorktreeChanged: showShownWorktree,
     now: () => new Date(),
     askOwner: (options) => askOwner(currentWindow(), options, log),
     runKeel: execKeel,
@@ -434,6 +439,7 @@ async function readMetrics(roots: SessionRoot[]): Promise<AppMetrics> {
 interface InstalledAppMenu {
   applyTheme: (choice: ThemeChoice) => void;
   showTabCount: (count: number | null) => void;
+  showRemovals: (removals: ShownRemovals | null) => void;
 }
 
 function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, onThemeChosen: (choice: ThemeChoice) => void, checkForUpdates: () => void): InstalledAppMenu {
@@ -451,7 +457,8 @@ function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, 
         zoom: (step) => zoomMainWindow(currentWindow(), step, log),
       },
       theme,
-      shownTabs.count,
+      shownTabs.fact,
+      shownRemovals.fact,
     );
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   };
@@ -461,9 +468,10 @@ function installAppMenu(currentWindow: () => BrowserWindow | null, log: Logger, 
     log('theme.set', { choice, darkColors: nativeTheme.shouldUseDarkColors });
     install();
   }
-  const shownTabs = new ShownTabCount(install);
+  const shownTabs = new ShownFact<number>(install);
+  const shownRemovals = new ShownFact<ShownRemovals>(install);
   install();
-  return { applyTheme, showTabCount: (count) => shownTabs.show(count) };
+  return { applyTheme, showTabCount: (count) => shownTabs.show(count), showRemovals: (removals) => shownRemovals.show(removals) };
 }
 
 function electronNotice(text: string): NativeNotice {

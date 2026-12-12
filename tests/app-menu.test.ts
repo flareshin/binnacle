@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenuTemplate, ShownTabCount, tabShortcutEnabled, type FinderPlace } from '../src/main/appMenu.ts';
+import { appMenuTemplate, ShownFact, tabShortcutEnabled, type FinderPlace } from '../src/main/appMenu.ts';
 import { findEnabled } from '../src/shared/menu.ts';
 import type { ZoomStep } from '../src/main/windowZoom.ts';
 import { MENU_COMMANDS, tabIndexOf, type MenuCommand, type ThemeChoice } from '../src/shared/menu.ts';
@@ -53,10 +53,11 @@ function labelsOf(items: readonly MenuItemConstructorOptions[]): string[] {
   return items.map((item) => item.label ?? (item.role ? `role:${item.role}` : item.type ?? ''));
 }
 
-test('File holds Close Tab on Command-W, which sends close-tab to the window and closes no window itself', () => {
+test('File holds Close Tab on Command-W, which sends close-tab to the window and closes no window itself, then Remove Worktree and Remove Project with no key', () => {
   const { template, sent } = menu();
   const file = template[1]!.submenu as MenuItemConstructorOptions[];
-  assert.deepEqual(labelsOf(file), ['Close Tab']);
+  assert.deepEqual(labelsOf(file), ['Close Tab', 'separator', 'Remove Worktree…', 'Remove Project…']);
+  assert.deepEqual([file[2]!.accelerator, file[3]!.accelerator], [undefined, undefined]);
   assert.equal(file[0]!.accelerator, 'CmdOrCtrl+W');
   assert.equal(file[0]!.role, undefined);
   click(file[0]!);
@@ -287,20 +288,46 @@ test('Find is disabled while the shown worktree has no tab to search, and enable
 
 test('the shown tab count asks for a new menu only when the count changes, and main feeds it from the controller on selection, session state and app changes', () => {
   let menus = 0;
-  const shown = new ShownTabCount(() => void menus++);
-  assert.equal(shown.count, null);
+  const shown = new ShownFact<number>(() => void menus++);
+  assert.equal(shown.fact, null);
   shown.show(null);
   assert.equal(menus, 0);
   shown.show(2);
-  assert.deepEqual([shown.count, menus], [2, 1]);
+  assert.deepEqual([shown.fact, menus], [2, 1]);
   shown.show(2);
   assert.equal(menus, 1);
   shown.show(null);
-  assert.deepEqual([shown.count, menus], [null, 2]);
+  assert.deepEqual([shown.fact, menus], [null, 2]);
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-  assert.ok(main.includes('  const shownTabs = new ShownTabCount(install);\n  install();\n  return { applyTheme, showTabCount: (count) => shownTabs.show(count) };\n'));
-  assert.ok(main.includes('      theme,\n      shownTabs.count,\n    );'));
+  assert.ok(main.includes('  const shownTabs = new ShownFact<number>(install);\n  const shownRemovals = new ShownFact<ShownRemovals>(install);\n  install();\n  return { applyTheme, showTabCount: (count) => shownTabs.show(count), showRemovals: (removals) => shownRemovals.show(removals) };\n'));
+  assert.ok(main.includes('      theme,\n      shownTabs.fact,\n      shownRemovals.fact,\n    );'));
+  assert.ok(main.includes('  const showShownWorktree = () => {\n    showCurrentTabCount();\n    showRemovals(controller.shownRemovals());\n  };\n'));
+  assert.ok(main.includes('    shownWorktreeChanged: showShownWorktree,\n'));
   assert.ok(main.includes('  const showCurrentTabCount = () => showTabCount(controller.shownTabCount());\n'));
-  assert.ok(main.includes('        refreshDockBadge();\n        showCurrentTabCount();\n        if (state.phase ==='));
-  assert.ok(main.includes('    shownWorktreeChanged: showCurrentTabCount,\n'));
+  assert.ok(main.includes('        refreshDockBadge();\n        showShownWorktree();\n        if (state.phase ==='));
+});
+
+test('Remove Worktree is enabled for a worktree git can remove or while main does not know what is shown, Remove Project whenever a project is listed; each only sends its command', () => {
+  const sent: string[] = [];
+  const noop = () => undefined;
+  const actions = { send: (command: string) => void sent.push(command), setTheme: noop, showInFinder: noop, checkForUpdates: noop, reportProblem: noop, zoom: noop };
+  const removals = (shown?: 'worktree-and-project' | 'project' | 'none' | null) => {
+    const items = flatten(shown === undefined ? appMenuTemplate(actions, 'system') : appMenuTemplate(actions, 'system', null, shown));
+    return ['Remove Worktree…', 'Remove Project…'].map((label) => items.find((item) => item.label === label)!);
+  };
+  const enabled = (shown?: 'worktree-and-project' | 'project' | 'none' | null) => removals(shown).map((item) => item.enabled);
+  assert.deepEqual(enabled('worktree-and-project'), [true, true]);
+  assert.deepEqual(enabled('project'), [false, true]);
+  assert.deepEqual(enabled('none'), [false, false]);
+  assert.deepEqual(enabled(null), [true, true]);
+  assert.deepEqual(enabled(), [true, true]);
+  for (const item of removals('worktree-and-project')) click(item);
+  assert.deepEqual(sent, ['remove-worktree', 'remove-project']);
+
+  let menus = 0;
+  const shown = new ShownFact<'worktree-and-project' | 'project' | 'none'>(() => void menus++);
+  shown.show('project');
+  shown.show('project');
+  shown.show('none');
+  assert.deepEqual([shown.fact, menus], ['none', 2]);
 });

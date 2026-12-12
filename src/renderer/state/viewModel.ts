@@ -7,7 +7,7 @@ import type {
   TrustTier,
 } from '../../shared/types.ts';
 import { ENDED_MARK, FAILED_MARK, OPEN_SHELL_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
-import { FOLDER_GONE_TEXT, UNLISTED_WORKTREE_NOTE } from '../../shared/worktreeFolder.ts';
+import { FOLDER_GONE_TEXT, UNLISTED_WORKTREE_NOTE, worktreeRemovable } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, ESTIMATED_WAITING_TEXT } from './attention.ts';
 
@@ -248,7 +248,7 @@ export function goneFolderOf(projects: readonly ProjectView[], worktreeId: strin
     const worktree = project.worktrees.find((candidate) => candidate.id === worktreeId);
     if (worktree === undefined) continue;
     if (worktree.folderGone !== true) return null;
-    return { path: worktree.path, removable: worktree.path !== project.root && worktree.unlisted !== true };
+    return { path: worktree.path, removable: worktreeRemovable(worktree.path === project.root, worktree.unlisted === true) };
   }
   return null;
 }
@@ -371,7 +371,7 @@ export interface WorktreeRowActions {
 }
 
 export function worktreeRowActions(isOwnFolder: boolean, unlisted: boolean, archived: boolean, tabCount: number): WorktreeRowActions {
-  const ownedByGitWorktree = !isOwnFolder && !unlisted;
+  const ownedByGitWorktree = worktreeRemovable(isOwnFolder, unlisted);
   const archivable = ownedByGitWorktree && !archived;
   return { archive: archivable && tabCount === 0, archiveHeldByTabs: archivable && tabCount > 0, unarchive: archived, remove: ownedByGitWorktree };
 }
@@ -414,6 +414,25 @@ export interface OwnedWorktree {
 
 export function ownedWorktree(projects: readonly ProjectView[], worktreeId: string | null): OwnedWorktree | undefined {
   return projects.flatMap((project) => project.worktrees.map((worktree) => ({ project, worktree }))).find((candidate) => candidate.worktree.id === worktreeId);
+}
+
+export type RemovalSheet = { kind: 'removeWorktree'; worktree: WorktreeView } | { kind: 'removeProject'; project: ProjectView };
+
+const PROJECT_TOGGLE_KEY_PREFIX = sidebarFocusKey({ kind: 'project-toggle', projectId: '' });
+
+export function projectIdOfFocusedRow(focusKey: string | undefined): string | null {
+  return focusKey?.startsWith(PROJECT_TOGGLE_KEY_PREFIX) ? focusKey.slice(PROJECT_TOGGLE_KEY_PREFIX.length) : null;
+}
+
+export function removalSheetFor(command: 'remove-worktree' | 'remove-project', projects: readonly ProjectView[], selectedWorktreeId: string | null, focusedProjectId: string | null): RemovalSheet | null {
+  const owned = ownedWorktree(projects, selectedWorktreeId);
+  if (command === 'remove-project') {
+    const project = projects.find((candidate) => candidate.id === focusedProjectId) ?? owned?.project;
+    return project ? { kind: 'removeProject', project } : null;
+  }
+  if (!owned) return null;
+  const { project, worktree } = owned;
+  return worktreeRemovable(worktree.path === project.root, worktree.unlisted === true) ? { kind: 'removeWorktree', worktree } : null;
 }
 
 export function sidebarFocusTargets(request: SidebarFocusRequest | null, projects: readonly ProjectView[], archivedPaths: readonly string[]): SidebarFocusTarget[] | null {

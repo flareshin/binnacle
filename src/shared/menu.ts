@@ -18,6 +18,8 @@ export const MENU_ITEMS = {
   'previous-tab': { label: 'Show Previous Tab', accelerator: 'Control+Shift+Tab' },
   'next-tab': { label: 'Show Next Tab', accelerator: 'Control+Tab' },
   'close-tab': { label: 'Close Tab', accelerator: 'CmdOrCtrl+W' },
+  'remove-worktree': { label: 'Remove Worktree…', accelerator: null },
+  'remove-project': { label: 'Remove Project…', accelerator: null },
   'open-preferences': { label: 'Settings…', accelerator: 'CmdOrCtrl+,' },
   'open-keel-setup': { label: 'keel Setup and Updates…', accelerator: null },
 } as const satisfies Record<string, { label: string; accelerator: string | null }>;
@@ -62,6 +64,16 @@ export const THEME_LABELS: Record<ThemeChoice, string> = { system: 'Follow Syste
 
 export function isThemeChoice(value: unknown): value is ThemeChoice {
   return typeof value === 'string' && (THEME_CHOICES as readonly string[]).includes(value);
+}
+
+export type ShownRemovals = 'worktree-and-project' | 'project' | 'none';
+
+export function removeWorktreeEnabled(shown: ShownRemovals | null): boolean {
+  return shown === null || shown === 'worktree-and-project';
+}
+
+export function removeProjectEnabled(shown: ShownRemovals | null): boolean {
+  return shown !== 'none';
 }
 
 export function findEnabled(shownTabCount: number | null): boolean {
