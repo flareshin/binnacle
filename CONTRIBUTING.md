@@ -42,7 +42,7 @@ Use the issue forms: **Bug report** or **Feature request**. Before you file:
 
 Do not report a security vulnerability in an issue. See [SECURITY.md](SECURITY.md).
 
-Before proposing a feature, read [Limits and non-goals](README.md#limits-and-non-goals). Some things are left out by design: a shell inside the app, a permanent "Always allow", and any approve or merge action, or a push other than the one for keel-approved worktrees.
+Before proposing a feature, read [Limits and non-goals](README.md#limits-and-non-goals). Some things are left out by design: a permanent "Always allow", any approve or merge action, and a push other than the one for keel-approved worktrees.
 
 ## License
 
