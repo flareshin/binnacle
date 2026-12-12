@@ -267,7 +267,7 @@ test('choosing claude saves only a file main accepts, shows it as waiting for a 
 
   assert.deepEqual(controller.clearClaudeChoice(), { status: 'cleared' });
   assert.equal(changeNotices.count, beforeChoice + 2);
-  assert.ok(keel.logged.includes('claude_choice.cleared'));
+  assert.equal(keel.logged.filter((event) => event === 'claude_choice.cleared').length, 2, 'the refused clear and the clear that held each log once');
   assert.deepEqual(controller.snapshot().claudeChoice, { saved: null, atStart: null });
 });
 
