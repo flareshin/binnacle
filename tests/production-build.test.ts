@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { dmgbuildArchOf, dmgbuildDownloadOf, HIDDEN_DMG_FILES, runDmgbuildWithHiddenFilesBelowWindow, withHiddenFilesBelowWindow } from '../scripts/release/dmgSettings.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const EMITTED_CODE = /\.(?:c|m)?js$|\.html$/;
@@ -166,7 +167,8 @@ test('the packaged app has its own icon: a whole icns file sits where the builde
 
 test('the download is made from the production build, as a dmg and a zip for arm64', () => {
   const manifest = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-  assert.equal(manifest.scripts.dist, 'npm run build && electron-builder --mac dmg zip --arm64 -c.directories.output=out/dist');
+  assert.equal(manifest.scripts.dist, 'npm run build && CUSTOM_DMGBUILD_PATH=scripts/release/dmgbuild-parked.ts electron-builder --mac dmg zip --arm64 -c.directories.output=out/dist');
+  assert.ok((statSync(path.join(REPO, 'scripts', 'release', 'dmgbuild-parked.ts')).mode & 0o111) !== 0, 'the builder runs this file directly');
   assert.equal(manifest.scripts.build, 'BINNACLE_SMOKE_BUILD=0 electron-vite build');
 });
 
@@ -175,4 +177,62 @@ test('the shipped notices carry the licence of the adapted agent crab art, which
   const crab = readFileSync(path.join(REPO, 'src/renderer/components/AgentCrab.tsx'), 'utf8');
   assert.match(notices, /MIT License\n\nCopyright \(c\) 2026 johnnyvizz\n\nPermission is hereby granted/);
   assert.ok(crab.startsWith('// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 johnnyvizz\n'));
+});
+
+test('the dmg tool is told to put its two hidden files below the window, so Finder showing hidden files does not lay them over the install steps', () => {
+  const app = { path: '/build/binnacle.app', x: 180, y: 156, type: 'file' };
+  const settings = { title: 'binnacle', window: { size: { width: 660, height: 400 } }, contents: [app] };
+  const placed = withHiddenFilesBelowWindow(settings);
+  assert.equal(placed.title, 'binnacle');
+  assert.deepEqual(placed.contents[0], app);
+  assert.deepEqual(placed.contents.slice(1), [
+    { path: '.background.tiff', x: 220, y: 900, type: 'position' },
+    { path: '.VolumeIcon.icns', x: 440, y: 900, type: 'position' },
+  ]);
+  assert.deepEqual(HIDDEN_DMG_FILES, ['.background.tiff', '.VolumeIcon.icns']);
+  assert.equal(settings.contents.length, 1);
+});
+
+test('the wrapper asks for the same dmgbuild download the installed builder pins, checksum included, and says so when it cannot read it', () => {
+  const builderSource = readFileSync(path.join(REPO, 'node_modules', 'dmg-builder', 'out', 'dmgUtil.js'), 'utf8');
+  const download = dmgbuildDownloadOf(builderSource, 'arm64');
+  assert.match(download.releaseName, /^dmg-builder@\d+\.\d+\.\d+$/);
+  assert.match(download.filenameWithExt, /^dmgbuild-bundle-arm64-[0-9a-f]+\.tar\.gz$/);
+  assert.deepEqual(Object.keys(download.checksums), [download.filenameWithExt]);
+  assert.ok(builderSource.includes(`"${download.filenameWithExt}": "${download.checksums[download.filenameWithExt]}"`));
+  assert.notDeepEqual(dmgbuildDownloadOf(builderSource, 'x86_64').checksums, download.checksums);
+  assert.throws(() => dmgbuildDownloadOf('nothing pinned here', 'arm64'), /no longer names its dmgbuild download/);
+  assert.throws(() => dmgbuildDownloadOf('releaseName: "dmg-builder@1.2.5"', 'arm64'), /no longer names its dmgbuild download/);
+  assert.throws(() => dmgbuildDownloadOf('filenameWithExt: `dmgbuild-bundle-${arch}-75c8a6c.tar.gz`', 'arm64'), /no longer names its dmgbuild download/);
+  assert.deepEqual([dmgbuildArchOf('arm64'), dmgbuildArchOf('x64')], ['arm64', 'x86_64']);
+  assert.throws(() => dmgbuildDownloadOf(builderSource, 'riscv'), /lists no checksum for dmgbuild-bundle-riscv/);
+});
+
+test('the wrapper run without a settings file stops with its usage line and builds nothing', () => {
+  const run = spawnSync(process.execPath, [path.join(REPO, 'scripts', 'release', 'dmgbuild-parked.ts'), 'binnacle', 'out.dmg'], { encoding: 'utf8' });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /^usage: dmgbuild-parked\.ts -s <settings file> <volume name> <dmg file>\n$/);
+});
+
+test('the wrapper rewrites the settings file before it runs the dmg tool with the builder\'s own arguments, and hands back the tool\'s exit status', async () => {
+  const files = new Map([['/tmp/settings.json', JSON.stringify({ window: { size: { width: 660, height: 400 } }, contents: [] })]]);
+  const steps: string[] = [];
+  const toolsEndingWith = (status: number | null) => ({
+    readText: (file: string) => files.get(file)!,
+    writeText: (file: string, text: string) => { files.set(file, text); steps.push(`write ${file}`); },
+    dmgbuildFile: async () => '/cache/dmgbuild',
+    run: (file: string, args: string[]) => { steps.push(`run ${file} ${args.join(' ')}`); return status; },
+  });
+  const args = ['-s', '/tmp/settings.json', 'binnacle', 'out.dmg'];
+  assert.deepEqual(await runDmgbuildWithHiddenFilesBelowWindow(args, toolsEndingWith(0)), { status: 0 });
+  assert.deepEqual(steps, ['write /tmp/settings.json', 'run /cache/dmgbuild -s /tmp/settings.json binnacle out.dmg']);
+  const written = JSON.parse(files.get('/tmp/settings.json')!) as { contents: { path: string; type: string }[] };
+  assert.deepEqual(written.contents.map((entry) => `${entry.type} ${entry.path}`), ['position .background.tiff', 'position .VolumeIcon.icns']);
+  assert.deepEqual(await runDmgbuildWithHiddenFilesBelowWindow(args, toolsEndingWith(3)), { status: 3 });
+  assert.deepEqual(await runDmgbuildWithHiddenFilesBelowWindow(args, toolsEndingWith(null)), { status: 1 });
+  steps.length = 0;
+  const usage = { status: 2, message: 'usage: dmgbuild-parked.ts -s <settings file> <volume name> <dmg file>' };
+  assert.deepEqual(await runDmgbuildWithHiddenFilesBelowWindow(['binnacle', 'out.dmg'], toolsEndingWith(0)), usage);
+  assert.deepEqual(await runDmgbuildWithHiddenFilesBelowWindow(['binnacle', '-s'], toolsEndingWith(0)), usage);
+  assert.deepEqual(steps, []);
 });
