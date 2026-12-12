@@ -1,4 +1,5 @@
-import type { BinaryView } from '../../shared/ipc.ts';
+import type { BinaryView, ChooseClaudeResult, ClaudeChoiceView } from '../../shared/ipc.ts';
+import { ClaudeChoice } from './ClaudeChoice.tsx';
 
 export const REQUIRED_BINARIES = ['claude'] as const;
 
@@ -8,7 +9,15 @@ export function missingRequiredBinaries(binaries: readonly BinaryView[]): Binary
 
 export const SETUP_NEXT_STEP = 'Install it in one of these paths, then quit and open binnacle again. binnacle looks for it only when it starts, so this screen does not change while it is open.';
 
-export function SetupScreen({ missing, onQuit }: { missing: BinaryView[]; onQuit: () => void }) {
+interface SetupScreenProps {
+  missing: BinaryView[];
+  claudeChoice: ClaudeChoiceView;
+  onChooseClaude: () => Promise<ChooseClaudeResult>;
+  onClearClaudeChoice: () => void;
+  onQuit: () => void;
+}
+
+export function SetupScreen({ missing, claudeChoice, onChooseClaude, onClearClaudeChoice, onQuit }: SetupScreenProps) {
   return (
     <main className="setup-screen" aria-labelledby="setup-title">
       <h1 id="setup-title">Setup needed</h1>
@@ -28,6 +37,7 @@ export function SetupScreen({ missing, onQuit }: { missing: BinaryView[]; onQuit
         </section>
       ))}
       <p>{SETUP_NEXT_STEP}</p>
+      <ClaudeChoice choice={claudeChoice} claudeInUse={null} onChoose={onChooseClaude} onClear={onClearClaudeChoice} />
       <button type="button" className="btn-ui" onClick={onQuit}>
         Quit binnacle
       </button>

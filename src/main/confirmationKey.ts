@@ -10,7 +10,7 @@ export const KEYCHAIN_WAIT_MS = 60_000;
 const SECRET_BYTES = 32;
 const HEX_256 = /^[0-9a-f]{64}$/;
 
-export type ConfirmationKind = 'data_dirs' | 'plugin_dirs' | 'credential_helper';
+export type ConfirmationKind = 'data_dirs' | 'plugin_dirs' | 'claude_path' | 'credential_helper';
 
 export interface SecretVault {
   available(): Promise<boolean>;
@@ -37,9 +37,12 @@ export class ConfirmationKey {
   #secret: Buffer | null;
   #createSecret: (() => Buffer) | null;
 
-  constructor(secret: Buffer | null, createSecret: (() => Buffer) | null) {
+  readonly keptAcrossRuns: boolean;
+
+  constructor(secret: Buffer | null, createSecret: (() => Buffer) | null, keptAcrossRuns = true) {
     this.#secret = secret;
     this.#createSecret = createSecret;
+    this.keptAcrossRuns = keptAcrossRuns;
   }
 
   sign(kind: ConfirmationKind, record: unknown): string | null {
@@ -56,7 +59,7 @@ export class ConfirmationKey {
   }
 }
 
-export const PROCESS_ONLY_CONFIRMATION_KEY = new ConfirmationKey(randomBytes(SECRET_BYTES), null);
+export const PROCESS_ONLY_CONFIRMATION_KEY = new ConfirmationKey(randomBytes(SECRET_BYTES), null, false);
 
 export function isMacText(value: unknown): value is string {
   return typeof value === 'string' && HEX_256.test(value);

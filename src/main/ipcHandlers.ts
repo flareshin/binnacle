@@ -19,6 +19,7 @@ import {
   type AddProjectResult,
   type AppMetrics,
   type AppSnapshot,
+  type ChooseClaudeResult,
   type BaseBranchList,
   type CloseHold,
   type CloseSessionResult,
@@ -73,6 +74,8 @@ export interface AppServices {
   removeWorktree(worktreeId: string, ignoredToken: string | null): Promise<RemoveWorktreeResult>;
   worktreeTitles(): Promise<WorktreeTitles>;
   confirmDataDirs(): void;
+  chooseClaude(): Promise<ChooseClaudeResult>;
+  clearClaudeChoice(): void;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
@@ -188,6 +191,8 @@ export function registerIpc(
   });
   handle(INVOKE_CHANNELS.worktreeTitles, () => services.worktreeTitles());
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
+  handle(INVOKE_CHANNELS.chooseClaude, () => services.chooseClaude());
+  handle(INVOKE_CHANNELS.clearClaudeChoice, () => services.clearClaudeChoice());
   handle(INVOKE_CHANNELS.confirmPluginDirs, () => services.confirmPluginDirs());
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));

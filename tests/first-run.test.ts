@@ -577,13 +577,22 @@ test('a failed Add project says which folder on one line, and an already added p
   assert.match(app, /const existingWorktreeId = alreadyAddedWorktreeId\(projects, result\.projectId, result\.worktreeId\);\n\s+setAddProjectError\(addProjectErrorText\(result, existingWorktreeId !== null\)\);\n\s+if \(existingWorktreeId !== null\) setSelectedWorktreeId\(existingWorktreeId\);/);
 });
 
+test('main reads the chosen claude only after the confirmation key is in use, and hands it to the binary lookup', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.match(main, /log\('confirmations\.checked', \{ \.\.\.appState\.useConfirmationKey\(await confirmationKey\) \}\);\n  const runtime = await prepareRuntime\(log, appState\.state\(\)\.chosenClaudePath\);/);
+  assert.match(main, /const binaries = await resolveBinaries\(host\.home, isExecutable, chosenClaude\);/);
+  assert.match(main, /return \{ host, binaries, chosenClaudeAtStart: chosenClaude, loginShell, spawnEnv \};/);
+  assert.match(main, /properties: \['openFile', 'showHiddenFiles', 'noResolveAliases'\]/, 'an installed claude is a symlink to a file with another name, so the dialog must hand back the link');
+});
+
 test('the setup screen says binnacle looks only at start and offers Quit', async () => {
   const { SetupScreen } = await importTsx<{ SetupScreen: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SetupScreen.tsx');
-  const html = renderToStaticMarkup(createElement(SetupScreen, { missing: [{ name: 'claude', path: null, searched: ['/opt/homebrew/bin/claude'] }], onQuit: () => {} }));
+  const html = renderToStaticMarkup(createElement(SetupScreen, { missing: [{ name: 'claude', path: null, searched: ['/opt/homebrew/bin/claude'] }], claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' }), onClearClaudeChoice: () => {}, onQuit: () => {} }));
   assert.match(html, /then quit and open binnacle again\. binnacle looks for it only when it starts, so this screen does not change while it is open\./);
-  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Quit binnacle']);
+  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Choose claude…', 'Quit binnacle']);
+  assert.match(html, /If claude is installed somewhere else, choose the file\./);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /<SetupScreen missing=\{missing\} onQuit=\{\(\) => api\.quit\(\)\} \/>/);
+  assert.match(app, /<SetupScreen missing=\{missing\} claudeChoice=\{snapshot!\.claudeChoice\} onChooseClaude=\{\(\) => api\.chooseClaude\(\)\} onClearClaudeChoice=\{\(\) => void api\.clearClaudeChoice\(\)\} onQuit=\{\(\) => api\.quit\(\)\} \/>/);
 });
 
 test('the palette opens the new worktree sheet for the named project', () => {

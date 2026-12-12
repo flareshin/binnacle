@@ -1,6 +1,6 @@
 import { createRef, useId, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
-import type { BinaryView } from '../../shared/ipc.ts';
+import type { BinaryView, ChooseClaudeResult, ClaudeChoiceView } from '../../shared/ipc.ts';
 import { THEME_CHOICES, THEME_LABELS } from '../../shared/menu.ts';
 import {
   DEFAULT_PREFERENCES,
@@ -15,11 +15,15 @@ import {
 import type { UpdateView } from '../../shared/update.ts';
 import { fontFamilyCommit, resetLabel, resetPress, savedFontButtonLabel, selectPatch, type SelectField } from '../state/preferencesSheet.ts';
 import { checkNowDisabled, installFailureText, restartWarningText, updateStatusText } from '../state/updateText.ts';
+import { ClaudeChoice } from './ClaudeChoice.tsx';
 import { Sheet } from './Sheet.tsx';
 
 interface PreferencesSheetProps {
   preferences: Preferences;
   binaries: BinaryView[];
+  claudeChoice: ClaudeChoiceView;
+  onChooseClaude: () => Promise<ChooseClaudeResult>;
+  onClearClaudeChoice: () => void;
   onChange: (patch: PreferencesPatch) => void;
   onDismiss: () => void;
   update: UpdateView | null;
@@ -30,8 +34,9 @@ interface PreferencesSheetProps {
   onDismissInstallFailure: () => void;
 }
 
-export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, update, runningSessions, installFailure, onCheckNow, onRestartToUpdate, onDismissInstallFailure }: PreferencesSheetProps) {
+export function PreferencesSheet({ preferences, binaries, claudeChoice, onChooseClaude, onClearClaudeChoice, onChange, onDismiss, update, runningSessions, installFailure, onCheckNow, onRestartToUpdate, onDismissInstallFailure }: PreferencesSheetProps) {
   const closeButton = createRef<HTMLButtonElement>();
+  const claudeInUse = binaries.find((binary) => binary.name === 'claude')?.path ?? null;
   const fontField = createRef<FontFieldHandle>();
   const isDefault = Object.entries(DEFAULT_PREFERENCES).every(([name, value]) => preferences[name as keyof Preferences] === value);
   const changeSelect = (field: SelectField, optionValue: string) => {
@@ -118,9 +123,15 @@ export function PreferencesSheet({ preferences, binaries, onChange, onDismiss, u
           onDismissInstallFailure={onDismissInstallFailure}
         />
       )}
+      <h2 className="sheet-section">claude</h2>
+      <div className="kv-row">
+        <span className="kv-k">in use</span>
+        <span className="kv-v">{claudeInUse ?? 'not found'}</span>
+      </div>
+      <ClaudeChoice choice={claudeChoice} claudeInUse={claudeInUse} onChoose={onChooseClaude} onClear={onClearClaudeChoice} />
       <h2 className="sheet-section">Fixed by binnacle</h2>
       <p className="sheet-text">An agent can edit files, so these are set in code and cannot be changed here.</p>
-      {binaries.map((binary) => (
+      {binaries.filter((binary) => binary.name !== 'claude').map((binary) => (
         <div className="kv-row" key={binary.name}>
           <span className="kv-k">
             <span className="neutral-mark" aria-hidden="true">◇</span> {binary.name}

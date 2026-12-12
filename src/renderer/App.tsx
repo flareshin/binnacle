@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { ChatItem } from '../shared/chat.ts';
-import type { AppMetrics, AppSnapshot, BinnacleApi, ProjectView, SessionKind, SessionState, SessionView, WorktreeOpener, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
+import type { AppMetrics, AppSnapshot, BinnacleApi, ClaudeChoiceView, ProjectView, SessionKind, SessionState, SessionView, WorktreeOpener, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
 import { CommandPalette } from './components/CommandPalette.tsx';
@@ -50,6 +50,7 @@ import { pullRequestOutcome, pushOutcome, type PushOutcome } from './state/pushT
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
 const METRICS_POLL_MS = 5000;
+const NO_CLAUDE_CHOICE: ClaudeChoiceView = { saved: null, atStart: null };
 const WORKTREE_TITLES_POLL_MS = 10000;
 
 type OpenSheet =
@@ -826,7 +827,7 @@ export function App({ api }: { api: BinnacleApi }) {
       <div className="app-window">
         {titleBar}
         <TooltipLayer />
-        <SetupScreen missing={missing} onQuit={() => api.quit()} />
+        <SetupScreen missing={missing} claudeChoice={snapshot!.claudeChoice} onChooseClaude={() => api.chooseClaude()} onClearClaudeChoice={() => void api.clearClaudeChoice()} onQuit={() => api.quit()} />
       </div>
     );
   }
@@ -860,6 +861,9 @@ export function App({ api }: { api: BinnacleApi }) {
         <PreferencesSheet
           preferences={preferences}
           binaries={snapshot?.binaries ?? []}
+          claudeChoice={snapshot?.claudeChoice ?? NO_CLAUDE_CHOICE}
+          onChooseClaude={() => api.chooseClaude()}
+          onClearClaudeChoice={() => void api.clearClaudeChoice()}
           onChange={(patch) => void api.setPreferences(patch)}
           onDismiss={() => setPreferencesRequested(false)}
           update={updateView}

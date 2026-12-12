@@ -4005,3 +4005,15 @@ button.tb-chip:active,
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.claude-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.claude-choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

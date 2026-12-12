@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { accessSync, existsSync, readFileSync, statSync, watch as watchOnDisk } from 'node:fs';
-import { access, constants, readFile } from 'node:fs/promises';
+import { access, constants, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, protocol, screen, session as electronSession, shell } from 'electron';
@@ -35,6 +35,7 @@ import { keepWindowBackgroundInTheme, windowBackground } from './windowBackgroun
 import { bringToFront, keepWindowBounds, MIN_WINDOW_SIZE, readStoredBounds, restoredPlacement, windowBoundsFile, writeStoredBounds, type Rect } from './windowBounds.ts';
 import type { OwnerWindowOptions } from './ownerWindowPage.ts';
 import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
+import { pickedClaudeFile, readClaudeFileFacts, type PickedFileFacts } from './claudeChoice.ts';
 import { AppController, PROJECTS_REREAD_MIN_INTERVAL_MS, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
 import { GateProvider } from './gateProvider.ts';
@@ -129,6 +130,7 @@ async function main(): Promise<void> {
     isPackaged: app.isPackaged,
     metrics: (roots) => readMetrics(roots),
     pickFolder: () => pickFolder(window),
+    pickClaudeFile: () => pickClaudeFile(window),
     quit: () => app.quit(),
     reloadWindow: () => reloadMainWindow(window, log),
     openApproval: (gate, chainId) => openApprovalDialog({ confirmChain: (id) => gate.confirmChain(id), showOwnerWindow: (options) => askOwner(window, options, log), log }, chainId),
@@ -194,10 +196,10 @@ async function startServices(
   const confirmationKey = SMOKE_PATH_ENABLED ? Promise.resolve(PROCESS_ONLY_CONFIRMATION_KEY) : openKeychainConfirmationKey(dataDir, log);
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
-  const runtime = await prepareRuntime(log);
+  log('confirmations.checked', { ...appState.useConfirmationKey(await confirmationKey) });
+  const runtime = await prepareRuntime(log, appState.state().chosenClaudePath);
   const restoresSessions = readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv);
   const loginShellValues = runtime.loginShell.status === 'read' ? runtime.loginShell.values : null;
-  log('confirmations.checked', { ...appState.useConfirmationKey(await confirmationKey) });
   const dataDirChanges = appState.seeDataDirs(loginShellValues);
   const firstLaunch = { dataDirsConfirmed: appState.dataDirsConfirmedFor(loginShellValues ?? {}), dataDirChanges };
   log('first_launch.state', { ...firstLaunch, stateFile: appState.file });
@@ -343,6 +345,7 @@ async function startServices(
     ghPath: () => findGh(existsSync),
     runGh: execGh(runtime.spawnEnv),
     applyTheme,
+    claudeFileFacts,
     savedSessions: restoresSessions ? sdkSavedSessions : null,
     openInMacOs,
   });
@@ -512,9 +515,9 @@ async function recordSpawn(appState: AppStateStore, sessions: SessionManager, pi
   }
 }
 
-async function prepareRuntime(log: Logger): Promise<Runtime> {
+async function prepareRuntime(log: Logger, chosenClaude: string | null): Promise<Runtime> {
   const host = hostIdentityFrom(process.env, { home: os.homedir(), user: os.userInfo().username, tmpdir: os.tmpdir() });
-  const binaries = await resolveBinaries(host.home, isExecutable);
+  const binaries = await resolveBinaries(host.home, isExecutable, chosenClaude);
   const dirs = binaryDirs(binaries);
   const loginShell = await readLoginShellValues(host.shell, execShellRunner(buildSpawnEnv(host, {}, dirs)));
   const spawnEnv = buildSpawnEnv(host, loginShell.status === 'read' ? loginShell.values : {}, dirs);
@@ -526,7 +529,7 @@ async function prepareRuntime(log: Logger): Promise<Runtime> {
     spawnEnvNames: Object.keys(spawnEnv),
     spawnPath: spawnEnv.PATH,
   });
-  return { host, binaries, loginShell, spawnEnv };
+  return { host, binaries, chosenClaudeAtStart: chosenClaude, loginShell, spawnEnv };
 }
 
 async function probeClaude(runtime: Runtime, log: Logger): Promise<void> {
@@ -698,6 +701,16 @@ function bundledScript(name: string): string | null {
   } catch {
     return null;
   }
+}
+
+async function pickClaudeFile(window: BrowserWindow | null): Promise<string | null> {
+  const options: Electron.OpenDialogOptions = { title: 'Choose claude', message: 'Choose the claude file binnacle should run.', buttonLabel: 'Choose', properties: ['openFile', 'showHiddenFiles', 'noResolveAliases'] };
+  const picked = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+  return pickedClaudeFile(picked);
+}
+
+function claudeFileFacts(file: string): Promise<PickedFileFacts> {
+  return readClaudeFileFacts(file, { isFile: async (picked) => (await stat(picked)).isFile(), isExecutable });
 }
 
 async function isExecutable(file: string): Promise<boolean> {

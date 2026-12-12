@@ -3,6 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { CLAUDE_CHOICE_UNSIGNED } from '../src/main/claudeChoice.ts';
+import { ConfirmationKey } from '../src/main/confirmationKey.ts';
 import test from 'node:test';
 import { setImmediate as setImmediatePromise } from 'node:timers/promises';
 import type { KeelCheckView, KeelSetupView, KeelUpdateResult } from '../src/shared/keelSetup.ts';
@@ -75,7 +77,7 @@ function controllerFor(
   dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {},
   dataDirsConfirmed = true,
   isPackaged = true,
-  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string } = {},
+  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string } = {},
 ) {
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
   const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false, listed: [], listedFor: [] };
@@ -167,6 +169,7 @@ function controllerFor(
     runtime: {
       host,
       binaries: [{ name: 'claude', path: '/bin/claude', searched: ['/bin/claude'] }],
+      chosenClaudeAtStart: options.chosenClaudeAtStart ?? null,
       loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} },
       spawnEnv,
     },
@@ -182,7 +185,7 @@ function controllerFor(
     ghPath: () => null,
     runGh: async () => ({ exitCode: 1, stdout: '', stderr: '' }),
     keelSetup,
-    log: () => {},
+    log: (event) => keel.logged.push(event),
     notifyChanged: () => void changeNotices.count++,
     shownWorktreeChanged: () => void shownWorktreeChanges.count++,
     now: () => clock.now,
@@ -209,6 +212,7 @@ function controllerFor(
       return { exitCode: macOsOpen.exitCode, stdout: '' };
     },
     applyTheme: (choice) => void appliedThemes.push(choice),
+    claudeFileFacts: async (file) => options.claudeFiles?.[file] ?? { isFile: false, isExecutable: false },
   });
   return { box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, shownWorktreeChanges, clock, ptys, foreground };
 }
@@ -230,6 +234,39 @@ test('main refuses to create a session until the data directories are confirmed'
   controller.confirmDataDirs();
   const started = await controller.createSession(worktreeId, 80, 24);
   assert.ok(started.ok);
+});
+
+test('choosing claude saves only a file main accepts, shows it as waiting for a restart, and clearing drops it', async (t) => {
+  const chosen = '/Users/owner/.nvm/bin/claude';
+  const { controller, appState, changeNotices, keel } = controllerFor(t, {}, true, true, { claudeFiles: { [chosen]: { isFile: true, isExecutable: true }, '/tmp/agent/run.sh': { isFile: true, isExecutable: true } } });
+  assert.deepEqual(controller.snapshot().claudeChoice, { saved: null, atStart: null });
+
+  assert.deepEqual(await controller.chooseClaudeAt('/tmp/agent/run.sh'), { status: 'refused', reason: 'binnacle runs only a file named claude. The chosen file is named run.sh.' });
+  assert.deepEqual(await controller.chooseClaudeAt('/Users/owner/gone/claude'), { status: 'refused', reason: 'The chosen path is not a file.' });
+  assert.deepEqual(controller.snapshot().claudeChoice, { saved: null, atStart: null });
+
+  assert.deepEqual(await controller.chooseClaudeAt(chosen), { status: 'refused', reason: CLAUDE_CHOICE_UNSIGNED }, 'the store starts with a key that lasts one run');
+  appState.useConfirmationKey(new ConfirmationKey(Buffer.alloc(32, 7), null));
+  const beforeChoice = changeNotices.count;
+  assert.deepEqual(await controller.chooseClaudeAt('/tmp/agent/run.sh'), { status: 'refused', reason: 'binnacle runs only a file named claude. The chosen file is named run.sh.' });
+  assert.equal(changeNotices.count, beforeChoice, 'a refused choice changes nothing to redraw');
+  assert.deepEqual(await controller.chooseClaudeAt(chosen), { status: 'chosen', path: chosen });
+  assert.equal(changeNotices.count, beforeChoice + 1);
+  assert.ok(keel.logged.includes('claude_choice.choose') && !keel.logged.includes('claude_choice.cleared'));
+  assert.deepEqual(controller.snapshot().claudeChoice, { saved: chosen, atStart: null });
+  assert.equal(controller.snapshot().binaries.find((binary) => binary.name === 'claude')?.path, '/bin/claude', 'the running app keeps the claude it started with');
+
+  controller.clearClaudeChoice();
+  assert.equal(changeNotices.count, beforeChoice + 2);
+  assert.ok(keel.logged.includes('claude_choice.cleared'));
+  assert.deepEqual(controller.snapshot().claudeChoice, { saved: null, atStart: null });
+});
+
+test('the snapshot carries the claude that was chosen when binnacle started, beside the one in use', (t) => {
+  const chosenAtStart = '/Users/owner/.nvm/versions/node/v24.1.0/bin/claude';
+  const { controller } = controllerFor(t, {}, true, true, { chosenClaudeAtStart: chosenAtStart });
+  assert.deepEqual(controller.snapshot().claudeChoice, { saved: null, atStart: chosenAtStart });
+  assert.equal(controller.snapshot().binaries.find((binary) => binary.name === 'claude')?.path, '/bin/claude');
 });
 
 test('removing a clean worktree stops its sessions first and drops it from the list', async (t) => {

@@ -3,14 +3,15 @@ import type { BinaryView } from '../shared/ipc.ts';
 
 export type BinaryName = BinaryView['name'];
 
-export function binaryCandidates(home: string): Record<BinaryName, string[]> {
+export function binaryCandidates(home: string, chosenClaude: string | null = null): Record<BinaryName, string[]> {
+  const usualClaude = [
+    path.join(home, '.local/bin/claude'),
+    '/opt/homebrew/bin/claude',
+    '/usr/local/bin/claude',
+    path.join(home, '.claude/local/claude'),
+  ];
   return {
-    claude: [
-      path.join(home, '.local/bin/claude'),
-      '/opt/homebrew/bin/claude',
-      '/usr/local/bin/claude',
-      path.join(home, '.claude/local/claude'),
-    ],
+    claude: chosenClaude === null ? usualClaude : [chosenClaude, ...usualClaude.filter((usual) => usual !== chosenClaude)],
     keel: [path.join(home, '.claude/bin/keel'), '/opt/homebrew/bin/keel', '/usr/local/bin/keel'],
     node: ['/opt/homebrew/bin/node', '/usr/local/bin/node'],
   };
@@ -18,8 +19,8 @@ export function binaryCandidates(home: string): Record<BinaryName, string[]> {
 
 export type ExecutableCheck = (file: string) => Promise<boolean>;
 
-export async function resolveBinaries(home: string, isExecutable: ExecutableCheck): Promise<BinaryView[]> {
-  const candidates = binaryCandidates(home);
+export async function resolveBinaries(home: string, isExecutable: ExecutableCheck, chosenClaude: string | null = null): Promise<BinaryView[]> {
+  const candidates = binaryCandidates(home, chosenClaude);
   const names = Object.keys(candidates) as BinaryName[];
   return Promise.all(names.map((name) => resolveBinary(name, candidates[name], isExecutable)));
 }

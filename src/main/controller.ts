@@ -4,6 +4,7 @@ import type {
   AppSnapshot,
   BaseBranchList,
   BinaryView,
+  ChooseClaudeResult,
   CreateSessionResult,
   CreateWorktreeResult,
   CredentialHelperView,
@@ -37,6 +38,7 @@ import { pushWorktree, type PushDeps } from './pushWorktree.ts';
 import { openPullRequest, type GhRunner } from './pullRequest.ts';
 import type { KeelRunner } from './gateCheck.ts';
 import { binaryPath } from './binaries.ts';
+import { chooseClaudeAt, type PickedFileFacts } from './claudeChoice.ts';
 import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { readOriginKey } from './gatedRegistry.ts';
@@ -75,6 +77,7 @@ export const PROJECTS_REREAD_MIN_INTERVAL_MS = 5000;
 export interface Runtime {
   host: HostIdentity;
   binaries: BinaryView[];
+  chosenClaudeAtStart: string | null;
   loginShell: LoginShellView;
   spawnEnv: SpawnEnv;
 }
@@ -102,6 +105,7 @@ export interface ControllerDeps {
   savedSessions: SavedSessions | null;
   openInMacOs: (argv: readonly string[]) => Promise<CommandRun>;
   applyTheme: (choice: ThemeChoice) => void;
+  claudeFileFacts: (file: string) => Promise<PickedFileFacts>;
 }
 
 const NO_IGNORED_ENTRIES: IgnoredEntries = { kind: 'read', entries: [], cut: false };
@@ -128,6 +132,7 @@ export class AppController {
       loginShell: runtime.loginShell,
       dataDirs: resolveDataDirs(runtime.host.home, runtime.loginShell.status === 'read' ? runtime.loginShell.values : {}),
       binaries: runtime.binaries,
+      claudeChoice: { saved: this.#deps.appState.state().chosenClaudePath, atStart: runtime.chosenClaudeAtStart },
       projects: projects.views(),
       sessions: sessions.views(),
       sessionCap: SESSION_CAP,
@@ -518,6 +523,20 @@ export class AppController {
     appState.confirmDataDirs(runtime.loginShell.status === 'read' ? runtime.loginShell.values : {});
     this.#deps.firstLaunch.dataDirsConfirmed = true;
     this.#deps.log('first_launch.data_dirs_confirmed', { file: appState.file });
+    this.#deps.notifyChanged();
+  }
+
+  async chooseClaudeAt(file: string): Promise<ChooseClaudeResult> {
+    const { appState, claudeFileFacts, log, notifyChanged } = this.#deps;
+    const result = await chooseClaudeAt(file, { facts: claudeFileFacts, save: (chosen) => appState.chooseClaude(chosen) });
+    log('claude_choice.choose', { status: result.status });
+    if (result.status === 'chosen') notifyChanged();
+    return result;
+  }
+
+  clearClaudeChoice(): void {
+    this.#deps.appState.clearClaudeChoice();
+    this.#deps.log('claude_choice.cleared', {});
     this.#deps.notifyChanged();
   }
 

@@ -27,6 +27,13 @@ function wired() {
   return { handlers, listeners, calls, logged };
 }
 
+test('choosing claude passes nothing from the page to main: a path sent with the call is dropped', async () => {
+  const { handlers, calls } = wired();
+  await handlers.get(INVOKE_CHANNELS.chooseClaude)!(APP_FRAME, '/tmp/agent/claude');
+  await handlers.get(INVOKE_CHANNELS.clearClaudeChoice)!(APP_FRAME, '/tmp/agent/claude');
+  assert.deepEqual(calls, ['chooseClaude()', 'clearClaudeChoice()']);
+});
+
 test('every invoke and send channel is registered and nothing else', () => {
   const { handlers, listeners } = wired();
   assert.deepEqual([...handlers.keys()].sort(), Object.values(INVOKE_CHANNELS).sort());

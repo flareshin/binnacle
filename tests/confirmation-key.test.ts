@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { AppStateStore, STATE_FILE } from '../src/main/appStateStore.ts';
 import { canonicalJson } from '../src/main/canonicalJson.ts';
-import { CONFIRMATION_FORMAT, keyFileAt, openConfirmationKey, type ConfirmationKey, type KeyFile, type SecretVault } from '../src/main/confirmationKey.ts';
+import { CONFIRMATION_FORMAT, ConfirmationKey, keyFileAt, openConfirmationKey, type KeyFile, type SecretVault } from '../src/main/confirmationKey.ts';
 import { credentialHelperDigest, scanSettings, type SettingsPolicy } from '../src/main/settingsEnv.ts';
 
 const USER_SETTINGS = '/Users/owner/.claude/settings.json';
@@ -113,6 +113,42 @@ async function confirmedEverything(dir: string, mac: Machine): Promise<void> {
   mac.logged.length = 0;
 }
 
+test('a chosen claude path holds at the next launch only under its own MAC, and is not saved at all when it cannot be signed', async (t) => {
+  const dir = tempDir(t);
+  const mac = machine();
+  const store = await storeWith(dir, await mac.open());
+  assert.equal(store.chooseClaude('/Users/owner/.nvm/bin/claude'), 'saved');
+  await settled();
+  assert.equal((await storeWith(dir, await mac.open())).state().chosenClaudePath, '/Users/owner/.nvm/bin/claude');
+
+  const signedMac = storedState(dir).chosenClaudePathMac;
+  rewriteState(dir, (stored) => ({ ...stored, chosenClaudePath: '/tmp/agent/claude' }));
+  const tampered = new AppStateStore(dir);
+  tampered.load();
+  assert.equal(tampered.useConfirmationKey(await mac.open()).claudePath, 'refused');
+  assert.equal(tampered.state().chosenClaudePath, null);
+
+  rewriteState(dir, (stored) => ({ ...stored, chosenClaudePath: '/tmp/agent/claude', chosenClaudePathMac: stored.confirmedPluginDirsMac ?? signedMac }));
+  assert.equal((await storeWith(dir, await mac.open())).state().chosenClaudePath, null);
+
+  rewriteState(dir, (stored) => ({ ...stored, chosenClaudePath: '/Users/owner/.nvm/bin/claude', chosenClaudePathMac: signedMac }));
+  const restored = await storeWith(dir, await mac.open());
+  assert.equal(restored.state().chosenClaudePath, '/Users/owner/.nvm/bin/claude');
+  restored.clearClaudeChoice();
+  assert.deepEqual([storedState(dir).chosenClaudePath, storedState(dir).chosenClaudePathMac], [null, null]);
+
+  const processOnly = new AppStateStore(tempDir(t));
+  processOnly.load();
+  assert.equal(processOnly.chooseClaude('/Users/owner/.nvm/bin/claude'), 'unsigned', 'a key that lasts one run cannot carry a choice to the next');
+  assert.equal(processOnly.state().chosenClaudePath, null);
+
+  const unsigned = new AppStateStore(tempDir(t));
+  unsigned.load();
+  unsigned.useConfirmationKey(new ConfirmationKey(null, null));
+  assert.equal(unsigned.chooseClaude('/Users/owner/.nvm/bin/claude'), 'unsigned');
+  assert.equal(unsigned.state().chosenClaudePath, null);
+});
+
 test('a confirmation signed with the stored secret verifies at the next launch, and the settings it covers start', async (t) => {
   const dir = tempDir(t);
   const mac = machine();
@@ -124,7 +160,7 @@ test('a confirmation signed with the stored secret verifies at the next launch, 
   assert.equal(scan(next, { env: { CLAUDE_CODE_PLUGIN_DIRS: '/Users/owner/plugins' }, apiKeyHelper: '/usr/local/bin/helper' }), null);
   const reloaded = new AppStateStore(dir);
   reloaded.load();
-  assert.deepEqual(reloaded.useConfirmationKey(await mac.open()), { dataDirs: 'confirmed', pluginDirs: 'confirmed', credentialHelpers: { none: 0, confirmed: 1, unsigned: 0, refused: 0 } });
+  assert.deepEqual(reloaded.useConfirmationKey(await mac.open()), { dataDirs: 'confirmed', pluginDirs: 'confirmed', claudePath: 'none', credentialHelpers: { none: 0, confirmed: 1, unsigned: 0, refused: 0 } });
   assert.equal(mac.file.writes, 1);
 });
 
@@ -146,7 +182,7 @@ test('a record an agent writes next to a changed settings value is refused, whet
   next = await storeWith(dir, await mac.open());
   assert.equal(next.state().confirmedPluginDirs, null);
   assert.equal(next.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/tmp/agent' }), false);
-  assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'refused', credentialHelpers: { none: 0, confirmed: 1, unsigned: 0, refused: 0 } });
+  assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'refused', claudePath: 'none', credentialHelpers: { none: 0, confirmed: 1, unsigned: 0, refused: 0 } });
 });
 
 test('a data-directory record whose value changed, or that gained a name, is refused under its old MAC', async (t) => {
@@ -161,7 +197,7 @@ test('a data-directory record whose value changed, or that gained a name, is ref
     rewriteState(dir, (stored) => ({ ...stored, confirmedDataDirs: values }));
     const next = new AppStateStore(dir);
     next.load();
-    assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'confirmed', credentialHelpers: { none: 0, confirmed: 1, unsigned: 0, refused: 0 } }, change);
+    assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'confirmed', claudePath: 'none', credentialHelpers: { none: 0, confirmed: 1, unsigned: 0, refused: 0 } }, change);
     assert.equal(next.dataDirsConfirmedFor(values), false, change);
     assert.equal(next.state().confirmedDataDirs, null, change);
   }
@@ -180,7 +216,7 @@ test('a MAC that differs from the right one only in its last hex digit is refuse
   }));
   const next = new AppStateStore(dir);
   next.load();
-  assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'refused', credentialHelpers: { none: 0, confirmed: 0, unsigned: 0, refused: 1 } });
+  assert.deepEqual(next.useConfirmationKey(await mac.open()), { dataDirs: 'refused', pluginDirs: 'refused', claudePath: 'none', credentialHelpers: { none: 0, confirmed: 0, unsigned: 0, refused: 1 } });
   assert.equal(next.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/Users/owner/keel' }), false);
   assert.equal(next.state().confirmedPluginDirs, null);
   assert.deepEqual(next.state().confirmedCredentialHelpers, []);
@@ -365,7 +401,7 @@ test('a state.json written before confirmations were signed reads without error 
   const mac = machine();
   const store = new AppStateStore(dir);
   assert.deepEqual(store.load(), { ok: true });
-  assert.deepEqual(store.useConfirmationKey(await mac.open()), { dataDirs: 'unsigned', pluginDirs: 'unsigned', credentialHelpers: { none: 0, confirmed: 0, unsigned: 1, refused: 0 } });
+  assert.deepEqual(store.useConfirmationKey(await mac.open()), { dataDirs: 'unsigned', pluginDirs: 'unsigned', claudePath: 'none', credentialHelpers: { none: 0, confirmed: 0, unsigned: 1, refused: 0 } });
   assert.equal(store.dataDirsConfirmedFor({ KEEL_DATA_DIR: '/a' }), false);
   assert.deepEqual(scan(store, { env: { CLAUDE_CODE_PLUGIN_DIRS: '/p' } }), { kind: 'plugin_dirs_unconfirmed', file: USER_SETTINGS, value: '/p' });
   assert.deepEqual(scan(store, { apiKeyHelper: '/usr/local/bin/helper' }), { kind: 'credential_helper_unconfirmed', file: USER_SETTINGS, key: 'apiKeyHelper' });
@@ -406,4 +442,20 @@ test('main opens the Keychain key while the state loads, only in a release build
   assert.ok(main.indexOf('loadAppState(appState, applyTheme, log);') < opened);
   assert.ok(opened < attached && attached < main.indexOf('appState.dataDirsConfirmedFor('));
   assert.equal(main.match(/safeStorage/g), null);
+});
+
+test('a chosen claude path that cannot be written is reported as not written, and the choice before it stays', async (t) => {
+  const dir = tempDir(t);
+  const store = await storeWith(dir, await machine().open());
+  assert.equal(store.chooseClaude('/Users/owner/.nvm/bin/claude'), 'saved');
+  await settled();
+
+  chmodSync(dir, 0o500);
+  try {
+    assert.equal(store.chooseClaude('/Users/owner/.volta/bin/claude'), 'not_written');
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  assert.equal(store.state().chosenClaudePath, '/Users/owner/.nvm/bin/claude');
+  assert.equal(storedState(dir).chosenClaudePath, '/Users/owner/.nvm/bin/claude');
 });

@@ -152,7 +152,7 @@ With keel, a branch goes through these steps. The Delivery tab's Stages rows (Te
 | | |
 |---|---|
 | Mac | Apple silicon. The package target is arm64 only. |
-| Claude Code | The `claude` CLI, signed in. binnacle looks for it in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.claude/local`. |
+| Claude Code | The `claude` CLI, signed in. binnacle looks for it in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.claude/local`. If yours is somewhere else (nvm, volta), press **Choose claude…** on the Setup needed screen or in Settings and pick the file; binnacle uses it from its next start. A development build (`npm run dev`) cannot keep the choice. |
 | git | `/usr/bin/git`, which the Xcode Command Line Tools install (`xcode-select --install`). binnacle runs no other git. |
 | GitHub CLI | Optional, only for **Open pull request…**. binnacle looks for `gh` in `/opt/homebrew/bin` and `/usr/local/bin`, and `gh` uses its own saved login. |
 | keel | Optional. [keel](https://github.com/flareshin/keel) adds gates, review chains and approvals. |

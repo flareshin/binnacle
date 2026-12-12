@@ -29,6 +29,8 @@ export const INVOKE_CHANNELS = {
   worktreeTitles: 'worktree:titles',
   openWorktree: 'worktree:open-in',
   confirmDataDirs: 'first-launch:confirm',
+  chooseClaude: 'claude:choose',
+  clearClaudeChoice: 'claude:clear-choice',
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
   setPaneWidth: 'ui:pane-width',
@@ -234,6 +236,13 @@ export interface CredentialHelperView {
   pending: { file: string; key: string; digestPrefix: string } | null;
 }
 
+export interface ClaudeChoiceView {
+  saved: string | null;
+  atStart: string | null;
+}
+
+export type ChooseClaudeResult = { status: 'chosen'; path: string } | { status: 'cancelled' } | { status: 'refused'; reason: string };
+
 export interface AppSnapshot {
   isPackaged: boolean;
   firstLaunch: FirstLaunchView;
@@ -242,6 +251,7 @@ export interface AppSnapshot {
   loginShell: LoginShellState;
   dataDirs: DataDirUse[];
   binaries: BinaryView[];
+  claudeChoice: ClaudeChoiceView;
   projects: ProjectView[];
   sessions: SessionView[];
   sessionCap: number;
@@ -346,6 +356,8 @@ export interface BinnacleApi {
   worktreeTitles(): Promise<WorktreeTitles>;
   openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult>;
   confirmDataDirs(): Promise<void>;
+  chooseClaude(): Promise<ChooseClaudeResult>;
+  clearClaudeChoice(): Promise<void>;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;

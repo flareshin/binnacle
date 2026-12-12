@@ -1,3 +1,4 @@
+import type { ClaudeChoiceSave } from './claudeChoice.ts';
 import path from 'node:path';
 import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type RestorableSessionKind } from '../shared/ipc.ts';
 import { storedDrawerHeight } from '../shared/drawerHeight.ts';
@@ -59,6 +60,7 @@ export interface AppState {
   confirmedDataDirs: DataDirValues | null;
   lastSeenDataDirs: DataDirValues | null;
   confirmedPluginDirs: string | null;
+  chosenClaudePath: string | null;
   confirmedCredentialHelpers: PinnedCredentialHelper[];
   spawned: SpawnRecord[];
   worktreeBases: Record<string, string>;
@@ -72,7 +74,7 @@ export interface AppState {
   archivedWorktrees: string[];
 }
 
-type ConfirmedField = 'confirmedDataDirs' | 'confirmedPluginDirs' | 'confirmedCredentialHelpers';
+type ConfirmedField = 'confirmedDataDirs' | 'confirmedPluginDirs' | 'chosenClaudePath' | 'confirmedCredentialHelpers';
 type UnconfirmedState = Omit<AppState, ConfirmedField>;
 
 interface Confirmation<T> {
@@ -84,6 +86,7 @@ interface Confirmation<T> {
 interface Confirmations {
   dataDirs: Confirmation<DataDirValues> | null;
   pluginDirs: Confirmation<string> | null;
+  claudePath: Confirmation<string> | null;
   credentialHelpers: Confirmation<PinnedCredentialHelper>[];
 }
 
@@ -92,6 +95,7 @@ export type ConfirmationStatus = 'none' | 'confirmed' | 'unsigned' | 'refused';
 export interface ConfirmationCheck {
   dataDirs: ConfirmationStatus;
   pluginDirs: ConfirmationStatus;
+  claudePath: ConfirmationStatus;
   credentialHelpers: Record<ConfirmationStatus, number>;
 }
 
@@ -146,18 +150,19 @@ export class AppStateStore {
 
   useConfirmationKey(key: ConfirmationKey): ConfirmationCheck {
     this.#key = key;
-    const { dataDirs, pluginDirs, credentialHelpers } = this.#confirmations;
+    const { dataDirs, pluginDirs, claudePath, credentialHelpers } = this.#confirmations;
     const counts: Record<ConfirmationStatus, number> = { none: 0, confirmed: 0, unsigned: 0, refused: 0 };
     for (const helper of credentialHelpers) counts[this.#status('credential_helper', helper, helperRecord)]++;
-    return { dataDirs: this.#status('data_dirs', dataDirs, dataDirsRecord), pluginDirs: this.#status('plugin_dirs', pluginDirs, pluginDirsRecord), credentialHelpers: counts };
+    return { dataDirs: this.#status('data_dirs', dataDirs, dataDirsRecord), pluginDirs: this.#status('plugin_dirs', pluginDirs, pluginDirsRecord), claudePath: this.#status('claude_path', claudePath, claudePathRecord), credentialHelpers: counts };
   }
 
   state(): AppState {
-    const { dataDirs, pluginDirs, credentialHelpers } = this.#confirmations;
+    const { dataDirs, pluginDirs, claudePath, credentialHelpers } = this.#confirmations;
     return structuredClone({
       ...this.#state,
       confirmedDataDirs: this.#holds('data_dirs', dataDirs, dataDirsRecord) ? dataDirs!.record : null,
       confirmedPluginDirs: this.#holds('plugin_dirs', pluginDirs, pluginDirsRecord) ? pluginDirs!.record : null,
+      chosenClaudePath: this.#holds('claude_path', claudePath, claudePathRecord) ? claudePath!.record : null,
       confirmedCredentialHelpers: credentialHelpers.filter((helper) => this.#holds('credential_helper', helper, helperRecord)).map((helper) => helper.record),
     });
   }
@@ -183,6 +188,26 @@ export class AppStateStore {
 
   confirmPluginDirs(value: string): void {
     this.#confirmations.pluginDirs = this.#confirmedNow('plugin_dirs', value, pluginDirsRecord);
+    this.#save();
+  }
+
+  chooseClaude(file: string): ClaudeChoiceSave {
+    if (!this.#key.keptAcrossRuns) return 'unsigned';
+    const chosen = this.#confirmedNow('claude_path', file, claudePathRecord);
+    if (chosen.mac === null) return 'unsigned';
+    const before = this.#confirmations.claudePath;
+    this.#confirmations.claudePath = chosen;
+    try {
+      this.#save();
+    } catch {
+      this.#confirmations.claudePath = before;
+      return 'not_written';
+    }
+    return 'saved';
+  }
+
+  clearClaudeChoice(): void {
+    this.#confirmations.claudePath = null;
     this.#save();
   }
 
@@ -313,7 +338,7 @@ export class AppStateStore {
   #save(): void {
     if (this.#pendingSave !== null) this.#delayed.timer.clear(this.#pendingSave);
     this.#pendingSave = null;
-    const { dataDirs, pluginDirs, credentialHelpers } = this.#confirmations;
+    const { dataDirs, pluginDirs, claudePath, credentialHelpers } = this.#confirmations;
     writeJsonFileAtomic(this.#file, {
       version: FORMAT_VERSION,
       ...this.#state,
@@ -321,13 +346,15 @@ export class AppStateStore {
       confirmedDataDirsMac: dataDirs?.mac ?? null,
       confirmedPluginDirs: pluginDirs?.record ?? null,
       confirmedPluginDirsMac: pluginDirs?.mac ?? null,
+      chosenClaudePath: claudePath?.record ?? null,
+      chosenClaudePathMac: claudePath?.mac ?? null,
       confirmedCredentialHelpers: credentialHelpers.map((helper) => ({ ...helper.record, mac: helper.mac })),
     });
   }
 }
 
 function noConfirmations(): Confirmations {
-  return { dataDirs: null, pluginDirs: null, credentialHelpers: [] };
+  return { dataDirs: null, pluginDirs: null, claudePath: null, credentialHelpers: [] };
 }
 
 function dataDirsRecord(values: DataDirValues): Record<string, string | null> {
@@ -336,6 +363,10 @@ function dataDirsRecord(values: DataDirValues): Record<string, string | null> {
 
 function pluginDirsRecord(value: string): { value: string } {
   return { value };
+}
+
+function claudePathRecord(file: string): { path: string } {
+  return { path: file };
 }
 
 function helperRecord(pinned: PinnedCredentialHelper): PinnedCredentialHelper {
@@ -374,6 +405,7 @@ function parseConfirmations(raw: Record<string, unknown>): Confirmations {
   return {
     dataDirs: loadedConfirmation(parseDataDirs(raw.confirmedDataDirs), raw.confirmedDataDirsMac),
     pluginDirs: loadedConfirmation(typeof raw.confirmedPluginDirs === 'string' ? raw.confirmedPluginDirs : null, raw.confirmedPluginDirsMac),
+    claudePath: loadedConfirmation(typeof raw.chosenClaudePath === 'string' ? raw.chosenClaudePath : null, raw.chosenClaudePathMac),
     credentialHelpers: helpers.map((helper) => loadedConfirmation(helperRecord(helper), (helper as PinnedCredentialHelper & { mac?: unknown }).mac)!),
   };
 }

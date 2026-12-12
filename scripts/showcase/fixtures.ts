@@ -139,6 +139,7 @@ export const SNAPSHOT: AppSnapshot = {
     { name: 'KEEL_OVERLAY_DIR', used: `${HOME}/git/keel-overlay`, dropped: null },
     { name: 'CLAUDE_CONFIG_DIR', used: null, dropped: null },
   ],
+  claudeChoice: { saved: null, atStart: null },
   binaries: [
     { name: 'claude', path: `${HOME}/.local/bin/claude`, searched: [] },
     { name: 'keel', path: `${HOME}/.claude/bin/keel`, searched: [] },

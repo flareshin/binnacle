@@ -27,7 +27,7 @@ function updateView(state: UpdateState = IDLE, installFailure: string | null = n
 function renderSheet(preferences: Preferences, update: UpdateView | null = updateView(), runningSessions = 0, installFailure: string | null = null): string {
   const noop = () => {};
   return renderToStaticMarkup(
-    createElement(PreferencesSheet, { preferences, binaries: BINARIES, onChange: noop, onDismiss: noop, update, runningSessions, installFailure, onCheckNow: noop, onRestartToUpdate: noop, onDismissInstallFailure: noop }),
+    createElement(PreferencesSheet, { preferences, binaries: BINARIES, claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' as const }), onClearClaudeChoice: () => {}, onChange: noop, onDismiss: noop, update, runningSessions, installFailure, onCheckNow: noop, onRestartToUpdate: noop, onDismissInstallFailure: noop }),
   );
 }
 
@@ -45,7 +45,8 @@ test('the sheet shows the stored theme, font, size and scrollback as the current
 
 test('the fixed values are shown as text with no control: binary paths and the chat permission mode', () => {
   const html = renderSheet(DEFAULT_PREFERENCES);
-  assert.match(html, /claude<\/span><span class="kv-v">\/Users\/owner\/\.local\/bin\/claude</);
+  assert.match(html, /in use<\/span><span class="kv-v">\/Users\/owner\/\.local\/bin\/claude</);
+  assert.doesNotMatch(html, /◇<\/span> claude</);
   assert.match(html, /keel<\/span><span class="kv-v">not found</);
   assert.match(html, /chat permission mode<\/span><span class="kv-v">default</);
   assert.equal([...html.matchAll(/<input/g)].length, 4);
@@ -98,7 +99,7 @@ function checkboxLabelled(elements: Array<ReactElement<ElementProps>>, text: str
 }
 
 function sheetElements(preferences: Preferences, onChange: (patch: PreferencesPatch) => void): Array<ReactElement<ElementProps>> {
-  return elementsIn(PreferencesSheet({ preferences, binaries: BINARIES, onChange, onDismiss: () => {}, update: updateView(), runningSessions: 0, onCheckNow: () => {}, onRestartToUpdate: () => {} }));
+  return elementsIn(PreferencesSheet({ preferences, binaries: BINARIES, claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' as const }), onClearClaudeChoice: () => {}, onChange, onDismiss: () => {}, update: updateView(), runningSessions: 0, onCheckNow: () => {}, onRestartToUpdate: () => {} }));
 }
 
 test('picking a theme, a font size or a scrollback sends that one field, in the order of the selects', () => {
@@ -154,7 +155,7 @@ test('the app opens the sheet on the open-preferences command and sends each cha
   assert.match(app, /const showPreferencesSheet = preferencesSheetOpen\(\{\n    requested: preferencesRequested,/);
   assert.match(
     app,
-    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          installFailure=\{installFailure\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n          onDismissInstallFailure=\{dismissInstallFailure\}\n        \/>/,
+    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          claudeChoice=\{snapshot\?\.claudeChoice \?\? NO_CLAUDE_CHOICE\}\n          onChooseClaude=\{\(\) => api\.chooseClaude\(\)\}\n          onClearClaudeChoice=\{\(\) => void api\.clearClaudeChoice\(\)\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          installFailure=\{installFailure\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n          onDismissInstallFailure=\{dismissInstallFailure\}\n        \/>/,
   );
 });
 
@@ -198,7 +199,7 @@ test('the checkbox sends only the automatic-check preference, and the buttons as
   const elements = elementsIn(
     PreferencesSheet({
       preferences: DEFAULT_PREFERENCES,
-      binaries: BINARIES,
+      binaries: BINARIES, claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' as const }), onClearClaudeChoice: () => {},
       onChange: (patch: PreferencesPatch) => sent.push(patch),
       onDismiss: () => {},
       update: updateView({ phase: 'ready', version: '0.2.0', notes: '' }),
@@ -228,7 +229,7 @@ test('an install that failed last time is shown under the status with Dismiss, w
   const elements = elementsIn(
     PreferencesSheet({
       preferences: DEFAULT_PREFERENCES,
-      binaries: BINARIES,
+      binaries: BINARIES, claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' as const }), onClearClaudeChoice: () => {},
       onChange: () => {},
       onDismiss: () => {},
       update: updateView(IDLE, 'still_running'),

@@ -170,7 +170,7 @@ Rows use words for state, never `✓` or green, as on the Gate tab.
 ## Flows
 
 - **First launch.**
-  1. binnacle looks for `keel` and `claude`. If one is missing, a setup screen names it and the path searched, and links to its install page (through the external link confirm).
+  1. binnacle looks for `keel` and `claude`. If `claude` is missing, a setup screen names it and the paths searched, and offers `Choose claude…` for an install somewhere else (a macOS file dialog; only a runnable file named `claude` is taken, and it is used from the next start).
   2. It shows the three data directories from the login shell, with a neutral mark, and asks the owner to confirm them once.
   3. Then the empty state "Add a project".
 - **Add a project.** A macOS folder picker. A repository's own `.git` folder, or a folder inside it such as `.git/refs`, adds that repository. A bare repository says "This is a bare repository. binnacle needs a folder with checked-out files: add one of its worktree folders, or make one with git worktree add." Errors name the folder: "Not a git repository: <folder>", "Already added: <project root>. It is selected now." (the project already in the list is selected; the last sentence is left out when that project has no worktree to select, and the line goes away when another worktree is selected or a project is removed), "Git failed: <project root>".

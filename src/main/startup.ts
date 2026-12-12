@@ -39,6 +39,8 @@ export interface StartedApp {
     | 'removalPlan'
     | 'removeWorktree'
     | 'confirmDataDirs'
+    | 'chooseClaudeAt'
+    | 'clearClaudeChoice'
     | 'confirmPluginDirs'
     | 'confirmCredentialHelper'
     | 'setPaneWidth'
@@ -67,6 +69,7 @@ export interface WindowServices {
   isPackaged: boolean;
   metrics(roots: SessionRoot[]): Promise<AppMetrics>;
   pickFolder(): Promise<string | null>;
+  pickClaudeFile(): Promise<string | null>;
   quit(): void;
   reloadWindow(): void;
   openApproval(gate: StartedApp['gate'], chainId: string): Promise<OpenApprovalResult>;
@@ -121,6 +124,12 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     removeWorktree: async (worktreeId, ignoredToken) => (await ready()).controller.removeWorktree(worktreeId, ignoredToken),
     worktreeTitles: async () => (await started?.titles.read()) ?? {},
     confirmDataDirs: () => started?.controller.confirmDataDirs(),
+    chooseClaude: async () => {
+      const { controller } = await ready();
+      const file = await window.pickClaudeFile();
+      return file === null ? { status: 'cancelled' } : controller.chooseClaudeAt(file);
+    },
+    clearClaudeChoice: () => started?.controller.clearClaudeChoice(),
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,
@@ -187,6 +196,7 @@ function startingSnapshot(isPackaged: boolean): AppSnapshot {
     loginShell: { status: 'reading' },
     dataDirs: [],
     binaries: [],
+    claudeChoice: { saved: null, atStart: null },
     projects: [],
     sessions: [],
     sessionCap: SESSION_CAP,

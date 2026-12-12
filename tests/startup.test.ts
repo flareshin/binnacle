@@ -22,6 +22,10 @@ function fakeStarted(calls: string[]): StartedApp {
     controller: {
       snapshot: () => READY_SNAPSHOT,
       addProjectFrom: async () => ({ ok: false, error: 'Git failed' }),
+      chooseClaudeAt: async (file: string) => {
+        calls.push(`chooseClaudeAt ${file}`);
+        return { status: 'chosen' as const, path: file };
+      },
       createSession: async (worktreeId: string) => {
         calls.push(`createSession ${worktreeId}`);
         return { ok: false, error: 'stub' };
@@ -54,11 +58,22 @@ function shell() {
     isPackaged: true,
     metrics: async () => ({ totalMb: 1, budgetMb: 1536, level: 'normal' as const, app: [], agents: { kind: 'read' as const, mb: 0, processes: [] } }),
     pickFolder: async () => null,
+    pickClaudeFile: async () => null,
     quit: () => undefined,
     reloadWindow: () => undefined,
     openApproval: async () => ({ ok: true as const }),
   };
 }
+
+test('choosing claude hands main the file macOS returned, and a cancelled dialog reaches no controller', async () => {
+  const calls: string[] = [];
+  const cancelled = servicesWhileStarting(Promise.resolve(fakeStarted(calls)), shell());
+  assert.deepEqual(await cancelled.chooseClaude(), { status: 'cancelled' });
+  assert.deepEqual(calls, []);
+  const picked = servicesWhileStarting(Promise.resolve(fakeStarted(calls)), { ...shell(), pickClaudeFile: async () => '/Users/owner/.nvm/bin/claude' });
+  assert.deepEqual(await picked.chooseClaude(), { status: 'chosen', path: '/Users/owner/.nvm/bin/claude' });
+  assert.deepEqual(calls, ['chooseClaudeAt /Users/owner/.nvm/bin/claude']);
+});
 
 test('before the runtime is ready the window gets a reading-login-shell snapshot, and session start waits for it', async () => {
   const starting = deferred<StartedApp>();
