@@ -129,7 +129,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
       const file = await window.pickClaudeFile();
       return file === null ? { status: 'cancelled' } : controller.chooseClaudeAt(file);
     },
-    clearClaudeChoice: () => started?.controller.clearClaudeChoice(),
+    clearClaudeChoice: () => started?.controller.clearClaudeChoice() ?? { status: 'cleared' },
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,

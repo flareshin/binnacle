@@ -238,7 +238,7 @@ test('main refuses to create a session until the data directories are confirmed'
 
 test('choosing claude saves only a file main accepts, shows it as waiting for a restart, and clearing drops it', async (t) => {
   const chosen = '/Users/owner/.nvm/bin/claude';
-  const { controller, appState, changeNotices, keel } = controllerFor(t, {}, true, true, { claudeFiles: { [chosen]: { isFile: true, isExecutable: true }, '/tmp/agent/run.sh': { isFile: true, isExecutable: true } } });
+  const { controller, appState, changeNotices, keel, dataDir } = controllerFor(t, {}, true, true, { claudeFiles: { [chosen]: { isFile: true, isExecutable: true }, '/tmp/agent/run.sh': { isFile: true, isExecutable: true } } });
   assert.deepEqual(controller.snapshot().claudeChoice, { saved: null, atStart: null });
 
   assert.deepEqual(await controller.chooseClaudeAt('/tmp/agent/run.sh'), { status: 'refused', reason: 'binnacle runs only a file named claude. The chosen file is named run.sh.' });
@@ -256,7 +256,16 @@ test('choosing claude saves only a file main accepts, shows it as waiting for a 
   assert.deepEqual(controller.snapshot().claudeChoice, { saved: chosen, atStart: null });
   assert.equal(controller.snapshot().binaries.find((binary) => binary.name === 'claude')?.path, '/bin/claude', 'the running app keeps the claude it started with');
 
-  controller.clearClaudeChoice();
+  chmodSync(dataDir, 0o500);
+  try {
+    assert.deepEqual(controller.clearClaudeChoice(), { status: 'refused', reason: 'binnacle could not write its state file, so the chosen claude stays. Nothing was changed.' });
+  } finally {
+    chmodSync(dataDir, 0o700);
+  }
+  assert.equal(changeNotices.count, beforeChoice + 1);
+  assert.deepEqual(controller.snapshot().claudeChoice, { saved: chosen, atStart: null });
+
+  assert.deepEqual(controller.clearClaudeChoice(), { status: 'cleared' });
   assert.equal(changeNotices.count, beforeChoice + 2);
   assert.ok(keel.logged.includes('claude_choice.cleared'));
   assert.deepEqual(controller.snapshot().claudeChoice, { saved: null, atStart: null });

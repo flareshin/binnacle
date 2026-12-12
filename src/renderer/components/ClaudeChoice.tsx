@@ -1,16 +1,16 @@
 import { useRef, useState } from 'react';
-import type { ChooseClaudeResult, ClaudeChoiceView } from '../../shared/ipc.ts';
+import type { ChooseClaudeResult, ClaudeChoiceView, ClearClaudeChoiceResult } from '../../shared/ipc.ts';
 import { CHOOSE_CLAUDE_LABEL, CLAUDE_CHOICE_HINT, CLEAR_CLAUDE_CHOICE_LABEL, chooseClaudeRefusal, claudeChoiceNote } from '../state/claudeChoiceText.ts';
 
 interface ClaudeChoiceProps {
   choice: ClaudeChoiceView;
   claudeInUse: string | null;
   onChoose: () => Promise<ChooseClaudeResult>;
-  onClear: () => void;
+  onClear: () => Promise<ClearClaudeChoiceResult>;
 }
 
 export function ClaudeChoice({ choice, claudeInUse, onChoose, onClear }: ClaudeChoiceProps) {
-  const [result, setResult] = useState<ChooseClaudeResult | null>(null);
+  const [result, setResult] = useState<ChooseClaudeResult | ClearClaudeChoiceResult | null>(null);
   const chooseButton = useRef<HTMLButtonElement>(null);
   const refusal = chooseClaudeRefusal(result);
   const note = claudeChoiceNote(choice, claudeInUse);
@@ -28,8 +28,10 @@ export function ClaudeChoice({ choice, claudeInUse, onChoose, onClear }: ClaudeC
             className="btn-ui"
             onClick={() => {
               setResult(null);
-              chooseButton.current?.focus();
-              onClear();
+              void onClear().then((cleared) => {
+                if (cleared.status === 'refused') setResult(cleared);
+                else chooseButton.current?.focus();
+              });
             }}
           >
             {CLEAR_CLAUDE_CHOICE_LABEL}

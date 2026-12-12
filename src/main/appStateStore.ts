@@ -206,9 +206,16 @@ export class AppStateStore {
     return 'saved';
   }
 
-  clearClaudeChoice(): void {
+  clearClaudeChoice(): boolean {
+    const before = this.#confirmations.claudePath;
     this.#confirmations.claudePath = null;
-    this.#save();
+    try {
+      this.#save();
+    } catch {
+      this.#confirmations.claudePath = before;
+      return false;
+    }
+    return true;
   }
 
   pinCredentialHelper(pinned: PinnedCredentialHelper): void {

@@ -444,7 +444,7 @@ test('main opens the Keychain key while the state loads, only in a release build
   assert.equal(main.match(/safeStorage/g), null);
 });
 
-test('a chosen claude path that cannot be written is reported as not written, and the choice before it stays', async (t) => {
+test('a chosen claude path, or a clear, that cannot be written is reported as not written, and the choice before it stays', async (t) => {
   const dir = tempDir(t);
   const store = await storeWith(dir, await machine().open());
   assert.equal(store.chooseClaude('/Users/owner/.nvm/bin/claude'), 'saved');
@@ -458,4 +458,14 @@ test('a chosen claude path that cannot be written is reported as not written, an
   }
   assert.equal(store.state().chosenClaudePath, '/Users/owner/.nvm/bin/claude');
   assert.equal(storedState(dir).chosenClaudePath, '/Users/owner/.nvm/bin/claude');
+
+  chmodSync(dir, 0o500);
+  try {
+    assert.equal(store.clearClaudeChoice(), false);
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  assert.equal(store.state().chosenClaudePath, '/Users/owner/.nvm/bin/claude', 'a clear that was not written leaves the choice in place');
+  assert.equal(store.clearClaudeChoice(), true);
+  assert.equal(store.state().chosenClaudePath, null);
 });

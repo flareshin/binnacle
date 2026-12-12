@@ -592,7 +592,7 @@ test('the setup screen says binnacle looks only at start and offers Quit', async
   assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Choose claude…', 'Quit binnacle']);
   assert.match(html, /If claude is installed somewhere else, choose the file\./);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /<SetupScreen missing=\{missing\} claudeChoice=\{snapshot!\.claudeChoice\} onChooseClaude=\{\(\) => api\.chooseClaude\(\)\} onClearClaudeChoice=\{\(\) => void api\.clearClaudeChoice\(\)\} onQuit=\{\(\) => api\.quit\(\)\} \/>/);
+  assert.match(app, /<SetupScreen missing=\{missing\} claudeChoice=\{snapshot!\.claudeChoice\} onChooseClaude=\{\(\) => api\.chooseClaude\(\)\} onClearClaudeChoice=\{\(\) => api\.clearClaudeChoice\(\)\} onQuit=\{\(\) => api\.quit\(\)\} \/>/);
 });
 
 test('the palette opens the new worktree sheet for the named project', () => {

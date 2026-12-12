@@ -242,6 +242,7 @@ export interface ClaudeChoiceView {
 }
 
 export type ChooseClaudeResult = { status: 'chosen'; path: string } | { status: 'cancelled' } | { status: 'refused'; reason: string };
+export type ClearClaudeChoiceResult = { status: 'cleared' } | { status: 'refused'; reason: string };
 
 export interface AppSnapshot {
   isPackaged: boolean;
@@ -357,7 +358,7 @@ export interface BinnacleApi {
   openWorktree(worktreeId: string, opener: WorktreeOpener): Promise<OpenWorktreeResult>;
   confirmDataDirs(): Promise<void>;
   chooseClaude(): Promise<ChooseClaudeResult>;
-  clearClaudeChoice(): Promise<void>;
+  clearClaudeChoice(): Promise<ClearClaudeChoiceResult>;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;

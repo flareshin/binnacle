@@ -74,7 +74,11 @@ test('the control offers Choose claude…, and Use the usual paths only while a 
   assert.deepEqual(buttons({ saved: NVM_CLAUDE, atStart: null }), ['Choose claude…', 'Use the usual paths']);
   const waiting = renderToStaticMarkup(createElement(ClaudeChoice, { choice: { saved: NVM_CLAUDE, atStart: null }, claudeInUse: null, onChoose: async () => ({ status: 'cancelled' }), onClear: () => {} }));
   const control = readFileSync(new URL('../src/renderer/components/ClaudeChoice.tsx', import.meta.url), 'utf8');
-  assert.match(control, /setResult\(null\);\n\s+chooseButton\.current\?\.focus\(\);\n\s+onClear\(\);/, 'Use the usual paths removes itself, so it hands focus to Choose claude… first');
+  assert.match(
+    control,
+    /void onClear\(\)\.then\(\(cleared\) => \{\n\s+if \(cleared\.status === 'refused'\) setResult\(cleared\);\n\s+else chooseButton\.current\?\.focus\(\);/,
+    'Use the usual paths removes itself once the choice is cleared, so focus goes to Choose claude…; a refused clear shows its reason and keeps the button',
+  );
   assert.match(waiting, /<p class="sheet-text" role="status">binnacle runs \/Users\/owner\/\.nvm\/versions\/node\/v24\.1\.0\/bin\/claude from its next start\. Quit binnacle and open it again\.<\/p>/);
 });
 

@@ -5,6 +5,7 @@ import type {
   BaseBranchList,
   BinaryView,
   ChooseClaudeResult,
+  ClearClaudeChoiceResult,
   CreateSessionResult,
   CreateWorktreeResult,
   CredentialHelperView,
@@ -38,7 +39,7 @@ import { pushWorktree, type PushDeps } from './pushWorktree.ts';
 import { openPullRequest, type GhRunner } from './pullRequest.ts';
 import type { KeelRunner } from './gateCheck.ts';
 import { binaryPath } from './binaries.ts';
-import { chooseClaudeAt, type PickedFileFacts } from './claudeChoice.ts';
+import { CLAUDE_CLEAR_NOT_WRITTEN, chooseClaudeAt, type PickedFileFacts } from './claudeChoice.ts';
 import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { readOriginKey } from './gatedRegistry.ts';
@@ -534,10 +535,12 @@ export class AppController {
     return result;
   }
 
-  clearClaudeChoice(): void {
-    this.#deps.appState.clearClaudeChoice();
-    this.#deps.log('claude_choice.cleared', {});
+  clearClaudeChoice(): ClearClaudeChoiceResult {
+    const cleared = this.#deps.appState.clearClaudeChoice();
+    this.#deps.log('claude_choice.cleared', { cleared });
+    if (!cleared) return { status: 'refused', reason: CLAUDE_CLEAR_NOT_WRITTEN };
     this.#deps.notifyChanged();
+    return { status: 'cleared' };
   }
 
   async confirmPluginDirs(): Promise<boolean> {

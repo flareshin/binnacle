@@ -68,7 +68,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     removeProject: async () => undefined,
     confirmDataDirs: async () => undefined,
     chooseClaude: async () => ({ status: 'cancelled' as const }),
-    clearClaudeChoice: async () => undefined,
+    clearClaudeChoice: async () => ({ status: 'cleared' }),
     dismissKeelSetup: async () => undefined,
     focusWorktree: async () => undefined,
     chatStop: async () => undefined,

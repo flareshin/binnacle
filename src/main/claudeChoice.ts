@@ -5,6 +5,7 @@ export const CLAUDE_FILE_NAME = 'claude';
 export const CLAUDE_CHOICE_UNSIGNED = 'binnacle could not sign this choice so that it holds after a restart: its Keychain item is unavailable, or this is a development build, which keeps no signing key. Nothing was saved.';
 
 export const CLAUDE_CHOICE_NOT_WRITTEN = 'binnacle could not write this choice to its state file. Nothing was saved.';
+export const CLAUDE_CLEAR_NOT_WRITTEN = 'binnacle could not write its state file, so the chosen claude stays. Nothing was changed.';
 export type ClaudeChoiceSave = 'saved' | 'unsigned' | 'not_written';
 
 export interface PickedFileFacts {

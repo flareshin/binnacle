@@ -20,6 +20,7 @@ import {
   type AppMetrics,
   type AppSnapshot,
   type ChooseClaudeResult,
+  type ClearClaudeChoiceResult,
   type BaseBranchList,
   type CloseHold,
   type CloseSessionResult,
@@ -75,7 +76,7 @@ export interface AppServices {
   worktreeTitles(): Promise<WorktreeTitles>;
   confirmDataDirs(): void;
   chooseClaude(): Promise<ChooseClaudeResult>;
-  clearClaudeChoice(): void;
+  clearClaudeChoice(): ClearClaudeChoiceResult;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;

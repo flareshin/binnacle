@@ -1,4 +1,4 @@
-import type { BinaryView, ChooseClaudeResult, ClaudeChoiceView } from '../../shared/ipc.ts';
+import type { BinaryView, ChooseClaudeResult, ClaudeChoiceView, ClearClaudeChoiceResult } from '../../shared/ipc.ts';
 import { ClaudeChoice } from './ClaudeChoice.tsx';
 
 export const REQUIRED_BINARIES = ['claude'] as const;
@@ -13,7 +13,7 @@ interface SetupScreenProps {
   missing: BinaryView[];
   claudeChoice: ClaudeChoiceView;
   onChooseClaude: () => Promise<ChooseClaudeResult>;
-  onClearClaudeChoice: () => void;
+  onClearClaudeChoice: () => Promise<ClearClaudeChoiceResult>;
   onQuit: () => void;
 }
 

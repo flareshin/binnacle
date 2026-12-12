@@ -827,7 +827,7 @@ export function App({ api }: { api: BinnacleApi }) {
       <div className="app-window">
         {titleBar}
         <TooltipLayer />
-        <SetupScreen missing={missing} claudeChoice={snapshot!.claudeChoice} onChooseClaude={() => api.chooseClaude()} onClearClaudeChoice={() => void api.clearClaudeChoice()} onQuit={() => api.quit()} />
+        <SetupScreen missing={missing} claudeChoice={snapshot!.claudeChoice} onChooseClaude={() => api.chooseClaude()} onClearClaudeChoice={() => api.clearClaudeChoice()} onQuit={() => api.quit()} />
       </div>
     );
   }
@@ -863,7 +863,7 @@ export function App({ api }: { api: BinnacleApi }) {
           binaries={snapshot?.binaries ?? []}
           claudeChoice={snapshot?.claudeChoice ?? NO_CLAUDE_CHOICE}
           onChooseClaude={() => api.chooseClaude()}
-          onClearClaudeChoice={() => void api.clearClaudeChoice()}
+          onClearClaudeChoice={() => api.clearClaudeChoice()}
           onChange={(patch) => void api.setPreferences(patch)}
           onDismiss={() => setPreferencesRequested(false)}
           update={updateView}

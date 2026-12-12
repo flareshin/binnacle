@@ -1,6 +1,6 @@
 import { createRef, useId, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
-import type { BinaryView, ChooseClaudeResult, ClaudeChoiceView } from '../../shared/ipc.ts';
+import type { BinaryView, ChooseClaudeResult, ClaudeChoiceView, ClearClaudeChoiceResult } from '../../shared/ipc.ts';
 import { THEME_CHOICES, THEME_LABELS } from '../../shared/menu.ts';
 import {
   DEFAULT_PREFERENCES,
@@ -23,7 +23,7 @@ interface PreferencesSheetProps {
   binaries: BinaryView[];
   claudeChoice: ClaudeChoiceView;
   onChooseClaude: () => Promise<ChooseClaudeResult>;
-  onClearClaudeChoice: () => void;
+  onClearClaudeChoice: () => Promise<ClearClaudeChoiceResult>;
   onChange: (patch: PreferencesPatch) => void;
   onDismiss: () => void;
   update: UpdateView | null;

@@ -1,4 +1,4 @@
-import type { ChooseClaudeResult, ClaudeChoiceView } from '../../shared/ipc.ts';
+import type { ChooseClaudeResult, ClaudeChoiceView, ClearClaudeChoiceResult } from '../../shared/ipc.ts';
 
 export const CHOOSE_CLAUDE_LABEL = 'Choose claude…';
 export const CLEAR_CLAUDE_CHOICE_LABEL = 'Use the usual paths';
@@ -12,6 +12,6 @@ export function claudeChoiceNote(choice: ClaudeChoiceView, claudeInUse: string |
   return choice.atStart !== null && claudeInUse !== choice.atStart ? `${choice.atStart} could not be run when binnacle started, so binnacle looked in the usual paths.` : null;
 }
 
-export function chooseClaudeRefusal(result: ChooseClaudeResult | null): string | null {
+export function chooseClaudeRefusal(result: ChooseClaudeResult | ClearClaudeChoiceResult | null): string | null {
   return result !== null && result.status === 'refused' ? result.reason : null;
 }
