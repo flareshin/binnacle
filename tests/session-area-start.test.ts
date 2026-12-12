@@ -159,8 +159,28 @@ test('an ended tab in a worktree whose folder is gone offers no Resume, since no
   assert.equal(resumeOffered(true, true), false);
   assert.equal(resumeOffered(undefined, false), false);
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
-  assert.equal(area.match(/resumable=\{resumeOffered\(session\.resumable, props\.goneFolder !== null\)\}/g)?.length, 2);
+  assert.equal(area.match(/resumable=\{resumeOffered\(session\.resumable, props\.goneFolder !== null\)\}/g)?.length, 1);
+  assert.equal(area.match(/resumeLabel=\{terminalResumeLabel\(session, props\.goneFolder !== null\)\}/g)?.length, 1);
   assert.doesNotMatch(area, /resumable=\{session\.resumable === true\}/);
+});
+
+test('an ended Shell offers Start shell again, an agent terminal with a saved conversation offers Resume session, and neither is offered where the folder is gone', async () => {
+  const { terminalResumeLabel } = await import('../src/renderer/state/viewModel.ts');
+  const ended = { phase: 'ended', exitCode: 0 } as const;
+  assert.equal(terminalResumeLabel({ kind: 'shell', state: ended }, false), 'Start shell again');
+  assert.equal(terminalResumeLabel({ kind: 'shell', state: ended }, true), null);
+  assert.equal(terminalResumeLabel({ kind: 'shell', state: { phase: 'open' } }, false), null);
+  assert.equal(terminalResumeLabel({ kind: 'shell', state: { phase: 'error', message: 'x' }, resumable: true }, false), null);
+  assert.equal(terminalResumeLabel({ kind: 'terminal', state: ended, resumable: true }, false), 'Resume session');
+  assert.equal(terminalResumeLabel({ kind: 'terminal', state: ended, resumable: true }, true), null);
+  assert.equal(terminalResumeLabel({ kind: 'terminal', state: ended }, false), null);
+  const view = readFileSync(new URL('../src/renderer/terminal/TerminalView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /\{state\.phase === 'ended' && \(\n\s+<div className="terminal-footer">\n\s+<span>Session ended \(exit \{state\.exitCode\}\)<\/span>\n\s+\{resumeLabel !== null && \(/, 'the button is drawn only in an ended session’s footer');
+  assert.match(view, /\{resumeLabel !== null && \(\n\s+<button type="button" className="btn-ui" onClick=\{onResume\}>\n\s+\{resumeLabel\}/);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /await api\.resumeSession\(sessionId, size\.cols, size\.rows\);[\s\S]{0,700}setActiveSessionId\(result\.session\.id\);\n      setSessionToFocus\(result\.session\.id\);/, 'the button leaves the page when the session starts, so focus goes into the session');
+  const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(area, /const resume = \(session: SessionView\) => \{\n    const measured = session\.kind !== 'chat' && measureRef\.current/);
 });
 
 test('when the last tab closes in a worktree whose folder is gone, focus lands on the statement, not on Remove worktree…', async () => {

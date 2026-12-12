@@ -19,7 +19,7 @@ interface TerminalViewProps {
   router: TerminalOutputRouter;
   sessionId: string;
   state: SessionState;
-  resumable: boolean;
+  resumeLabel: string | null;
   onResume: () => void;
   preferences: Preferences;
   visible: boolean;
@@ -29,9 +29,8 @@ interface TerminalViewProps {
   tabId?: string;
 }
 
-export const RESUME_TERMINAL_LABEL = 'Resume session';
 
-export function TerminalView({ api, router, sessionId, state, resumable, onResume, preferences, visible, focusSignal, findSignal, panelId, tabId }: TerminalViewProps) {
+export function TerminalView({ api, router, sessionId, state, resumeLabel, onResume, preferences, visible, focusSignal, findSignal, panelId, tabId }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
@@ -159,9 +158,9 @@ export function TerminalView({ api, router, sessionId, state, resumable, onResum
       {state.phase === 'ended' && (
         <div className="terminal-footer">
           <span>Session ended (exit {state.exitCode})</span>
-          {resumable && (
+          {resumeLabel !== null && (
             <button type="button" className="btn-ui" onClick={onResume}>
-              {RESUME_TERMINAL_LABEL}
+              {resumeLabel}
             </button>
           )}
         </div>

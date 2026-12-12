@@ -313,7 +313,8 @@ export class AppController {
   async resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult> {
     const { sessions, projects, savedSessions } = this.#deps;
     const view = sessions.views().find((candidate) => candidate.id === sessionId);
-    if (!view?.resumable || view.kind === 'shell') return { ok: false, error: NOT_RESUMABLE_ERROR };
+    if (view?.kind === 'shell') return this.#startShell(view.worktreeId, cols, rows, sessionId);
+    if (!view?.resumable) return { ok: false, error: NOT_RESUMABLE_ERROR };
     const location = projects.locate(view.worktreeId);
     if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
     if (savedSessions !== null) {
@@ -404,7 +405,7 @@ export class AppController {
     return { ok: false, error: opener === 'editor' ? editorOpenFailedError(editor) : OPEN_FAILED_ERROR };
   }
 
-  async #startShell(worktreeId: string, cols: number, rows: number): Promise<CreateSessionResult> {
+  async #startShell(worktreeId: string, cols: number, rows: number, restartSessionId?: string): Promise<CreateSessionResult> {
     const { runtime, projects, sessions, log, firstLaunch } = this.#deps;
     if (!firstLaunch.dataDirsConfirmed) {
       log('session.refused_data_dirs_unconfirmed', { worktreeId, kind: 'shell' });
@@ -418,7 +419,8 @@ export class AppController {
     }
     const shellPath = runtime.host.shell;
     if (!(SUPPORTED_LOGIN_SHELLS as readonly string[]).includes(shellPath)) return { ok: false, error: `unsupported login shell ${shellPath}` };
-    const result = sessions.createShell({ worktreeId, shellPath, cwd: location.worktree.path, env: runtime.spawnEnv, cols, rows });
+    const shell = { worktreeId, shellPath, cwd: location.worktree.path, env: runtime.spawnEnv, cols, rows };
+    const result = restartSessionId === undefined ? sessions.createShell(shell) : sessions.restartShell({ ...shell, sessionId: restartSessionId });
     this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();
     return result;

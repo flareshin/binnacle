@@ -5,7 +5,7 @@ import type { DraftNote } from '../state/diffNote.ts';
 import type { EditorChoice, Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { sessionPanelId, sessionTabId, spawnSize, type TerminalSize } from '../state/sessionList.ts';
-import { isLiveSession, newSessionRefusal, pendingConfirmationNote, refusalNextStep, resumeOffered, shortcutRefusalNote, type GoneFolder, type PendingConfirmations } from '../state/viewModel.ts';
+import { isLiveSession, newSessionRefusal, pendingConfirmationNote, refusalNextStep, resumeOffered, terminalResumeLabel, shortcutRefusalNote, type GoneFolder, type PendingConfirmations } from '../state/viewModel.ts';
 import type { TerminalOutputRouter } from '../terminal/outputRouter.ts';
 import { terminalAppearance } from '../terminal/appearance.ts';
 import { measureTerminalSize } from '../terminal/openTerminal.ts';
@@ -65,7 +65,7 @@ export function SessionArea(props: SessionAreaProps) {
     props.onCreateSession(kind, spawnSize(measured));
   };
   const resume = (session: SessionView) => {
-    const measured = session.kind === 'terminal' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
+    const measured = session.kind !== 'chat' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
     props.onResumeSession(session.id, spawnSize(measured));
   };
   const startAgain = (session: SessionView) => {
@@ -140,7 +140,7 @@ export function SessionArea(props: SessionAreaProps) {
           if (session.kind === 'chat') {
             return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} draftNote={props.draftNote?.sessionId === session.id ? props.draftNote : null} panelId={panelId} tabId={tabId} />;
           }
-          return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
+          return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumeLabel={terminalResumeLabel(session, props.goneFolder !== null)} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
         })}
       </div>
     </div>

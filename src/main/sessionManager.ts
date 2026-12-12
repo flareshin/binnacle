@@ -90,6 +90,7 @@ export interface CreateShellRequest extends PtyPlace {
   shellPath: string;
 }
 
+export type RestartShellRequest = CreateShellRequest & { sessionId: string };
 export type CreateChatRequest = Omit<CreateSessionRequest, 'cols' | 'rows'>;
 export type ResumeSessionRequest = CreateSessionRequest & { sessionId: string };
 export type ResumeChatRequest = CreateChatRequest & { sessionId: string };
@@ -135,8 +136,8 @@ export class SessionManager {
 
   create(request: CreateSessionRequest): CreateSessionResult {
     if (this.#closing) return { ok: false, error: QUITTING_ERROR };
-    const running = this.runningCount();
-    if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
+    const atCap = this.#capRefusal();
+    if (atCap !== null) return { ok: false, error: atCap };
 
     const session = this.#addSession(request.worktreeId, 'terminal', { phase: 'starting' });
     this.#spawnTerminal(session, request, ['--session-id', session.view.id]);
@@ -146,19 +147,33 @@ export class SessionManager {
 
   createShell(request: CreateShellRequest): CreateSessionResult {
     if (this.#closing) return { ok: false, error: QUITTING_ERROR };
-    const running = this.runningCount();
-    if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
+    const atCap = this.#capRefusal();
+    if (atCap !== null) return { ok: false, error: atCap };
 
     const session = this.#addSession(request.worktreeId, 'shell', { phase: 'open' });
     this.#spawnInPty(session, request.shellPath, LOGIN_SHELL_ARGS, request);
     return { ok: true, session: { ...session.view } };
   }
 
+  restartShell(request: RestartShellRequest): CreateSessionResult {
+    if (this.#closing) return { ok: false, error: QUITTING_ERROR };
+    const session = this.#sessions.get(request.sessionId);
+    if (!session || !isEndedShell(session) || session.view.worktreeId !== request.worktreeId) return { ok: false, error: NOT_RESUMABLE_ERROR };
+    const atCap = this.#capRefusal();
+    if (atCap !== null) return { ok: false, error: atCap };
+
+    session.shellBusy = new ShellBusyWatch();
+    this.#setState(request.sessionId, session, { phase: 'open' });
+    if (!this.#spawnInPty(session, request.shellPath, LOGIN_SHELL_ARGS, request)) this.#events.state(request.sessionId, session.view.state);
+    this.#deps.log('shell.restarted', { sessionId: request.sessionId, cwd: request.cwd, started: session.pty !== null });
+    return { ok: true, session: { ...session.view } };
+  }
+
   createChat(request: CreateChatRequest): CreateSessionResult {
     if (this.#closing) return { ok: false, error: QUITTING_ERROR };
     if (!this.#deps.startChat) return { ok: false, error: 'Chat is not available' };
-    const running = this.runningCount();
-    if (running >= SESSION_CAP) return { ok: false, error: `Session cap reached (${running}/${SESSION_CAP} running)` };
+    const atCap = this.#capRefusal();
+    if (atCap !== null) return { ok: false, error: atCap };
 
     const session = this.#addSession(request.worktreeId, 'chat', { phase: 'starting' });
     this.#startChat(session, request, this.#deps.startChat, null);
@@ -214,8 +229,12 @@ export class SessionManager {
     if (this.#closing) return QUITTING_ERROR;
     const session = this.#sessions.get(sessionId);
     if (!session || session.view.kind !== kind || !isResumable(session)) return NOT_RESUMABLE_ERROR;
+    return this.#capRefusal() ?? session;
+  }
+
+  #capRefusal(): string | null {
     const running = this.runningCount();
-    return running >= SESSION_CAP ? `Session cap reached (${running}/${SESSION_CAP} running)` : session;
+    return running >= SESSION_CAP ? `Session cap reached (${running}/${SESSION_CAP} running)` : null;
   }
 
   #spawnTerminal(session: Session, request: CreateSessionRequest, claudeArgs: string[]): void {
@@ -580,6 +599,10 @@ export function lowestFreeNumber(used: readonly number[]): number {
 
 function isResumable(session: Session): boolean {
   return !isLive(session) && session.mayHaveConversation && RESUMABLE_PHASES.has(session.view.state.phase);
+}
+
+function isEndedShell(session: Session): boolean {
+  return session.view.kind === 'shell' && session.view.state.phase === 'ended';
 }
 
 function isLive(session: Session): boolean {

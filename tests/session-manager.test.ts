@@ -646,3 +646,118 @@ test('the Shell busy watch asks for a read after activity or while busy, never d
   watch.readFinished();
   assert.equal(watch.readIsDue(9000, false), false);
 });
+
+test('an ended Shell starts again in its own tab: same id and label, a new login shell in the given folder, open state, and it reads as busy again', async () => {
+  let foreground: Awaited<ReturnType<ForegroundReader>> = { kind: 'idle' };
+  const { manager, ptys, states, data, createShell, advance } = shellHarness(() => Promise.resolve(foreground));
+  const shell = createShell();
+  assert.ok(shell.ok);
+  const id = shell.session.id;
+  const again = { sessionId: id, worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 90, rows: 30 };
+
+  assert.deepEqual(manager.restartShell(again), { ok: false, error: 'This session cannot be resumed' }, 'a live Shell is not started twice');
+  assert.equal(ptys.length, 1);
+
+  ptys[0]!.exit(3);
+  assert.deepEqual(manager.restartShell({ ...again, sessionId: 'unknown' }), { ok: false, error: 'This session cannot be resumed' });
+  assert.deepEqual(manager.restartShell({ ...again, worktreeId: 'w2' }), { ok: false, error: 'This session cannot be resumed' }, 'the worktree must be the tab’s own');
+  assert.equal(ptys.length, 1);
+
+  const restarted = manager.restartShell(again);
+  assert.ok(restarted.ok);
+  assert.deepEqual([restarted.session.id, restarted.session.label, restarted.session.kind, restarted.session.state], [id, shell.session.label, 'shell', { phase: 'open' }]);
+  assert.equal(ptys.length, 2);
+  assert.deepEqual([ptys[1]!.file, ptys[1]!.args, ptys[1]!.options.cwd, ptys[1]!.options.cols, ptys[1]!.options.rows], ['/bin/zsh', ['-l'], '/repos/scratch', 90, 30]);
+  assert.deepEqual(states.slice(-2), [[id, { phase: 'ended', exitCode: 3 }], [id, { phase: 'open' }]]);
+  assert.equal(manager.views().length, 1);
+
+  ptys[1]!.emit('again % ');
+  assert.equal(data.at(-1)![1], 'again % ');
+  foreground = { kind: 'running', name: 'top', background: 0 };
+  advance(2000);
+  manager.refreshEstimates();
+  await flush();
+  assert.deepEqual(manager.views()[0]!.state, { phase: 'open', busy: true });
+  ptys[1]!.exit(0);
+  assert.deepEqual(manager.views()[0]!.state, { phase: 'ended', exitCode: 0 });
+
+  const terminals = harness();
+  const terminal = terminals.create();
+  assert.ok(terminal.ok);
+  terminals.ptys[0]!.exit(0);
+  assert.deepEqual(terminals.manager.restartShell({ ...again, sessionId: terminal.session.id }), { ok: false, error: 'This session cannot be resumed' }, 'an agent terminal is never restarted as a shell');
+});
+
+test('an ended Shell is not started again at the session cap or while quitting, a start that fails sends the error state, and each start is logged', async () => {
+  const { manager, ptys, logs, createShell } = shellHarness();
+  const first = createShell();
+  assert.ok(first.ok);
+  const again = { sessionId: first.session.id, worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 };
+  ptys[0]!.exit(0);
+  await flush();
+  for (let count = 0; count < 8; count += 1) assert.equal(createShell().ok, true);
+  assert.deepEqual(manager.restartShell(again), { ok: false, error: 'Session cap reached (8/8 running)' });
+  assert.equal(ptys.length, 9);
+  ptys[8]!.exit(0);
+  await flush();
+  assert.equal(manager.restartShell(again).ok, true, 'seven running leaves room for one');
+  assert.deepEqual(logs.at(-1), ['shell.restarted', { sessionId: first.session.id, cwd: '/repos/scratch', started: true }]);
+
+  ptys[9]!.exit(0);
+  await manager.closeAll();
+  const refused = manager.restartShell(again);
+  assert.deepEqual([refused.ok, ptys.length], [false, 10], 'nothing starts while the app quits');
+  assert.match(refused.ok ? '' : refused.error, /quit/i);
+
+  let spawnFails = false;
+  const sent: Array<[string, SessionState]> = [];
+  const failing: FakePty[] = [];
+  const logged: Array<[string, Record<string, unknown> | undefined]> = [];
+  const fragile = new SessionManager(
+    {
+      spawnPty: (file, args, options) => {
+        if (spawnFails) throw new Error('no pty');
+        const pty = new FakePty(7700 + failing.length, file, args, options);
+        failing.push(pty);
+        return pty;
+      },
+      killTree: (target): Promise<KillReport> => Promise.resolve({ targets: [target], escalated: false, survivors: [] }),
+      now: () => 0,
+      newSessionId: () => '00000000-0000-4000-8000-000000000077',
+      log: (event, fields) => logged.push([event, fields]),
+    },
+    { data: () => undefined, state: (id, state) => sent.push([id, state]) },
+  );
+  const shell = fragile.createShell({ worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 });
+  assert.ok(shell.ok);
+  failing[0]!.exit(0);
+  await flush();
+  spawnFails = true;
+  const failed = fragile.restartShell({ ...again, sessionId: shell.session.id });
+  assert.ok(failed.ok);
+  assert.deepEqual(failed.session.state, { phase: 'error', message: 'no pty' });
+  assert.deepEqual(sent.at(-1), [shell.session.id, { phase: 'error', message: 'no pty' }], 'the tab is told the start failed');
+  assert.deepEqual(logged.at(-1), ['shell.restarted', { sessionId: shell.session.id, cwd: '/repos/scratch', started: false }]);
+  assert.deepEqual(fragile.restartShell({ ...again, sessionId: shell.session.id }), { ok: false, error: 'This session cannot be resumed' }, 'a Shell that failed to start is closed, not started again');
+});
+
+test('a Shell started again is read at once: the two seconds since the ended shell’s last read do not hold the new shell’s first read back', async () => {
+  const reads: number[] = [];
+  const { manager, ptys, createShell } = shellHarness((pid) => {
+    reads.push(pid);
+    return Promise.resolve({ kind: 'running', name: 'top', background: 0 });
+  });
+  const shell = createShell();
+  assert.ok(shell.ok);
+  manager.refreshEstimates();
+  await flush();
+  assert.deepEqual(reads, [ptys[0]!.pid]);
+  ptys[0]!.exit(0);
+  await flush();
+
+  assert.equal(manager.restartShell({ sessionId: shell.session.id, worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 }).ok, true);
+  manager.refreshEstimates();
+  await flush();
+  assert.deepEqual(reads, [ptys[0]!.pid, ptys[1]!.pid], 'no time has passed since the first read');
+  assert.deepEqual(manager.views()[0]!.state, { phase: 'open', busy: true });
+});

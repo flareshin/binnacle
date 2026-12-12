@@ -488,6 +488,7 @@ export function App({ api }: { api: BinnacleApi }) {
       if (result.session.state.phase === 'refused') readPendingConfirmations();
       setSessions((current) => (current.some((session) => session.id === result.session.id) ? current.map((session) => (session.id === result.session.id ? result.session : session)) : [...current, result.session]));
       setActiveSessionId(result.session.id);
+      setSessionToFocus(result.session.id);
     },
     [api, readPendingConfirmations, runningSessions, sessionCap],
   );

@@ -1682,11 +1682,20 @@ test('a shell tab starts the login shell in the worktree after the data director
   assert.ok(started.ok);
   assert.deepEqual([started.session.kind, started.session.label, started.session.state.phase], ['shell', 'Shell 1', 'open']);
   assert.deepEqual([ptys[0]!.file, ptys[0]!.args, ptys[0]!.options.cwd], ['/bin/zsh', ['-l'], worktree.path]);
-  assert.deepEqual(await controller.resumeSession(started.session.id, 80, 24), { ok: false, error: 'This session cannot be resumed' });
+  assert.deepEqual(await controller.resumeSession(started.session.id, 80, 24), { ok: false, error: 'This session cannot be resumed' }, 'a live Shell is not started twice');
 
+  ptys[0]!.exit(0);
+  const again = await controller.resumeSession(started.session.id, 91, 31);
+  assert.ok(again.ok);
+  assert.deepEqual([again.session.id, again.session.label, again.session.state], [started.session.id, 'Shell 1', { phase: 'open' }]);
+  assert.deepEqual([ptys.length, ptys[1]!.file, ptys[1]!.args, ptys[1]!.options.cwd, ptys[1]!.options.cols, ptys[1]!.options.rows], [2, '/bin/zsh', ['-l'], worktree.path, 91, 31]);
+
+  ptys[1]!.exit(0);
   rmSync(worktree.path, { recursive: true, force: true });
   assert.deepEqual(await controller.createSession(worktree.id, 80, 24, 'shell'), { ok: false, error: 'The folder is not there' });
+  assert.deepEqual(await controller.resumeSession(started.session.id, 80, 24), { ok: false, error: 'The folder is not there' }, 'an ended Shell is not started again in a folder that is gone');
   assert.equal(sessions.views().length, 1);
+  assert.equal(ptys.length, 2);
 });
 
 test('a shell tab is refused for a worktree binnacle does not know and for a login shell outside the supported list, and nothing is spawned', async (t) => {

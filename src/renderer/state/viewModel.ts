@@ -242,6 +242,15 @@ export function shortcutRefusalNote(runningSessions: number, cap: number, folder
   return capReachedText(cap);
 }
 
+export const RESUME_TERMINAL_LABEL = 'Resume session';
+export const RESTART_SHELL_LABEL = 'Start shell again';
+
+export function terminalResumeLabel(session: Pick<SessionView, 'kind' | 'state' | 'resumable'>, folderGone: boolean): string | null {
+  if (folderGone) return null;
+  if (session.kind === 'shell') return session.state.phase === 'ended' ? RESTART_SHELL_LABEL : null;
+  return session.resumable === true ? RESUME_TERMINAL_LABEL : null;
+}
+
 export function resumeOffered(resumable: boolean | undefined, folderGone: boolean): boolean {
   return resumable === true && !folderGone;
 }
