@@ -44,7 +44,7 @@ body:
     id: keel
     attributes:
       label: keel
-      description: The keel chip in the title bar or app menu, keel Setup and Updates…, shows the state.
+      description: App menu, keel Setup and Updates…, shows the state. The title bar shows a keel chip only when keel is missing or a check failed.
       options:
         - Installed
         - Not installed
@@ -60,6 +60,7 @@ body:
       options:
         - Agent terminal
         - Chat
+        - Shell
         - Gate panel or Delivery tab
         - Approval queue or owner window
         - Diff drawer

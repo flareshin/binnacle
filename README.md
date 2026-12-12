@@ -52,7 +52,7 @@ You can already run several `claude` at once in terminal tabs. binnacle runs the
 
 | With terminal tabs | With binnacle |
 |---|---|
-| Two sessions in one folder edit the same files. You make a worktree for each task by hand. | A form makes the worktree and its branch; each task works in its own folder. |
+| Two sessions in one folder edit the same files. You make a worktree for each task by hand or start each one with `claude --worktree`. | A form makes the worktree and its branch; each task works in its own folder. |
 | You look through the tabs to find the one that stopped to ask something. | A mark on the tab, on its worktree row and, when the project is collapsed, on the project says which session waits for you or finished while you were elsewhere. `⌘J` goes to the next one, and a notification names the worktree. |
 | You run `git diff` to see what a task changed. | The diff of the task's changes since it left its base branch sits under the session (for a worktree made outside binnacle, against origin's default branch, or local `main` or `master` when there is no remote). Selected lines go into the chat box as a note. |
 | A permission prompt is a line in the terminal. | In a Chat tab it is a card that shows the edit or the command, with Allow once, Allow for this session and Deny. |
@@ -153,6 +153,8 @@ With keel, a branch goes through these steps. The Delivery tab's Stages rows (Te
 |---|---|
 | Mac | Apple silicon. The package target is arm64 only. |
 | Claude Code | The `claude` CLI, signed in. binnacle looks for it in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.claude/local`. |
+| git | `/usr/bin/git`, which the Xcode Command Line Tools install (`xcode-select --install`). binnacle runs no other git. |
+| GitHub CLI | Optional, only for **Open pull request…**. binnacle looks for `gh` in `/opt/homebrew/bin` and `/usr/local/bin`, and `gh` uses its own saved login. |
 | keel | Optional. [keel](https://github.com/flareshin/keel) adds gates, review chains and approvals. |
 | Node.js 24 or later | Only to build from source and run the tests. |
 
@@ -254,7 +256,7 @@ Network traffic that comes from the tools binnacle runs for you, not from binnac
 - **keel's update check** runs `git ls-remote origin HEAD` in `~/git/keel` at startup and every 6 hours, when that checkout exists. Nothing is fetched or pulled.
 - **Install keel** and **Update keel** run bundled scripts in Terminal.app, where you see every command. Install clones keel, installs its Claude Code plugin and links its hooks; neither script ever passes `--force` or `--adopt`.
 
-External links open in your browser only after a confirmation that shows the full URL.
+Nothing in the window opens a link: a URL in a chat or in the Gate tab is text you copy. The one exception is Help → Report a Problem…, which opens an address binnacle builds itself.
 
 ### What binnacle stores
 
@@ -300,6 +302,16 @@ Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queu
 
 ## Build from source
 
+You need Node.js 24 or later and a clone of this repository.
+
+```bash
+git clone https://github.com/flareshin/binnacle.git
+```
+
+```bash
+cd binnacle
+```
+
 ```bash
 npm install
 ```
@@ -318,6 +330,8 @@ npm run dev
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | `node --test` over `tests/**/*.test.ts` |
 | `npx electron scripts/showcase/capture.ts --out docs/images` | Re-renders the screenshots on this page from sample data |
+
+To update a build you made from source: quit binnacle, run `git pull`, `npm install` and `npm run dist` in the clone, then open the new dmg in `out/dist/` and drag binnacle to Applications again, replacing the old one. Your projects, settings and past chats stay, because they live outside the app (see [Where data lives](#where-data-lives)).
 
 How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md). Further reading:
 
@@ -363,7 +377,7 @@ The one your `claude` CLI is signed in to. binnacle has no login screen. When no
 Help → Show Logs in Finder opens `~/Library/Logs/binnacle/main.log`. It keeps no tool target or raw stderr, but read it before you attach it to an issue: paths and project names can appear in it.
 
 **How do I uninstall binnacle completely?**
-Quit binnacle, then delete `/Applications/binnacle.app`, `~/Library/Application Support/binnacle` and `~/Library/Logs/binnacle`. Worktrees binnacle created are ordinary git worktrees in sibling folders of your repositories; remove them with `git worktree remove` if you no longer want them. keel, if you installed it, is a separate project and stays installed.
+Quit binnacle, then delete `/Applications/binnacle.app`, `~/Library/Application Support/binnacle` and `~/Library/Logs/binnacle`. In Keychain Access you can also delete the item `binnacle Safe Storage`, which holds the key binnacle signs your confirmations with. Worktrees binnacle created are ordinary git worktrees in sibling folders of your repositories; remove them with `git worktree remove` if you no longer want them. keel, if you installed it, is a separate project and stays installed.
 
 ## License and third-party notices
 
