@@ -672,6 +672,7 @@ test('a reply the SDK marks as cut off gets a line under it, unless the owner st
   assert.deepEqual(items.slice(-2).map((item) => (item.kind === 'message' || item.kind === 'notice' ? `${item.kind}: ${item.text}` : item.kind)), ['message: Here are the files.', `notice: ${REPLY_CUT_OFF_TEXT}`]);
   query.emit({ ...ASSISTANT_TEXT, aborted: true, parent_tool_use_id: 'toolu_sub' });
   query.emit({ type: 'assistant', parent_tool_use_id: null, aborted: true, message: { content: [{ type: 'thinking', thinking: 'half a thought' }] } });
+  query.emit({ type: 'assistant', parent_tool_use_id: null, aborted: true, message: { content: [{ type: 'tool_use', id: 'toolu_q', name: 'AskUserQuestion', input: {} }] } });
   await flush();
   assert.equal(items.filter((item) => item.kind === 'notice' && item.text === REPLY_CUT_OFF_TEXT).length, 1);
   await session.stop();

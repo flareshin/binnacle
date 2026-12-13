@@ -32,6 +32,10 @@ export function assistantParts(content: unknown): AssistantPart[] {
   });
 }
 
+export function shownParts(content: unknown): AssistantPart[] {
+  return assistantParts(content).filter((part) => part.kind === 'text' || part.tool !== QUESTION_TOOL);
+}
+
 export function toolResults(content: unknown): ToolResult[] {
   if (!Array.isArray(content)) return [];
   return content.flatMap((block): ToolResult[] => {

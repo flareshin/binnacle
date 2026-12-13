@@ -90,7 +90,7 @@ export function settingsFindingText(finding: SettingsFinding): string {
     case 'plugin_dirs_unconfirmed':
       return `CLAUDE_CODE_PLUGIN_DIRS in ${finding.file} is not a value you confirmed`;
     case 'credential_helper_forbidden':
-      return `${finding.key} in ${finding.file}: a command-running auth setting, allowed only in user settings`;
+      return `${finding.key} in ${finding.file}: a setting that makes claude run a command, allowed only in user settings`;
     case 'credential_helper_unconfirmed':
       return `${finding.key} in ${finding.file} is not a value you confirmed`;
     case 'unreadable':

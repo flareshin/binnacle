@@ -1,3 +1,4 @@
+import { settingsCommandUse } from '../shared/settingsCommand.ts';
 import { ownerWindowBlocks, valueBoxHidesLines, type OwnerWindowBlock, type OwnerWindowCodePoints, type OwnerWindowOptions, type OwnerWindowRow, type OwnerWindowValue } from './ownerWindowPage.ts';
 import { credentialHelperDigest, type PendingCredentialHelper } from './settingsEnv.ts';
 import { codePointName } from '../shared/shownText.ts';
@@ -75,7 +76,7 @@ export function hideSecrets(text: string): string {
 }
 
 export function credentialHelperDialog(pending: PendingCredentialHelper): OwnerDialog {
-  return ownerDialog(pending.key, pending.file, pending.value, [{ key: 'key', value: pending.key }], 'Claude runs this command for credentials. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.');
+  return ownerDialog(pending.key, pending.file, pending.value, [{ key: 'key', value: pending.key }], `${settingsCommandUse(pending.key)} Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.`);
 }
 
 export function pluginDirsDialog(pending: { file: string; value: string }): OwnerDialog {

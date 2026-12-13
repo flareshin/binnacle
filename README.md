@@ -365,7 +365,7 @@ A Chat starts your installed `claude` through the Claude Agent SDK with Claude C
 Some things differ from a terminal, for a Chat and an Agent Terminal alike:
 
 - Sessions, a Shell tab included, get a fixed environment: `HOME`, `USER`, `SHELL`, `TMPDIR`, `LANG`, `TERM`, the three data directories, and a `PATH` that binnacle builds. A token, `SSH_AUTH_SOCK` or a `PATH` entry from your shell profile does not reach a hook or an MCP server, so one started through a tool in a folder only your profile adds may not be found.
-- A session is refused when a settings `env` block sets a variable outside binnacle's allowlist, when a settings file does not parse, when project or local settings name a credential helper, or when user settings name a credential helper or a `CLAUDE_CODE_PLUGIN_DIRS` value you have not confirmed in binnacle.
+- A session is refused when a settings `env` block sets a variable outside binnacle's allowlist, when a settings file does not parse, when project or local settings name a command for claude to run (a credential helper, `customHeadersHelper` or `processWrapper`), or when user settings name such a command or a `CLAUDE_CODE_PLUGIN_DIRS` value you have not confirmed in binnacle.
 - `disableAllHooks`, or keel's plugin switched off in settings, counts as keel missing: a repository keel's registry lists then gets no session.
 
 A Chat also always starts in permission mode `default` and closes if claude switches to another mode such as plan, and it adds binnacle's own permission hook and the Shell tab reader. See [Trust model](#trust-model).

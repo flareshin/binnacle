@@ -1,3 +1,4 @@
+import { settingsCommandUse } from '../../shared/settingsCommand.ts';
 import { useEffect, useState } from 'react';
 import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi, type IgnoredFilesSeen, type LoginShellView, type ProjectView, type SessionView, type StoppingSession, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
@@ -107,7 +108,7 @@ export function CredentialHelperSheet({ file, settingKey, digestPrefix, onReview
   return (
     <Sheet title={`Confirm ${settingKey}`} onDismiss={onClose} dismissible>
       <p className="sheet-text">
-        Claude runs this command for credentials. Sessions stay refused until you confirm it. binnacle shows the command in full only in the confirmation window, and
+        {settingsCommandUse(settingKey)} Sessions stay refused until you confirm it. binnacle shows the command in full only in the confirmation window, and
         will not pin a value that contains a credential. An agent can edit settings files, so check it is yours.
       </p>
       <div className="kv-row">

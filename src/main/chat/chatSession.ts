@@ -8,7 +8,7 @@ import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { hideSecrets } from '../ownerConfirm.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
-import { assistantParts, chatCommands, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, contextUseFrom, usageFrom } from './chatItems.ts';
+import { chatCommands, shownParts, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, contextUseFrom, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuery.ts';
 import { DeliveryTracker } from './deliveryTracker.ts';
@@ -341,7 +341,7 @@ export class ChatSession {
     if (message.type === 'assistant' && isAuthError(message.error)) this.#onAuthFailed();
     if (message.type === 'assistant' && message.parent_tool_use_id === null) {
       this.#onAssistant(message.message.content);
-      if (message.aborted === true && assistantParts(message.message.content).length > 0 && !this.#stopPending()) this.#notice(REPLY_CUT_OFF_TEXT);
+      if (message.aborted === true && shownParts(message.message.content).length > 0 && !this.#stopPending()) this.#notice(REPLY_CUT_OFF_TEXT);
     }
     else if (message.type === 'user') this.#onToolResults(message.message.content);
     else if (message.type === 'result') {
@@ -496,9 +496,9 @@ export class ChatSession {
   }
 
   #onAssistant(content: unknown): void {
-    for (const part of assistantParts(content)) {
+    for (const part of shownParts(content)) {
       if (part.kind === 'text') this.#upsert({ kind: 'message', id: this.#newId('a'), author: 'Claude', text: part.text });
-      else if (part.tool !== QUESTION_TOOL) {
+      else {
         this.#toolStartedAt.set(part.toolUseId, this.#deps.now());
         this.#upsert(toolCallItem(part));
       }

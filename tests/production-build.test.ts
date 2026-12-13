@@ -193,6 +193,33 @@ test('the shipped notices carry the licence of the adapted agent crab art, which
   assert.ok(crab.startsWith('// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 johnnyvizz\n'));
 });
 
+test('the shipped notices name every outside package the code imports and carry the licence text installed with it', () => {
+  const notices = readFileSync(path.join(REPO, 'THIRD-PARTY-NOTICES.md'), 'utf8');
+  const imported = new Set<string>();
+  for (const file of sourceFilesUnder(path.join(REPO, 'src'))) {
+    for (const found of readFileSync(file, 'utf8').matchAll(/from '((?:@[^/']+\/)?[^./'][^/']*)/g)) imported.add(found[1]!);
+  }
+  const packages = [...imported].filter((name) => name !== 'electron' && !name.startsWith('node:'));
+  assert.ok(packages.includes('zod') && packages.includes('react') && packages.includes('@xterm/xterm'), 'the scan finds main and window imports');
+  for (const name of [...packages, 'node-addon-api', 'scheduler', '@tanstack/virtual-core']) {
+    assert.ok(notices.includes(`\n### ${name}\n`), `${name} has a section`);
+    if (name === '@anthropic-ai/claude-agent-sdk') continue;
+    const dir = path.join(REPO, 'node_modules', name);
+    const licenceFile = readdirSync(dir).find((file) => /^licen[cs]e/i.test(file));
+    assert.ok(licenceFile !== undefined, `${name} installs a licence file`);
+    const licence = readFileSync(path.join(dir, licenceFile), 'utf8').trim();
+    assert.ok(notices.includes(licence), `${name}: the notices carry its installed licence text`);
+  }
+});
+
+function sourceFilesUnder(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFilesUnder(full);
+    return /\.tsx?$/.test(entry.name) ? [full] : [];
+  });
+}
+
 test('the dmg tool is told to put its two hidden files below the window, so Finder showing hidden files does not lay them over the install steps', () => {
   const app = { path: '/build/binnacle.app', x: 180, y: 156, type: 'file' };
   const settings = { title: 'binnacle', window: { size: { width: 660, height: 400 } }, contents: [app] };

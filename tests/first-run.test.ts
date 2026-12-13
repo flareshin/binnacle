@@ -7,7 +7,7 @@ import { BARE_REPOSITORY_ERROR, DATA_DIR_NAMES } from '../src/shared/ipc.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 const { SessionEmptyState } = await importTsx<{ SessionEmptyState: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SessionEmptyState.tsx');
-const { PluginDirsSheet } = await importTsx<{ PluginDirsSheet: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+const { PluginDirsSheet, CredentialHelperSheet } = await importTsx<{ PluginDirsSheet: FunctionComponent<Record<string, unknown>>; CredentialHelperSheet: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
 
 const emptyState = (props: { hasProjects: boolean; worktreeSelected: boolean; canCreate?: boolean }) =>
   renderToStaticMarkup(createElement(SessionEmptyState, { canCreate: true, refusedReason: '8/8 running', onCreate: () => {}, onAddProject: () => {}, ...props }));
@@ -646,4 +646,20 @@ test('the diff drawer takes its height while files are listed, and keeps what it
   assert.equal(drawerTakesHeight({ kind: 'failed', base: null, error: 'x' }, true), false);
   assert.equal(drawerTakesHeight(null, true), true);
   assert.equal(drawerTakesHeight(null, false), false);
+});
+
+test('the confirmation sheet of a settings command says what that command is for, and a refused project or local setting is called a command setting', async () => {
+  const sheet = (settingKey: string) =>
+    renderToStaticMarkup(createElement(CredentialHelperSheet, { file: '/Users/o/.claude/settings.json', settingKey, digestPrefix: '9f2c41aa07b3', onReview: () => {}, onClose: () => {} }));
+  const wrapper = sheet('processWrapper');
+  assert.ok(wrapper.includes('Confirm processWrapper'));
+  assert.ok(wrapper.includes('Claude puts this command in front of the background processes it starts. Sessions stay refused until you confirm it.'));
+  assert.ok(wrapper.includes('9f2c41aa07b3…'));
+  assert.ok(sheet('customHeadersHelper').includes('Claude runs this command for HTTP headers it adds to its requests. Sessions stay refused'));
+  assert.ok(sheet('apiKeyHelper').includes('Claude runs this command for credentials. Sessions stay refused'));
+  const { settingsFindingText } = await import('../src/renderer/state/viewModel.ts');
+  assert.equal(
+    settingsFindingText({ kind: 'credential_helper_forbidden', file: '/wt/.claude/settings.json', key: 'processWrapper' }),
+    'processWrapper in /wt/.claude/settings.json: a setting that makes claude run a command, allowed only in user settings',
+  );
 });

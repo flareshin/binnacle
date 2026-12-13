@@ -1,3 +1,4 @@
+import { settingsCommandUse } from '../src/shared/settingsCommand.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fakeAnthropicKey, fakeJwt, fakeKey, urlWithPassword } from './helpers/fakeSecrets.ts';
@@ -94,6 +95,16 @@ test('any other value is shown verbatim in full; a long encoded run only adds a 
     assert.equal(valueLine(textOf(dialog)), `value: ${value}`, value);
     assert.deepEqual(textOf(dialog).split('\n').slice(0, 2), ['Contains a long encoded string that may be a secret.', `file: ${FILE}`], value);
   }
+});
+
+test('the confirmation says what the command is for: credentials, HTTP headers, or a wrapper in front of background processes', () => {
+  assert.equal(settingsCommandUse('apiKeyHelper'), 'Claude runs this command for credentials.');
+  assert.equal(settingsCommandUse('awsAuthRefresh'), 'Claude runs this command for credentials.');
+  assert.equal(settingsCommandUse('customHeadersHelper'), 'Claude runs this command for HTTP headers it adds to its requests.');
+  assert.equal(settingsCommandUse('processWrapper'), 'Claude puts this command in front of the background processes it starts.');
+  assert.equal(settingsCommandUse('toString'), 'Claude runs this command for credentials.');
+  const wrapper = credentialHelperDialog({ file: FILE, key: 'processWrapper', value: '/opt/corp/launch' });
+  assert.deepEqual(wrapper.options.blocks.at(-1), { kind: 'text', text: 'Claude puts this command in front of the background processes it starts. Sessions stay refused until you confirm it. An agent can edit settings files, so check it is yours.' });
 });
 
 test('the credential helper dialog names the key and file, shows the digest prefix and defaults to Not now', () => {

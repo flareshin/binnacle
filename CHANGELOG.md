@@ -154,6 +154,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Security
 
+- `processWrapper`, the settings key for a command Claude Code puts in front of its background processes, now needs your confirmation in user settings like the credential helpers, and is refused in project and local settings. The confirmation says what each command is for: credentials, HTTP headers, or a process wrapper.
 - `customHeadersHelper`, the settings key Claude Code 2.1.341 added for a command that prints HTTP headers, is treated like the other credential helpers: refused in project and local settings, and in user settings run only with the value you confirmed. Claude Code runs it from user and managed settings only. Before, binnacle did not know the key, so one in your user settings ran without the confirmation the other helpers get.
 - binnacle's own git calls no longer run commands a repository's config names: no repository hooks, pagers, external diffs, SSH commands or upload-pack hooks, and local filter drivers are blanked or refused. A downloaded folder added as a project could otherwise run them on the first status poll.
 - A packaged app refuses to start with a remote-debugging, inspector, extension or web-security switch.

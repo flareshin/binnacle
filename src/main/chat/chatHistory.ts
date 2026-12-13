@@ -1,6 +1,6 @@
 import { COMPACTED_TEXT, MAX_CHAT_MESSAGE_CHARS, type ChatItem } from '../../shared/chat.ts';
 import { singleLine } from '../../shared/singleLine.ts';
-import { assistantParts, isRecord, QUESTION_TOOL, toolCallItem, toolResults } from './chatItems.ts';
+import { isRecord, shownParts, toolCallItem, toolResults } from './chatItems.ts';
 
 export const NO_SAVED_RESULT = 'No result was saved for this tool call.';
 const COMMAND_PRINTED_PREFIX = 'claude printed: ';
@@ -33,9 +33,9 @@ class HistoryBuilder {
   #messages = 0;
 
   addAssistant(content: unknown): void {
-    for (const part of assistantParts(content)) {
+    for (const part of shownParts(content)) {
       if (part.kind === 'text') this.#addMessage('Claude', part.text, 0);
-      else if (part.tool !== QUESTION_TOOL) this.#items.set(part.toolUseId, toolCallItem(part));
+      else this.#items.set(part.toolUseId, toolCallItem(part));
     }
   }
 
