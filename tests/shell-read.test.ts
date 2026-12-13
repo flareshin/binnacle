@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { chatQueryOptions } from '../src/main/chat/chatQuery.ts';
 import { ADD_PROGRESS_TOOL, READ_PROGRESS_TOOL, READ_SHELL_TOOL, SHELL_TOOL_SERVER, shellTabsReport, type ProgressNotesAccess } from '../src/main/chat/shellTool.ts';
 import type { ProgressList } from '../src/shared/progress.ts';
+import { ProgressNotes } from '../src/main/progressNotes.ts';
 import { DEFAULT_SHELL_LINES, MAX_SHELL_LINES, SHELL_OUTPUT_MAX_CHARS, ShellOutput, plainTerminalText } from '../src/main/shellOutput.ts';
 
 const ESC = '\u001b';
@@ -167,8 +171,27 @@ test('with progress notes a chat also gets a read-only tool that reads them as d
   const refused = await client.callTool({ name: ADD_PROGRESS_TOOL, arguments: { text: 'refused' } });
   assert.equal(refused.isError, true);
   assert.deepEqual(refused.content, [{ type: 'text', text: 'A progress note needs some text.' }]);
-  assert.equal((await client.callTool({ name: ADD_PROGRESS_TOOL, arguments: { text: 'x'.repeat(501) } })).isError, true);
+  assert.equal((await client.callTool({ name: ADD_PROGRESS_TOOL, arguments: { text: 'x'.repeat(501) } })).isError, undefined);
+  assert.equal((await client.callTool({ name: ADD_PROGRESS_TOOL, arguments: { text: 'x'.repeat(4097) } })).isError, true);
   assert.equal((await client.callTool({ name: ADD_PROGRESS_TOOL, arguments: { text: 'x', who: 'You' } })).isError, undefined);
-  assert.deepEqual(added, ['fixed the redirect', 'refused', 'x']);
+  assert.deepEqual(added, ['fixed the redirect', 'refused', 'x'.repeat(501), 'x']);
   await client.close();
+});
+
+test('a progress note the panel would accept is accepted from a chat too: the store, not the tool schema, counts the characters after whitespace is collapsed', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'binnacle-progress-tool-'));
+  try {
+    const notes = new ProgressNotes(dir, () => new Date('2026-12-13T09:00:00.000Z'));
+    const client = await connectedClient(chatOptionsWith({ read: () => ({ kind: 'read', notes: notes.list('/repos/app'), file: notes.file('/repos/app') }), add: (text) => notes.add('/repos/app', 'Chat 1', text) }));
+    const tooLong = await client.callTool({ name: ADD_PROGRESS_TOOL, arguments: { text: 'x'.repeat(501) } });
+    assert.equal(tooLong.isError, true);
+    assert.deepEqual(tooLong.content, [{ type: 'text', text: 'A progress note is at most 500 characters; this one has 501.' }]);
+    const trailingNewlines = await client.callTool({ name: ADD_PROGRESS_TOOL, arguments: { text: `${'x'.repeat(500)}\n\n` } });
+    assert.equal(trailingNewlines.isError, undefined);
+    assert.deepEqual(trailingNewlines.content, [{ type: 'text', text: 'Added the progress note.' }]);
+    assert.deepEqual(notes.list('/repos/app'), [{ at: '2026-12-13T09:00:00.000Z', who: 'Chat 1', text: 'x'.repeat(500) }]);
+    await client.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

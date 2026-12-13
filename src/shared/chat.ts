@@ -150,6 +150,10 @@ export type ChatItem =
 
 export type ChatItemKind = ChatItem['kind'];
 
+export function isWithdrawnMessage(item: ChatItem): boolean {
+  return item.kind === 'message' && item.delivery === 'withdrawn';
+}
+
 export function isPermissionChoice(value: unknown): value is PermissionChoice {
   return typeof value === 'string' && (PERMISSION_CHOICES as readonly string[]).includes(value);
 }

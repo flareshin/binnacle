@@ -1,4 +1,4 @@
-import { awaitsOwnerChoice, isChatImageType, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution, type QuestionResolution } from '../../shared/chat.ts';
+import { awaitsOwnerChoice, isChatImageType, isWithdrawnMessage, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution, type QuestionResolution } from '../../shared/chat.ts';
 import type { SessionPhase } from '../../shared/ipc.ts';
 
 const IME_PROCESS_KEY_CODE = 229;
@@ -151,7 +151,7 @@ export function chatRows(items: readonly ChatItem[]): ChatRow[] {
       run.push(item);
       continue;
     }
-    if (item.kind === 'message' && item.delivery === 'withdrawn') continue;
+    if (isWithdrawnMessage(item)) continue;
     closeRun();
     rows.push({ kind: 'item', id: item.id, item });
   }

@@ -4,6 +4,7 @@ import type { SessionDelivery } from '../shared/delivery.ts';
 import { shellIsBusy, type CloseHold, type CreateSessionResult, type RestorableSessionKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
+import { readableItems, readTarget, type SessionRead, type SessionsAccess, type SessionSummary } from './chat/sessionReport.ts';
 import type { ProgressNotesAccess } from './chat/shellTool.ts';
 import type { Transcript } from './chat/transcript.ts';
 import type { CodexSessionRequest } from './codex/codexSession.ts';
@@ -318,6 +319,7 @@ export class SessionManager {
         ...(resume ? { resume } : {}),
         readShellTabs: (lines) => this.shellTabs(session.view.worktreeId, lines),
         ...this.#progressNotesOf(session),
+        sessions: this.#sessionsAccessOf(session),
       },
       {
         item: (item) => this.#events.chatItem?.(id, item),
@@ -337,6 +339,27 @@ export class SessionManager {
     if (progress === undefined) return {};
     const { worktreeId, label } = session.view;
     return { progress: { read: () => progress.view(worktreeId), add: (text) => progress.add(worktreeId, label, text) } };
+  }
+
+  #sessionsAccessOf(caller: Session): SessionsAccess {
+    const callerId = caller.view.id;
+    const worktreeId = caller.view.worktreeId;
+    return { list: () => this.#sessionSummaries(worktreeId, callerId), read: (tab, items) => this.#readSession(worktreeId, callerId, tab, items) };
+  }
+
+  #sessionSummaries(worktreeId: string, callerId: string): SessionSummary[] {
+    return this.#viewsIn(worktreeId).map((view) => ({ label: view.label, kind: view.kind, phase: view.state.phase, self: view.id === callerId }));
+  }
+
+  #readSession(worktreeId: string, callerId: string, tab: string, items: number): SessionRead {
+    const tabs = this.#viewsIn(worktreeId).map((view) => ({ id: view.id, label: view.label, kind: view.kind, self: view.id === callerId }));
+    const chosen = readTarget(tabs, tab);
+    if (!chosen.ok) return chosen;
+    return { ok: true, tab, items: readableItems(this.chatItems(chosen.target.id), items) };
+  }
+
+  #viewsIn(worktreeId: string): SessionView[] {
+    return [...this.#sessions.values()].map(({ view }) => view).filter((view) => view.worktreeId === worktreeId);
   }
 
   chatItems(sessionId: string): ChatItem[] {

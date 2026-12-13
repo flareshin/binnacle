@@ -14,6 +14,7 @@ import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuer
 import { DeliveryTracker } from './deliveryTracker.ts';
 import { InputQueue } from './inputQueue.ts';
 import type { ShellTabsReader } from '../shellOutput.ts';
+import type { SessionsAccess } from './sessionReport.ts';
 import type { ProgressNotesAccess } from './shellTool.ts';
 
 export { QUESTION_TOOL };
@@ -46,6 +47,7 @@ export interface ChatSessionRequest {
   resume?: { history: readonly ChatItem[] };
   readShellTabs: ShellTabsReader;
   progress?: ProgressNotesAccess;
+  sessions?: SessionsAccess;
 }
 
 export interface ChatSessionEvents {
@@ -152,8 +154,8 @@ export class ChatSession {
       deps.spawnChild,
     );
     const askOwner: AskOwner = (tool, input, ask) => this.#askOwner(tool, input, ask);
-    const { sessionId, cwd, claudePath, env, readShellTabs, progress } = request;
-    this.#query = deps.startQuery(this.#inputs, { sessionId, cwd, claudePath, env, resume: request.resume !== undefined, askOwner, spawn, readShellTabs, ...(progress ? { progress } : {}) });
+    const { sessionId, cwd, claudePath, env, readShellTabs, progress, sessions } = request;
+    this.#query = deps.startQuery(this.#inputs, { sessionId, cwd, claudePath, env, resume: request.resume !== undefined, askOwner, spawn, readShellTabs, ...(progress ? { progress } : {}), ...(sessions ? { sessions } : {}) });
     void this.#consume();
     void this.#readModels();
     void this.#readCommands();

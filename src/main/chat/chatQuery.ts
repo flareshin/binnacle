@@ -4,6 +4,7 @@ import type { GitRunner } from '../git.ts';
 import { SCRATCH_ROOTS, scratchGitRepoRefusal } from '../smokeScratch.ts';
 import type { ShellTabsReader } from '../shellOutput.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
+import type { SessionsAccess } from './sessionReport.ts';
 import { binnacleToolServer, SHELL_TOOL_SERVER, type ProgressNotesAccess } from './shellTool.ts';
 
 export const CHAT_SETTING_SOURCES = ['user', 'project', 'local'] as const;
@@ -32,6 +33,7 @@ export interface ChatQueryRequest {
   spawn: (options: SpawnOptions) => SpawnedProcess;
   readShellTabs: ShellTabsReader;
   progress?: ProgressNotesAccess;
+  sessions?: SessionsAccess;
 }
 
 export type ChatQuery = AsyncIterable<SDKMessage> & Pick<Query, 'interrupt' | 'close' | 'accountInfo' | 'supportedModels' | 'supportedCommands' | 'getContextUsage' | 'setModel' | 'applyFlagSettings'>;
@@ -75,7 +77,7 @@ export function chatQueryOptions(request: ChatQueryRequest): Options {
     canUseTool: (tool, input, { signal, toolUseID, title }) => request.askOwner(tool, input, { signal, toolUseId: keyedToolUseId(toolUseID), title: title ?? null }),
     hooks: { PermissionRequest: [{ timeout: OWNER_ANSWER_TIMEOUT_SECONDS, onFailure: 'block', hooks: [ownerAnswerHook(request.askOwner)] }] },
     includeHookEvents: true,
-    mcpServers: { [SHELL_TOOL_SERVER]: binnacleToolServer(request.readShellTabs, request.progress) },
+    mcpServers: { [SHELL_TOOL_SERVER]: binnacleToolServer(request.readShellTabs, request.progress, request.sessions) },
     spawnClaudeCodeProcess: request.spawn,
   };
 }
