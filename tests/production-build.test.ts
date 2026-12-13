@@ -87,6 +87,19 @@ test('the Agent SDK is an exact-pinned runtime dependency loaded from node_modul
   assert.match(config, /external: \['node-pty', '@anthropic-ai\/claude-agent-sdk'\]/);
 });
 
+test('every package the built main code imports by name is a dependency the packaged app carries', () => {
+  const bundle = readFileSync(path.join(releaseBuild(), 'main', 'index.js'), 'utf8');
+  const imported = [...new Set([...bundle.matchAll(/^import [^;\n]*? from ["']([^"'./][^"']*)["']/gm)].map((found) => found[1]!))];
+  const packages = imported.filter((name) => name !== 'electron' && !name.startsWith('node:'));
+  assert.deepEqual([...packages].sort(), ['@anthropic-ai/claude-agent-sdk', 'node-pty', 'zod']);
+  const manifest = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+  const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { files: string[] };
+  for (const name of packages) {
+    assert.ok(Object.hasOwn(manifest.dependencies, name), `${name} is a runtime dependency`);
+    assert.ok(!builder.files.includes(`!node_modules/${name}/**`), `${name} is not left out of the package`);
+  }
+});
+
 test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privileges are off; asar integrity and asar-only loading are on', () => {
   const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { electronFuses: Record<string, boolean> };
   assert.deepEqual(builder.electronFuses, {

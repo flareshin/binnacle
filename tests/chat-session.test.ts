@@ -8,7 +8,7 @@ import { sessionDenies } from '../src/main/keelLogs.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { closeTabWarning, ownerWaitingCount } from '../src/shared/ownerAttention.ts';
-import { COMPACTED_TEXT, NEW_CONVERSATION_REFUSED } from '../src/shared/chat.ts';
+import { COMPACTED_TEXT, NEW_CONVERSATION_REFUSED, REPLY_CUT_OFF_TEXT } from '../src/shared/chat.ts';
 import { chatHarness, CLAUDE, FakeChild, flush, NO_TOOL_USE_ID, SESSION_ID } from './helpers/fakeChat.ts';
 
 const ASSISTANT_TEXT = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Here are the files.' }] } };
@@ -659,6 +659,25 @@ test('an init message under another claude session id closes the chat with a not
   assert.equal(lastNotice(items), OTHER_CONVERSATION_STARTED);
   assert.deepEqual(logs.filter(([event]) => event === 'chat.other_conversation').map(([, fields]) => fields.claudeSessionId), ['7778e676-f34d-4fc1-97ff-0571911c374b']);
   assert.equal(session.send('still there?'), false);
+});
+
+test('a reply the SDK marks as cut off gets a line under it, unless the owner stopped the turn', async () => {
+  const { session, query, items } = chatHarness();
+  session.send('long answer please');
+  query.emit(ASSISTANT_TEXT);
+  await flush();
+  assert.equal(items.filter((item) => item.kind === 'notice' && item.text === REPLY_CUT_OFF_TEXT).length, 0);
+  query.emit({ ...ASSISTANT_TEXT, aborted: true });
+  await flush();
+  assert.deepEqual(items.slice(-2).map((item) => (item.kind === 'message' || item.kind === 'notice' ? `${item.kind}: ${item.text}` : item.kind)), ['message: Here are the files.', `notice: ${REPLY_CUT_OFF_TEXT}`]);
+  query.emit({ ...ASSISTANT_TEXT, aborted: true, parent_tool_use_id: 'toolu_sub' });
+  query.emit({ type: 'assistant', parent_tool_use_id: null, aborted: true, message: { content: [{ type: 'thinking', thinking: 'half a thought' }] } });
+  await flush();
+  assert.equal(items.filter((item) => item.kind === 'notice' && item.text === REPLY_CUT_OFF_TEXT).length, 1);
+  await session.stop();
+  query.emit({ ...ASSISTANT_TEXT, aborted: true });
+  await flush();
+  assert.equal(items.filter((item) => item.kind === 'notice' && item.text === REPLY_CUT_OFF_TEXT).length, 1);
 });
 
 test('a compaction is said in the chat', async () => {

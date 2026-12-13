@@ -36,6 +36,7 @@ export const MAX_COMMAND_NAME_CHARS = 100;
 export const MAX_COMMAND_DESCRIPTION_CHARS = 200;
 export const MAX_COMMAND_HINT_CHARS = 100;
 
+export const REPLY_CUT_OFF_TEXT = 'The reply above is incomplete: it stopped before claude finished writing it.';
 export const COMPACTED_TEXT = 'claude compacted the conversation: it now works from a summary of the messages above.';
 export const NEW_CONVERSATION_COMMANDS = ['clear', 'reset', 'new'] as const;
 export const NEW_CONVERSATION_REFUSED = 'Not sent: /clear, /reset and /new start a new claude conversation inside this tab, which binnacle cannot follow. Open a new chat instead.';

@@ -125,8 +125,8 @@ test('CLAUDE_CODE_PLUGIN_DIRS in the user file must equal the last owner-confirm
   assert.deepEqual(scanSettings(layout.files, layout.policy('/a')), { kind: 'unreadable', file: layout.user, detail: `${PLUGIN_DIRS_NAME} is not a string` });
 });
 
-test('the command-running auth settings are the six credential helpers of the Claude Code settings schema', () => {
-  assert.deepEqual([...CREDENTIAL_HELPER_KEYS].sort(), ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper']);
+test('the command-running auth settings are the seven credential helpers of the Claude Code settings schema, customHeadersHelper of SDK 0.3.341 included', () => {
+  assert.deepEqual([...CREDENTIAL_HELPER_KEYS].sort(), ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'customHeadersHelper', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper']);
 });
 
 test('every credential helper in project or local settings refuses, naming the key and the file, even with no env block', (t) => {

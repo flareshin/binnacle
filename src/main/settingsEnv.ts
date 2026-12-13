@@ -17,7 +17,7 @@ export const ALLOWED_SETTINGS_ENV_NAMES = [
   'CLAUDE_CODE_PLUGIN_DIR_WATCH',
   'CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT',
 ] as const;
-export const CREDENTIAL_HELPER_KEYS = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper'] as const;
+export const CREDENTIAL_HELPER_KEYS = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'customHeadersHelper', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper'] as const;
 export type CredentialHelperKey = (typeof CREDENTIAL_HELPER_KEYS)[number];
 export const SETTINGS_POLL_MS = 250;
 const UNREADABLE_TICKS_BEFORE_STOP = 2;

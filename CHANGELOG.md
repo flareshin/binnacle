@@ -8,6 +8,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Added
 
+- Chat says so when a reply stopped before claude finished writing it, for example on a lost connection: a line under the kept text. The SDK marks such replies from 0.3.339 on; a turn you stopped yourself gets no extra line. A chat opened again from history shows the kept text without the line.
 - A `claude` installed outside the four paths binnacle looks in can be chosen: the Setup needed screen and Settings offer `Choose claude…`, which opens a macOS file dialog and accepts only a runnable file named `claude`. binnacle uses it from its next start, tries the usual paths if it can no longer be run, and puts its folder on the session `PATH`, after the pinned `node` folder when there is one. `Use the usual paths` drops the choice. The choice is signed like the other owner confirmations, so a path written into `state.json` by something else is ignored. Before, such an install left only a screen with Quit.
 - README: the requirements list git (`/usr/bin/git`) and the optional GitHub CLI, Build from source starts with the clone and says how to update a build made from source, and the uninstall answer names the Keychain item.
 - The dmg window shows how to install: `Install binnacle`, step 1 `Drag binnacle to Applications` with an arrow from the app to the Applications link, and step 2, that macOS cannot check the app on the first open and that Open Anyway in System Settings, Privacy & Security is needed once. A grey band under each icon keeps its name readable in light and dark mode. Both steps sit in the upper part of the window, so the title bar and Finder's path and status bars do not cover step 2. With Finder set to show hidden files, the dmg's own `.background.tiff` and `.VolumeIcon.icns` sit below the window, not over the steps: `npm run dist` runs the builder's dmg tool through `scripts/release/dmgbuild-parked.ts`, which adds the two positions and changes nothing else. Before, the window had the packaging tool's stock picture, and the first-open step was only in the README.
@@ -153,6 +154,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Security
 
+- `customHeadersHelper`, the settings key Claude Code 2.1.341 added for a command that prints HTTP headers, is treated like the other credential helpers: refused in project and local settings, and in user settings run only with the value you confirmed. Claude Code runs it from user and managed settings only. Before, binnacle did not know the key, so one in your user settings ran without the confirmation the other helpers get.
 - binnacle's own git calls no longer run commands a repository's config names: no repository hooks, pagers, external diffs, SSH commands or upload-pack hooks, and local filter drivers are blanked or refused. A downloaded folder added as a project could otherwise run them on the first status poll.
 - A packaged app refuses to start with a remote-debugging, inspector, extension or web-security switch.
 - The confirmation window warns when a value runs past its box, and when a name mixes Hangul and Latin letters.
@@ -166,6 +168,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The downloaded app can load `zod` again: the dmg and zip now carry it. The shell reading tool for chats (2026-12-09) made binnacle's main code import `zod`, but the packaging still left the package out from the time only the SDK used it, so an app copied to Applications could not load its main code. A build run from inside the source folder found the package in the folder's own `node_modules`, which hid it.
 - Tooltips: the control a click leaves under the pointer opens no tooltip also when the pointer moves a few pixels in the first moments after the click, or when the click itself scrolls the list. Before, a 1 to 3 pixel move 5 to 10 ms after the release opened one, and so did a move after the sidebar scrolled because a row was archived. A pointer within 4 pixels of where it pressed counts as not having left; the wheel, not any scroll, ends that rule.
 
 - A closed diff drawer says `DIFF` alone also after it was open: it reads only while open, so the counts it kept were no longer checked. Before, a drawer closed after a read kept showing `DIFF vs main · 1 file +1 −0` while files changed.

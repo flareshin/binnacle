@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { AccountInfo, ModelInfo, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { authFailedText, NOT_SIGNED_IN_TEXT, warnedKeySource, type ChatAuth } from '../../shared/auth.ts';
-import { CHAT_PERMISSION_MODE, COMPACTED_TEXT, effortLevelsFor, isEffortLevel, MAX_QUESTIONS, NEW_CONVERSATION_REFUSED, startsNewConversation, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type ChatUsage, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
+import { CHAT_PERMISSION_MODE, COMPACTED_TEXT, REPLY_CUT_OFF_TEXT, effortLevelsFor, isEffortLevel, MAX_QUESTIONS, NEW_CONVERSATION_REFUSED, startsNewConversation, type ChatControls, type ChatImage, type ChatItem, type ChatModelOption, type ChatUsage, type EffortLevel, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import type { SessionDelivery } from '../../shared/delivery.ts';
 import type { SessionState } from '../../shared/ipc.ts';
 import type { SessionDeny } from '../keelLogs.ts';
@@ -339,7 +339,10 @@ export class ChatSession {
 
   #onMessage(message: SDKMessage): void {
     if (message.type === 'assistant' && isAuthError(message.error)) this.#onAuthFailed();
-    if (message.type === 'assistant' && message.parent_tool_use_id === null) this.#onAssistant(message.message.content);
+    if (message.type === 'assistant' && message.parent_tool_use_id === null) {
+      this.#onAssistant(message.message.content);
+      if (message.aborted === true && assistantParts(message.message.content).length > 0 && !this.#stopPending()) this.#notice(REPLY_CUT_OFF_TEXT);
+    }
     else if (message.type === 'user') this.#onToolResults(message.message.content);
     else if (message.type === 'result') {
       this.#onUsage(message.total_cost_usd, message.modelUsage);
