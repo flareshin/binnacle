@@ -80,6 +80,8 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Changed
 
+- The Claude Agent SDK that chat runs on moves from 0.3.337 to 0.3.346, the release paired with Claude Code 2.1.346. The SDK's release notes name four changes chat can show, none of them seen in binnacle yet: the slash command menu lists the most used commands such as `/compact` first; a reply cut off by a lost connection keeps the text that had arrived; tool calls written after a question in the same reply wait for the answer; and a model change made as a turn starts now takes effect in that turn. No binnacle code changed.
+
 - A command palette entry that names a tab (`Go to tab: …`, and a session that needs you) puts keyboard focus inside that tab, its terminal or its message box, so the next key goes to the session. This holds for a tab in another worktree and for the tab already shown. Before, focus went to the tab's button, or to the worktree's row when the tab was in another worktree.
 - The Artifacts tab of the right panel reads as one piece with the Gate and Delivery tabs: its filter row sits under a rule, `Refresh` and `Back` are buttons of the filter box's height instead of underlined links, the empty list says `No result files yet` on its own line over the muted explanation, rows show the folders of a path muted so the file name stands out, and the standing explanation moved under the list so the first file sits right below the filter.
 - Looking at a session in binnacle ends the one-minute wait between its notices. Before, a turn that finished within a minute of a notice sent nothing even if you had looked at the session in between. A session nobody looks at still gets at most one notice a minute.
