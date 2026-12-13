@@ -40,9 +40,9 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
   if (worktreeSelected) {
     return (
       <div className="empty-state session-start">
-        <p className="session-start-text" tabIndex={-1}>
-          Open Agent Terminal, Chat, Shell or Codex Chat
-        </p>
+        <h2 className="session-start-text" tabIndex={-1}>
+          Start a session
+        </h2>
         {pendingNote !== null && (
           <p className="pending-note" role="status">
             <span>{pendingNote}</span>{' '}
@@ -64,6 +64,7 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
                   className="btn-ui"
                   disabled={!canCreate}
                   {...(canCreate ? { 'aria-describedby': noteId, ...tip(SESSION_KIND_NOTES[kind]) } : describedTip(refusedReason))}
+                  data-kind={kind}
                   aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)}
                   onClick={() => onCreate(kind)}
                 >

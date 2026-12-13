@@ -231,8 +231,34 @@ test('at rail width the sidebar\'s two error lines are drawn as banners; wider w
   assert.ok(app.includes('[installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners, railErrors.length]'), 'an error banner that held focus hands it on when it is dismissed and when a wider window moves the line back into the sidebar');
 });
 
-test('the short Codex pane makes room for the prompt buttons above the input', () => {
+test('a short chat keeps the composer reachable under Tallest, including Codex draft buttons', () => {
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
-  assert.match(css, /@container codex-pane \(max-height: 240px\)[\s\S]*?\.chat-input \{[^}]*max-height: 40px;/);
+  assert.match(css, /\n\.chat-pane \{[^}]*container: chat-pane \/ size;[^}]*overflow-y: auto;/);
+  assert.match(css, /@container chat-pane \(max-height: 240px\)[\s\S]*?\.jump-latest \{[^}]*bottom: 100%;/);
+  assert.match(css, /@container chat-pane \(max-height: 240px\)[\s\S]*?\.chat-input \{[^}]*max-height: 40px;/);
   assert.match(css, /@container codex-start \(max-height: 86px\)[\s\S]*?\.codex-welcome p \{\s*display: none;/);
+});
+
+test('worktree actions collapse to icons by tab bar width and session descriptions use a grid only with enough space', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.tab-bar \{[^}]*container: session-bar \/ inline-size;/);
+  assert.match(css, /@container session-bar \(max-width: \d+px\) \{\s*\.worktree-action span \{\s*display: none;/);
+  assert.match(css, /@container session-start \(min-width: \d+px\) and \(min-height: \d+px\) \{[\s\S]*?\.session-start \.empty-actions \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+});
+
+test('Tallest leaves room for a one-line send refusal under the wrapped composer', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  const compact = css.split('@container chat-pane (max-height: 240px) {')[1]!.split('\n}')[0]!;
+  const measure = (pattern: RegExp) => Number(pattern.exec(compact)?.[1]);
+  const log = measure(/\.chat-scroll \{[^}]*min-height: (\d+)px;/);
+  const gapRule = /\.chat-composer \{[^}]*gap: (\d+)px;/;
+  const errorGap = Number((gapRule.exec(compact) ?? gapRule.exec(css))?.[1]);
+  const editor = measure(/\.chat-input \{[^}]*max-height: (\d+)px;/);
+  const padding = measure(/\.chat-composer \{[^}]*padding-block: (\d+)px;/);
+  const footerGap = measure(/\.chat-box-footer \{[^}]*row-gap: (\d+)px;/);
+  const footerPadding = measure(/\.chat-box-footer \{[^}]*padding-block: (\d+)px;/);
+  const wrappedFooter = 22 + 27 + footerGap + 2 * footerPadding + 1;
+  const refusal = 12 * 1.45;
+  const needed = log + 2 * padding + editor + wrappedFooter + 3 + errorGap + refusal;
+  assert.ok(needed <= SESSION_STRIP_PX, 'wrapped composer and refusal need ' + needed + 'px');
 });

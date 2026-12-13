@@ -113,7 +113,7 @@ test('when the last tab closes, focus goes to the empty state\'s opening line, w
   const focus = readFileSync(new URL('../src/renderer/state/tabFocus.ts', import.meta.url), 'utf8');
   assert.match(focus, /SESSION_START_FOCUS_SELECTOR = '\.empty-state \.session-start-text'/);
   assert.doesNotMatch(focus, /btn-ui/);
-  assert.match(emptyState({}), /<div class="empty-state session-start"><p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat, Shell or Codex Chat<\/p>/);
+  assert.match(emptyState({}), /<div class="empty-state session-start"><h2 class="session-start-text" tabindex="-1">Start a session<\/h2>/);
   assert.match(emptyState({}), /<div class="empty-actions"><div class="session-choice"><button type="button" class="btn-ui"/);
 });
 
@@ -197,17 +197,26 @@ test('when the last tab closes in a worktree whose folder is gone, focus lands o
   assert.match(bar, /else if \(target === 'empty-state'\) emptyStateFocusTarget\(barRef\.current\?\.parentElement\)\?\.focus\(\);/);
 });
 
-test('Open in <editor> is offered only when an editor is chosen in Settings, after Open in Terminal and Show in Finder', () => {
-  assert.doesNotMatch(tabBar({}), />Open in (?!Terminal)/);
-  assert.match(tabBar({ editor: 'vscode' }), />Open in Terminal<\/button><button type="button" class="link-btn">Show in Finder<\/button><button type="button" class="link-btn">Open in Visual Studio Code<\/button>/);
-  assert.match(tabBar({ editor: 'xcode' }), />Open in Xcode<\/button>/);
+test('compact worktree actions retain their name, tooltip, visible label and distinct icon in menu order', () => {
+  const actions = (editor: string) => {
+    const html = tabBar({ editor });
+    return [...html.matchAll(/<button type="button" class="worktree-action" aria-label="([^"]+)" data-tip="\1"><svg aria-hidden="true"[^>]*><path d="([^"]+)"[^>]*><\/path><\/svg><span>\1<\/span><\/button>/g)];
+  };
+  const labels = ['Past chats', 'Open in Terminal', 'Show in Finder'];
+  assert.deepEqual(actions('none').map(match => match[1]), labels);
+  const withEditor = actions('vscode');
+  assert.deepEqual(withEditor.map(match => match[1]), [...labels, 'Open in Visual Studio Code']);
+  assert.equal(new Set(withEditor.map(match => match[2])).size, 4);
+  assert.equal(actions('xcode').at(-1)?.[1], 'Open in Xcode');
   assert.doesNotMatch(tabBar({ worktreeSelected: false, editor: 'xcode' }), /worktree-openers|Open in|Show in Finder|Past chats/);
 });
 
-test('Open in Terminal and Show in Finder are disabled with the reason when the folder is gone', () => {
-  const gone = tabBar({ folderGone: true, refusedReason: 'The folder is not there' });
-  assert.equal([...gone.matchAll(/<button type="button" class="link-btn" disabled="" data-tip="The folder is not there" aria-description="The folder is not there">(Open in Terminal|Show in Finder)<\/button>/g)].length, 2);
-  assert.doesNotMatch(tabBar({}), /class="link-btn" disabled/);
+test('a missing folder leaves history available and explains each disabled opener', () => {
+  const gone = tabBar({ editor: 'vscode', folderGone: true, refusedReason: 'The folder is not there' });
+  assert.match(gone, /aria-label="Past chats" data-tip="Past chats">/);
+  const disabled = [...gone.matchAll(/class="worktree-action" aria-label="([^"]+)" disabled="" data-tip="The folder is not there" aria-description="The folder is not there"/g)];
+  assert.deepEqual(disabled.map(match => match[1]), ['Open in Terminal', 'Show in Finder', 'Open in Visual Studio Code']);
+  assert.doesNotMatch(tabBar({}), /class="worktree-action"[^>]*disabled/);
 });
 
 test('the gate, delivery, artifacts and progress panels of a gone folder say so in one short line, with no keel or git text', () => {

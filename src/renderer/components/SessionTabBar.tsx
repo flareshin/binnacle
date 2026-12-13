@@ -81,13 +81,9 @@ export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, w
         {startsFromTabBar && refusedReason !== null && <span className="cap-tag">{refusedReason}</span>}
         {worktreeSelected && (
           <span className="worktree-openers">
-            <button type="button" className="link-btn" onClick={onShowPastChats}>
-              {PAST_CHATS_LABEL}
-            </button>
+            <WorktreeAction icon="history" label={PAST_CHATS_LABEL} onClick={onShowPastChats} />
             {worktreeOpenerLinks(editor).map(({ opener, label }) => (
-              <button key={opener} type="button" className="link-btn" disabled={folderGone} {...(folderGone ? describedTip(FOLDER_GONE_TEXT) : {})} onClick={() => onOpenWorktree(opener)}>
-                {label}
-              </button>
+              <WorktreeAction key={opener} icon={opener} label={label} disabled={folderGone} onClick={() => onOpenWorktree(opener)} />
             ))}
           </span>
         )}
@@ -103,6 +99,31 @@ export function SessionTabBar({ tabs, unseen = NO_UNSEEN_IDS, activeSessionId, w
         </div>
       )}
     </>
+  );
+}
+
+const ACTION_ICONS = {
+  history: 'M2 3v4h4 M2.5 6.5a6 6 0 1 1 .5 4.3 M8 5v3l2 1.5',
+  terminal: 'M2 2.5h12v11H2z M4.5 6l2 2-2 2 M8.5 10h3',
+  finder: 'M1.5 13V3h5l1.5 2h6.5v8z',
+  editor: 'M5 4 1.5 8 5 12 M11 4l3.5 4-3.5 4 M9.5 2l-3 12',
+} satisfies Record<WorktreeOpener | 'history', string>;
+
+interface WorktreeActionProps {
+  icon: keyof typeof ACTION_ICONS;
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+function WorktreeAction({ icon, label, disabled = false, onClick }: WorktreeActionProps) {
+  return (
+    <button type="button" className="worktree-action" aria-label={label} disabled={disabled} {...(disabled ? describedTip(FOLDER_GONE_TEXT) : tip(label))} onClick={onClick}>
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d={ACTION_ICONS[icon]} />
+      </svg>
+      <span>{label}</span>
+    </button>
   );
 }
 

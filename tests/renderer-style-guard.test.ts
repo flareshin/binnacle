@@ -150,9 +150,16 @@ test('text is never muted by opacity, a filter or a translucent color; opacity a
   assert.match(CSS, /@keyframes waiting-pulse/);
   assert.doesNotMatch(withoutKeyframes, /\bopacity:/);
   assert.doesNotMatch(CSS, /\bfilter:/);
+  const inverse = innermostRules(CSS).filter(rule => /\n  color: var\(--bg-app\);/.test(rule.body));
+  assert.equal(inverse.length, 1);
+  assert.match(inverse[0]!.body, /background: var\(--navigation\);/);
+  const colors = colorTokens();
+  for (const theme of THEMES) {
+    assert.ok(contrast(colors.get('navigation')![theme], colors.get('bg-app')![theme]) >= MIN_TEXT_CONTRAST, theme);
+  }
   const textColors = [...CSS.matchAll(/[;{]\s*color: ([^;]+);/g)].map((match) => match[1]!);
   assert.ok(textColors.length > 80);
-  const allowed = new Set(['inherit', ...TEXT_TOKENS.map((token) => `var(--${token})`)]);
+  const allowed = new Set(['inherit', 'var(--bg-app)', ...TEXT_TOKENS.map((token) => `var(--${token})`)]);
   for (const color of textColors) assert.ok(allowed.has(color), `color: ${color}`);
 });
 
