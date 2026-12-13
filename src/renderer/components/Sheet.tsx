@@ -16,8 +16,20 @@ export function showSheetOnce(dialog: Pick<HTMLDialogElement, 'open' | 'showModa
   focusInitial(dialog);
 }
 
-export function closeSheetLeftOpen(dialog: Pick<HTMLDialogElement, 'open' | 'close'>): void {
-  if (dialog.open) dialog.close();
+export function closeSheetLeftOpen(dialog: Pick<HTMLDialogElement, 'open' | 'close'>): boolean {
+  if (!dialog.open) return false;
+  dialog.close();
+  return true;
+}
+
+type FocusHolder = Pick<Document, 'activeElement' | 'body'>;
+
+export function announceReturnedFocus(page: FocusHolder, afterCommit: (announce: () => void) => void): void {
+  const returned = page.activeElement;
+  if (returned === null || returned === page.body) return;
+  afterCommit(() => {
+    if (page.activeElement === returned) returned.dispatchEvent(new Event('focusin', { bubbles: true }));
+  });
 }
 
 interface SheetProps {
@@ -36,7 +48,7 @@ export function Sheet({ title, onDismiss, dismissible = true, children }: SheetP
     const dialog = ref.current;
     return () => {
       unmounted.current = true;
-      if (dialog) closeSheetLeftOpen(dialog);
+      if (dialog && closeSheetLeftOpen(dialog)) announceReturnedFocus(document, queueMicrotask);
     };
   }, []);
 

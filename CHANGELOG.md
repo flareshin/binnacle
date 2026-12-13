@@ -169,6 +169,9 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- Tab and Shift+Tab leave a terminal whose session has ended, so `Start shell again` and `Resume session` can be reached from the keyboard. A running terminal still takes Tab itself.
+- A sheet closed with one of its own buttons hands focus back so that the window can keep it: narrowing the window afterwards moved focus to the page instead of the rail, in the sidebar and in the side panel alike. Closing with Escape already worked.
+- Below 900 px, Add Project and Archive Worktree say why they did nothing: `Already added`, `Not a git repository` and the archive refusal are drawn as banners with `Dismiss`. Before, the narrow rail drew none of them.
 - The downloaded app can load `zod` again: the dmg and zip now carry it. The shell reading tool for chats (2026-12-09) made binnacle's main code import `zod`, but the packaging still left the package out from the time only the SDK used it, so an app copied to Applications could not load its main code. A build run from inside the source folder found the package in the folder's own `node_modules`, which hid it.
 - Tooltips: the control a click leaves under the pointer opens no tooltip also when the pointer moves a few pixels in the first moments after the click, or when the click itself scrolls the list. Before, a 1 to 3 pixel move 5 to 10 ms after the release opened one, and so did a move after the sidebar scrolled because a row was archived. A pointer within 4 pixels of where it pressed counts as not having left; the wheel, not any scroll, ends that rule.
 

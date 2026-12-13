@@ -10,6 +10,7 @@ import { useFocusOnSignal } from '../useFocusOnSignal.ts';
 import type { TerminalOutputRouter } from './outputRouter.ts';
 import { applyTerminalAppearance, terminalAppearance } from './appearance.ts';
 import { openTerminal } from './openTerminal.ts';
+import { terminalTakesKey } from './terminalKeys.ts';
 import { matchAfterResults, searchTerminal, stepFromLastMatch, terminalHitText, type FindStep } from './terminalFind.ts';
 import { TerminalFindBar } from './TerminalFindBar.tsx';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
@@ -40,6 +41,8 @@ export function TerminalView({ api, router, sessionId, state, resumeLabel, onRes
   const [findQuery, setFindQuery] = useState('');
   const [findResults, setFindResults] = useState<ISearchResultChangeEvent | null>(null);
   const ended = !isLiveSession(state);
+  const endedNow = useRef(ended);
+  endedNow.current = ended;
   const { fontFamily, fontSize, scrollback, screenReaderMode } = terminalAppearance(preferences);
   const appearanceAtOpen = useRef({ fontFamily, fontSize, scrollback, screenReaderMode });
 
@@ -68,6 +71,7 @@ export function TerminalView({ api, router, sessionId, state, resumeLabel, onRes
       terminal.options.theme = terminalTheme(event.matches);
     };
     darkScheme.addEventListener('change', onScheme);
+    terminal.attachCustomKeyEventHandler((event) => terminalTakesKey(endedNow.current, event.key));
     const input = terminal.onData((data) => {
       for (const chunk of chunkInput(data)) api.sendInput(sessionId, chunk);
     });

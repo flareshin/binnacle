@@ -38,7 +38,7 @@ import type { UpdateView } from '../shared/update.ts';
 import { readyBannerText, restartWarningText } from './state/updateText.ts';
 import { PaneSplitter } from './components/PaneSplitter.tsx';
 import { ElementWidthTracker } from './state/elementWidth.ts';
-import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks } from './state/layout.ts';
+import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, railErrorLines, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks, type SidebarErrorKind } from './state/layout.ts';
 import { paneWidthActions } from './state/paneWidthActions.ts';
 import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsView.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
@@ -657,7 +657,9 @@ export function App({ api }: { api: BinnacleApi }) {
     if (target === 'next-banner') nextButton?.focus();
     else focusSelectedRow();
   });
-  useEffect(() => refocusAfterBannerLeft(), [installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners]);
+  const railErrors = railErrorLines(mode, addProjectError, shownArchiveError(archiveError, sessions));
+  const dismissRailError = (kind: SidebarErrorKind) => (kind === 'add-project' ? setAddProjectError(null) : setArchiveError(null));
+  useEffect(() => refocusAfterBannerLeft(), [installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners, railErrors.length]);
   const gateInColumn = mode === 'full' && gateExpanded;
   const heldGateRegion = useRef<GateRegion | null>(null);
   const railToggle = useRef<HTMLButtonElement>(null);
@@ -951,6 +953,14 @@ export function App({ api }: { api: BinnacleApi }) {
             </button>
           </div>
         )}
+        {railErrors.map((line) => (
+          <div className="global-banner notice-banner" role="alert" key={line.kind}>
+            <span>{line.text}</span>
+            <button type="button" className="link-btn" onClick={() => dismissRailError(line.kind)}>
+              Dismiss
+            </button>
+          </div>
+        ))}
         {nothingNeedsYouShown && (
           <div className="global-banner notice-banner">
             <span>{NO_SESSION_NEEDS_YOU_TEXT}</span>

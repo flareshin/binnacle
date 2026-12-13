@@ -41,6 +41,21 @@ function clampToLimits(side: PaneSide, px: number): number {
 
 export type LayoutMode = 'full' | 'gate-rail' | 'compact';
 
+export type SidebarErrorKind = 'add-project' | 'archive';
+
+export interface SidebarErrorLine {
+  kind: SidebarErrorKind;
+  text: string;
+}
+
+export function railErrorLines(mode: LayoutMode, addProjectError: string | null, archiveError: string | null): SidebarErrorLine[] {
+  if (mode !== 'compact') return [];
+  const lines: SidebarErrorLine[] = [];
+  if (addProjectError !== null) lines.push({ kind: 'add-project', text: addProjectError });
+  if (archiveError !== null) lines.push({ kind: 'archive', text: archiveError });
+  return lines;
+}
+
 export function layoutMode(windowWidth: number): LayoutMode {
   if (windowWidth < SIDEBAR_RAIL_BELOW_PX) return 'compact';
   if (windowWidth < GATE_RAIL_BELOW_PX) return 'gate-rail';

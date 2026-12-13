@@ -156,7 +156,7 @@ test('focus on a banner button whose banner left goes to the next banner button,
   assert.ok(app.includes('      <div ref={banners} className="banners" role="status" {...holdBannerFocus}>\n'));
   assert.ok(app.includes('    onFocus: () => {\n      heldBanner.current = true;\n    },\n    onBlur: (event: FocusEvent<HTMLElement>) => {\n      if (event.target.isConnected) heldBanner.current = false;\n    },\n'));
   assert.ok(app.includes("    const nextButton = banners.current?.querySelector<HTMLElement>('button') ?? null;\n    const target = bannerFocusAfterLoss(heldBanner.current, document.activeElement === document.body, nextButton !== null);\n    if (target === null) return;\n    heldBanner.current = false;\n    if (target === 'next-banner') nextButton?.focus();\n    else focusSelectedRow();\n"));
-  assert.ok(app.includes('  useEffect(() => refocusAfterBannerLeft(), [installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners]);\n'));
+  assert.ok(app.includes('  useEffect(() => refocusAfterBannerLeft(), [installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners, railErrors.length]);\n'));
 });
 
 test('while the panel is drawn over the session area, Escape pressed outside it closes it unless a sheet, a dialog, a tooltip or another handler takes the key, and focus that moves into the session area closes it', () => {

@@ -381,14 +381,33 @@ test('a sheet is opened once, and the marked element is focused only after the d
   focusInitial({ querySelector: (selector: string) => (selector === '[data-initial-focus]' ? { focus: () => void (focusedInitial += 1) } : null) });
   assert.equal(focusedInitial, 1);
 
-  const { closeSheetLeftOpen } = await importTsx<{ closeSheetLeftOpen: (dialog: { open: boolean; close: () => void }) => void }>('src/renderer/components/Sheet.tsx');
+  type FocusPage = { activeElement: unknown; body: unknown };
+  const { closeSheetLeftOpen, announceReturnedFocus } = await importTsx<{ closeSheetLeftOpen: (dialog: { open: boolean; close: () => void }) => boolean; announceReturnedFocus: (page: FocusPage, afterCommit: (announce: () => void) => void) => void }>('src/renderer/components/Sheet.tsx');
   let closes = 0;
-  closeSheetLeftOpen({ open: true, close: () => void (closes += 1) });
+  assert.equal(closeSheetLeftOpen({ open: true, close: () => void (closes += 1) }), true);
   assert.equal(closes, 1, 'a sheet unmounted by its own button is closed, so the browser gives focus back to what opened it');
-  closeSheetLeftOpen({ open: false, close: () => void (closes += 1) });
+  assert.equal(closeSheetLeftOpen({ open: false, close: () => void (closes += 1) }), false);
   assert.equal(closes, 1, 'a sheet already closed by Escape is left alone');
   const sheetSource = readFileSync(new URL('../src/renderer/components/Sheet.tsx', import.meta.url), 'utf8');
-  assert.ok(sheetSource.includes('  useLayoutEffect(() => {\n    const dialog = ref.current;\n    return () => {\n      unmounted.current = true;\n      if (dialog) closeSheetLeftOpen(dialog);\n    };\n  }, []);\n'));
+  assert.ok(sheetSource.includes('  useLayoutEffect(() => {\n    const dialog = ref.current;\n    return () => {\n      unmounted.current = true;\n      if (dialog && closeSheetLeftOpen(dialog)) announceReturnedFocus(document, queueMicrotask);\n    };\n  }, []);\n'));
+
+  const heard: string[] = [];
+  const opener = { dispatchEvent: (event: Event) => heard.push(`${event.type} bubbles=${event.bubbles}`) };
+  const body = {};
+  const deferred: Array<() => void> = [];
+  const later = (announce: () => void) => void deferred.push(announce);
+  const page: FocusPage = { activeElement: opener, body };
+  announceReturnedFocus(page, later);
+  assert.deepEqual(heard, [], 'nothing is said while React is still committing');
+  deferred.shift()?.();
+  assert.deepEqual(heard, ['focusin bubbles=true'], 'React drops the focus event of a dialog closed during its commit, so the element that got focus back says it again');
+  announceReturnedFocus(page, later);
+  page.activeElement = body;
+  deferred.shift()?.();
+  assert.equal(heard.length, 1, 'focus that moved on in the meantime is not announced');
+  announceReturnedFocus({ activeElement: body, body }, later);
+  announceReturnedFocus({ activeElement: null, body }, later);
+  assert.equal(deferred.length, 0, 'focus left on the page body has nothing to announce');
   assert.ok(sheetSource.includes('    const onClose = () => {\n      if (!unmounted.current) onDismiss();\n    };\n'));
   assert.deepEqual(steps, ['showModal', 'query [data-initial-focus] open=true']);
 });

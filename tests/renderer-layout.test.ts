@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { clampDrawerHeight, drawerMaxPx, layoutMode, neighborId, SESSION_STRIP_PX, SESSION_TAB_BAR_PX, shownDrawerHeight } from '../src/renderer/state/layout.ts';
+import { clampDrawerHeight, drawerMaxPx, layoutMode, neighborId, railErrorLines, SESSION_STRIP_PX, SESSION_TAB_BAR_PX, shownDrawerHeight } from '../src/renderer/state/layout.ts';
 import { gateBadgeLabel, gateRowValue } from '../src/renderer/state/gateText.ts';
 import { GATE_BADGE_CODES } from '../src/renderer/state/viewModel.ts';
 
@@ -214,4 +214,21 @@ test('a stored pane width is an integer within its limits, or null for the defau
   assert.equal(isStoredPaneWidth('gate', 361), false);
   assert.equal(isStoredPaneWidth('gate', 300.5), false);
   assert.equal(isStoredPaneWidth('gate', '300'), false);
+});
+
+test('at rail width the sidebar\'s two error lines are drawn as banners; wider windows keep them in the sidebar', () => {
+  assert.deepEqual(railErrorLines('compact', 'Already added: /r', null), [{ kind: 'add-project', text: 'Already added: /r' }]);
+  assert.deepEqual(railErrorLines('compact', null, 'Close its tabs first'), [{ kind: 'archive', text: 'Close its tabs first' }]);
+  assert.deepEqual(railErrorLines('compact', 'a', 'b'), [
+    { kind: 'add-project', text: 'a' },
+    { kind: 'archive', text: 'b' },
+  ]);
+  assert.deepEqual(railErrorLines('compact', null, null), []);
+  assert.deepEqual(railErrorLines('gate-rail', 'a', 'b'), []);
+  assert.deepEqual(railErrorLines('full', 'a', 'b'), []);
+  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('  const railErrors = railErrorLines(mode, addProjectError, shownArchiveError(archiveError, sessions));\n'));
+  assert.match(app, /\{railErrors\.map\(\(line\) => \(\n\s+<div className="global-banner notice-banner" role="alert" key=\{line\.kind\}>\n\s+<span>\{line\.text\}<\/span>\n\s+<button type="button" className="link-btn" onClick=\{\(\) => dismissRailError\(line\.kind\)\}>/);
+  assert.ok(app.includes("  const dismissRailError = (kind: SidebarErrorKind) => (kind === 'add-project' ? setAddProjectError(null) : setArchiveError(null));\n"));
+  assert.ok(app.includes('[installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners, railErrors.length]'), 'an error banner that held focus hands it on when it is dismissed and when a wider window moves the line back into the sidebar');
 });
