@@ -20,6 +20,7 @@ import { CHECKING_TEXT, MERGE_READINESS_TOOLTIP, UNGATED_NOTE } from '../state/g
 import { AgentCrab } from './AgentCrab.tsx';
 import { describedTip } from './Tooltip.tsx';
 import { sessionTabMark } from '../state/viewModel.ts';
+import { PanelTitle } from './PanelTitle.tsx';
 
 const TESTS_ARE_REPO_LEVEL = 'Tests are repo-level: keel evidence show lists tests evidence for this repo, not for this worktree’s HEAD';
 const CHAT_ONLY_NOTE = 'Plan and agents are read from chat sessions only.';
@@ -43,14 +44,7 @@ export function DeliveryPanel(props: DeliveryPanelProps) {
   const activeSession = sessions.find((session) => session.id === activeSessionId) ?? null;
   return (
     <>
-      <div className="gp-title-row">
-        <div className="gp-section-title">{worktreeName ? `DELIVERY · ${worktreeName}` : 'DELIVERY'}</div>
-        {props.onClose && (
-          <button type="button" className="link-btn" onClick={props.onClose}>
-            Close
-          </button>
-        )}
-      </div>
+      <PanelTitle heading={worktreeName ? `DELIVERY · ${worktreeName}` : 'DELIVERY'} onClose={props.onClose} />
       {worktreeId === null ? (
         <div className="placeholder-note">Select a worktree</div>
       ) : (

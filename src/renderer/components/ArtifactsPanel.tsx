@@ -31,6 +31,7 @@ import { leftWithFocus } from '../state/focusLoss.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 import { LargerPictureDialog, RenderedArtifact } from './ArtifactPicture.tsx';
 import { tip } from './Tooltip.tsx';
+import { PanelTitle } from './PanelTitle.tsx';
 
 interface ArtifactsPanelProps {
   api: BinnacleApi;
@@ -185,14 +186,7 @@ export function ArtifactsView(props: ArtifactsViewProps) {
   const listed = list?.kind === 'read' ? list.items : [];
   return (
     <>
-      <div className="gp-title-row">
-        <div className="gp-section-title">{worktreeName ? `ARTIFACTS · ${worktreeName}` : 'ARTIFACTS'}</div>
-        {onClose && (
-          <button type="button" className="link-btn" onClick={onClose}>
-            Close
-          </button>
-        )}
-      </div>
+      <PanelTitle heading={worktreeName ? `ARTIFACTS · ${worktreeName}` : 'ARTIFACTS'} onClose={onClose} />
       {worktreeId === null ? (
         <div className="placeholder-note">Select a worktree</div>
       ) : props.folderGone ? (

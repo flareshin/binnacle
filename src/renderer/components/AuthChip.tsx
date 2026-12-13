@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { authChipView, type ChatAuth } from '../../shared/auth.ts';
+import { KvRow } from './KvRow.tsx';
 
 export function AuthChip({ auth }: { auth: ChatAuth }) {
   const popoverId = useId();
@@ -26,9 +27,8 @@ export function AuthChip({ auth }: { auth: ChatAuth }) {
 
 function AuthRow({ label, value }: { label: string; value: string | null }) {
   return (
-    <div className="kv-row">
-      <span className="kv-k">{label}</span>
-      <span className="kv-v">{value ?? '—'}</span>
-    </div>
+    <KvRow label={label}>
+      {value ?? '—'}
+    </KvRow>
   );
 }

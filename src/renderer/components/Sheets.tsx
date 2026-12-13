@@ -11,6 +11,7 @@ import { readShellHolds, rereadShellHold } from '../state/shellHoldReread.ts';
 import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, type CloseTabReason, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, stoppingSessionText, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { focusInitial, initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
+import { KvRow } from './KvRow.tsx';
 
 interface DataDirsSheetProps {
   loginShell: LoginShellView;
@@ -26,10 +27,9 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
         binnacle passes these to every session. They come from the login shell {loginShell.shell}, whose startup files any program can edit, so check that each one is a folder you expect before you continue.
       </p>
       {loginShell.status === 'failed' && (
-        <div className="kv-row">
-          <span className="kv-k">login shell read failed</span>
-          <span className="kv-v">{loginShell.error}</span>
-        </div>
+        <KvRow label="login shell read failed">
+          {loginShell.error}
+        </KvRow>
       )}
       {dataDirs.map((use) => (
         <div className="kv-row kv-row-noted" key={use.name}>
@@ -66,12 +66,9 @@ export function PluginDirsSheet({ file, value, onReview, onClose }: { file: stri
       <p className="sheet-text">
         {PLUGIN_DIRS_MEANING} Sessions stay refused until you confirm this value in the confirmation window. An agent can edit settings files, so check it is yours.
       </p>
-      <div className="kv-row">
-        <span className="kv-k">
-          <span className="neutral-mark" aria-hidden="true">◇</span> file
-        </span>
-        <span className="kv-v">{file}</span>
-      </div>
+      <KvRow label="file" marked>
+        {file}
+      </KvRow>
       <div className="kv-row">
         <span className="kv-k">
           <span className="neutral-mark" aria-hidden="true">◇</span> CLAUDE_CODE_PLUGIN_DIRS
@@ -84,14 +81,7 @@ export function PluginDirsSheet({ file, value, onReview, onClose }: { file: stri
           ))}
         </ul>
       </div>
-      <div className="sheet-actions">
-        <button type="button" className="btn-ui" onClick={onClose}>
-          Not now
-        </button>
-        <button type="button" className="btn-ui primary" onClick={onReview}>
-          Review in confirmation window…
-        </button>
-      </div>
+      <ReviewActions onClose={onClose} onReview={onReview} />
     </Sheet>
   );
 }
@@ -111,26 +101,13 @@ export function CredentialHelperSheet({ file, settingKey, digestPrefix, onReview
         {settingsCommandUse(settingKey)} Sessions stay refused until you confirm it. binnacle shows the command in full only in the confirmation window, and
         will not pin a value that contains a credential. An agent can edit settings files, so check it is yours.
       </p>
-      <div className="kv-row">
-        <span className="kv-k">
-          <span className="neutral-mark" aria-hidden="true">◇</span> file
-        </span>
-        <span className="kv-v">{file}</span>
-      </div>
-      <div className="kv-row">
-        <span className="kv-k">
-          <span className="neutral-mark" aria-hidden="true">◇</span> SHA-256
-        </span>
-        <span className="kv-v">{digestPrefix}…</span>
-      </div>
-      <div className="sheet-actions">
-        <button type="button" className="btn-ui" onClick={onClose}>
-          Not now
-        </button>
-        <button type="button" className="btn-ui primary" onClick={onReview}>
-          Review in confirmation window…
-        </button>
-      </div>
+      <KvRow label="file" marked>
+        {file}
+      </KvRow>
+      <KvRow label="SHA-256" marked>
+        {digestPrefix}…
+      </KvRow>
+      <ReviewActions onClose={onClose} onReview={onReview} />
     </Sheet>
   );
 }
@@ -552,5 +529,18 @@ export function CloseTabSheet({ session, reason, onClose, onDone, readHold, shel
         </button>
       </div>
     </Sheet>
+  );
+}
+
+function ReviewActions({ onClose, onReview }: { onClose: () => void; onReview: () => void }) {
+  return (
+    <div className="sheet-actions">
+      <button type="button" className="btn-ui" onClick={onClose}>
+        Not now
+      </button>
+      <button type="button" className="btn-ui primary" onClick={onReview}>
+        Review in confirmation window…
+      </button>
+    </div>
   );
 }

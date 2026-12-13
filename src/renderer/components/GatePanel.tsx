@@ -6,6 +6,7 @@ import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { heldWhile } from './Sheets.tsx';
 import { PR_LABEL, PR_OPENING_LABEL, PR_TIP, PUSH_LABEL, PUSH_TIP, PUSHING_LABEL, pushStanding, type PushOutcome, type PushStanding } from '../state/pushText.ts';
 import { CHECKING_TEXT, clockTime, commitTip, GATE_TERM_TIPS, gateRowValue, MERGE_READINESS_TOOLTIP, REGISTRY_NOTE, REGISTRY_NOTE_TIP, UNGATED_MEANING, UNGATED_NOTE } from '../state/gateText.ts';
+import { PanelTitle } from './PanelTitle.tsx';
 
 const Checking = createContext(false);
 
@@ -29,14 +30,7 @@ export interface PushControl {
 export function GatePanel({ worktreeName, folderGone = false, view, openSessions, onJumpToSession, onClose, push }: GatePanelProps) {
   return (
     <>
-      <div className="gp-title-row">
-        <div className="gp-section-title">{worktreeName ? `GATE · ${worktreeName}` : 'GATE'}</div>
-        {onClose && (
-          <button type="button" className="link-btn" onClick={onClose}>
-            Close
-          </button>
-        )}
-      </div>
+      <PanelTitle heading={worktreeName ? `GATE · ${worktreeName}` : 'GATE'} onClose={onClose} />
       {worktreeName === null ? (
         <div className="placeholder-note">Select a worktree</div>
       ) : folderGone ? (

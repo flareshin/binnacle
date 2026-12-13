@@ -17,6 +17,7 @@ import { fontFamilyCommit, resetLabel, resetPress, savedFontButtonLabel, selectP
 import { checkNowDisabled, installFailureText, restartWarningText, updateStatusText } from '../state/updateText.ts';
 import { ClaudeChoice } from './ClaudeChoice.tsx';
 import { Sheet } from './Sheet.tsx';
+import { KvRow } from './KvRow.tsx';
 
 interface PreferencesSheetProps {
   preferences: Preferences;
@@ -125,27 +126,20 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
         />
       )}
       <h2 className="sheet-section">claude</h2>
-      <div className="kv-row">
-        <span className="kv-k">in use</span>
-        <span className="kv-v">{claudeInUse ?? 'not found'}</span>
-      </div>
+      <KvRow label="in use">
+        {claudeInUse ?? 'not found'}
+      </KvRow>
       <ClaudeChoice choice={claudeChoice} claudeInUse={claudeInUse} onChoose={onChooseClaude} onClear={onClearClaudeChoice} />
       <h2 className="sheet-section">Fixed by binnacle</h2>
       <p className="sheet-text">An agent can edit files, so these are set in code and cannot be changed here.</p>
       {binaries.filter((binary) => binary.name !== 'claude').map((binary) => (
-        <div className="kv-row" key={binary.name}>
-          <span className="kv-k">
-            <span className="neutral-mark" aria-hidden="true">◇</span> {binary.name}
-          </span>
-          <span className="kv-v">{binary.path ?? 'not found'}</span>
-        </div>
+        <KvRow key={binary.name} label={binary.name} marked>
+          {binary.path ?? 'not found'}
+        </KvRow>
       ))}
-      <div className="kv-row">
-        <span className="kv-k">
-          <span className="neutral-mark" aria-hidden="true">◇</span> chat permission mode
-        </span>
-        <span className="kv-v">{CHAT_PERMISSION_MODE}</span>
-      </div>
+      <KvRow label="chat permission mode" marked>
+        {CHAT_PERMISSION_MODE}
+      </KvRow>
       <div className="sheet-actions">
         <ResetButton
           disabled={isDefault}

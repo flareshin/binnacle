@@ -6,6 +6,7 @@ import { AuthChip } from './AuthChip.tsx';
 import { tip } from './Tooltip.tsx';
 import { formatGb } from '../state/memory.ts';
 import { dataChipText, unsetDataDirText } from '../state/dataDirs.ts';
+import { KvRow } from './KvRow.tsx';
 
 const READING_LOGIN_SHELL = 'reading login shell…';
 
@@ -60,10 +61,9 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
               </PopoverTitle>
               <p className="popover-note">{LOGIN_SHELL_NOTE}</p>
               {loginShell.status === 'failed' ? (
-                <div className="kv-row">
-                  <span className="kv-k">login shell read failed</span>
-                  <span className="kv-v">{loginShell.error}</span>
-                </div>
+                <KvRow label="login shell read failed">
+                  {loginShell.error}
+                </KvRow>
               ) : (
                 dataDirs.map((use) => (
                   <div className="kv-row" key={use.name}>
@@ -159,12 +159,9 @@ function MemoryRows({ metrics, popoverId }: { metrics: AppMetrics; popoverId: st
         binnacle processes · {metrics.totalMb} MB of the {formatGb(metrics.budgetMb)} budget
       </PopoverTitle>
       {metrics.app.map((entry) => (
-        <div className="kv-row" key={entry.pid}>
-          <span className="kv-k">
-            {entry.label} ({entry.pid})
-          </span>
-          <span className="kv-v">{entry.mb} MB</span>
-        </div>
+        <KvRow key={entry.pid} label={`${entry.label} (${entry.pid})`}>
+          {entry.mb} MB
+        </KvRow>
       ))}
       <div className="popover-title popover-subtitle">
         <span>
@@ -172,20 +169,16 @@ function MemoryRows({ metrics, popoverId }: { metrics: AppMetrics; popoverId: st
         </span>
       </div>
       {agents.kind === 'unread' ? (
-        <div className="kv-row">
-          <span className="kv-k">ps could not be read</span>
-          <span className="kv-v">{agents.error}</span>
-        </div>
+        <KvRow label="ps could not be read">
+          {agents.error}
+        </KvRow>
       ) : agents.processes.length === 0 ? (
         <div className="placeholder-note">No running sessions</div>
       ) : (
         agents.processes.map((entry) => (
-          <div className="kv-row" key={entry.pid}>
-            <span className="kv-k">
-              {entry.label} ({entry.pid})
-            </span>
-            <span className="kv-v">{entry.mb} MB</span>
-          </div>
+          <KvRow key={entry.pid} label={`${entry.label} (${entry.pid})`}>
+            {entry.mb} MB
+          </KvRow>
         ))
       )}
     </>

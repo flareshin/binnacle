@@ -3,6 +3,7 @@ import type { BinnacleApi } from '../../shared/ipc.ts';
 import { PROGRESS_FILE_ENV, type ProgressAddResult, type ProgressList } from '../../shared/progress.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { modifiedText, READING_TEXT } from '../state/artifactsView.ts';
+import { PanelTitle } from './PanelTitle.tsx';
 
 export const NO_PROGRESS_NOTES_TEXT = 'No progress notes yet. A note you add here, or one a claude chat in this worktree adds, shows here for every session to see.';
 
@@ -100,14 +101,7 @@ export function ProgressNotesView(props: ProgressNotesViewProps) {
   const noteField = useRef<HTMLInputElement>(null);
   return (
     <>
-      <div className="gp-title-row">
-        <div className="gp-section-title">{worktreeName ? `PROGRESS · ${worktreeName}` : 'PROGRESS'}</div>
-        {onClose && (
-          <button type="button" className="link-btn" onClick={onClose}>
-            Close
-          </button>
-        )}
-      </div>
+      <PanelTitle heading={worktreeName ? `PROGRESS · ${worktreeName}` : 'PROGRESS'} onClose={onClose} />
       {worktreeId === null ? (
         <div className="placeholder-note">Select a worktree</div>
       ) : props.folderGone ? (
