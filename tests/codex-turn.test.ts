@@ -7,12 +7,12 @@ import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 
 const ENV = { HOME: '/home/owner', PATH: '/usr/bin' } as never;
 
-test('a turn runs codex read-only, without the user config and its MCP servers, never asking for approval, with web search off, in the worktree', () => {
-  assert.deepEqual(codexTurnArgs('/repo/wt', null), ['exec', '--json', '--ignore-user-config', '--sandbox', 'read-only', '--config', 'approval_policy="never"', '--config', 'web_search="disabled"', '--cd', '/repo/wt']);
+test('a turn runs codex read-only, without the user config and its MCP servers, with the account connectors, plugins and image generation off, never asking for approval, with web search off, in the worktree', () => {
+  assert.deepEqual(codexTurnArgs('/repo/wt', null), ['exec', '--json', '--ignore-user-config', '--disable', 'apps', '--disable', 'plugins', '--disable', 'image_generation', '--sandbox', 'read-only', '--config', 'approval_policy="never"', '--config', 'web_search="disabled"', '--cd', '/repo/wt']);
 });
 
 test('a later turn resumes the thread with the same limits', () => {
-  assert.deepEqual(codexTurnArgs('/repo/wt', 'thread-9'), ['exec', '--json', '--ignore-user-config', '--sandbox', 'read-only', '--config', 'approval_policy="never"', '--config', 'web_search="disabled"', '--cd', '/repo/wt', 'resume', 'thread-9']);
+  assert.deepEqual(codexTurnArgs('/repo/wt', 'thread-9'), ['exec', '--json', '--ignore-user-config', '--disable', 'apps', '--disable', 'plugins', '--disable', 'image_generation', '--sandbox', 'read-only', '--config', 'approval_policy="never"', '--config', 'web_search="disabled"', '--cd', '/repo/wt', 'resume', 'thread-9']);
 });
 
 test('no turn argument loosens the sandbox, skips approvals, trusts the project or makes a worktree', () => {

@@ -7,6 +7,7 @@ import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CODEX_CANDIDATES = ['/opt/homebrew/bin/codex', '/usr/local/bin/codex'] as const;
 export const CODEX_SANDBOX = 'read-only';
+export const CODEX_FEATURES_OFF = ['apps', 'plugins', 'image_generation'] as const;
 const STDERR_TAIL_CHARS = 2000;
 
 export function findCodex(isExecutable: (file: string) => Promise<boolean>): Promise<string | null> {
@@ -14,7 +15,7 @@ export function findCodex(isExecutable: (file: string) => Promise<boolean>): Pro
 }
 
 export function codexTurnArgs(cwd: string, threadId: string | null): string[] {
-  const args = ['exec', '--json', '--ignore-user-config', '--sandbox', CODEX_SANDBOX, '--config', 'approval_policy="never"', '--config', 'web_search="disabled"', '--cd', cwd];
+  const args = ['exec', '--json', '--ignore-user-config', ...CODEX_FEATURES_OFF.flatMap((feature) => ['--disable', feature]), '--sandbox', CODEX_SANDBOX, '--config', 'approval_policy="never"', '--config', 'web_search="disabled"', '--cd', cwd];
   return threadId === null ? args : [...args, 'resume', threadId];
 }
 
