@@ -122,6 +122,10 @@ export function imageDataUrl(image: ChatImage): string {
   return `data:${image.mediaType};base64,${image.data}`;
 }
 
+export function messageAuthorText(item: Extract<ChatItem, { kind: 'message' }>): string {
+  return item.sentBy === undefined ? item.author : `${item.sentBy} (a claude chat, sent with your approval)`;
+}
+
 export function imageCountText(count: number): string {
   return count === 1 ? '1 image attached' : `${count} images attached`;
 }

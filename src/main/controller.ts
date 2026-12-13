@@ -1,3 +1,4 @@
+import type { StartableKind } from './chat/sessionSend.ts';
 import path from 'node:path';
 import type {
   AddProjectResult,
@@ -316,8 +317,12 @@ export class AppController {
     return kind === 'shell' ? this.#startShell(worktreeId, cols, rows) : this.#startSession(worktreeId, 'terminal', cols, rows);
   }
 
-  createChat(worktreeId: string): Promise<CreateSessionResult> {
-    return this.#startSession(worktreeId, 'chat', CHAT_NOMINAL_COLS, CHAT_NOMINAL_ROWS);
+  createChat(worktreeId: string, start: { byTool?: boolean } = {}): Promise<CreateSessionResult> {
+    return this.#startSession(worktreeId, 'chat', CHAT_NOMINAL_COLS, CHAT_NOMINAL_ROWS, start);
+  }
+
+  startTabForChat(worktreeId: string, kind: StartableKind): Promise<CreateSessionResult> {
+    return kind === 'claude' ? this.createChat(worktreeId, { byTool: true }) : this.createCodexChat(worktreeId);
   }
 
   async createCodexChat(worktreeId: string): Promise<CreateSessionResult> {
@@ -351,7 +356,7 @@ export class AppController {
       const saved = await this.#savedConversation({ sessionId, worktreePath: location.worktree.path, kind: 'terminal', label: view.label }, savedSessions);
       if (saved.kind === 'none') return { ok: false, error: NOTHING_SAVED_ERROR };
     }
-    return this.#startSession(view.worktreeId, view.kind, cols, rows, sessionId);
+    return this.#startSession(view.worktreeId, view.kind, cols, rows, { resumeSessionId: sessionId });
   }
 
   pushWorktree(worktreeId: string): Promise<PushWorktreeResult> {
@@ -456,8 +461,9 @@ export class AppController {
     return result;
   }
 
-  async #startSession(worktreeId: string, kind: RestorableSessionKind, cols: number, rows: number, resumeSessionId?: string): Promise<CreateSessionResult> {
+  async #startSession(worktreeId: string, kind: RestorableSessionKind, cols: number, rows: number, start: { resumeSessionId?: string; byTool?: boolean } = {}): Promise<CreateSessionResult> {
     const { runtime, projects, sessions, isPackaged, detectGate, keelSetup, git, log, firstLaunch } = this.#deps;
+    const { resumeSessionId, byTool } = start;
     if (!firstLaunch.dataDirsConfirmed) {
       log('session.refused_data_dirs_unconfirmed', { worktreeId, kind });
       return { ok: false, error: DATA_DIRS_UNCONFIRMED_ERROR };
@@ -483,7 +489,7 @@ export class AppController {
         sessions,
         log,
       },
-      { worktreeId, kind, cwd: location.worktree.path, claudePath: claude, env: runtime.spawnEnv, cols, rows, ...(resumeSessionId === undefined ? {} : { resumeSessionId }) },
+      { worktreeId, kind, cwd: location.worktree.path, claudePath: claude, env: runtime.spawnEnv, cols, rows, ...(resumeSessionId === undefined ? {} : { resumeSessionId }), ...(byTool === true && { byTool: true }) },
     );
     this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();

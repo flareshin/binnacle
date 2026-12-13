@@ -1,4 +1,5 @@
 import { fileEditFrom, permissionInputPreview, sessionAllowKey, toolCallItem, toolTarget } from '../../src/main/chat/chatItems.ts';
+import { sentMessageText } from '../../src/main/chat/sessionSend.ts';
 import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
 import type { SessionDelivery } from '../../src/shared/delivery.ts';
@@ -31,6 +32,8 @@ export const SESSION = {
   editsChat: 'chat-file-edits',
   docsTerminal: 'term-docs-nav',
   docsChat: 'chat-docs-nav',
+  coordinatingChat: 'chat-coordinating',
+  cartCodex: 'codex-fix-cart',
 } as const;
 
 export interface SceneStateEvent {
@@ -44,6 +47,7 @@ export interface SceneFocus {
   collapsedProjects?: readonly string[];
   stateEvents?: readonly SceneStateEvent[];
   bigFileFirst?: boolean;
+  sceneSessions?: readonly SessionView[];
 }
 
 const UNSEEN_STATE_EVENTS: readonly SceneStateEvent[] = [
@@ -51,6 +55,11 @@ const UNSEEN_STATE_EVENTS: readonly SceneStateEvent[] = [
   { sessionId: SESSION.cartChat, state: { phase: 'waiting', estimated: false } },
   { sessionId: SESSION.docsChat, state: { phase: 'working' } },
   { sessionId: SESSION.docsChat, state: { phase: 'waiting', estimated: false } },
+];
+
+const SENT_BY_CHAT_SESSIONS: readonly SessionView[] = [
+  { id: SESSION.coordinatingChat, worktreeId: WORKTREE.fixCart, kind: 'chat', label: 'Chat 3', state: { phase: 'waiting', estimated: false } },
+  { id: SESSION.cartCodex, worktreeId: WORKTREE.fixCart, kind: 'codex', label: 'Codex 1', state: { phase: 'waiting', estimated: false } },
 ];
 
 export const SCENES: Readonly<Record<string, SceneFocus>> = {
@@ -63,6 +72,7 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   restored: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsChat },
   unseen: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, collapsedProjects: [DOCS_ROOT], stateEvents: UNSEEN_STATE_EVENTS },
   bigDiff: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal, bigFileFirst: true },
+  sentByChat: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.coordinatingChat, sceneSessions: SENT_BY_CHAT_SESSIONS },
 };
 
 const AUTH: ChatAuth = {
@@ -364,12 +374,21 @@ const DOCS_CHAT: ChatItem[] = [
   { kind: 'message', id: 'h2', author: 'Claude', text: 'The links now live in `Nav.tsx`. The old sidebar still imports them; removing that import is next.' },
 ];
 
+const CODEX_REQUEST = { tab: 'Codex 1', message: 'Read src/cart/total.ts and tests/cart/total.test.ts and say which case the rounding fix still misses.' };
+
+const COORDINATING_CHAT: ChatItem[] = [
+  { kind: 'message', id: 's1', author: 'You', sentBy: 'Chat 1', text: sentMessageText('Chat 1', 'The rounding fix is in. Ask Codex to look for a case it still misses, then tell me what it says.') },
+  { kind: 'message', id: 's2', author: 'Claude', text: 'I will ask Codex 1 to read the total and its tests.' },
+  { kind: 'permission', id: 's3', tool: 'mcp__binnacle__send_to_session', target: toolTarget(CODEX_REQUEST), detail: 'claude wants to send this message to Codex 1. binnacle puts one line in front of it saying this chat sent it with your approval.', input: permissionInputPreview(CODEX_REQUEST), allowSession: false, resolution: null },
+];
+
 export const CHAT_ITEMS: Readonly<Record<string, ChatItem[]>> = {
   [SESSION.loginChat]: LOGIN_CHAT,
   [SESSION.cardsChat]: CARDS_CHAT,
   [SESSION.cartChat]: CART_CHAT,
   [SESSION.editsChat]: EDITS_CHAT,
   [SESSION.docsChat]: DOCS_CHAT,
+  [SESSION.coordinatingChat]: COORDINATING_CHAT,
 };
 
 export const DELIVERIES: Readonly<Record<string, SessionDelivery>> = {

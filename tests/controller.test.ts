@@ -30,12 +30,14 @@ import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
 import type { CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
-import { SessionManager } from '../src/main/sessionManager.ts';
+import { SessionManager, type ChatStarter } from '../src/main/sessionManager.ts';
+import type { StartableKind } from '../src/main/chat/sessionSend.ts';
 import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
 import { sessionIsOnScreen } from '../src/main/notices.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import type { ForegroundRead } from '../src/main/processControl.ts';
 import { FakePty } from './helpers/fakePty.ts';
+import { fakeChatStarter } from './helpers/fakeChat.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
 
 interface FakeDialog {
@@ -79,7 +81,7 @@ function controllerFor(
   dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {},
   dataDirsConfirmed = true,
   isPackaged = true,
-  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string } = {},
+  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string; startChat?: ChatStarter; tabsStartedByChats?: boolean } = {},
 ) {
   const codex: { path: string | null; turns: CodexTurnRequest[] } = { path: '/opt/homebrew/bin/codex', turns: [] };
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
@@ -115,6 +117,8 @@ function controllerFor(
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
       openTabs: openTabsIn(appState),
+      ...(options.startChat ? { startChat: options.startChat } : {}),
+      ...(options.tabsStartedByChats ? { startTabForChat: (worktreeId: string, kind: StartableKind) => controller.startTabForChat(worktreeId, kind) } : {}),
       startCodex: (request, events) =>
         new CodexSession(
           {
@@ -1802,6 +1806,37 @@ test('a Codex chat starts in the worktree with the codex that was found and the 
   assert.deepEqual(await controller.createCodexChat(worktree.id), { ok: false, error: 'The folder is not there' });
   assert.equal(sessions.views().length, 1);
   assert.deepEqual(keel.logged.filter((logEvent) => logEvent.startsWith('session.refused')), ['session.refused_data_dirs_unconfirmed', 'session.refused_folder_gone']);
+});
+
+test('a tab a chat starts goes through the controller\'s own start checks and the session cap, and a claude chat it starts gets no start or send tools', async (t) => {
+  const chats = fakeChatStarter(7800);
+  const { box, controller, codex, sessions } = controllerFor(t, {}, true, true, { startChat: chats.starter, tabsStartedByChats: true });
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  const owner = await controller.createChat(worktree.id);
+  assert.ok(owner.ok);
+  assert.deepEqual([owner.session.kind, owner.session.label], ['chat', 'Chat 1']);
+  const coordination = chats.started[0]!.request.coordination!;
+
+  assert.deepEqual(await coordination.start('claude'), { ok: true, label: 'Chat 2' });
+  assert.equal(chats.started.length, 2);
+  assert.equal(chats.started[1]!.request.coordination, undefined);
+  assert.equal(chats.started[1]!.request.cwd, worktree.path);
+  assert.deepEqual(await coordination.start('codex'), { ok: true, label: 'Codex 1' });
+  assert.equal(chats.started.length, 2);
+  assert.deepEqual(sessions.views().map((view) => [view.kind, view.label]), [['chat', 'Chat 1'], ['chat', 'Chat 2'], ['codex', 'Codex 1']]);
+  codex.path = null;
+  assert.deepEqual(await coordination.start('codex'), { ok: false, error: CODEX_NOT_FOUND_ERROR });
+  codex.path = '/opt/homebrew/bin/codex';
+
+  for (let count = sessions.runningCount(); count < 8; count++) assert.ok((await controller.createSession(worktree.id, 80, 24, 'shell')).ok);
+  assert.deepEqual(await coordination.start('claude'), { ok: false, error: 'Session cap reached (8/8 running)' });
+  assert.deepEqual(await coordination.start('codex'), { ok: false, error: 'Session cap reached (8/8 running)' });
+  assert.equal(chats.started.length, 2);
+
+  rmSync(worktree.path, { recursive: true, force: true });
+  assert.deepEqual(await coordination.start('claude'), { ok: false, error: 'The folder is not there' });
 });
 
 test('a shell tab is refused for a worktree binnacle does not know and for a login shell outside the supported list, and nothing is spawned', async (t) => {

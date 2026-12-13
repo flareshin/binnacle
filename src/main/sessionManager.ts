@@ -4,7 +4,8 @@ import type { SessionDelivery } from '../shared/delivery.ts';
 import { shellIsBusy, type CloseHold, type CreateSessionResult, type RestorableSessionKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
-import { readableItems, readTarget, type SessionRead, type SessionsAccess, type SessionSummary } from './chat/sessionReport.ts';
+import { readableItems, readTarget, type ReadTarget, type SessionRead, type SessionsAccess, type SessionSummary } from './chat/sessionReport.ts';
+import { codexAnsweringRefusal, startOutcome, unreachableTarget, type SendOutcome, type SendTarget, type SessionCoordination, type StartableKind, type StartOutcome, type TargetNow } from './chat/sessionSend.ts';
 import type { ProgressNotesAccess } from './chat/shellTool.ts';
 import type { Transcript } from './chat/transcript.ts';
 import type { CodexSessionRequest } from './codex/codexSession.ts';
@@ -39,6 +40,7 @@ export interface SessionManagerDeps {
   openTabs?: OpenTabs;
   readForeground?: ForegroundReader;
   progress?: Pick<WorktreeProgress, 'view' | 'add' | 'file'>;
+  startTabForChat?: TabStarter;
 }
 
 export interface OpenTab {
@@ -56,6 +58,8 @@ export interface OpenTabs {
 export type ChatStarter = (request: ChatSessionRequest, events: ChatSessionEvents) => ChatSession;
 
 export type CodexStarter = (request: CodexSessionRequest, events: ChatSessionEvents) => Transcript;
+
+export type TabStarter = (worktreeId: string, kind: StartableKind) => Promise<CreateSessionResult>;
 
 export interface CreateCodexChatRequest {
   worktreeId: string;
@@ -107,7 +111,7 @@ export interface CreateShellRequest extends PtyPlace {
 }
 
 export type RestartShellRequest = CreateShellRequest & { sessionId: string };
-export type CreateChatRequest = Omit<CreateSessionRequest, 'cols' | 'rows'>;
+export type CreateChatRequest = Omit<CreateSessionRequest, 'cols' | 'rows'> & { byTool?: boolean };
 export type ResumeSessionRequest = CreateSessionRequest & { sessionId: string };
 export type ResumeChatRequest = CreateChatRequest & { sessionId: string };
 
@@ -320,6 +324,7 @@ export class SessionManager {
         readShellTabs: (lines) => this.shellTabs(session.view.worktreeId, lines),
         ...this.#progressNotesOf(session),
         sessions: this.#sessionsAccessOf(session),
+        ...this.#coordinationOf(session, request.byTool !== true && resume === null),
       },
       {
         item: (item) => this.#events.chatItem?.(id, item),
@@ -356,6 +361,51 @@ export class SessionManager {
     const chosen = readTarget(tabs, tab);
     if (!chosen.ok) return chosen;
     return { ok: true, tab, items: readableItems(this.chatItems(chosen.target.id), items) };
+  }
+
+  #coordinationOf(caller: Session, ownerStartedFresh: boolean): { coordination?: SessionCoordination } {
+    const startTab = this.#deps.startTabForChat;
+    if (startTab === undefined || !ownerStartedFresh) return {};
+    const { id: callerId, worktreeId, label } = caller.view;
+    return {
+      coordination: {
+        start: (kind) => this.#startTabFor(callerId, worktreeId, kind, startTab),
+        target: (tab) => this.#sendTarget(worktreeId, callerId, tab),
+        send: (target, message) => this.#sendFrom(callerId, worktreeId, label, target, message),
+      },
+    };
+  }
+
+  async #startTabFor(callerId: string, worktreeId: string, kind: StartableKind, startTab: TabStarter): Promise<StartOutcome> {
+    const result = await startTab(worktreeId, kind);
+    const outcome = startOutcome(result);
+    this.#deps.log('session.started_by_chat', { callerId, kind, sessionId: result.ok ? result.session.id : null, started: outcome.ok });
+    return outcome;
+  }
+
+  #sendTarget(worktreeId: string, callerId: string, tab: string): ReadTarget<SendTarget> {
+    const tabs = this.#viewsIn(worktreeId).map((view) => ({ id: view.id, label: view.label, kind: view.kind, self: view.id === callerId }));
+    const chosen = readTarget(tabs, tab, 'send');
+    if (!chosen.ok) return chosen;
+    const target: SendTarget = { id: chosen.target.id, label: chosen.target.label, kind: chosen.target.kind };
+    const refusal = unreachableTarget(target, this.#targetNow(target.id), worktreeId);
+    return refusal === null ? { ok: true, target } : { ok: false, error: refusal };
+  }
+
+  #sendFrom(callerId: string, worktreeId: string, sender: string, target: SendTarget, message: string): SendOutcome {
+    const refusal = unreachableTarget(target, this.#targetNow(target.id), worktreeId);
+    const taken = refusal === null && (this.#sessions.get(target.id)?.chat?.sendFromSession(sender, message) ?? false);
+    this.#deps.log('session.sent_by_chat', { callerId, targetId: target.id, messageLength: message.length, sent: taken });
+    if (refusal !== null) return { ok: false, error: refusal };
+    if (!taken) return { ok: false, error: target.kind === 'codex' ? codexAnsweringRefusal(target.label) : `Not sent: "${target.label}" did not take the message.` };
+    return { ok: true };
+  }
+
+  #targetNow(sessionId: string): TargetNow | null {
+    const session = this.#sessions.get(sessionId);
+    if (!session) return null;
+    const { worktreeId, label, kind, state } = session.view;
+    return { worktreeId, label, running: isLive(session), answering: kind === 'codex' && state.phase === 'working' };
   }
 
   #viewsIn(worktreeId: string): SessionView[] {

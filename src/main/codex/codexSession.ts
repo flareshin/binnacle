@@ -1,6 +1,7 @@
 import type { ChatImage, ChatItem } from '../../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../../shared/delivery.ts';
 import type { ChatSessionEvents } from '../chat/chatSession.ts';
+import { sentMessageText } from '../chat/sessionSend.ts';
 import type { Transcript } from '../chat/transcript.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { chatItemFor, failureItemId, failureNotice, failureTextOf, parseCodexLine, threadIdOf } from './codexEvents.ts';
@@ -54,10 +55,21 @@ export class CodexSession implements Transcript {
 
   send(text: string, images: readonly ChatImage[] = []): boolean {
     if (this.#closed || this.#turn !== null || images.length > 0 || text.trim() === '') return false;
+    this.#startTurn(text, null);
+    return true;
+  }
+
+  sendFromSession(sender: string, message: string): boolean {
+    if (this.#closed || this.#turn !== null) return false;
+    this.#startTurn(sentMessageText(sender, message), sender);
+    return true;
+  }
+
+  #startTurn(text: string, sentBy: string | null): void {
     this.#turnCount += 1;
     this.#turnShowedSomething = false;
     const turnKey = this.#turnKey();
-    this.#show({ kind: 'message', id: `${turnKey}:you`, author: 'You', text });
+    this.#show({ kind: 'message', id: `${turnKey}:you`, author: 'You', text, ...(sentBy !== null && { sentBy }) });
     this.#events.state({ phase: 'working' });
     const turn = this.#deps.startTurn(
       { codexPath: this.#request.codexPath, cwd: this.#request.cwd, env: this.#request.env, threadId: this.#threadId, prompt: text, ...progressFileOf(this.#request) },
@@ -66,7 +78,6 @@ export class CodexSession implements Transcript {
     this.#turn = turn;
     this.#deps.log('codex.turn_started', { sessionId: this.#request.sessionId, turn: this.#turnCount, pid: turn.pid, resumed: this.#threadId !== null });
     if (turn.pid !== null) this.#events.started(turn.pid);
-    return true;
   }
 
   async stop(): Promise<void> {

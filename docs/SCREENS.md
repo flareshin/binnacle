@@ -104,7 +104,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 
 | Element | Content | Actions | After the choice |
 |---|---|---|---|
-| Message | Claude's or the owner's text, inside a message block with the author's name. Markdown without raw HTML, without remote images, headings no larger than h3 | — | — |
+| Message | Claude's or the owner's text, inside a message block with the author's name; a message another claude chat sent with the owner's approval is drawn in the owner's layout under `Chat 1 (a claude chat, sent with your approval)`. Markdown without raw HTML, without remote images, headings no larger than h3 | — | — |
 | Tool call card | Tool name, input summary, result (✓ or ✗) and duration | Expand to see the full input and output; a file edit (`Edit`, `MultiEdit`, `Write`, `NotebookEdit`) shows its path and removed and added lines, with invisible or direction-changing characters drawn as code points, and `Show raw input` for the input text | — |
 | Tool group | Three or more tool calls in a row as one line: the count, failures, total time and tool names | Expand to see each tool call card | — |
 | Permission card | What the tool wants to do (for a file edit, its path and removed and added lines, with the input text under `Show raw input`; an invisible or direction-changing character in the path or a line is drawn as its code point, such as `U+202E`, and a line says the edit holds one); with `Allow for this session` offered, a line saying it lets only this exact call (same tool, same input) run again without asking | `Allow once`, `Allow for this session`, `Deny`. There is no "always allow"; nothing is stored past the session. | Read-only line: "Allowed once", "Allowed for this session" or "Denied" |

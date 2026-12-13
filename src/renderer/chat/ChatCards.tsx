@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { BLOCKED_HEADER, QUESTION_HEADER, awaitsOwnerChoice, DELIVERY_TEXTS, QUEUED_CHOICE_LABELS, QUEUED_CHOICES, type ChatItem, type PermissionChoice, type QueuedChoice } from '../../shared/chat.ts';
 import { isOnlyInFullOutput } from './chatSearch.ts';
-import { imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, questionLine, outputPreview, permissionLine, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type ToolCallItem } from './chatView.ts';
+import { imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, messageAuthorText, questionLine, outputPreview, permissionLine, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type ToolCallItem } from './chatView.ts';
 import type { FileEdit } from '../../shared/fileEdit.ts';
 import { plainShownText, type ShownText } from '../../shared/shownText.ts';
 import { editHoldsUnseen, fileEditPreview, fileEditText, hiddenRowsText, SHOW_RAW_INPUT_TEXT, UNSEEN_CHARS_NOTE, type FileEditRowKind } from './fileEditView.ts';
@@ -51,7 +51,7 @@ function MessageBlock({ item, actions, readOnly }: { item: Item<'message'>; acti
   const textId = `chat-message-${item.id}`;
   return (
     <article className={`chat-message author-${item.author === 'You' ? 'owner' : 'claude'}${delivery === undefined ? '' : ' queued'}`}>
-      <div className="chat-author">{item.author}</div>
+      <div className="chat-author">{messageAuthorText(item)}</div>
       {item.author === 'You' ? (
         <p className="chat-owner-text" id={textId}>
           {item.text}

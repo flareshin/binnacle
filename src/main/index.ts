@@ -251,6 +251,7 @@ async function startServices(
       },
       ...(restoresSessions ? { openTabs: openTabsIn(appState) } : {}),
       progress,
+      startTabForChat: (worktreeId, kind) => controller.startTabForChat(worktreeId, kind),
       startCodex: (request, events) => new CodexSession({ startTurn: codexTurnStarter(), log }, events, request),
       startChat: (request, events) =>
         new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId), permissionPromptsDeniedIn: () => controller.permissionPromptsDeniedIn() }, events, request),

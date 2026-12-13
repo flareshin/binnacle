@@ -97,6 +97,7 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'find-second-hit', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], menuCommand: 'find-in-chat', typed: 'test', keys: ['Enter'], expectText: { selector: '.chat-pane:not([hidden]) .chat-find .chat-box-note', text: '2 of 2' } },
   { name: 'palette-ran-toggle-diff', scene: 'workspace', width: 1440, height: 900, menuCommand: 'command-palette', typed: 'toggle diff', keys: ['Enter'], expectText: { selector: '.diff-toggle span[aria-hidden]', text: '▴' } },
   { name: 'file-edits', scene: 'edits', width: 1440, height: 1200, clicks: ['.diff-toggle', '.chat-pane:not([hidden]) .tool-row'] },
+  { name: 'sent-by-chat', scene: 'sentByChat', width: 1440, height: 900, clicks: ['.diff-toggle'], expectText: { selector: '.chat-pane:not([hidden]) .chat-author', text: 'Chat 1 (a claude chat, sent with your approval)' } },
   { name: 'pasted-image', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], pasteImageInto: '.chat-pane:not([hidden]) .chat-input' },
   { name: 'unseen', scene: 'unseen', width: 1440, height: 900, expectText: { selector: '.session-tab:has(.tab-estimated) .unseen-mark', text: '◆' } },
   { name: 'unseen-rail-850', scene: 'unseen', width: 850, height: 760, expectText: { selector: '.sidebar-rail .rail-project-toggle .unseen-mark', text: '◆' } },

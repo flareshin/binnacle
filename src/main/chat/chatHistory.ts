@@ -1,3 +1,4 @@
+import { senderOfSentText } from './sessionSend.ts';
 import { COMPACTED_TEXT, MAX_CHAT_MESSAGE_CHARS, type ChatItem } from '../../shared/chat.ts';
 import { singleLine } from '../../shared/singleLine.ts';
 import { isRecord, shownParts, toolCallItem, toolResults } from './chatItems.ts';
@@ -66,8 +67,13 @@ class HistoryBuilder {
     const id = `h${this.#messages}`;
     if (shown?.kind === 'notice') this.#items.set(id, { kind: 'notice', id, text: shown.text });
     else if (shown?.kind === 'typed') this.#items.set(id, { kind: 'message', id, author, text: shown.text });
-    else this.#items.set(id, imageCount === 0 ? { kind: 'message', id, author, text } : { kind: 'message', id, author, text, imageCount });
+    else this.#items.set(id, imageCount === 0 ? { kind: 'message', id, author, text, ...sentByOf(author, text) } : { kind: 'message', id, author, text, imageCount });
   }
+}
+
+function sentByOf(author: 'Claude' | 'You', text: string): { sentBy?: string } {
+  const sender = author === 'You' ? senderOfSentText(text) : null;
+  return sender === null ? {} : { sentBy: sender };
 }
 
 type SavedUserEntry = { kind: 'typed'; text: string } | { kind: 'notice'; text: string } | { kind: 'hidden' } | null;

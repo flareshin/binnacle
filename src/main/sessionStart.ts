@@ -20,7 +20,7 @@ export interface SessionStartDeps {
   log: (event: string, fields: Record<string, unknown>) => void;
 }
 
-export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles' | 'keelPluginFiles' | 'keelUserSettingsFile'> & { kind: RestorableSessionKind; resumeSessionId?: string };
+export type SessionStartRequest = Omit<CreateSessionRequest, 'settingsFiles' | 'keelPluginFiles' | 'keelUserSettingsFile'> & { kind: RestorableSessionKind; resumeSessionId?: string; byTool?: boolean };
 
 export async function startSession(deps: SessionStartDeps, request: SessionStartRequest): Promise<CreateSessionResult> {
   const { worktreeId, cwd, kind } = request;
@@ -34,7 +34,7 @@ export async function startSession(deps: SessionStartDeps, request: SessionStart
   const keelWatch = absence ? { keelPluginFiles: [], keelUserSettingsFile: null } : { keelPluginFiles: projectSettingsFiles(cwd), keelUserSettingsFile: deps.keelUserSettingsFile() };
   const resumeSessionId = request.resumeSessionId;
   if (kind === 'chat') {
-    const chat = { worktreeId, cwd, claudePath: request.claudePath, env: request.env, settingsFiles, ...keelWatch };
+    const chat = { worktreeId, cwd, claudePath: request.claudePath, env: request.env, settingsFiles, ...keelWatch, ...(request.byTool === true && { byTool: true }) };
     return resumeSessionId === undefined ? deps.sessions.createChat(chat) : deps.sessions.resumeChat({ ...chat, sessionId: resumeSessionId });
   }
   const terminal = { ...request, settingsFiles, ...keelWatch };

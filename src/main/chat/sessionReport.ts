@@ -1,6 +1,6 @@
 import { isWithdrawnMessage, PERMISSION_RESOLUTION_TEXT, type ChatItem, type MessageDelivery } from '../../shared/chat.ts';
 import { MAX_SESSION_LABEL_CHARS } from '../appStateStore.ts';
-import { isTranscriptKind, type SessionKind, type SessionPhase } from '../../shared/ipc.ts';
+import { isTranscriptKind, type SessionKind, type SessionPhase, type TranscriptSessionKind } from '../../shared/ipc.ts';
 
 export const DEFAULT_SESSION_ITEMS = 20;
 export const MAX_SESSION_ITEMS = 100;
@@ -40,15 +40,25 @@ export function sessionsListReport(sessions: readonly SessionSummary[]): string 
   return [SESSIONS_LIST_HEADING, ...lines].join('\n');
 }
 
-export function readTarget<T extends Omit<SessionSummary, 'phase'>>(tabs: readonly T[], tab: string): ReadTarget<T> {
+export type TargetUse = 'read' | 'send';
+
+const ONLY_CHATS_TAKE_MESSAGES = 'binnacle sends messages only to a claude chat or a Codex chat';
+const TARGET_WORDS: Record<TargetUse, { verb: string; self: string; shell: string; terminal: string }> = {
+  read: { verb: 'read', self: 'read_session reads another tab', shell: 'read it with read_shell_tabs', terminal: 'binnacle cannot read its transcript' },
+  send: { verb: 'send to', self: 'send_to_session sends to another tab', shell: ONLY_CHATS_TAKE_MESSAGES, terminal: ONLY_CHATS_TAKE_MESSAGES },
+};
+
+export function readTarget<T extends Omit<SessionSummary, 'phase'>>(tabs: readonly T[], tab: string, use: TargetUse = 'read'): ReadTarget<T & { kind: TranscriptSessionKind }> {
+  const words = TARGET_WORDS[use];
   const named = tabs.filter((candidate) => candidate.label === tab);
   if (named.length === 0) return { ok: false, error: `No tab in this worktree is named "${tab}". list_sessions shows the tab names.` };
-  if (named.length > 1) return { ok: false, error: `More than one tab in this worktree is named "${tab}", so binnacle cannot tell which one to read.` };
+  if (named.length > 1) return { ok: false, error: `More than one tab in this worktree is named "${tab}", so binnacle cannot tell which one to ${words.verb}.` };
   const target = named[0]!;
-  if (target.self) return { ok: false, error: `"${tab}" is this chat itself; read_session reads another tab.` };
-  if (target.kind === 'shell') return { ok: false, error: `"${tab}" is a shell tab; read it with read_shell_tabs.` };
-  if (!isTranscriptKind(target.kind)) return { ok: false, error: `"${tab}" is an Agent Terminal; binnacle cannot read its transcript.` };
-  return { ok: true, target };
+  const kind = target.kind;
+  if (target.self) return { ok: false, error: `"${tab}" is this chat itself; ${words.self}.` };
+  if (kind === 'shell') return { ok: false, error: `"${tab}" is a shell tab; ${words.shell}.` };
+  if (!isTranscriptKind(kind)) return { ok: false, error: `"${tab}" is an Agent Terminal; ${words.terminal}.` };
+  return { ok: true, target: { ...target, kind } };
 }
 
 export function readableItems(items: readonly ChatItem[], count: number): ChatItem[] {
@@ -115,7 +125,8 @@ function itemText(item: ChatItem): string {
 function messageText(item: Extract<ChatItem, { kind: 'message' }>): string {
   const images = item.imageCount ? `[${item.imageCount} ${item.imageCount === 1 ? 'image' : 'images'}]` : '';
   const delivery = item.delivery === undefined ? '' : DELIVERY_NOTES[item.delivery];
-  return words(`${item.author}:`, item.text, images, delivery);
+  const author = item.sentBy === undefined ? item.author : `${item.sentBy} (a claude chat, sent with the owner's approval)`;
+  return words(`${author}:`, item.text, images, delivery);
 }
 
 function permissionText(item: Extract<ChatItem, { kind: 'permission' }>): string {

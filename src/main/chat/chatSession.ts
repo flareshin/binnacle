@@ -15,7 +15,8 @@ import { DeliveryTracker } from './deliveryTracker.ts';
 import { InputQueue } from './inputQueue.ts';
 import type { ShellTabsReader } from '../shellOutput.ts';
 import type { SessionsAccess } from './sessionReport.ts';
-import type { ProgressNotesAccess } from './shellTool.ts';
+import { sentMessageText, type CoordinationAccess, type SessionCoordination } from './sessionSend.ts';
+import { OWNER_CONFIRMED_TOOLS, type ProgressNotesAccess } from './shellTool.ts';
 
 export { QUESTION_TOOL };
 export const DENIED_BY_OWNER = 'The owner denied this in binnacle.';
@@ -48,6 +49,7 @@ export interface ChatSessionRequest {
   readShellTabs: ShellTabsReader;
   progress?: ProgressNotesAccess;
   sessions?: SessionsAccess;
+  coordination?: SessionCoordination;
 }
 
 export interface ChatSessionEvents {
@@ -83,7 +85,9 @@ interface PendingCard {
   waiters: Set<AnswerWaiter>;
 }
 
-type Pending = PendingCard & ({ kind: 'permission'; sessionKey: string | null } | { kind: 'question'; input: Record<string, unknown> });
+type OwnerConfirmedCard = { raisedBy: 'sdk'; approvalKey: string } | { raisedBy: 'binnacle' };
+
+type Pending = PendingCard & ({ kind: 'permission'; sessionKey: string | null; ownerConfirmed: OwnerConfirmedCard | null } | { kind: 'question'; input: Record<string, unknown> });
 
 const CANCELLED: PermissionResult = { behavior: 'deny', message: CANCELLED_BY_STOP, interrupt: true };
 
@@ -100,6 +104,7 @@ export class ChatSession {
   readonly #answeredCalls = new Map<string, { toolAndInput: string; result: PermissionResult }>();
   readonly #toolStartedAt = new Map<string, number>();
   readonly #allowedThisSession = new Set<string>();
+  readonly #ownerApprovals = new Map<string, number>();
   readonly #shownDenies = new Set<string>();
   readonly #earlierDenies: Promise<void>;
   readonly #delivery = new DeliveryTracker();
@@ -155,7 +160,20 @@ export class ChatSession {
     );
     const askOwner: AskOwner = (tool, input, ask) => this.#askOwner(tool, input, ask);
     const { sessionId, cwd, claudePath, env, readShellTabs, progress, sessions } = request;
-    this.#query = deps.startQuery(this.#inputs, { sessionId, cwd, claudePath, env, resume: request.resume !== undefined, askOwner, spawn, readShellTabs, ...(progress ? { progress } : {}), ...(sessions ? { sessions } : {}) });
+    const coordination = this.#coordinationAccess(request.coordination);
+    this.#query = deps.startQuery(this.#inputs, {
+      sessionId,
+      cwd,
+      claudePath,
+      env,
+      resume: request.resume !== undefined,
+      askOwner,
+      spawn,
+      readShellTabs,
+      ...(progress ? { progress } : {}),
+      ...(sessions ? { sessions } : {}),
+      ...(coordination ? { coordination } : {}),
+    });
     void this.#consume();
     void this.#readModels();
     void this.#readCommands();
@@ -174,12 +192,20 @@ export class ChatSession {
   }
 
   send(text: string, images: readonly ChatImage[] = []): boolean {
+    return this.#accept(text, images, null);
+  }
+
+  sendFromSession(sender: string, message: string): boolean {
+    return this.#accept(sentMessageText(sender, message), [], sender);
+  }
+
+  #accept(text: string, images: readonly ChatImage[], sentBy: string | null): boolean {
     if (this.#closed || this.#isOver()) return false;
     if (startsNewConversation(text)) {
       this.#notice(NEW_CONVERSATION_REFUSED);
       return false;
     }
-    const message: OwnerMessage = { kind: 'message', id: this.#newId('u'), author: 'You', text, ...(images.length > 0 && { imageCount: images.length }) };
+    const message: OwnerMessage = { kind: 'message', id: this.#newId('u'), author: 'You', text, ...(images.length > 0 && { imageCount: images.length }), ...(sentBy !== null && { sentBy }) };
     if (this.#turnRunning) {
       this.#queued.push({ message, images, typedAfterStop: this.#stopPending(), held: false });
       this.#upsert({ ...message, delivery: 'queued' });
@@ -310,6 +336,7 @@ export class ChatSession {
       if (pending.sessionKey === null) return false;
       this.#allowedThisSession.add(pending.sessionKey);
     }
+    if (choice === 'allow_once' && pending.ownerConfirmed?.raisedBy === 'sdk') this.#recordOwnerApproval(pending.ownerConfirmed.approvalKey);
     this.#settle(itemId, choice, choice === 'deny' ? { behavior: 'deny', message: DENIED_BY_OWNER } : { behavior: 'allow' });
     return true;
   }
@@ -328,6 +355,7 @@ export class ChatSession {
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#ownerApprovals.clear();
     this.#cancelPending();
     this.#inputs.end();
     this.#query.close();
@@ -532,6 +560,7 @@ export class ChatSession {
     this.#interruptAccepted = false;
     this.#interruptsBeingDelivered = 0;
     this.#turnsEnded += 1;
+    this.#endOwnerConfirmations();
     if (subtype !== 'success') this.#notice(stoppedByOwner ? STOPPED_TEXT : `Turn ended: ${subtype}${errors.length > 0 ? ` (${errors.join('; ')})` : ''}`);
     if (stoppedByOwner) this.#holdQueuedBeforeStop();
     this.#handNextQueued();
@@ -577,7 +606,8 @@ export class ChatSession {
     if (openCard !== undefined) return this.#waitOnOpenCard(openCard, ask);
     if (tool === QUESTION_TOOL) return this.#askQuestions(input, call, ask.signal);
     const target = toolTarget(input);
-    const sessionKey = sessionAllowKey(tool, input);
+    const ownerConfirmed = OWNER_CONFIRMED_TOOLS.includes(tool);
+    const sessionKey = ownerConfirmed ? null : sessionAllowKey(tool, input);
     if (sessionKey !== null && this.#allowedThisSession.has(sessionKey)) {
       this.#deps.log('chat.permission_session_allowed', { sessionId: this.#request.sessionId, tool, targetKind: targetKind(target), targetLength: target.length });
       return Promise.resolve({ behavior: 'allow' });
@@ -585,7 +615,42 @@ export class ChatSession {
     const itemId = this.#newId('p');
     const edit = fileEditFrom(tool, input);
     this.#upsert({ kind: 'permission', id: itemId, tool, target, detail: ask.title, input: permissionInputPreview(input), ...(edit !== null && { edit }), allowSession: sessionKey !== null, resolution: null });
-    return this.#openCard({ kind: 'permission', itemId, sessionKey, call, waiters: new Set() }, ask.signal);
+    return this.#openCard({ kind: 'permission', itemId, sessionKey, ownerConfirmed: ownerConfirmed ? { raisedBy: 'sdk', approvalKey: identicalCallKey(tool, input) } : null, call, waiters: new Set() }, ask.signal);
+  }
+
+  #coordinationAccess(sessions: SessionCoordination | undefined): CoordinationAccess | undefined {
+    if (sessions === undefined) return undefined;
+    return { sessions, owner: { takeApproval: (tool, input) => this.#takeOwnerApproval(tool, input), ask: (tool, input, detail) => this.#confirmWithOwner(tool, input, detail) } };
+  }
+
+  #recordOwnerApproval(approvalKey: string): void {
+    this.#ownerApprovals.set(approvalKey, (this.#ownerApprovals.get(approvalKey) ?? 0) + 1);
+  }
+
+  #takeOwnerApproval(tool: string, input: Record<string, unknown>): boolean {
+    const approvalKey = identicalCallKey(tool, input);
+    const approvals = this.#ownerApprovals.get(approvalKey) ?? 0;
+    if (approvals === 0) return false;
+    if (approvals === 1) this.#ownerApprovals.delete(approvalKey);
+    else this.#ownerApprovals.set(approvalKey, approvals - 1);
+    this.#deps.log('chat.owner_approval_used', { sessionId: this.#request.sessionId, tool });
+    return true;
+  }
+
+  async #confirmWithOwner(tool: string, input: Record<string, unknown>, detail: string): Promise<boolean> {
+    if (this.#closed || this.#isOver()) return false;
+    const itemId = this.#newId('p');
+    this.#upsert({ kind: 'permission', id: itemId, tool, target: toolTarget(input), detail, input: permissionInputPreview(input), allowSession: false, resolution: null });
+    this.#deps.log('chat.owner_confirm_card', { sessionId: this.#request.sessionId, tool, itemId });
+    const answer = await this.#openCard({ kind: 'permission', itemId, sessionKey: null, ownerConfirmed: { raisedBy: 'binnacle' }, call: null, waiters: new Set() }, new AbortController().signal);
+    return answer.behavior === 'allow';
+  }
+
+  #endOwnerConfirmations(): void {
+    this.#ownerApprovals.clear();
+    for (const pending of [...this.#pending.values()]) {
+      if (pending.kind === 'permission' && pending.ownerConfirmed?.raisedBy === 'binnacle') this.#cancel(pending.itemId);
+    }
   }
 
   #callKeyedByToolUse(tool: string, input: Record<string, unknown>, toolUseId: string | null): AskedCall | null {
@@ -676,6 +741,7 @@ export class ChatSession {
   #finish(error: unknown): void {
     this.#turnRunning = false;
     this.#markQueuedUnsent();
+    this.#ownerApprovals.clear();
     this.#cancelPending();
     if (this.#delivery.stopLiveAgents()) this.#events.delivery(this.#delivery.view());
     if (error !== null && !this.#closed) {

@@ -265,7 +265,7 @@ test('with session access a chat gets two read-only tools that list the tabs and
   await client.close();
 });
 
-test('a chat started as binnacle starts it, with progress notes and session access, gets all five binnacle tools in this order', async () => {
+test('a chat the owner started fresh, with progress notes, session access and coordination, gets all seven binnacle tools in this order', async () => {
   const options = chatQueryOptions({
     sessionId: '11111111-2222-4333-8444-000000000001',
     resume: false,
@@ -277,11 +277,15 @@ test('a chat started as binnacle starts it, with progress notes and session acce
     readShellTabs: () => [],
     progress: { read: () => ({ kind: 'failed', error: 'unused' }), add: () => ({ ok: true }) },
     sessions: { list: () => [], read: () => ({ ok: false, error: 'unused' }) },
+    coordination: {
+      sessions: { start: async () => ({ ok: false, error: 'unused' }), target: () => ({ ok: false, error: 'unused' }), send: () => ({ ok: false, error: 'unused' }) },
+      owner: { takeApproval: () => false, ask: async () => false },
+    },
   });
   const client = await connectedClient(options);
   assert.deepEqual(
     (await client.listTools()).tools.map((listedTool) => listedTool.name),
-    ['read_shell_tabs', 'read_progress_notes', 'add_progress_note', 'list_sessions', 'read_session'],
+    ['read_shell_tabs', 'read_progress_notes', 'add_progress_note', 'list_sessions', 'read_session', 'start_session', 'send_to_session'],
   );
   await client.close();
 });
