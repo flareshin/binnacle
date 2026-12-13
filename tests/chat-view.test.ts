@@ -177,6 +177,14 @@ test('an empty chat says starting, invites a message only while it can take one,
   for (const phase of ['ended', 'stopped', 'error'] as const) assert.doesNotMatch(emptyChatText(phase, false), /Send a message/);
 });
 
+test('a restored Codex chat says its earlier messages are not shown and that resuming goes on in the same Codex thread, and a Claude chat keeps its own texts', () => {
+  assert.equal(emptyChatText('ended', true, 'codex'), 'binnacle keeps no copy of this chat, so its earlier messages are not shown. Resume chat to go on in the same Codex thread.');
+  assert.equal(emptyChatText('ended', true, 'claude'), 'No saved messages to show. Resume chat to go on with this conversation.');
+  assert.equal(emptyChatText('ended', false, 'codex'), 'This chat ended before any message was sent.');
+  assert.equal(emptyChatText('waiting', true, 'codex'), 'Send a message to start.');
+  assert.equal(emptyChatText('starting', true, 'codex'), 'starting…');
+});
+
 test('typed answers are kept per question until the question is answered, cancelled or gone, and an unchanged set stays the same object', () => {
   const question = (id: string, resolution: Extract<ChatItem, { kind: 'question' }>['resolution']): ChatItem => ({ kind: 'question', id, questions: [{ header: '', question: 'Which base?', options: [] }], resolution });
   const drafts = new Map([

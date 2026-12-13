@@ -37,6 +37,7 @@ test('an empty ended chat with no composer never invites a message, and a restor
   assert.match(ended, /<p class="chat-empty">This chat ended before any message was sent\.<\/p>/);
   assert.doesNotMatch(ended, /chat-composer/);
   assert.match(render({ phase: 'ended', exitCode: 0 }, { items: [], resumable: true }), /<p class="chat-empty">No saved messages to show\. Resume chat to go on with this conversation\.<\/p>/);
+  assert.match(render({ phase: 'ended', exitCode: 0 }, { items: [], resumable: true, agent: 'codex' }), /<p class="chat-empty">binnacle keeps no copy of this chat, so its earlier messages are not shown\. Resume chat to go on in the same Codex thread\.<\/p>/);
   assert.match(render({ phase: 'waiting', estimated: false }, { items: [] }), /<p class="chat-empty">Send a message to start\.<\/p>/);
 });
 

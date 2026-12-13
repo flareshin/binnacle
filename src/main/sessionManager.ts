@@ -2,7 +2,7 @@ import { setTimeout as sleepFor } from 'node:timers/promises';
 import type { ChatAuth } from '../shared/auth.ts';
 import type { ChatControls, ChatItem, ChatUsage } from '../shared/chat.ts';
 import type { SessionDelivery } from '../shared/delivery.ts';
-import { shellIsBusy, type CloseHold, type CreateSessionResult, type RestorableSessionKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
+import { shellIsBusy, type CloseHold, type CreateSessionResult, type OpenTabKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
 import { readableItems, readTarget, type ReadTarget, type SessionRead, type SessionsAccess, type SessionSummary, type SessionWait } from './chat/sessionReport.ts';
@@ -10,7 +10,7 @@ import { codexAnsweringRefusal, startOutcome, unreachableTarget, type SendOutcom
 import { waitForTurnEnd } from './chat/sessionWait.ts';
 import type { ProgressNotesAccess } from './chat/shellTool.ts';
 import type { Transcript } from './chat/transcript.ts';
-import type { CodexSessionRequest } from './codex/codexSession.ts';
+import type { CodexSessionEvents, CodexSessionRequest } from './codex/codexSession.ts';
 import type { ForegroundReader } from './processControl.ts';
 import { ShellBusyWatch } from './shellBusyWatch.ts';
 import type { KillReport } from './processTree.ts';
@@ -49,8 +49,9 @@ export interface SessionManagerDeps {
 export interface OpenTab {
   sessionId: string;
   cwd: string;
-  kind: RestorableSessionKind;
+  kind: OpenTabKind;
   label: string;
+  codexThreadId?: string;
 }
 
 export interface OpenTabs {
@@ -60,7 +61,7 @@ export interface OpenTabs {
 
 export type ChatStarter = (request: ChatSessionRequest, events: ChatSessionEvents) => ChatSession;
 
-export type CodexStarter = (request: CodexSessionRequest, events: ChatSessionEvents) => Transcript;
+export type CodexStarter = (request: CodexSessionRequest, events: CodexSessionEvents) => Transcript;
 
 export type TabStarter = (worktreeId: string, kind: StartableKind) => Promise<CreateSessionResult>;
 
@@ -121,9 +122,10 @@ export type ResumeChatRequest = CreateChatRequest & { sessionId: string };
 export interface RestoreSessionRequest {
   sessionId: string;
   worktreeId: string;
-  kind: RestorableSessionKind;
+  kind: OpenTabKind;
   label?: string;
   history: readonly ChatItem[];
+  codexThreadId?: string;
 }
 
 interface Session {
@@ -132,6 +134,7 @@ interface Session {
   chat: Transcript | null;
   transcript: Transcript | null;
   restoredHistory: readonly ChatItem[];
+  codexThreadId: string | null;
   mayHaveConversation: boolean;
   size: [number, number] | null;
   activity: ActivityEstimate;
@@ -212,10 +215,26 @@ export class SessionManager {
     if (atCap !== null) return { ok: false, error: atCap };
 
     const session = this.#addSession(request.worktreeId, 'codex', { phase: 'starting' });
+    this.#startCodex(session, request, this.#deps.startCodex);
+    this.#deps.log('codex.created', { sessionId: session.view.id, cwd: request.cwd });
+    return { ok: true, session: { ...session.view } };
+  }
+
+  resumeCodexChat(request: CreateCodexChatRequest & { sessionId: string }): CreateSessionResult {
+    if (!this.#deps.startCodex) return { ok: false, error: 'Codex is not available' };
+    const session = this.#resumableSession(request.sessionId, 'codex');
+    if (typeof session === 'string') return { ok: false, error: session };
+    this.#setState(request.sessionId, session, { phase: 'starting' });
+    this.#startCodex(session, request, this.#deps.startCodex);
+    this.#deps.log('codex.resumed', { sessionId: request.sessionId, cwd: request.cwd });
+    return { ok: true, session: { ...session.view } };
+  }
+
+  #startCodex(session: Session, request: CreateCodexChatRequest, startCodex: CodexStarter): void {
     const id = session.view.id;
     const progressFile = this.#deps.progress?.file(request.worktreeId) ?? null;
-    session.chat = session.transcript = this.#deps.startCodex(
-      { sessionId: id, cwd: request.cwd, codexPath: request.codexPath, env: request.env, ...(progressFile === null ? {} : { progressFile }) },
+    session.chat = session.transcript = startCodex(
+      { sessionId: id, cwd: request.cwd, codexPath: request.codexPath, env: request.env, ...(progressFile !== null && { progressFile }), ...(session.codexThreadId !== null && { threadId: session.codexThreadId }) },
       {
         item: (item) => this.#events.chatItem?.(id, item),
         state: (state) => this.#setState(id, session, state),
@@ -223,17 +242,20 @@ export class SessionManager {
         exited: (pid) => this.#deps.records?.released(pid),
         auth: () => undefined,
         delivery: () => undefined,
+        thread: (codexThreadId) => {
+          session.codexThreadId = codexThreadId;
+          this.#deps.openTabs?.opened({ sessionId: id, cwd: request.cwd, kind: 'codex', label: session.view.label, codexThreadId });
+        },
       },
     );
-    this.#deps.log('codex.created', { sessionId: id, cwd: request.cwd });
-    return { ok: true, session: { ...session.view } };
   }
 
   restore(request: RestoreSessionRequest): SessionView | null {
     if (this.#closing || this.#sessions.has(request.sessionId)) return null;
     const session = this.#addSession(request.worktreeId, request.kind, RESTORED_STATE, { id: request.sessionId, label: request.label });
     session.restoredHistory = request.history;
-    session.mayHaveConversation = true;
+    session.codexThreadId = request.codexThreadId ?? null;
+    session.mayHaveConversation = request.kind !== 'codex' || session.codexThreadId !== null;
     if (request.kind === 'chat') this.#promptedChatIds.add(request.sessionId);
     this.#deps.log('session.restored', { sessionId: request.sessionId, worktreeId: request.worktreeId, kind: request.kind, historyItems: request.history.length });
     return isResumable(session) ? { ...session.view, resumable: true } : { ...session.view };
@@ -604,6 +626,7 @@ export class SessionManager {
       chat: null,
       transcript: null,
       restoredHistory: [],
+      codexThreadId: null,
       mayHaveConversation: kind === 'terminal',
       size: null,
       activity: new ActivityEstimate(),

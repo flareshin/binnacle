@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chatItemFor, failureNotice, failureTextOf, parseCodexLine, threadIdOf, type CodexEvent } from '../src/main/codex/codexEvents.ts';
+import { chatItemFor, failureNotice, failureTextOf, isCodexThreadId, parseCodexLine, threadIdOf, type CodexEvent } from '../src/main/codex/codexEvents.ts';
 
 function event(line: string): CodexEvent {
   const parsed = parseCodexLine(line);
@@ -26,6 +26,13 @@ test('a thread id that is not a lowercase UUID is not kept, since it becomes a c
   assert.equal(threadIdOf(event('{"type":"thread.started","thread_id":"--dangerously-bypass-approvals-and-sandbox"}')), null);
   assert.equal(threadIdOf(event('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d --trust"}')), null);
   assert.equal(threadIdOf(event('{"type":"thread.started","thread_id":42}')), null);
+});
+
+test('only a lower-case UUID is a Codex thread id', () => {
+  assert.equal(isCodexThreadId('01a26d9e-9e66-7263-a188-580142d3960d'), true);
+  for (const value of ['', '--last', '-01a26d9e-9e66-7263-a188-580142d3960d', '01A26D9E-9E66-7263-A188-580142D3960D', '01a26d9e-9e66-7263-a188-580142d3960d\n', ' 01a26d9e-9e66-7263-a188-580142d3960d', '01a26d9e9e667263a188580142d3960d', 'my thread', 42, null, undefined]) {
+    assert.equal(isCodexThreadId(value), false, JSON.stringify(value));
+  }
 });
 
 test('the lines the installed codex printed for a turn without credits give one failure text each and no chat item', () => {

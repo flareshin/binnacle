@@ -29,7 +29,7 @@ import { folderPresence, type GitCommandName } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
-import type { CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
+import type { CodexTurnHandlers, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
 import { SessionManager, type ChatStarter } from '../src/main/sessionManager.ts';
 import type { StartableKind } from '../src/main/chat/sessionSend.ts';
 import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
@@ -83,7 +83,7 @@ function controllerFor(
   isPackaged = true,
   options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string; startChat?: ChatStarter; tabsStartedByChats?: boolean } = {},
 ) {
-  const codex: { path: string | null; turns: CodexTurnRequest[] } = { path: '/opt/homebrew/bin/codex', turns: [] };
+  const codex: { path: string | null; turns: CodexTurnRequest[]; handlers: CodexTurnHandlers[] } = { path: '/opt/homebrew/bin/codex', turns: [], handlers: [] };
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
   const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false, listed: [], listedFor: [] };
   const openedInMacOs: Array<readonly string[]> = [];
@@ -122,8 +122,9 @@ function controllerFor(
       startCodex: (request, events) =>
         new CodexSession(
           {
-            startTurn: (turn) => {
+            startTurn: (turn, handlers) => {
               codex.turns.push(turn);
+              codex.handlers.push(handlers);
               return { pid: null, stop: () => {} };
             },
             log: () => {},
@@ -1806,6 +1807,119 @@ test('a Codex chat starts in the worktree with the codex that was found and the 
   assert.deepEqual(await controller.createCodexChat(worktree.id), { ok: false, error: 'The folder is not there' });
   assert.equal(sessions.views().length, 1);
   assert.deepEqual(keel.logged.filter((logEvent) => logEvent.startsWith('session.refused')), ['session.refused_data_dirs_unconfirmed', 'session.refused_folder_gone']);
+});
+
+const CODEX_TAB = '44444444-4444-4444-8444-444444444444';
+const CODEX_THREAD = '01a26d9e-9e66-7263-a188-580142d3960d';
+
+test('after a relaunch a recorded Codex tab comes back ended, resumable and without messages, without asking the saved Claude sessions, and a record of an unlisted worktree is left alone', async (t) => {
+  const { box, controller, sessions, appState, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  saved.unreadable = true;
+  const unlisted = { sessionId: '66666666-6666-4666-8666-666666666666', worktreePath: '/repos/removed', kind: 'codex' as const, label: 'Codex 2', codexThreadId: '01a26d9e-9e66-7263-a188-580142d3960e' };
+  appState.rememberOpenSession({ sessionId: CODEX_TAB, worktreePath: worktree.path, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD });
+  appState.rememberOpenSession(unlisted);
+
+  await controller.restoreSessions();
+  assert.deepEqual(controller.snapshot().sessions, [{ id: CODEX_TAB, worktreeId: worktree.id, kind: 'codex', label: 'Codex 1', state: { phase: 'ended', exitCode: 0 }, resumable: true }]);
+  assert.deepEqual(sessions.chatItems(CODEX_TAB), []);
+  assert.equal(sessions.runningCount(), 0);
+  assert.deepEqual(appState.state().openSessions.map((record) => record.sessionId), [CODEX_TAB, unlisted.sessionId]);
+  assert.deepEqual(appState.state().openSessions[1], unlisted);
+});
+
+test('at launch a recorded Codex tab of an archived worktree unarchives it, and a Codex record of a worktree that is gone from a complete listing is forgotten', async (t) => {
+  const { box, dataDir, controller, appState } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const withTab = path.join(box.dir, 'web-app-codex');
+  box.fixtureGit(repo, 'worktree', 'add', '-q', '-b', 'codex-tab', withTab);
+  appState.setWorktreeArchived(withTab, true);
+  appState.rememberOpenSession({ sessionId: CODEX_TAB, worktreePath: withTab, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD });
+  appState.rememberOpenSession({ sessionId: '66666666-6666-4666-8666-666666666666', worktreePath: path.join(box.dir, 'web-app-removed'), kind: 'codex', label: 'Codex 2', codexThreadId: '01a26d9e-9e66-7263-a188-580142d3960e' });
+  new ProjectStore(dataDir).save([repo]);
+
+  await controller.restoreProjects();
+  assert.deepEqual(appState.state().archivedWorktrees, [withTab]);
+  await controller.restoreSessions();
+  assert.deepEqual(controller.snapshot().sessions.map((view) => view.id), [CODEX_TAB]);
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  assert.deepEqual(appState.state().openSessions.map((record) => record.sessionId), [CODEX_TAB]);
+});
+
+test('a recorded Codex tab is not restored while saved sessions are off, and its record stays', async (t) => {
+  const { box, controller, appState } = controllerFor(t, {}, true, true, { savedSessionsOff: true });
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  appState.rememberOpenSession({ sessionId: CODEX_TAB, worktreePath: added.project.worktrees[0]!.path, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD });
+  await controller.restoreSessions();
+  assert.deepEqual(controller.snapshot().sessions, []);
+  assert.equal(appState.state().openSessions.length, 1);
+});
+
+test('resuming a restored Codex tab runs the create checks, starts Codex in the saved thread, and closing the tab forgets the record', async (t) => {
+  const { box, controller, sessions, ptys, appState, codex } = controllerFor(t, {}, false);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  const [main, feat] = [added.project.worktrees[0]!, controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!];
+  const goneTab = '77777777-7777-4777-8777-777777777777';
+  appState.rememberOpenSession({ sessionId: CODEX_TAB, worktreePath: main.path, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD });
+  appState.rememberOpenSession({ sessionId: goneTab, worktreePath: feat.path, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD });
+  await controller.restoreSessions();
+  assert.equal(sessions.views().filter((view) => view.resumable === true).length, 2);
+
+  assert.deepEqual(await controller.resumeSession(CODEX_TAB, 80, 24), { ok: false, error: 'Confirm the data directories first' });
+  controller.confirmDataDirs();
+  codex.path = null;
+  assert.deepEqual(await controller.resumeSession(CODEX_TAB, 80, 24), { ok: false, error: CODEX_NOT_FOUND_ERROR });
+  codex.path = '/usr/local/bin/codex';
+  rmSync(feat.path, { recursive: true, force: true });
+  assert.deepEqual(await controller.resumeSession(goneTab, 80, 24), { ok: false, error: 'The folder is not there' });
+  assert.equal(sessions.runningCount(), 0);
+  assert.equal(codex.turns.length, 0);
+
+  const resumed = await controller.resumeSession(CODEX_TAB, 80, 24);
+  assert.ok(resumed.ok);
+  assert.equal(resumed.session.id, CODEX_TAB);
+  assert.deepEqual(resumed.session.state, { phase: 'waiting', estimated: false });
+  assert.equal(sessions.chat(CODEX_TAB)?.send('go on'), true);
+  assert.deepEqual([codex.turns[0]!.codexPath, codex.turns[0]!.cwd, codex.turns[0]!.threadId, codex.turns[0]!.prompt], ['/usr/local/bin/codex', main.path, CODEX_THREAD, 'go on']);
+  assert.equal(ptys.length, 0);
+  assert.equal(sessions.views().length, 2);
+
+  await controller.closeSession(CODEX_TAB, true);
+  assert.deepEqual(appState.state().openSessions.map((record) => record.sessionId), [goneTab]);
+});
+
+test('a Codex tab that has no thread id yet is refused a resume with the not-resumable error and starts nothing', async (t) => {
+  const { box, controller, sessions, appState, codex } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const started = await controller.createCodexChat(added.project.worktrees[0]!.id);
+  assert.ok(started.ok);
+  assert.deepEqual(appState.state().openSessions, []);
+  assert.deepEqual(await controller.resumeSession(started.session.id, 80, 24), { ok: false, error: 'This session cannot be resumed' });
+  assert.deepEqual(await controller.resumeSession('99999999-9999-4999-8999-999999999999', 80, 24), { ok: false, error: 'This session cannot be resumed' });
+  assert.equal(sessions.views().length, 1);
+  assert.equal(codex.turns.length, 0);
+});
+
+test('a Codex chat is recorded in the state file with its thread id once the first turn reports it, and not before', async (t) => {
+  const { box, controller, sessions, appState, codex } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  const started = await controller.createCodexChat(worktree.id);
+  assert.ok(started.ok);
+  assert.equal(sessions.chat(started.session.id)?.send('hello'), true);
+  assert.deepEqual(appState.state().openSessions, []);
+
+  codex.handlers[0]!.line(`{"type":"thread.started","thread_id":"${CODEX_THREAD}"}`);
+  assert.deepEqual(appState.state().openSessions, [{ sessionId: started.session.id, worktreePath: worktree.path, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD }]);
 });
 
 test('a tab a chat starts goes through the controller\'s own start checks and the session cap, and a claude chat it starts gets no start or send tools', async (t) => {

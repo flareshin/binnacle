@@ -87,9 +87,12 @@ export function elapsedText(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-export function emptyChatText(phase: SessionPhase, resumable: boolean): string {
+export const CODEX_RESUMABLE_TEXT = 'binnacle keeps no copy of this chat, so its earlier messages are not shown. Resume chat to go on in the same Codex thread.';
+
+export function emptyChatText(phase: SessionPhase, resumable: boolean, agent: 'claude' | 'codex' = 'claude'): string {
   if (phase === 'starting') return 'starting…';
   if (phase === 'working' || phase === 'waiting') return 'Send a message to start.';
+  if (resumable && agent === 'codex') return CODEX_RESUMABLE_TEXT;
   if (resumable) return 'No saved messages to show. Resume chat to go on with this conversation.';
   if (phase === 'ended') return 'This chat ended before any message was sent.';
   return 'This chat stopped before any message was sent.';

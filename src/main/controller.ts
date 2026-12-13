@@ -182,6 +182,10 @@ export class AppController {
     const alreadyOpen = new Set(sessions.views().map((view) => view.id));
     for (const record of appState.state().openSessions.filter((candidate) => !alreadyOpen.has(candidate.sessionId))) {
       const worktreeId = this.#worktreeIdAt(record.worktreePath);
+      if (record.kind === 'codex') {
+        this.#restoreCodexTab(record, worktreeId);
+        continue;
+      }
       const saved = worktreeId === null ? this.#unlistedWorktree() : await this.#savedConversation(record, this.#deps.savedSessions);
       log('session.restore', { sessionId: record.sessionId, worktreePath: record.worktreePath, worktreeListed: worktreeId !== null, saved: saved.kind });
       if (worktreeId !== null && saved.kind === 'read') sessions.restore({ sessionId: record.sessionId, worktreeId, kind: record.kind, label: record.label, history: saved.history });
@@ -189,6 +193,16 @@ export class AppController {
       if (worktreeId !== null) this.#unarchiveWorktreeWithTab(worktreeId);
     }
     this.#deps.notifyChanged();
+  }
+
+  #restoreCodexTab(record: OpenSessionRecord, worktreeId: string | null): void {
+    this.#deps.log('session.restore', { sessionId: record.sessionId, worktreePath: record.worktreePath, worktreeListed: worktreeId !== null, saved: 'codex_thread' });
+    if (worktreeId === null) {
+      if (this.#listingComplete()) this.#deps.appState.forgetOpenSession(record.sessionId);
+      return;
+    }
+    this.#deps.sessions.restore({ sessionId: record.sessionId, worktreeId, kind: 'codex', label: record.label, history: [], ...(record.codexThreadId !== undefined && { codexThreadId: record.codexThreadId }) });
+    this.#unarchiveWorktreeWithTab(worktreeId);
   }
 
   async #savedConversation(record: OpenSessionRecord, savedSessions: SavedSessions): Promise<{ kind: 'read'; history: ChatItem[] } | { kind: 'none' } | { kind: 'unread' }> {
@@ -325,7 +339,11 @@ export class AppController {
     return kind === 'claude' ? this.createChat(worktreeId, { byTool: true }) : this.createCodexChat(worktreeId);
   }
 
-  async createCodexChat(worktreeId: string): Promise<CreateSessionResult> {
+  createCodexChat(worktreeId: string): Promise<CreateSessionResult> {
+    return this.#startCodexChat(worktreeId, null);
+  }
+
+  async #startCodexChat(worktreeId: string, resumeSessionId: string | null): Promise<CreateSessionResult> {
     const { runtime, projects, sessions, log, firstLaunch, findCodex } = this.#deps;
     if (!firstLaunch.dataDirsConfirmed) {
       log('session.refused_data_dirs_unconfirmed', { worktreeId, kind: 'codex' });
@@ -334,12 +352,13 @@ export class AppController {
     const location = projects.locate(worktreeId);
     if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
     if (folderPresence(location.worktree.path) === 'gone') {
-      log('session.refused_folder_gone', { worktreeId, kind: 'codex', resume: false });
+      log('session.refused_folder_gone', { worktreeId, kind: 'codex', resume: resumeSessionId !== null });
       return { ok: false, error: FOLDER_GONE_TEXT };
     }
     const codexPath = (await findCodex?.()) ?? null;
     if (codexPath === null) return { ok: false, error: CODEX_NOT_FOUND_ERROR };
-    const result = sessions.createCodexChat({ worktreeId, cwd: location.worktree.path, codexPath, env: runtime.spawnEnv });
+    const place = { worktreeId, cwd: location.worktree.path, codexPath, env: runtime.spawnEnv };
+    const result = resumeSessionId === null ? sessions.createCodexChat(place) : sessions.resumeCodexChat({ ...place, sessionId: resumeSessionId });
     this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();
     return result;
@@ -349,7 +368,8 @@ export class AppController {
     const { sessions, projects, savedSessions } = this.#deps;
     const view = sessions.views().find((candidate) => candidate.id === sessionId);
     if (view?.kind === 'shell') return this.#startShell(view.worktreeId, cols, rows, sessionId);
-    if (!view?.resumable || view.kind === 'codex') return { ok: false, error: NOT_RESUMABLE_ERROR };
+    if (!view?.resumable) return { ok: false, error: NOT_RESUMABLE_ERROR };
+    if (view.kind === 'codex') return this.#startCodexChat(view.worktreeId, sessionId);
     const location = projects.locate(view.worktreeId);
     if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
     if (savedSessions !== null) {

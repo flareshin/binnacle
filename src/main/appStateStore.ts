@@ -1,6 +1,7 @@
 import type { ClaudeChoiceSave } from './claudeChoice.ts';
 import path from 'node:path';
-import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type RestorableSessionKind } from '../shared/ipc.ts';
+import { isCodexThreadId } from './codex/codexEvents.ts';
+import { DATA_DIR_NAMES, type DataDirChange, type DataDirValues, type OpenTabKind } from '../shared/ipc.ts';
 import { storedDrawerHeight } from '../shared/drawerHeight.ts';
 import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type StoredPaneWidths } from '../shared/paneWidths.ts';
 import { isMacText, PROCESS_ONLY_CONFIRMATION_KEY, type ConfirmationKey, type ConfirmationKind } from './confirmationKey.ts';
@@ -47,8 +48,9 @@ export const MAX_ARCHIVED_WORKTREES = 1024;
 export interface OpenSessionRecord {
   sessionId: string;
   worktreePath: string;
-  kind: RestorableSessionKind;
+  kind: OpenTabKind;
   label: string;
+  codexThreadId?: string;
 }
 
 export interface StoredSelection {
@@ -386,7 +388,7 @@ function loadedConfirmation<T>(record: T | null, mac: unknown): Confirmation<T> 
 
 export function openTabsIn(store: AppStateStore): OpenTabs {
   return {
-    opened: (tab) => store.rememberOpenSession({ sessionId: tab.sessionId, worktreePath: tab.cwd, kind: tab.kind, label: tab.label }),
+    opened: (tab) => store.rememberOpenSession({ sessionId: tab.sessionId, worktreePath: tab.cwd, kind: tab.kind, label: tab.label, ...(tab.codexThreadId !== undefined && { codexThreadId: tab.codexThreadId }) }),
     closed: (sessionId) => store.forgetOpenSession(sessionId),
   };
 }
@@ -473,9 +475,11 @@ function isPinnedCredentialHelper(value: unknown): value is PinnedCredentialHelp
 
 function isOpenSessionRecord(value: unknown): value is OpenSessionRecord {
   if (typeof value !== 'object' || value === null) return false;
-  const { sessionId, worktreePath, kind, label } = value as Record<string, unknown>;
+  const { sessionId, worktreePath, kind, label, codexThreadId } = value as Record<string, unknown>;
   if (!isSessionId(sessionId) || typeof worktreePath !== 'string' || !path.isAbsolute(worktreePath)) return false;
-  return (kind === 'terminal' || kind === 'chat') && typeof label === 'string' && label.length > 0 && label.length <= MAX_SESSION_LABEL_CHARS;
+  if (typeof label !== 'string' || label.length === 0 || label.length > MAX_SESSION_LABEL_CHARS) return false;
+  if (kind === 'codex') return isCodexThreadId(codexThreadId);
+  return (kind === 'terminal' || kind === 'chat') && codexThreadId === undefined;
 }
 
 function isStoredSelection(value: unknown): value is StoredSelection {

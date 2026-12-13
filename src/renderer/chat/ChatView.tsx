@@ -274,7 +274,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
           agent === 'codex' && state.phase === 'waiting' ? (
             <CodexWelcome canInsert={canInsertDraft} onInsert={insertPrompt} />
           ) : (
-            <p className="chat-empty">{emptyChatText(state.phase, resumable)}</p>
+            <p className="chat-empty">{emptyChatText(state.phase, resumable, agent)}</p>
           )
         )}
         <div className="chat-rows" style={{ height: virtualizer.getTotalSize() }}>

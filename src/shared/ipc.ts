@@ -203,6 +203,7 @@ export type PastChatList = { kind: 'read'; chats: PastChat[] } | { kind: 'off' }
 export type SessionKind = 'terminal' | 'chat' | 'shell' | 'codex';
 
 export type RestorableSessionKind = 'terminal' | 'chat';
+export type OpenTabKind = RestorableSessionKind | 'codex';
 
 export type PtySessionKind = 'terminal' | 'shell';
 

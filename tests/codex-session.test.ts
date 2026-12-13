@@ -13,12 +13,13 @@ interface StartedTurn {
   stopped: boolean;
 }
 
-function codexSession(pid: number | null = 4242) {
+function codexSession(pid: number | null = 4242, threadId?: string) {
   const turns: StartedTurn[] = [];
   const shown: ChatItem[] = [];
   const states: SessionState[] = [];
   const startedPids: number[] = [];
   const exitedPids: number[] = [];
+  const threads: string[] = [];
   const logged: [string, Record<string, unknown>][] = [];
   const session = new CodexSession(
     {
@@ -29,10 +30,10 @@ function codexSession(pid: number | null = 4242) {
       },
       log: (event, fields) => void logged.push([event, fields ?? {}]),
     },
-    { item: (item) => shown.push(item), state: (state) => states.push(state), started: (startedPid) => startedPids.push(startedPid), exited: (exitedPid) => exitedPids.push(exitedPid), auth: () => {}, delivery: () => {} },
-    { sessionId: 's1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV },
+    { item: (item) => shown.push(item), state: (state) => states.push(state), started: (startedPid) => startedPids.push(startedPid), exited: (exitedPid) => exitedPids.push(exitedPid), auth: () => {}, delivery: () => {}, thread: (id) => threads.push(id) },
+    { sessionId: 's1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV, ...(threadId !== undefined && { threadId }) },
   );
-  return { session, turns, shown, states, startedPids, exitedPids, logged };
+  return { session, turns, shown, states, startedPids, exitedPids, threads, logged };
 }
 
 test('a new Codex chat waits for the owner and has started nothing', () => {
@@ -199,9 +200,59 @@ test('every turn of a Codex chat is handed the notes file the chat was started w
       },
       log: () => {},
     },
-    { item: () => {}, state: () => {}, started: () => {}, auth: () => {}, delivery: () => {} },
+    { item: () => {}, state: () => {}, started: () => {}, exited: () => {}, auth: () => {}, delivery: () => {}, thread: () => {} },
     { sessionId: 's1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV, progressFile: '/data/progress/f0bc43e8d428ce97.md' },
   );
   session.send('first');
   assert.deepEqual(turns[0], { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'first', progressFile: '/data/progress/f0bc43e8d428ce97.md' });
+});
+
+const THREAD = '01a26d9e-9e66-7263-a188-580142d3960d';
+const OTHER_THREAD = '01a26d9e-9e66-7263-a188-580142d3960e';
+
+test('the thread event fires once with the id of thread.started, not again for the same id, and again for a different id', () => {
+  const { session, turns, threads } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  assert.deepEqual(threads, [THREAD]);
+  turns[0]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  assert.deepEqual(threads, [THREAD]);
+  turns[0]?.handlers.done({ exitCode: 0, stderrTail: '' });
+  session.send('again');
+  turns[1]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  assert.deepEqual(threads, [THREAD]);
+  turns[1]?.handlers.line(`{"type":"thread.started","thread_id":"${OTHER_THREAD}"}`);
+  assert.deepEqual(threads, [THREAD, OTHER_THREAD]);
+});
+
+test('a thread.started line without a valid id fires no thread event', () => {
+  const { session, turns, threads } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"--last"}');
+  turns[0]?.handlers.line('{"type":"thread.started"}');
+  assert.deepEqual(threads, []);
+});
+
+test('no thread event fires after the tab closed', () => {
+  const { session, turns, threads } = codexSession();
+  session.send('hi');
+  session.close();
+  turns[0]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  assert.deepEqual(threads, []);
+});
+
+test('a session started with a thread id resumes that thread on its first turn and does not announce it again', () => {
+  const { session, turns, threads } = codexSession(4242, THREAD);
+  session.send('hi');
+  assert.equal(turns[0]?.request.threadId, THREAD);
+  turns[0]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  assert.deepEqual(threads, []);
+});
+
+test('a thread id that is not a lower-case UUID is not passed to the first turn', () => {
+  for (const invalid of ['--last', '01A26D9E-9E66-7263-A188-580142D3960D', 'my thread', '', ` ${THREAD}`]) {
+    const { session, turns } = codexSession(4242, invalid);
+    session.send('hi');
+    assert.equal(turns[0]?.request.threadId, null, JSON.stringify(invalid));
+  }
 });

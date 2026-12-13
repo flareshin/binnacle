@@ -4,7 +4,7 @@ import type { ChatSessionEvents } from '../chat/chatSession.ts';
 import { sentMessageText } from '../chat/sessionSend.ts';
 import type { Transcript } from '../chat/transcript.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
-import { chatItemFor, failureItemId, failureNotice, failureTextOf, parseCodexLine, threadIdOf } from './codexEvents.ts';
+import { chatItemFor, failureItemId, failureNotice, failureTextOf, isCodexThreadId, parseCodexLine, threadIdOf } from './codexEvents.ts';
 import type { CodexTurn, CodexTurnEnd, CodexTurnStarter } from './codexTurn.ts';
 
 export const CODEX_STOPPED_TEXT = 'Stopped.';
@@ -16,7 +16,10 @@ export interface CodexSessionRequest {
   codexPath: string;
   env: SpawnEnv;
   progressFile?: string;
+  threadId?: string;
 }
+
+export type CodexSessionEvents = ChatSessionEvents & { thread(threadId: string): void };
 
 export interface CodexSessionDeps {
   startTurn: CodexTurnStarter;
@@ -25,19 +28,20 @@ export interface CodexSessionDeps {
 
 export class CodexSession implements Transcript {
   readonly #deps: CodexSessionDeps;
-  readonly #events: ChatSessionEvents;
+  readonly #events: CodexSessionEvents;
   readonly #request: CodexSessionRequest;
   readonly #items = new Map<string, ChatItem>();
-  #threadId: string | null = null;
+  #threadId: string | null;
   #turn: CodexTurn | null = null;
   #turnCount = 0;
   #turnShowedSomething = false;
   #closed = false;
 
-  constructor(deps: CodexSessionDeps, events: ChatSessionEvents, request: CodexSessionRequest) {
+  constructor(deps: CodexSessionDeps, events: CodexSessionEvents, request: CodexSessionRequest) {
     this.#deps = deps;
     this.#events = events;
     this.#request = request;
+    this.#threadId = isCodexThreadId(request.threadId) ? request.threadId : null;
     this.#events.state({ phase: 'waiting', estimated: false });
   }
 
@@ -123,11 +127,17 @@ export class CodexSession implements Transcript {
     if (this.#closed) return;
     const event = parseCodexLine(line);
     if (event === null) return;
-    this.#threadId = threadIdOf(event) ?? this.#threadId;
+    this.#keepThread(threadIdOf(event));
     const failure = failureTextOf(event);
     if (failure !== null && !this.#items.has(failureItemId(turnKey))) this.#showReply(failureNotice(turnKey, failure));
     const item = chatItemFor(event, turnKey);
     if (item !== null) this.#showReply(item);
+  }
+
+  #keepThread(threadId: string | null): void {
+    if (threadId === null || threadId === this.#threadId) return;
+    this.#threadId = threadId;
+    this.#events.thread(threadId);
   }
 
   #endTurn(turnKey: string, turn: CodexTurn, end: CodexTurnEnd): void {

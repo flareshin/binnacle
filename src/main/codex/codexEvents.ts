@@ -16,8 +16,12 @@ export function parseCodexLine(line: string): CodexEvent | null {
   return isRecord(parsed) && typeof parsed.type === 'string' ? (parsed as CodexEvent) : null;
 }
 
+export function isCodexThreadId(value: unknown): value is string {
+  return typeof value === 'string' && THREAD_ID.test(value);
+}
+
 export function threadIdOf(event: CodexEvent): string | null {
-  return event.type === 'thread.started' && typeof event.thread_id === 'string' && THREAD_ID.test(event.thread_id) ? event.thread_id : null;
+  return event.type === 'thread.started' && isCodexThreadId(event.thread_id) ? event.thread_id : null;
 }
 
 export function failureTextOf(event: CodexEvent): string | null {

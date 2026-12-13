@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { AppStateStore, dataDirChanges, LEGACY_STATE_FILE, loggedDelayedSave, MAX_ARCHIVED_WORKTREES, SELECTION_SAVE_DELAY_MS, STATE_FILE, type SaveTimer } from '../src/main/appStateStore.ts';
+import { AppStateStore, dataDirChanges, openTabsIn, LEGACY_STATE_FILE, loggedDelayedSave, MAX_ARCHIVED_WORKTREES, SELECTION_SAVE_DELAY_MS, STATE_FILE, type SaveTimer } from '../src/main/appStateStore.ts';
 
 function tempDir(t: test.TestContext): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-state-'));
@@ -412,4 +412,82 @@ test('the logged delayed save names the state file and the failure', () => {
   const logged: Array<[string, unknown]> = [];
   loggedDelayedSave((event, fields) => logged.push([event, fields]), '/data/state.json').failed('EACCES');
   assert.deepEqual(logged, [['state.save_failed', { file: '/data/state.json', message: 'EACCES' }]]);
+});
+
+const CODEX_THREAD = '01a26d9e-9e66-7263-a188-580142d3960d';
+const CODEX_TAB = '44444444-4444-4444-8444-444444444444';
+
+function openSessionsLoaded(dir: string, openSessions: unknown[]): unknown[] {
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ version: 1, openSessions }));
+  const store = new AppStateStore(dir);
+  store.load();
+  return store.state().openSessions;
+}
+
+test('an open Codex tab is kept with its thread id across a load, and the state file holds the id and no message text', (t) => {
+  const dir = tempDir(t);
+  const record = { sessionId: CODEX_TAB, worktreePath: '/Users/owner/git/app', kind: 'codex' as const, label: 'Codex 1', codexThreadId: CODEX_THREAD };
+  const store = new AppStateStore(dir);
+  store.load();
+  store.rememberOpenSession(record);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8')).openSessions, [
+    { sessionId: CODEX_TAB, worktreePath: '/Users/owner/git/app', kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD },
+  ]);
+
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().openSessions, [record]);
+});
+
+test('a Codex record without a usable thread id is dropped on load, and so is a chat or terminal record that carries one', (t) => {
+  const dir = tempDir(t);
+  const codex = { sessionId: CODEX_TAB, worktreePath: '/Users/owner/git/app', kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD };
+  const claudeTab = { sessionId: '55555555-5555-4555-8555-555555555555', worktreePath: '/Users/owner/git/app', label: 'Chat 1' };
+  const { codexThreadId: _id, ...withoutId } = codex;
+  const dropped = [
+    withoutId,
+    { ...codex, codexThreadId: '' },
+    { ...codex, codexThreadId: 'thread-9' },
+    { ...codex, codexThreadId: '01A26D9E-9E66-7263-A188-580142D3960D' },
+    { ...codex, codexThreadId: `-${CODEX_THREAD.slice(1)}` },
+    { ...codex, codexThreadId: '--last' },
+    { ...codex, codexThreadId: 42 },
+    { ...claudeTab, kind: 'chat', codexThreadId: CODEX_THREAD },
+    { ...claudeTab, kind: 'terminal', codexThreadId: CODEX_THREAD },
+  ];
+  assert.deepEqual(openSessionsLoaded(dir, dropped), []);
+  assert.deepEqual(openSessionsLoaded(dir, [...dropped, codex, { ...claudeTab, kind: 'chat' }]), [codex, { ...claudeTab, kind: 'chat' }]);
+});
+
+test('an open-session record of any kind needs a label of 1 to 80 characters, and a terminal and a chat record are both kept', (t) => {
+  const dir = tempDir(t);
+  const codex = { sessionId: CODEX_TAB, worktreePath: '/Users/owner/git/app', kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD };
+  const terminal = { sessionId: '55555555-5555-4555-8555-555555555555', worktreePath: '/Users/owner/git/app', kind: 'terminal', label: 'Agent terminal 1' };
+  const chat = { sessionId: '77777777-7777-4777-8777-777777777777', worktreePath: '/Users/owner/git/app', kind: 'chat', label: 'x'.repeat(80) };
+  const dropped = [
+    { ...codex, label: '' },
+    { ...codex, label: 'x'.repeat(81) },
+    { ...codex, label: 7 },
+    { ...terminal, label: '' },
+    { ...chat, label: 'x'.repeat(81) },
+    { ...chat, label: null },
+    { ...chat, kind: 'shell' },
+  ];
+  assert.deepEqual(openSessionsLoaded(dir, dropped), []);
+  assert.deepEqual(openSessionsLoaded(dir, [...dropped, terminal, chat, { ...codex, label: 'y'.repeat(80) }]), [terminal, chat, { ...codex, label: 'y'.repeat(80) }]);
+});
+
+test('the tab list hands a Codex tab to the state file with its thread id, and a chat without one', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  const tabs = openTabsIn(store);
+  tabs.opened({ sessionId: CODEX_TAB, cwd: '/Users/owner/git/app', kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD });
+  tabs.opened({ sessionId: '55555555-5555-4555-8555-555555555555', cwd: '/Users/owner/git/app', kind: 'chat', label: 'Chat 1' });
+  assert.deepEqual(store.state().openSessions, [
+    { sessionId: CODEX_TAB, worktreePath: '/Users/owner/git/app', kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD },
+    { sessionId: '55555555-5555-4555-8555-555555555555', worktreePath: '/Users/owner/git/app', kind: 'chat', label: 'Chat 1' },
+  ]);
+  tabs.closed(CODEX_TAB);
+  assert.deepEqual(store.state().openSessions.map((record) => record.sessionId), ['55555555-5555-4555-8555-555555555555']);
 });
