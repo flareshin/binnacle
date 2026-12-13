@@ -66,5 +66,21 @@ test('moving through the command palette by keyboard keeps the highlighted row i
   const palette = readFileSync(new URL('../src/renderer/components/CommandPalette.tsx', import.meta.url), 'utf8');
   assert.match(palette, /useEffect\(\(\) => \{\n\s+listRef\.current\?\.querySelector\('\[aria-selected="true"\]'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\);\n\s+\}, \[active\]\);/);
   assert.match(palette, /const active = shown\[Math\.min\(activeIndex, shown\.length - 1\)\];/);
+  assert.ok(palette.includes('if (!event.repeat) run(active);'));
   assert.match(palette, /<ul ref=\{listRef\} id=\{listId\} role="listbox"/);
+});
+
+test('the palette starts with all results, announces the count and exposes both navigation filters', async () => {
+  const { CommandPalette } = await importTsx<{ CommandPalette: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/CommandPalette.tsx');
+  const entry = { id: 'worktree:w1', label: 'Go to worktree: web / main', hint: '', searchText: 'web main', action: { kind: 'worktree', worktreeId: 'w1' } };
+  const html = renderToStaticMarkup(createElement(CommandPalette, { entries: [entry], needingYou: [] }));
+  assert.match(html, /role="group" aria-label="Search in".*aria-pressed="true">All.*aria-pressed="false">Worktrees.*aria-pressed="false">Tabs/);
+  assert.match(html, /role="status">1 result</);
+  assert.match(html, /placeholder="Type a command, worktree or tab"/);
+  assert.match(html, /↵ Run/);
+  assert.doesNotMatch(html, /No results/);
+  const empty = renderToStaticMarkup(createElement(CommandPalette, { entries: [], needingYou: [] }));
+  assert.match(empty, /No results/);
+  assert.doesNotMatch(empty, /aria-activedescendant/);
+  assert.match(html, /role="option" aria-selected="true".*Go to worktree: web/);
 });

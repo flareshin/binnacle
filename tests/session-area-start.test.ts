@@ -26,10 +26,9 @@ const tabBar = (props: Record<string, unknown>) =>
 const emptyState = (props: Record<string, unknown>) =>
   renderToStaticMarkup(createElement(SessionEmptyState, { hasProjects: true, worktreeSelected: true, canCreate: true, refusedReason: '', onCreate: ignore, onAddProject: ignore, ...props }));
 
-test('the empty state, the New session menu and the kind notes list Agent Terminal first, then Chat, then Shell, then Codex Chat', () => {
+test('the empty state, and the New session menu list Agent Terminal first, then Chat, then Shell, then Codex Chat', () => {
   const empty = emptyState({});
   assert.deepEqual([...empty.matchAll(/<button type="button" class="btn-ui"[^>]*>([^<]*)<kbd/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell', 'New Codex Chat']);
-  assert.deepEqual([...empty.matchAll(/<dt>([^<]*): <\/dt>/g)].map((match) => match[1]), ['Agent Terminal', 'Chat', 'Shell', 'Codex Chat']);
   const menu = renderToStaticMarkup(createElement(NewSessionMenu, { allowed: true, refusedReason: '', pendingNote: null, onCreate: ignore, closeSignal: 0 }));
   assert.deepEqual([...menu.matchAll(/<span class="menu-item-label">([^<]*)<\/span>/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell', 'New Codex Chat']);
 });
@@ -115,7 +114,7 @@ test('when the last tab closes, focus goes to the empty state\'s opening line, w
   assert.match(focus, /SESSION_START_FOCUS_SELECTOR = '\.empty-state \.session-start-text'/);
   assert.doesNotMatch(focus, /btn-ui/);
   assert.match(emptyState({}), /<div class="empty-state session-start"><p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat, Shell or Codex Chat<\/p>/);
-  assert.match(emptyState({}), /<div class="empty-actions"><button type="button" class="btn-ui"/);
+  assert.match(emptyState({}), /<div class="empty-actions"><div class="session-choice"><button type="button" class="btn-ui"/);
 });
 
 test('a gone folder is read from the selected worktree: removable only when listed and not the project folder', () => {

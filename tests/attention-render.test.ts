@@ -71,7 +71,7 @@ test('the unseen mark changes no row height: every tab, worktree row, collapsed 
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\n\.row-marks \{\n  flex-shrink: 0;\n  display: inline-flex;\n  flex-wrap: nowrap;\n  align-items: center;\n  gap: 2px;\n  height: 1lh;\n  font-size: 11px;\n  line-height: 1;\n\}/, 'the marks share one line of fixed height that never wraps');
   assert.match(css, /\n\.unseen-mark \{\n  width: 12px;\n  flex-shrink: 0;/, 'the empty slot is as wide as the diamond');
-  assert.match(css, /\n\.wt-name \{\n  flex: 1 1 0;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;/, 'a long name is cut to leave the marks on its own line');
+  assert.match(css, /\n\.wt-name \{[^}]*flex: 1 1 0;[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*-webkit-line-clamp: 2;[^}]*overflow-wrap: anywhere;/, 'a long branch can take two lines while the marks keep their own space');
 });
 
 test('the unseen mark is a sky diamond drawn only by its own class', () => {
@@ -118,4 +118,13 @@ test('the rail marks Add project, each project toggle and each worktree row with
   assert.match(rail, /<button type="button" class="icon-btn" data-focus-key="add-project"/);
   assert.match(rail, /class="rail-row selected" data-focus-key="worktree:w3"/);
   for (const project of PROJECTS) assert.ok(rail.includes(`data-focus-key="project-toggle:${project.id}"`));
+});
+
+test('the sidebar exposes the command palette and its keyboard shortcut', () => {
+  assert.match(sidebar([], new Set()), /class="palette-launch" aria-haspopup="dialog" aria-keyshortcuts="Meta[+]Shift[+]P".*Search &amp; commands.*<kbd>/);
+});
+
+test('a long branch name fills its first line beside the branch mark instead of starting on the second', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.wt-name \{[^}]*-webkit-line-clamp: 2;[^}]*word-break: break-all;/);
 });

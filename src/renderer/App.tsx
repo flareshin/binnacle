@@ -1015,6 +1015,7 @@ export function App({ api }: { api: BinnacleApi }) {
           />
         ) : (
           <Sidebar
+            onOpenPalette={() => runMenuCommand.current('command-palette')}
             projects={projects}
             sessions={sessions}
             unseen={unseen.ids}

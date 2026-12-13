@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FocusEventHandler } from 'react';
+import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
+import { ariaKeyShortcuts } from '../state/shortcuts.ts';
 import { gateBadgesSettled, projectWideBadge, rowDrawsBadge, rowShowsGate, worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
 import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
@@ -14,7 +16,10 @@ import { UnseenMark } from './UnseenMark.tsx';
 
 const AUTO_MERGE_TOOLTIP = "the auto_merge flag comes from the registry, which an agent can edit, until keel's show reports it";
 
+const paletteShortcut = MENU_ITEMS['command-palette'].accelerator;
+
 interface SidebarProps {
+  onOpenPalette: () => void;
   projects: ProjectView[];
   sessions: SessionView[];
   unseen?: ReadonlySet<string>;
@@ -56,6 +61,10 @@ export function Sidebar(props: SidebarProps) {
   }, [focusRequest, projects, archivedPaths, onFocused]);
   return (
     <aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur} onKeyDown={(event) => moveRowFocus(sidebarRef.current, event) && event.preventDefault()}>
+      <button type="button" className="palette-launch" aria-haspopup="dialog" aria-keyshortcuts={ariaKeyShortcuts(paletteShortcut)} onClick={props.onOpenPalette}>
+        <span>Search &amp; commands</span>
+        <kbd>{shortcutText(paletteShortcut)}</kbd>
+      </button>
       <div className="sidebar-header">
         <span>PROJECTS</span>
         <button type="button" className="icon-btn" {...tip('Add project')} aria-label="Add project" data-focus-key={sidebarFocusKey({ kind: 'add-project' })} onClick={onAddProject}>

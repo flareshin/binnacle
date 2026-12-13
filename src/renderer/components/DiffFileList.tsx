@@ -71,9 +71,14 @@ export function GroupHeading({ group }: { group: FileGroupView }) {
 
 export function FileFacts({ file }: { file: DiffFile }) {
   const mark = stageMarkText(file);
+  const path = withUnseenEscaped(file.path);
+  const fileStart = path.lastIndexOf('/') + 1;
   return (
     <>
-      <span className="diff-file-path">{withUnseenEscaped(file.path)}</span>
+      <span className="diff-file-path">
+        {fileStart > 0 && <span className="diff-directory">{path.slice(0, fileStart)}</span>}
+        {path.slice(fileStart)}
+      </span>
       {mark !== null && <span className="diff-file-mark">{mark}</span>}
       <span className="diff-file-count">{fileCountText(file)}</span>
     </>

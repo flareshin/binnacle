@@ -281,7 +281,7 @@ test('All files draws every listed file under a sticky header with its path, cou
   assert.equal(reads, 0);
   assert.deepEqual([...html.matchAll(/<h3 class="diff-group-heading">(.*?)<\/h3>/g)].map(([, heading]) => heading!.replace(/<[^>]+>/g, '')), ['Staged 1', 'Unstaged 1 · 1 partly staged', 'Untracked 1']);
   assert.deepEqual([...html.matchAll(/<section class="diff-section" data-key="([^"]+)"/g)].map(([, key]) => key), ['diffed:src/a.ts', 'diffed:src/b.ts', 'untracked:new.txt']);
-  assert.match(html, /<header class="diff-section-header"><button type="button" class="diff-section-toggle" aria-expanded="true"><span aria-hidden="true">▾<\/span><span class="diff-file-path">src\/b\.ts<\/span><span class="diff-file-mark">partly staged<\/span><span class="diff-file-count">\+3 −1<\/span><\/button><button type="button" class="link-btn" aria-label="Show in Finder: src\/b\.ts">Show in Finder<\/button><\/header>/);
+  assert.match(html, /<header class="diff-section-header"><button type="button" class="diff-section-toggle" aria-expanded="true"><span aria-hidden="true">▾<\/span><span class="diff-file-path"><span class="diff-directory">src\/<\/span>b\.ts<\/span><span class="diff-file-mark">partly staged<\/span><span class="diff-file-count">\+3 −1<\/span><\/button><button type="button" class="link-btn" aria-label="Show in Finder: src\/b\.ts">Show in Finder<\/button><\/header>/);
   assert.match(html, /<div class="diff-section-placeholder" style="--estimated-rows:11"><\/div>/);
   assert.match(html, /<section class="diff-section" data-key="untracked:new\.txt"[^>]*><header[\s\S]*?<\/header><div class="diff-section-placeholder" style="--estimated-rows:2"><\/div><\/section>/);
   assert.doesNotMatch(html, /diff-lines/);

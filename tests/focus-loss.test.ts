@@ -32,7 +32,7 @@ test('App records which part of the right panel holds focus and hands it on afte
   assert.ok(app.includes('    onFocus: () => {\n      heldGateRegion.current = region;\n    },\n    onBlur: (event: FocusEvent<HTMLElement>) => {\n      if (event.currentTarget.isConnected) heldGateRegion.current = null;\n    },\n'));
   assert.ok(app.includes("toggleRef={railToggle} {...holdFocusIn('rail')} onToggle="));
   const tabs = readFileSync(new URL('../src/renderer/components/PanelTabs.tsx', import.meta.url), 'utf8');
-  assert.ok(tabs.includes('<aside className="gate-panel" aria-label={TAB_LABELS[active]} onFocus={onFocus} onBlur={onBlur}>'));
+  assert.ok(tabs.includes('<aside ref={panelRef} className="gate-panel" aria-label={TAB_LABELS[active]} onFocus={onFocus} onBlur={onBlur}>'));
   const rails = readFileSync(new URL('../src/renderer/components/Rails.tsx', import.meta.url), 'utf8');
   assert.ok(rails.includes('<aside className="gate-rail" aria-label="Gate" onFocus={onFocus} onBlur={onBlur}>\n      <button type="button" className="rail-toggle" ref={toggleRef} '));
 });
@@ -287,4 +287,10 @@ test('an open tooltip takes Escape before the overlay side panel, wherever focus
   const page = (openPopover: object | null) => ({ querySelector: (selector: string) => (selector === ':popover-open' ? openPopover : null) });
   assert.equal(openPopoverTakesEscape(page({})), true);
   assert.equal(openPopoverTakesEscape(page(null)), false);
+});
+
+test('a panel change resets the shared scroll container before paint without remounting the tab buttons', () => {
+  const panel = readFileSync(new URL('../src/renderer/components/PanelTabs.tsx', import.meta.url), 'utf8');
+  assert.ok(panel.includes('useLayoutEffect(() => {\n    panelRef.current?.scrollTo({ top: 0 });\n  }, [active]);'));
+  assert.doesNotMatch(panel, /key=\{active\}/);
 });

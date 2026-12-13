@@ -30,6 +30,7 @@
   --diff-deleted-bg: light-dark(#ffebe9, #301b1e);
   --diff-deleted-mark: light-dark(#ffc1bc, #6b2b2b);
 
+  --navigation: light-dark(#5263be, #91a3ff);
   --selection: light-dark(#b3d4fc, #1d4468);
   --scroll-thumb: light-dark(#8c959f, #5b6470);
   --shadow-color: light-dark(rgb(31 35 40 / 0.16), rgb(0 0 0 / 0.55));
@@ -113,6 +114,7 @@ button:disabled {
 
 .project-tree,
 .approval-queue,
+.empty-state.session-start,
 .chat-input,
 dialog.sheet,
 .owner-window-content,
@@ -280,6 +282,10 @@ button.tb-chip.warn[aria-expanded='true'] {
   border-color: var(--amber);
 }
 
+.memory-chip {
+  flex-shrink: 0;
+}
+
 .tb-chip.static {
   cursor: default;
 }
@@ -413,23 +419,6 @@ dialog.sheet .ignored-files .inline-error {
   margin: 0 0 10px;
 }
 
-.session-kind-notes {
-  margin: 0;
-  max-width: 60ch;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.session-kind-notes dt {
-  display: inline;
-  font-weight: 600;
-}
-
-.session-kind-notes dd {
-  display: inline;
-  margin: 0;
-}
-
 .aq-branches {
   color: var(--text-muted);
 }
@@ -535,6 +524,30 @@ dialog.sheet .ignored-files .inline-error {
   border-right: 1px solid var(--border);
 }
 
+.palette-launch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 12px 10px 0;
+  padding: 6px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-app);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.palette-launch kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.palette-launch:hover {
+  border-color: var(--navigation);
+  color: var(--text-primary);
+}
+
 .sidebar-header {
   display: flex;
   align-items: center;
@@ -580,6 +593,8 @@ dialog.sheet .ignored-files .inline-error {
 
 .project-group + .project-group {
   margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .project-row {
@@ -591,7 +606,7 @@ dialog.sheet .ignored-files .inline-error {
   padding: 2px 2px 2px 6px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -755,17 +770,31 @@ dialog.sheet .ignored-files .inline-error {
   background: var(--bg-hover);
 }
 
+.worktree-row.selected,
+.project-row.holds-selection,
+.rail-row.selected,
+.rail-project-toggle.selected {
+  box-shadow: inset 3px 0 var(--navigation);
+}
+
+.worktree-row.selected .wt-name {
+  font-weight: 600;
+}
+
 .worktree-row.selected {
   background: var(--bg-selected);
-  border-color: var(--border-strong);
+  border-color: var(--navigation);
 }
 
 .wt-name {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  word-break: break-all;
   font-family: var(--font-mono);
   font-size: 12px;
 }
@@ -912,6 +941,7 @@ dialog.sheet .ignored-files .inline-error {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.6;
 }
 
 .text-row {
@@ -998,22 +1028,69 @@ dialog.sheet .ignored-files .inline-error {
   flex: 1;
   min-height: 0;
   justify-content: flex-start;
-  padding-top: 16px;
+  padding-top: 4px;
+  padding-bottom: 0;
+  gap: 4px;
+  container: session-start / size;
+  overflow-y: auto;
 }
 
-.session-start-notes {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-flow: column wrap;
-  align-content: flex-start;
-  align-items: center;
-  overflow: hidden;
+.session-start-text {
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: center;
 }
 
-.session-start-notes::before {
-  content: '';
-  width: 100%;
+.session-choice p {
+  display: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@container session-start (max-width: 542px) and (max-height: 339px) {
+  .session-start .empty-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .session-choice .btn-ui {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@container session-start (min-height: 340px) {
+  .session-start-text {
+    margin: 10px 0 6px;
+    font-size: 16px;
+  }
+
+  .session-start .empty-actions {
+    width: min(100%, 620px);
+    flex-direction: column;
+    gap: 0;
+    flex-shrink: 0;
+  }
+
+  .session-choice {
+    display: grid;
+    grid-template-columns: 166px 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 9px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .session-choice .btn-ui {
+    min-height: 34px;
+    justify-content: space-between;
+  }
+
+  .session-choice p {
+    display: block;
+  }
 }
 
 .empty-state.welcome {
@@ -1159,6 +1236,11 @@ dialog.sheet .ignored-files .inline-error {
   border-radius: 5px 0 0 5px;
 }
 
+.session-tab.active,
+.panel-tab.active {
+  box-shadow: inset 0 -2px var(--navigation);
+}
+
 .session-tab.active {
   background: var(--bg-selected);
   border-color: var(--border-strong);
@@ -1236,6 +1318,7 @@ dialog.sheet .ignored-files .inline-error {
 
 .tab-close:hover {
   color: var(--text-primary);
+  background: var(--bg-elevated);
 }
 
 .new-tab-btn {
@@ -1558,6 +1641,72 @@ dialog.sheet .ignored-files .inline-error {
   padding-bottom: 12px;
 }
 
+.chat-pane:has(.codex-welcome) {
+  container: codex-pane / size;
+}
+
+.chat-scroll:has(> .codex-welcome) {
+  container: codex-start / size;
+}
+
+.codex-welcome {
+  padding: 12px 4px;
+  color: var(--text-secondary);
+}
+
+.codex-welcome h2 {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.codex-welcome p {
+  margin-top: 8px;
+  line-height: 1.55;
+}
+
+.codex-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.codex-prompts .btn-ui {
+  min-height: 32px;
+  padding-inline: 12px;
+}
+
+@container codex-start (max-height: 200px) {
+  .codex-welcome {
+    padding: 0;
+  }
+
+  .codex-welcome h2,
+  .codex-welcome .prompt-help {
+    display: none;
+  }
+
+  .codex-welcome p {
+    margin-top: 0;
+    font-size: 12px;
+  }
+
+  .codex-prompts {
+    margin-top: 6px;
+  }
+}
+
+@container codex-start (max-height: 86px) {
+  .codex-welcome p {
+    display: none;
+  }
+
+  .codex-prompts {
+    margin-top: 0;
+  }
+}
+
 .chat-empty {
   color: var(--text-muted);
 }
@@ -1566,19 +1715,22 @@ dialog.sheet .ignored-files .inline-error {
   padding: 8px 12px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-card);
-  background: var(--bg-panel);
+  background: var(--bg-app);
+  font-size: 14px;
+  line-height: 1.55;
 }
 
 .chat-message.author-owner {
   border-color: var(--border);
+  background: var(--bg-elevated);
 }
 
 .chat-author {
-  margin-bottom: 3px;
-  font-size: 11px;
+  margin-bottom: 5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .chat-owner-text,
@@ -1687,7 +1839,7 @@ dialog.sheet .ignored-files .inline-error {
 
 .tool-row {
   width: 100%;
-  min-height: 32px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1697,13 +1849,13 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .tool-group-row .tool-summary {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .tool-group-calls {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 2px 8px 8px;
 }
 
@@ -1711,6 +1863,7 @@ dialog.sheet .ignored-files .inline-error {
   flex-shrink: 0;
   font-size: 12px;
   color: var(--text-secondary);
+  font-weight: 600;
 }
 
 .tool-summary {
@@ -2020,6 +2173,10 @@ dialog.sheet .ignored-files .inline-error {
   border-color: var(--text-muted);
 }
 
+.chat-box:has(.chat-input:focus-visible) {
+  border-color: var(--sky);
+}
+
 .chat-input {
   min-width: 0;
   min-height: calc(3lh + 13px);
@@ -2033,6 +2190,7 @@ dialog.sheet .ignored-files .inline-error {
   background: none;
   color: var(--text-primary);
   font: inherit;
+  font-size: 14px;
 }
 
 .answer-input:hover {
@@ -2050,7 +2208,10 @@ dialog.sheet .ignored-files .inline-error {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px 10px;
-  padding: 6px 8px 8px 12px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
 }
 
 .chat-composer-actions {
@@ -2060,6 +2221,29 @@ dialog.sheet .ignored-files .inline-error {
   align-items: center;
   gap: 6px 8px;
   margin-left: auto;
+}
+
+@container codex-pane (max-height: 240px) {
+  .chat-scroll {
+    padding-block: 4px;
+  }
+
+  .chat-composer {
+    padding-block: 4px;
+  }
+
+  .chat-input {
+    min-height: 34px;
+    max-height: 40px;
+  }
+
+  .chat-box-footer {
+    padding-block: 3px;
+  }
+
+  .chat-box-footer > span:first-child {
+    display: none;
+  }
 }
 
 .chat-attachments {
@@ -2184,9 +2368,10 @@ dialog.sheet .ignored-files .inline-error {
 
 .diff-header {
   width: 100%;
-  height: var(--drawer-collapsed);
+  min-height: calc(var(--drawer-collapsed) - 1px);
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -2194,9 +2379,9 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .diff-toggle {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
-  height: 100%;
+  min-height: calc(var(--drawer-collapsed) - 1px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2222,23 +2407,32 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .diff-controls {
-  flex-shrink: 0;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  padding: 0 10px 0 4px;
+  padding: 3px 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
 }
 
 .diff-control {
   min-block-size: 24px;
-  padding: 0 8px;
+  white-space: nowrap;
+  padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--text-secondary);
   transition: background-color var(--ease-quick), color var(--ease-quick);
 }
 
-.diff-control:hover {
+.diff-control:disabled {
+  color: var(--text-muted);
+  border-color: transparent;
+}
+
+.diff-control:hover:not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-hover);
 }
@@ -2246,7 +2440,7 @@ dialog.sheet .ignored-files .inline-error {
 .diff-control[aria-pressed='true'] {
   color: var(--text-primary);
   background: var(--bg-elevated);
-  border-color: var(--text-secondary);
+  border-color: var(--navigation);
 }
 
 .diff-file-actions {
@@ -2392,7 +2586,7 @@ dialog.sheet .ignored-files .inline-error {
 
 .diff-file-row {
   width: 100%;
-  min-height: 26px;
+  min-height: 30px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2408,6 +2602,16 @@ dialog.sheet .ignored-files .inline-error {
   background: var(--bg-hover);
 }
 
+.diff-file-row[aria-expanded='true'] {
+  background: var(--bg-selected);
+  box-shadow: inset 3px 0 var(--navigation);
+}
+
+.diff-directory {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
 .diff-file-row > span:first-child {
   width: 10px;
   flex-shrink: 0;
@@ -2419,6 +2623,7 @@ dialog.sheet .ignored-files .inline-error {
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  font-weight: 600;
 }
 
 .diff-file-count,
@@ -2553,6 +2758,7 @@ dialog.sheet .ignored-files .inline-error {
   overflow-y: auto;
   background: var(--bg-sidebar);
   border-left: 1px solid var(--border);
+  scroll-padding-top: 54px;
 }
 
 .side-panel-body {
@@ -2569,6 +2775,12 @@ dialog.sheet .ignored-files .inline-error {
   padding-bottom: 10px;
 }
 
+.gp-title-row > .gp-section-title {
+  font-size: 12px;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+}
+
 .gp-section-title {
   font-size: 11px;
   font-weight: 700;
@@ -2580,8 +2792,8 @@ dialog.sheet .ignored-files .inline-error {
 .gp-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 0;
+  gap: 6px;
+  padding: 12px 0;
   border-top: 1px solid var(--border);
 }
 
@@ -2598,7 +2810,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .gp-label {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 .gp-value {
@@ -2623,8 +2835,9 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .gp-note {
-  padding: 10px 0;
+  padding: 12px 0;
   border-top: 1px solid var(--border);
+  line-height: 1.55;
 }
 
 .gp-list li + li {
@@ -2826,7 +3039,7 @@ dialog.sheet::backdrop {
 
 .sheet-title {
   margin: 0 0 10px;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
 }
 
@@ -2837,10 +3050,12 @@ dialog.sheet::backdrop {
 }
 
 .sheet-section {
-  margin: 18px 0 0;
-  font-size: 12px;
+  margin: 16px 0 0;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
 }
 
 .sheet-form {
@@ -2848,6 +3063,19 @@ dialog.sheet::backdrop {
   flex-direction: column;
   gap: 12px;
   margin-top: 10px;
+}
+
+dialog.sheet:has(.preference-fields) {
+  width: min(600px, 90vw);
+}
+
+.preference-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.preference-fields > :not(.half-field) {
+  grid-column: 1 / -1;
 }
 
 .field {
@@ -2948,6 +3176,8 @@ dialog.sheet .inline-error {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
 }
 
 dialog.sheet > .sheet-actions {
@@ -3138,8 +3368,7 @@ dialog.sheet > .sheet-actions {
   white-space: nowrap;
 }
 
-.composer-menu-option[aria-selected='true'],
-.palette-option[aria-selected='true'] {
+.composer-menu-option[aria-selected='true'] {
   background: var(--bg-hover);
 }
 
@@ -3197,12 +3426,12 @@ dialog.sheet > .sheet-actions {
 }
 
 .palette {
-  width: min(560px, calc(100vw - 48px));
+  width: min(600px, calc(100vw - 48px));
   margin: 12vh auto 0;
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
-  background: var(--bg-elevated);
+  border-radius: 10px;
+  background: var(--bg-panel);
   color: var(--text-primary);
   box-shadow: var(--shadow-overlay);
 }
@@ -3213,17 +3442,55 @@ dialog.sheet > .sheet-actions {
 
 .palette-input {
   width: 100%;
-  padding: 10px 14px;
+  padding: 14px 16px;
   border: 0;
   border-bottom: 1px solid var(--border-strong);
-  background: transparent;
+  background: var(--bg-app);
   color: inherit;
   font: inherit;
+  font-size: 15px;
+  outline-offset: -2px;
+}
+
+.palette-scopes,
+.palette-keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.palette-scopes button {
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+}
+
+.palette-scopes button:hover,
+.palette-option:hover {
+  background: var(--bg-hover);
+}
+
+.palette-scopes button[aria-pressed='true'] {
+  color: var(--text-primary);
+  background: var(--bg-selected);
+  border-color: var(--navigation);
+}
+
+.palette-scopes span {
+  margin-left: auto;
+}
+
+.palette-keys {
+  gap: 18px;
+  border-top: 1px solid var(--border);
 }
 
 .palette-list {
   margin: 0;
-  padding: 4px;
+  padding: 0 8px 8px;
   list-style: none;
   max-height: 50vh;
   overflow-y: auto;
@@ -3233,21 +3500,29 @@ dialog.sheet > .sheet-actions {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 10px;
+  padding: 8px 10px;
   border-radius: 5px;
-  cursor: default;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.palette-option[aria-selected='true'] {
+  background: var(--bg-selected);
+  box-shadow: inset 3px 0 var(--navigation);
+  font-weight: 600;
 }
 
 .palette-hint {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .palette-empty {
   margin: 0;
-  padding: 6px 10px;
-  color: var(--text-muted);
+  padding: 10px 16px 24px;
+  color: var(--text-secondary);
 }
 
 .tooltip {
@@ -3379,8 +3654,8 @@ body.owner-window {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 4px 6px;
+  gap: 3px;
+  padding: 8px 6px;
   border-radius: 5px;
   text-align: left;
   transition: background-color var(--ease-quick);
@@ -3397,6 +3672,7 @@ body.owner-window {
   font-size: 12px;
   color: var(--text-primary);
   white-space: pre;
+  font-weight: 600;
 }
 
 .artifact-name-head {
@@ -3415,6 +3691,7 @@ body.owner-window {
   min-width: 2ch;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 400;
   color: var(--text-muted);
 }
 
@@ -3448,7 +3725,16 @@ body.owner-window {
   overflow-wrap: anywhere;
 }
 
+.progress-note {
+  padding: 8px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
 .progress-meta {
+  display: block;
+  margin-bottom: 4px;
   font-size: 11px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -3459,7 +3745,10 @@ body.owner-window {
 }
 
 .progress-file {
-  margin-top: 2px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
@@ -3478,7 +3767,7 @@ body.owner-window {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
 .artifact-detail-name {
@@ -3592,10 +3881,15 @@ body.owner-window {
 }
 
 .panel-tabs {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto 1fr 1fr 1fr;
   gap: 2px;
-  padding-bottom: 10px;
+  position: sticky;
+  top: -12px;
+  z-index: 1;
+  margin-top: -12px;
+  padding: 10px 0 12px;
+  background: var(--bg-sidebar);
 }
 
 .panel-tab,
@@ -3608,7 +3902,7 @@ body.owner-window {
 }
 
 .panel-tab {
-  padding-inline: 6px;
+  padding: 5px 4px;
 }
 
 .panel-tab:hover,
@@ -3630,6 +3924,7 @@ body.owner-window {
   display: grid;
   align-items: baseline;
   column-gap: 8px;
+  padding-block: 3px;
 }
 
 .dv-stage {
@@ -3649,6 +3944,10 @@ body.owner-window {
 .dv-stage.current,
 .dv-step.current {
   font-weight: 600;
+  background: var(--bg-elevated);
+  border-radius: 4px;
+  padding: 5px 6px;
+  margin-inline: -6px;
 }
 
 .dv-text,
@@ -3658,7 +3957,7 @@ body.owner-window {
 }
 
 .dv-agent + .dv-agent {
-  margin-top: 6px;
+  margin-top: 10px;
 }
 
 .dv-failed {

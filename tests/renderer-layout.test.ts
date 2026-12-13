@@ -39,29 +39,27 @@ test('under the tallest drawer the session strip holds the empty state top paddi
   const bodyFont = px(/#root \{[^}]*font-size: (\d+)px;/);
   const padding = px(/\n\.empty-state\.session-start \{[^}]*padding-top: (\d+)px;/);
   const capLineFont = px(/\n\.placeholder-note \{[^}]*font-size: (\d+)px;/);
-  const gap = px(/\n\.empty-state \{[^}]*gap: (\d+)px;/);
+  const gap = px(/\n\.empty-state\.session-start \{[^}]*gap: (\d+)px;/);
   const warningFont = px(/\n\.pending-note \{[^}]*font-size: (\d+)px;/);
   const buttonMin = px(/\n\.btn-ui \{[^}]*min-height: (\d+)px;/);
   const buttonPadding = px(/\n\.btn-ui \{[^}]*padding: (\d+)px \d+px;/);
   const buttonBorder = px(/\n\.btn-ui \{[^}]*border: (\d+)px solid/);
   const button = Math.max(buttonMin, bodyFont * lineHeight + 2 * buttonPadding + 2 * buttonBorder);
   const warningLines = 2;
-  const needed = padding + bodyFont * lineHeight + gap + warningLines * warningFont * lineHeight + gap + button + gap + capLineFont * lineHeight;
+  const rowGap = px(/\.session-start \.empty-actions \{[^}]*gap: (\d+)px;/);
+  const needed = padding + bodyFont * lineHeight + gap + warningLines * warningFont * lineHeight + gap + 2 * button + rowGap + gap + capLineFont * lineHeight;
   assert.ok(Number.isFinite(needed), 'every measure was read from the stylesheet');
   assert.ok(SESSION_STRIP_PX >= Math.ceil(needed), `${SESSION_STRIP_PX} px strip, ${needed} px needed`);
   assert.equal(px(/--tabbar-height: (\d+)px;/), SESSION_TAB_BAR_PX);
 });
 
-test('guard: in a short session strip the empty session area drops the descriptions of the two kinds whole, never drawing part of a line', () => {
+test('a short session strip keeps the start buttons together and drops the explanations as a group', () => {
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
-  const rule = (selector: string) => {
-    const start = css.indexOf(`\n${selector} {\n`);
-    assert.notEqual(start, -1, selector);
-    return css.slice(start, css.indexOf('}', start));
-  };
-  assert.match(rule('.empty-state.session-start'), /\n  flex: 1;\n  min-height: 0;\n  justify-content: flex-start;/, 'it fills the canvas and keeps heading, warning, buttons and the session-cap line at the top');
-  assert.match(rule('.session-start-notes'), /\n  flex: 1 1 0;\n  min-height: 0;\n  display: flex;\n  flex-flow: column wrap;\n  align-content: flex-start;\n  align-items: center;\n  overflow: hidden;/, 'the room left under the buttons wraps what does not fit into a second column, outside the room');
-  assert.match(rule('.session-start-notes::before'), /\n  content: '';\n  width: 100%;/, 'an empty first item a room wide, so the descriptions can wrap away too and the second column starts past the right edge');
+  assert.match(css, /\.empty-state\.session-start \{[^}]*container: session-start \/ size;/);
+  assert.match(css, /\.session-choice p \{\n  display: none;/);
+  const expanded = css.match(/@container session-start \(min-height: (\d+)px\) \{([\s\S]*?)\n\}/);
+  assert.ok(expanded && Number(expanded[1]) > SESSION_STRIP_PX);
+  assert.match(expanded[2]!, /\.session-choice p \{\n    display: block;/);
 });
 
 test('worktree navigation wraps and starts from an end when nothing is selected', () => {
@@ -231,4 +229,10 @@ test('at rail width the sidebar\'s two error lines are drawn as banners; wider w
   assert.match(app, /\{railErrors\.map\(\(line\) => \(\n\s+<div className="global-banner notice-banner" role="alert" key=\{line\.kind\}>\n\s+<span>\{line\.text\}<\/span>\n\s+<button type="button" className="link-btn" onClick=\{\(\) => dismissRailError\(line\.kind\)\}>/);
   assert.ok(app.includes("  const dismissRailError = (kind: SidebarErrorKind) => (kind === 'add-project' ? setAddProjectError(null) : setArchiveError(null));\n"));
   assert.ok(app.includes('[installFailure, readyUpdate, nothingNeedsYouShown, noticeBanners, railErrors.length]'), 'an error banner that held focus hands it on when it is dismissed and when a wider window moves the line back into the sidebar');
+});
+
+test('the short Codex pane makes room for the prompt buttons above the input', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /@container codex-pane \(max-height: 240px\)[\s\S]*?\.chat-input \{[^}]*max-height: 40px;/);
+  assert.match(css, /@container codex-start \(max-height: 86px\)[\s\S]*?\.codex-welcome p \{\s*display: none;/);
 });

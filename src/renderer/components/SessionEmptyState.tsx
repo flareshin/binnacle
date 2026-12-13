@@ -3,16 +3,17 @@ import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
 import { FOLDER_GONE_WORKTREE_TEXT } from '../../shared/worktreeFolder.ts';
 import { ariaKeyShortcuts, NEW_SESSION_COMMANDS, NEW_SESSION_KINDS } from '../state/shortcuts.ts';
 import type { GoneFolder } from '../state/viewModel.ts';
-import { describedTip } from './Tooltip.tsx';
+import { CODEX_MODE_NOTE } from '../chat/chatView.ts';
+import { describedTip, tip } from './Tooltip.tsx';
 
 export const OPEN_CONFIRMATION_LABEL = 'Open the confirmation sheet';
 export const REMOVE_WORKTREE_LABEL = 'Remove worktree…';
 
-export const SESSION_KIND_NOTES: Record<SessionKind, { name: string; note: string }> = {
-  chat: { name: 'Chat', note: "binnacle's own view of a claude session. Permission requests and blocked calls show as cards, and the Delivery tab reads its plan and agents." },
-  terminal: { name: 'Agent Terminal', note: "claude's own terminal interface in a tab, as it runs in Terminal.app. The Delivery tab cannot read its plan or agents." },
-  codex: { name: 'Codex Chat', note: "The Codex CLI answering in a chat view, run in Codex's read-only sandbox with no approval prompts, web search set off and without your Codex user config and its MCP servers. binnacle sets these limits and does not verify them; keel does not check it." },
-  shell: { name: 'Shell', note: 'Your login shell in the worktree folder, for your own commands. keel does not check what is typed here.' },
+const SESSION_KIND_NOTES: Record<SessionKind, string> = {
+  terminal: 'Run Claude Code as in Terminal.app. Delivery cannot show its plan or agents.',
+  chat: 'Review permission requests and blocked calls as cards. See plans and agents in Delivery.',
+  codex: 'Ask Codex to review code. ' + CODEX_MODE_NOTE,
+  shell: 'Run your own commands in this worktree. keel does not check what you type here.',
 };
 
 interface SessionEmptyStateProps {
@@ -55,27 +56,28 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
         <div className="empty-actions">
           {NEW_SESSION_KINDS.map((kind) => {
             const item = MENU_ITEMS[NEW_SESSION_COMMANDS[kind]];
+            const noteId = `session-note-${kind}`;
             return (
-              <button key={kind} type="button" className="btn-ui" disabled={!canCreate} {...(canCreate ? {} : describedTip(refusedReason))} aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)} onClick={() => onCreate(kind)}>
-                {item.label}
-                <kbd className="shortcut-hint" aria-hidden="true">
-                  {shortcutText(item.accelerator)}
-                </kbd>
-              </button>
+              <div className="session-choice" key={kind}>
+                <button
+                  type="button"
+                  className="btn-ui"
+                  disabled={!canCreate}
+                  {...(canCreate ? { 'aria-describedby': noteId, ...tip(SESSION_KIND_NOTES[kind]) } : describedTip(refusedReason))}
+                  aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)}
+                  onClick={() => onCreate(kind)}
+                >
+                  {item.label}
+                  <kbd className="shortcut-hint" aria-hidden="true">
+                    {shortcutText(item.accelerator)}
+                  </kbd>
+                </button>
+                <p id={noteId}>{SESSION_KIND_NOTES[kind]}</p>
+              </div>
             );
           })}
         </div>
         {!canCreate && <p className="placeholder-note">{refusedReason}</p>}
-        <div className="session-start-notes">
-          <dl className="session-kind-notes">
-            {NEW_SESSION_KINDS.map((kind) => (
-              <div key={kind}>
-                <dt>{SESSION_KIND_NOTES[kind].name}: </dt>
-                <dd>{SESSION_KIND_NOTES[kind].note}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
       </div>
     );
   }
@@ -83,7 +85,7 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
   return (
     <div className="empty-state welcome">
       <h2 className="welcome-title">Add a project</h2>
-      <p className="welcome-text">Pick a git repository on this Mac. binnacle lists its worktrees and starts claude sessions in the one you select.</p>
+      <p className="welcome-text">Pick a git repository on this Mac. binnacle lists its worktrees so you can open Claude, Codex or a shell in the one you select.</p>
       <button type="button" className="btn-ui primary" onClick={onAddProject}>
         Add project…
       </button>

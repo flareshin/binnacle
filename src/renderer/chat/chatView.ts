@@ -4,13 +4,14 @@ import type { SessionPhase } from '../../shared/ipc.ts';
 const IME_PROCESS_KEY_CODE = 229;
 
 export interface ComposerKey {
+  repeat?: boolean;
   key: string;
   shiftKey: boolean;
   isComposing: boolean;
   keyCode: number;
 }
 
-export type ComposerKeyAction = 'send' | 'newline' | 'none' | 'menu-next' | 'menu-previous' | 'menu-pick' | 'menu-close';
+export type ComposerKeyAction = 'suppress' | 'send' | 'newline' | 'none' | 'menu-next' | 'menu-previous' | 'menu-pick' | 'menu-close';
 
 const MENU_KEY_ACTIONS: Partial<Record<string, ComposerKeyAction>> = {
   ArrowDown: 'menu-next',
@@ -24,6 +25,7 @@ export type ComposerMenuState = 'closed' | 'note' | 'options';
 
 export function composerKeyAction(event: ComposerKey, menu: ComposerMenuState = 'closed'): ComposerKeyAction {
   if (isImeKey(event)) return 'none';
+  if (event.key === 'Enter' && event.repeat && !event.shiftKey) return 'suppress';
   if (menu === 'note' && event.key === 'Escape') return 'menu-close';
   const menuAction = menu === 'options' && !event.shiftKey ? MENU_KEY_ACTIONS[event.key] : undefined;
   if (menuAction) return menuAction;
@@ -47,7 +49,9 @@ export function imagesAfterSend(submitted: readonly ChatImage[], current: readon
 
 export type ChatAgent = 'claude' | 'codex';
 
-export const CODEX_LIMITS_TEXT = 'codex: read-only, no MCP servers';
+export const CODEX_MODE_NOTE = 'Read-only mode requested, without approvals, web search, user config or MCP servers. Binnacle cannot verify these limits. No keel checks.';
+
+export const CODEX_LIMITS_TEXT = 'Codex · Read-only requested · No MCP servers';
 
 export const CODEX_BUSY_REFUSAL = 'Not sent: Codex is still answering. Wait for it or press Stop.';
 export const CODEX_IMAGE_REFUSAL = 'Not attached: Codex Chat takes text only.';

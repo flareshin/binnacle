@@ -85,7 +85,10 @@ export function needingYouEntries(projects: readonly ProjectView[], needing: rea
   });
 }
 
-export function shownEntries(entries: readonly PaletteEntry[], needingYou: readonly PaletteEntry[], query: string): PaletteEntry[] {
+export type PaletteScope = 'all' | 'worktree' | 'session';
+
+export function shownEntries(entries: readonly PaletteEntry[], needingYou: readonly PaletteEntry[], query: string, scope: PaletteScope = 'all'): PaletteEntry[] {
+  if (scope !== 'all') return matchingEntries(entries.filter((entry) => entry.action.kind === scope), query);
   return queryWords(query).length === 0 ? [...needingYou, ...entries] : matchingEntries(entries, query);
 }
 

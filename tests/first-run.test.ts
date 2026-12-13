@@ -9,7 +9,7 @@ import { importTsx } from './helpers/renderTsx.ts';
 const { SessionEmptyState } = await importTsx<{ SessionEmptyState: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SessionEmptyState.tsx');
 const { PluginDirsSheet, CredentialHelperSheet } = await importTsx<{ PluginDirsSheet: FunctionComponent<Record<string, unknown>>; CredentialHelperSheet: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
 
-const emptyState = (props: { hasProjects: boolean; worktreeSelected: boolean; canCreate?: boolean }) =>
+const emptyState = (props: { hasProjects: boolean; worktreeSelected: boolean; canCreate?: boolean; pendingNote?: string }) =>
   renderToStaticMarkup(createElement(SessionEmptyState, { canCreate: true, refusedReason: '8/8 running', onCreate: () => {}, onAddProject: () => {}, ...props }));
 
 test('with no project the centre says what a project is and offers the one next step; later empty states stay one line', () => {
@@ -531,16 +531,10 @@ test('the project row keeps Remove project apart from New worktree, and a listed
   assert.match(css, /\.kv-v \{[^}]*word-break: normal;\n  overflow-wrap: anywhere;\n\}/);
 });
 
-test('the empty session area says what Chat and Agent Terminal each are', () => {
-  const html = emptyState({ hasProjects: true, worktreeSelected: true });
-  assert.match(html, /<dt>Chat: <\/dt><dd>binnacle&#x27;s own view of a claude session\. Permission requests and blocked calls show as cards, and the Delivery tab reads its plan and agents\.<\/dd>/);
-  assert.match(html, /<dt>Agent Terminal: <\/dt><dd>claude&#x27;s own terminal interface in a tab, as it runs in Terminal\.app\. The Delivery tab cannot read its plan or agents\.<\/dd>/);
-  assert.doesNotMatch(emptyState({ hasProjects: true, worktreeSelected: false }), /session-kind-notes/);
-});
-
-test('the empty session area keeps its heading, warning, buttons and session-cap line outside the room a short strip drops', () => {
-  const html = emptyState({ hasProjects: true, worktreeSelected: true, canCreate: false });
-  assert.match(html, /^<div class="empty-state session-start"><p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat, Shell or Codex Chat<\/p><div class="empty-actions">(?:(?!<\/div>)[\s\S])*<\/div><p class="placeholder-note">8\/8 running<\/p><div class="session-start-notes"><dl class="session-kind-notes">[\s\S]*<\/dl><\/div><\/div>$/);
+test('the empty session area keeps the warning above the choices and the session cap below them', () => {
+  const html = emptyState({ hasProjects: true, worktreeSelected: true, canCreate: false, pendingNote: 'Confirm settings' });
+  assert.match(html, /session-start-text.*Confirm settings.*New Agent Terminal.*New Chat.*New Shell.*New Codex Chat.*<p class="placeholder-note">8\/8 running<\/p>/);
+  assert.doesNotMatch(emptyState({ hasProjects: true, worktreeSelected: false }), /session-choice/);
 });
 
 test('the removal sheet names the changed files it stops on, and says how many more there are', async () => {
@@ -682,4 +676,35 @@ test('the confirmation sheet of a settings command says what that command is for
     settingsFindingText({ kind: 'credential_helper_forbidden', file: '/wt/.claude/settings.json', key: 'processWrapper' }),
     'processWrapper in /wt/.claude/settings.json: a setting that makes claude run a command, allowed only in user settings',
   );
+});
+
+test('each start button describes the mode it starts, while disabled buttons announce the refusal instead', () => {
+  const start = { hasProjects: true, worktreeSelected: true };
+  const html = emptyState(start);
+  const choices = [...html.matchAll(/<button [^>]*aria-describedby="([^"]+)"[^>]*>([^<]+)/g)];
+  assert.deepEqual(choices.map(match => match[2]), ['New Agent Terminal', 'New Chat', 'New Shell', 'New Codex Chat']);
+  const descriptions = choices.map(match => html.split('id="' + match[1] + '">')[1]?.split('<')[0]);
+  assert.deepEqual(descriptions, [
+    'Run Claude Code as in Terminal.app. Delivery cannot show its plan or agents.',
+    'Review permission requests and blocked calls as cards. See plans and agents in Delivery.',
+    'Run your own commands in this worktree. keel does not check what you type here.',
+    'Ask Codex to review code. Read-only mode requested, without approvals, web search, user config or MCP servers. Binnacle cannot verify these limits. No keel checks.',
+  ]);
+  assert.doesNotMatch(emptyState({ ...start, canCreate: false }), /aria-describedby/);
+});
+
+test('at the session cap the four start buttons are disabled, their descriptions stay beside them, and the reason is shown once under them', () => {
+  const html = emptyState({ hasProjects: true, worktreeSelected: true, canCreate: false });
+  assert.equal([...html.matchAll(/<button type="button" class="btn-ui" disabled=""/g)].length, 4);
+  assert.deepEqual(
+    [...html.matchAll(/<p id="session-note-[a-z]+">([^<]*)<\/p>/g)].map((match) => match[1]),
+    [
+      'Run Claude Code as in Terminal.app. Delivery cannot show its plan or agents.',
+      'Review permission requests and blocked calls as cards. See plans and agents in Delivery.',
+      'Run your own commands in this worktree. keel does not check what you type here.',
+      'Ask Codex to review code. Read-only mode requested, without approvals, web search, user config or MCP servers. Binnacle cannot verify these limits. No keel checks.',
+    ],
+  );
+  assert.equal(html.split('>8/8 running<').length - 1, 1);
+  assert.match(html, /<p class="placeholder-note">8\/8 running<\/p><\/div>$/);
 });

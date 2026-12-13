@@ -73,7 +73,7 @@ function diffFile(path: string): DiffFile {
 test('a diff path with a direction-changing character is drawn and named with its code point, while the path kept on the row and read back stays raw', () => {
   const diff: FileDiff = { kind: 'lines', path: SPOOF_PATH, lines: ['@@ -0,0 +1 @@', '+x'], totalLines: 2, limit: null, notShown: { added: 0, deleted: 0 } };
   const list = renderToStaticMarkup(createElement(DiffFileList, { files: [diffFile(SPOOF_PATH)], expanded: { path: SPOOF_PATH, change: 'diffed', full: false, diff }, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: ignore, onShowFull: ignore, onShowInFinder: ignore }));
-  assert.ok(list.includes(`<span class="diff-file-path">${ESCAPED_PATH}</span>`));
+  assert.ok(list.includes(`<span class="diff-file-path"><span class="diff-directory">src/</span>[U+202E]fdp.exe</span>`));
   assert.ok(list.includes(`aria-label="Diff of ${ESCAPED_PATH}"`));
   assert.ok(list.includes(`data-path="${SPOOF_PATH}"`));
   assert.equal(holdsRawOverride(list.replace(`data-path="${SPOOF_PATH}"`, '')), false);

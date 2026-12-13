@@ -42,7 +42,7 @@ function over(top: string, alpha: number, bottom: string): string {
 }
 
 function ruleSelectors(css: string): string[] {
-  const withoutAtBlocks = css.replace(/@(media|keyframes)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+  const withoutAtBlocks = css.replace(/@(media|container|keyframes)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   return [...withoutAtBlocks.matchAll(/(?:^|\})\s*([^{}]+?)\s*\{/g)].map((match) => match[1]!.replace(/\s+/g, ' '));
 }
 

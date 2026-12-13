@@ -103,7 +103,7 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
           <>
             <button
               type="button"
-              className={`tb-chip ${metrics.level === 'normal' ? '' : 'warn'}`}
+              className={`tb-chip memory-chip${metrics.level === 'normal' ? '' : ' warn'}`}
               aria-expanded={memoryOpen}
               {...tip(MEMORY_CHIP_TIP)}
               aria-label={`binnacle memory ${metrics.totalMb} MB${MEMORY_LEVEL_LABEL[metrics.level]}`}

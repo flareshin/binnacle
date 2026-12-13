@@ -48,3 +48,10 @@ test('opening a popover moves focus to its first button and keeps the chip state
   assert.match(css, /\n\.popover,\n\.auth-popover \{[^}]*\n  margin: 4px 0 0;\n  position-area: bottom span-left;\n\}/);
   assert.doesNotMatch(css, /\n\.popover \{/);
 });
+
+test('the memory reading keeps its number and unit together when space runs short', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(titleBar(), /class="tb-chip memory-chip"[^>]*>412 MB<\/button>/);
+  assert.match(css, /\.memory-chip \{[^}]*flex-shrink: 0;/);
+});

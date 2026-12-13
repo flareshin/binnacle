@@ -7,6 +7,10 @@ const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 }
 
 test('Enter sends, Shift+Enter makes a newline, and Enter during IME composition never sends', () => {
   assert.equal(composerKeyAction(enter), 'send');
+  assert.equal(composerKeyAction({ ...enter, repeat: true }), 'suppress');
+  assert.equal(composerKeyAction({ ...enter, repeat: true }, 'options'), 'suppress');
+  assert.equal(composerKeyAction({ ...enter, repeat: true, shiftKey: true }), 'newline');
+  assert.equal(composerKeyAction({ ...enter, repeat: true, isComposing: true }), 'none');
   assert.equal(composerKeyAction({ ...enter, shiftKey: true }), 'newline');
   assert.equal(composerKeyAction({ ...enter, isComposing: true }), 'none');
   assert.equal(composerKeyAction({ ...enter, keyCode: 229 }), 'none');
@@ -195,4 +199,9 @@ test('typing into one answer keeps the other answers of the same card and leaves
   assert.deepEqual(second.get('q1'), ['first answer', 'second answer']);
   assert.deepEqual(second.get('q2'), ['other card']);
   assert.equal(start.has('q1'), false);
+});
+
+test('a held key other than Enter is not suppressed', () => {
+  assert.equal(composerKeyAction({ key: 'a', repeat: true, shiftKey: false, isComposing: false, keyCode: 65 }), 'none');
+  assert.equal(composerKeyAction({ key: 'ArrowDown', repeat: true, shiftKey: false, isComposing: false, keyCode: 40 }), 'none');
 });

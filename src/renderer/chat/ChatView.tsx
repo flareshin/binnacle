@@ -1,5 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { PROGRESS_FILE_ENV } from '../../shared/progress.ts';
 import { draftWithNote, type DraftNote } from '../state/diffNote.ts';
 import type { ChatAuth } from '../../shared/auth.ts';
 import { NEW_CONVERSATION_REFUSED, startsNewConversation, USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
@@ -15,7 +16,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, codexSendRefusal, composerPlaceholder, workingText, type ChatAgent, type AnswerDrafts } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, workingText, type ChatAgent, type AnswerDrafts } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 const AT_BOTTOM_SLACK_PX = 24;
@@ -113,6 +114,14 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     caretAfterPick.current = picked.caret;
     setDraft(picked.draft);
     setCaret(picked.caret);
+  };
+
+  const canInsertDraft = draft === '' && !sending;
+  const insertPrompt = (text: string) => {
+    if (!canInsertDraft || sendingRef.current) return;
+    setDraft(text);
+    setCaret(text.length);
+    inputRef.current?.focus();
   };
 
   const [findOpen, setFindOpen] = useState(false);
@@ -261,7 +270,13 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
         />
       )}
       <div className="chat-scroll" ref={scrollRef} onScroll={onScroll} role="log" aria-label="Chat messages" aria-live="polite">
-        {items.length === 0 && <p className="chat-empty">{emptyChatText(state.phase, resumable)}</p>}
+        {items.length === 0 && (
+          agent === 'codex' && state.phase === 'waiting' ? (
+            <CodexWelcome canInsert={canInsertDraft} onInsert={insertPrompt} />
+          ) : (
+            <p className="chat-empty">{emptyChatText(state.phase, resumable)}</p>
+          )
+        )}
         <div className="chat-rows" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const row = rows[virtualRow.index];
@@ -329,9 +344,10 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
                   void attachPasted(files);
                 }}
                 onKeyDown={(event) => {
-                  const action = composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode }, menuOpen ? 'options' : menuNote !== null ? 'note' : 'closed');
+                  const action = composerKeyAction({ key: event.key, repeat: event.repeat, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode }, menuOpen ? 'options' : menuNote !== null ? 'note' : 'closed');
                   if (action === 'none' || action === 'newline') return;
                   event.preventDefault();
+                  if (action === 'suppress') return;
                   const sendsTypedCommand = action === 'menu-pick' && event.key === 'Enter' && trigger?.kind === 'command' && isWholeCommandTyped(draft, activeOption?.label);
                   if (action === 'send' || sendsTypedCommand) void send();
                   else if (action === 'menu-pick') pick(activeOption);
@@ -340,7 +356,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
                 }}
               />
               <div className="chat-box-footer">
-                {agent === 'codex' ? <span /> : <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />}
+                {agent === 'codex' ? <span className="chat-box-note">Text only</span> : <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />}
                 <div className="chat-composer-actions">
                   {usage && (
                     <span className="chat-box-note" {...describedTip(USAGE_TOOLTIP)}>
@@ -426,4 +442,22 @@ function readAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => resolve('');
     reader.readAsDataURL(file);
   });
+}
+
+function CodexWelcome({ canInsert, onInsert }: { canInsert: boolean; onInsert: (text: string) => void }) {
+  return (
+    <div className="codex-welcome">
+      <h2>Codex Chat</h2>
+      <p>{CODEX_MODE_NOTE}</p>
+      <p className="prompt-help">Type a question or pick a draft to edit. Use @ to reference files.</p>
+      <div className="codex-prompts" role="group" aria-label="Insert a draft for editing">
+        <button type="button" className="btn-ui" disabled={!canInsert} onClick={() => onInsert('Review the changes in this worktree. List likely regressions with file and line references.')}>
+          Review changes
+        </button>
+        <button type="button" className="btn-ui" disabled={!canInsert} onClick={() => onInsert('Read the progress notes at $' + PROGRESS_FILE_ENV + ' if available. Summarize what changed and what remains open.')}>
+          Summarize progress
+        </button>
+      </div>
+    </div>
+  );
 }

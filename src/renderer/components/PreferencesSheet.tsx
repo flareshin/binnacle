@@ -46,7 +46,8 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
 
   return (
     <Sheet title="Settings" onDismiss={onDismiss} dismissible>
-      <div className="sheet-form">
+      <h2 className="sheet-section">Appearance &amp; terminal</h2>
+      <div className="sheet-form preference-fields">
         <label className="field">
           <span>Theme</span>
           <select value={preferences.theme} onChange={(event) => changeSelect('theme', event.target.value)}>
@@ -62,7 +63,7 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
           family={preferences.terminalFontFamily}
           onCommit={(terminalFontFamily) => onChange({ terminalFontFamily })}
         />
-        <label className="field">
+        <label className="field half-field">
           <span>Terminal font size</span>
           <select value={preferences.terminalFontSize} onChange={(event) => changeSelect('terminalFontSize', event.target.value)}>
             {FONT_SIZES.map((px) => (
@@ -72,7 +73,7 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
             ))}
           </select>
         </label>
-        <label className="field">
+        <label className="field half-field">
           <span>Terminal scrollback</span>
           <select value={preferences.terminalScrollback} onChange={(event) => changeSelect('terminalScrollback', event.target.value)}>
             {scrollbackChoices(preferences.terminalScrollback).map((lines) => (

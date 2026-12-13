@@ -55,3 +55,13 @@ test('a session error is its own line under the tab bar, no longer squeezed into
   assert.match(rule('.session-error'), /border-bottom: 1px solid var\(--border\);/);
   assert.doesNotMatch(rule('.tab-bar'), /overflow/);
 });
+
+test('the diff summary and controls can move onto separate rows and each button keeps its label together', () => {
+  assert.match(rule('.diff-header'), /flex-wrap: wrap;/);
+  assert.doesNotMatch(rule('.diff-header'), /\n  height:/);
+  assert.match(rule('.diff-toggle'), /flex: 1 1 auto;/);
+  assert.match(rule('.diff-controls'), /flex-wrap: wrap;/);
+  assert.match(rule('.diff-control'), /white-space: nowrap;/);
+  assert.match(rule('.diff-control:disabled'), /color: var\(--text-muted\);/);
+  assert.doesNotMatch(CSS, /\n\.diff-control:hover \{/);
+});

@@ -74,8 +74,39 @@ test('typed answers live in the chat, not in the card the list unmounts, and are
 test('a Codex chat draws its own composer hint, its limits in the footer and no model control, and says codex is working', () => {
   const waiting = render({ phase: 'waiting', estimated: false }, { agent: 'codex' });
   assert.match(waiting, /placeholder="Message Codex… \(@ for files\)"/);
-  assert.match(waiting, /<span class="chat-box-note">codex: read-only, no MCP servers<\/span>/);
+  assert.match(waiting, /<span class="chat-box-note">Codex · Read-only requested · No MCP servers<\/span>/);
   assert.doesNotMatch(waiting, /model: /);
   assert.match(render({ phase: 'waiting', estimated: false }), /placeholder="Message… \(\/ for commands, @ for files\)"/);
   assert.match(render({ phase: 'working' }, { agent: 'codex' }), /<span>codex is working · 0:00<\/span>/);
+});
+
+test('only a waiting empty Codex chat offers editable prompts, with the limits visible', () => {
+  const waiting = { phase: 'waiting', estimated: false } as const;
+  const chat = { agent: 'codex', items: [] };
+  const html = render(waiting, chat);
+  assert.match(html, /Codex Chat/);
+  assert.match(html, /Read-only mode requested/);
+  assert.match(html, /cannot verify/);
+  assert.match(html, /Text only/);
+  assert.match(html, /role="group" aria-label="Insert a draft for editing".*Review changes.*Summarize progress/);
+  assert.doesNotMatch(render(waiting, { items: [] }), /Review changes/);
+  assert.doesNotMatch(render(waiting, { agent: 'codex' }), /Review changes/);
+  assert.doesNotMatch(render({ phase: 'working' }, chat), /Review changes/);
+  assert.doesNotMatch(render({ phase: 'ended', exitCode: 0 }, chat), /Review changes/);
+});
+
+test('holding Enter after inserting a prompt cannot send it or add a newline', () => {
+  assert.match(SOURCE, /composerKeyAction\(\{ key: event.key, repeat: event.repeat,/);
+  assert.match(SOURCE, /event\.preventDefault\(\);\s+if \(action === 'suppress'\) return;\s+const sendsTypedCommand/);
+});
+
+test('a Codex draft goes into an empty composer only, with the caret at its end and focus in the input, and the two drafts are these texts', () => {
+  assert.ok(SOURCE.includes("  const canInsertDraft = draft === '' && !sending;\n  const insertPrompt = (text: string) => {\n    if (!canInsertDraft || sendingRef.current) return;\n    setDraft(text);\n    setCaret(text.length);\n    inputRef.current?.focus();\n  };"));
+  assert.ok(SOURCE.includes("<CodexWelcome canInsert={canInsertDraft} onInsert={insertPrompt} />"));
+  assert.ok(SOURCE.includes("onClick={() => onInsert('Review the changes in this worktree. List likely regressions with file and line references.')}"));
+  assert.ok(SOURCE.includes("onClick={() => onInsert('Read the progress notes at $' + PROGRESS_FILE_ENV + ' if available. Summarize what changed and what remains open.')}"));
+});
+
+test('the composer reads its keys against the menu state: options while the menu is open, note while only its note shows, closed otherwise', () => {
+  assert.ok(SOURCE.includes("menuOpen ? 'options' : menuNote !== null ? 'note' : 'closed');"));
 });

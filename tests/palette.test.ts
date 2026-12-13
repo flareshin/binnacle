@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ProjectView, SessionView } from '../src/shared/ipc.ts';
 import { MENU_ITEMS, shortcutText } from '../src/shared/menu.ts';
-import { matchingEntries, paletteEntries, steppedIndex } from '../src/renderer/state/palette.ts';
+import { matchingEntries, paletteEntries, shownEntries, steppedIndex } from '../src/renderer/state/palette.ts';
 
 const PROJECTS: ProjectView[] = [
   { id: 'p1', name: 'web-app', root: '/repos/web-app', problem: null, worktrees: [{ id: 'w1', path: '/repos/web-app', branch: 'main', head: 'a' }, { id: 'w2', path: '/repos/web-app-detached', branch: null, head: 'b' }] },
@@ -234,4 +234,30 @@ test('an archive palette entry archives through the handler the sidebar row uses
   const sidebar = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
   assert.ok(sidebar.includes('  const actions = worktreeRowActions(isMain, worktree.unlisted === true, archived, sessions.length);\n'));
   for (const shown of ['{actions.archive && (', '{actions.unarchive && (', '{actions.remove && (']) assert.ok(sidebar.includes(shown), shown);
+});
+
+test('worktree and tab searches keep navigation separate from creation, archive and attention shortcuts', () => {
+  const entries = paletteEntries(PROJECTS, SESSIONS, [], undefined, undefined, 'w2');
+  const tab = entries.find((entry) => entry.id === 'session:s1');
+  assert.ok(tab);
+  const needs = [{ ...tab, id: 'needs-you:s1' }];
+  assert.deepEqual(shownEntries(entries, needs, 'web-app', 'worktree').map((entry) => entry.id), ['worktree:w1', 'worktree:w2']);
+  assert.deepEqual(shownEntries(entries, needs, 'WEB main', 'session'), [tab]);
+  assert.deepEqual(shownEntries(entries, needs, '', 'session'), [tab]);
+  assert.deepEqual(shownEntries(entries, needs, 'archive', 'worktree'), []);
+  assert.deepEqual(shownEntries(entries, needs, '', 'all'), [...needs, ...entries]);
+});
+
+test('choosing a palette scope sets it, selects the first match and returns focus to the input, and the placeholder names the scope', async () => {
+  const palette = (await import('node:fs')).readFileSync(new URL('../src/renderer/components/CommandPalette.tsx', import.meta.url), 'utf8');
+  assert.ok(palette.includes('            onClick={() => {\n              setScope(id);\n              setActiveIndex(0);\n              inputRef.current?.focus();\n            }}'));
+  assert.ok(palette.includes("placeholder={scope === 'all' ? 'Type a command, worktree or tab' : scope === 'worktree' ? 'Find a worktree' : 'Find a tab'}"));
+});
+
+test('the sidebar Search & commands button runs the Command Palette menu command', async () => {
+  const fs = await import('node:fs');
+  const app = fs.readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
+  const sidebar = fs.readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes("onOpenPalette={() => runMenuCommand.current('command-palette')}"));
+  assert.ok(sidebar.includes('className="palette-launch" aria-haspopup="dialog" aria-keyshortcuts={ariaKeyShortcuts(paletteShortcut)} onClick={props.onOpenPalette}'));
 });
