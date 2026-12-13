@@ -4,11 +4,13 @@ import type { SessionDelivery } from '../shared/delivery.ts';
 import { shellIsBusy, type CloseHold, type CreateSessionResult, type RestorableSessionKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
+import type { ProgressNotesAccess } from './chat/shellTool.ts';
 import type { Transcript } from './chat/transcript.ts';
 import type { CodexSessionRequest } from './codex/codexSession.ts';
 import type { ForegroundReader } from './processControl.ts';
 import { ShellBusyWatch } from './shellBusyWatch.ts';
 import type { KillReport } from './processTree.ts';
+import type { WorktreeProgress } from './progressNotes.ts';
 import type { PtyProcess, PtySpawner } from './pty.ts';
 import type { SettingsWatchHandlers } from './settingsEnv.ts';
 import { ShellOutput, type ShellTabReading } from './shellOutput.ts';
@@ -35,6 +37,7 @@ export interface SessionManagerDeps {
   startCodex?: CodexStarter;
   openTabs?: OpenTabs;
   readForeground?: ForegroundReader;
+  progress?: Pick<WorktreeProgress, 'view' | 'add' | 'file'>;
 }
 
 export interface OpenTab {
@@ -202,8 +205,9 @@ export class SessionManager {
 
     const session = this.#addSession(request.worktreeId, 'codex', { phase: 'starting' });
     const id = session.view.id;
+    const progressFile = this.#deps.progress?.file(request.worktreeId) ?? null;
     session.chat = session.transcript = this.#deps.startCodex(
-      { sessionId: id, cwd: request.cwd, codexPath: request.codexPath, env: request.env },
+      { sessionId: id, cwd: request.cwd, codexPath: request.codexPath, env: request.env, ...(progressFile === null ? {} : { progressFile }) },
       {
         item: (item) => this.#events.chatItem?.(id, item),
         state: (state) => this.#setState(id, session, state),
@@ -306,7 +310,15 @@ export class SessionManager {
   #startChat(session: Session, request: CreateChatRequest, startChat: ChatStarter, resume: { history: readonly ChatItem[] } | null): void {
     const id = session.view.id;
     session.chat = session.transcript = startChat(
-      { sessionId: id, cwd: request.cwd, claudePath: request.claudePath, env: request.env, ...(resume ? { resume } : {}), readShellTabs: (lines) => this.shellTabs(session.view.worktreeId, lines) },
+      {
+        sessionId: id,
+        cwd: request.cwd,
+        claudePath: request.claudePath,
+        env: request.env,
+        ...(resume ? { resume } : {}),
+        readShellTabs: (lines) => this.shellTabs(session.view.worktreeId, lines),
+        ...this.#progressNotesOf(session),
+      },
       {
         item: (item) => this.#events.chatItem?.(id, item),
         state: (state) => this.#handleChatState(id, state),
@@ -318,6 +330,13 @@ export class SessionManager {
       },
     );
     this.#watchSettings(id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });
+  }
+
+  #progressNotesOf(session: Session): { progress?: ProgressNotesAccess } {
+    const progress = this.#deps.progress;
+    if (progress === undefined) return {};
+    const { worktreeId, label } = session.view;
+    return { progress: { read: () => progress.view(worktreeId), add: (text) => progress.add(worktreeId, label, text) } };
   }
 
   chatItems(sessionId: string): ChatItem[] {

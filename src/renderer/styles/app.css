@@ -191,6 +191,8 @@ dialog.sheet,
     .keel-commands,
     .full-output-text,
     .setup-screen code,
+    .progress-list,
+    .progress-file,
     input,
     textarea
   ) {
@@ -3434,6 +3436,34 @@ body.owner-window {
   margin: 0;
 }
 
+.progress-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.progress-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-error {
+  margin: 0 0 6px;
+}
+
+.progress-file {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
 .side-panel-body:has(> .artifact-detail) {
   flex: 1;
   min-height: 0;
@@ -3563,7 +3593,8 @@ body.owner-window {
 
 .panel-tabs {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 2px;
   padding-bottom: 10px;
 }
 
@@ -3574,6 +3605,10 @@ body.owner-window {
   border-radius: var(--radius-control);
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.panel-tab {
+  padding-inline: 6px;
 }
 
 .panel-tab:hover,

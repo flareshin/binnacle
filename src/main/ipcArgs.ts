@@ -20,6 +20,12 @@ export function isWorktreeId(value: unknown): value is string {
   return typeof value === 'string' && WORKTREE_ID_PATTERN.test(value);
 }
 
+export const MAX_PROGRESS_TEXT_ARG_CHARS = 4096;
+
+export function isProgressTextArg(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_PROGRESS_TEXT_ARG_CHARS;
+}
+
 export function isTerminalInput(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_INPUT_CHARS;
 }

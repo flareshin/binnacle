@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { SpawnChild } from '../chat/chatProcess.ts';
 import { firstExecutable } from '../keelSetup.ts';
+import { PROGRESS_FILE_ENV } from '../../shared/progress.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 
 export const CODEX_CANDIDATES = ['/opt/homebrew/bin/codex', '/usr/local/bin/codex'] as const;
@@ -23,6 +24,7 @@ export interface CodexTurnRequest {
   env: SpawnEnv;
   threadId: string | null;
   prompt: string;
+  progressFile?: string;
 }
 
 export interface CodexTurnHandlers {
@@ -48,7 +50,7 @@ const signalProcessGroup: SignalGroup = (groupLeaderPid, signal) => void process
 
 export function codexTurnStarter(spawnChild: SpawnChild = spawn, signalGroup: SignalGroup = signalProcessGroup): CodexTurnStarter {
   return (request, handlers) => {
-    const child = spawnChild(request.codexPath, codexTurnArgs(request.cwd, request.threadId), { cwd: request.cwd, env: { ...request.env }, stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+    const child = spawnChild(request.codexPath, codexTurnArgs(request.cwd, request.threadId), { cwd: request.cwd, env: codexTurnEnv(request), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
     let stderrTail = '';
     let finished = false;
     const finish = (exitCode: number | null): void => {
@@ -79,4 +81,8 @@ export function codexTurnStarter(spawnChild: SpawnChild = spawn, signalGroup: Si
     };
     return { pid, stop };
   };
+}
+
+export function codexTurnEnv(request: Pick<CodexTurnRequest, 'env' | 'progressFile'>): Record<string, string> {
+  return request.progressFile === undefined ? { ...request.env } : { ...request.env, [PROGRESS_FILE_ENV]: request.progressFile };
 }

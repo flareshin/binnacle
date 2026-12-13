@@ -12,6 +12,7 @@ const { NewSessionMenu } = await importTsx<{ NewSessionMenu: FunctionComponent<R
 const { GatePanel } = await importTsx<{ GatePanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/GatePanel.tsx');
 const { DeliveryPanel } = await importTsx<{ DeliveryPanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/DeliveryPanel.tsx');
 const { ArtifactsView } = await importTsx<{ ArtifactsView: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/ArtifactsPanel.tsx');
+const { ProgressNotesView } = await importTsx<{ ProgressNotesView: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/ProgressPanel.tsx');
 const { capReachedText, capRefusal: refusalAtCap, failedStart, goneFolderOf, newSessionRefusal, shortcutRefusalNote, shownStartError, withoutStaleCapRefusal } = await import('../src/renderer/state/viewModel.ts');
 const { focusAfterTabsChanged } = await import('../src/renderer/state/tabFocus.ts');
 
@@ -210,18 +211,19 @@ test('Open in Terminal and Show in Finder are disabled with the reason when the 
   assert.doesNotMatch(tabBar({}), /class="link-btn" disabled/);
 });
 
-test('the gate, delivery and artifacts panels of a gone folder say so in one short line, with no keel or git text', () => {
+test('the gate, delivery, artifacts and progress panels of a gone folder say so in one short line, with no keel or git text', () => {
   const keelLine = 'exit 2: keel: /Users/owner/git/web-app-feat is not in a git repository';
   const view = { worktreeId: 'w2', git: { kind: 'unknown', detail: 'The folder is not there' }, checking: false, checkedAt: null, check: { kind: 'unknown', detail: keelLine }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
   const gate = renderToStaticMarkup(createElement(GatePanel, { worktreeName: 'feat', folderGone: true, view, openSessions: [], onJumpToSession: ignore }));
   const delivery = renderToStaticMarkup(createElement(DeliveryPanel, { worktreeId: 'w2', worktreeName: 'feat', folderGone: true, view, sessions: [], activeSessionId: null, deliveries: {}, queue: [], onJumpToSession: ignore, onOpenApproval: ignore }));
   const artifacts = renderToStaticMarkup(createElement(ArtifactsView, { worktreeId: 'w2', worktreeName: 'feat', folderGone: true, list: { kind: 'failed', error: 'The folder is not there' }, filter: '', onFilter: ignore, openName: null, content: null, now: new Date(), focusName: null, focusBack: false, onOpen: ignore, onBack: ignore, onRefresh: ignore, onFocused: ignore, onBackFocused: ignore }));
-  for (const html of [gate, delivery, artifacts]) {
+  const progress = renderToStaticMarkup(createElement(ProgressNotesView, { worktreeId: 'w2', worktreeName: 'feat', folderGone: true, list: { kind: 'read', notes: [], file: '/Users/owner/Library/Application Support/binnacle/progress/1b6091c5a4974e8c.md' }, now: new Date(), text: '', adding: false, refusal: null, onText: ignore, onAdd: ignore }));
+  for (const html of [gate, delivery, artifacts, progress]) {
     assert.equal(html.match(/<div class="placeholder-note">The folder is not there<\/div>/g)?.length, 1);
     assert.doesNotMatch(html, /keel:|is not in a git repository|could not be listed|\/Users\/owner/);
   }
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.equal(app.match(/folderGone=\{goneFolder !== null\}/g)?.length, 5);
+  assert.equal(app.match(/folderGone=\{goneFolder !== null\}/g)?.length, 6);
 });
 
 test('the New Shell menu item and a shell tab say that keel does not check what is typed there; the other kinds carry no such line', () => {

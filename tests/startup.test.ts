@@ -280,3 +280,21 @@ test('a push waits for the services, hands back what the controller answered, an
   assert.deepEqual(await services.openPullRequest('w1'), { ok: false, error: 'No pull request opened: cancelled' });
   assert.deepEqual(order, ['push w1', 'refresh w1 after-push', 'pull request w1']);
 });
+
+test('a progress note added from the window is signed You by main, and the list is read by worktree id once the services are ready', async () => {
+  const added: string[][] = [];
+  const started = {
+    ...fakeStarted([]),
+    progress: {
+      view: (worktreeId: string) => ({ kind: 'read' as const, notes: [], file: `/data/progress/${worktreeId}.md` }),
+      add: (worktreeId: string, who: string, text: string) => {
+        added.push([worktreeId, who, text]);
+        return { ok: true as const };
+      },
+    },
+  } as unknown as StartedApp;
+  const services = servicesWhileStarting(Promise.resolve(started), shell());
+  assert.deepEqual(await services.progressList('w1'), { kind: 'read', notes: [], file: '/data/progress/w1.md' });
+  assert.deepEqual(await services.progressAdd('w1', 'tests pass'), { ok: true });
+  assert.deepEqual(added, [['w1', 'You', 'tests pass']]);
+});

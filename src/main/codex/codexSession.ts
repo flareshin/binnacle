@@ -14,6 +14,7 @@ export interface CodexSessionRequest {
   cwd: string;
   codexPath: string;
   env: SpawnEnv;
+  progressFile?: string;
 }
 
 export interface CodexSessionDeps {
@@ -59,7 +60,7 @@ export class CodexSession implements Transcript {
     this.#show({ kind: 'message', id: `${turnKey}:you`, author: 'You', text });
     this.#events.state({ phase: 'working' });
     const turn = this.#deps.startTurn(
-      { codexPath: this.#request.codexPath, cwd: this.#request.cwd, env: this.#request.env, threadId: this.#threadId, prompt: text },
+      { codexPath: this.#request.codexPath, cwd: this.#request.cwd, env: this.#request.env, threadId: this.#threadId, prompt: text, ...progressFileOf(this.#request) },
       { line: (line) => this.#readLine(turnKey, line), done: (end) => this.#endTurn(turnKey, turn, end) },
     );
     this.#turn = turn;
@@ -137,6 +138,10 @@ export class CodexSession implements Transcript {
     this.#items.set(item.id, item);
     this.#events.item(item);
   }
+}
+
+function progressFileOf(request: CodexSessionRequest): { progressFile?: string } {
+  return request.progressFile === undefined ? {} : { progressFile: request.progressFile };
 }
 
 function silentEndText(end: CodexTurnEnd): string {

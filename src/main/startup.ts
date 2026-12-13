@@ -5,6 +5,7 @@ import type { GateSnapshot } from '../shared/gate.ts';
 import type { AppMetrics, AppSnapshot, OpenApprovalResult } from '../shared/ipc.ts';
 import { DEFAULT_PANE_WIDTHS } from '../shared/paneWidths.ts';
 import { DEFAULT_PREFERENCES } from '../shared/preferences.ts';
+import { OWNER_AUTHOR } from '../shared/progress.ts';
 import type { ThemeChoice } from '../shared/menu.ts';
 import type { AppController } from './controller.ts';
 import type { AppStateStore } from './appStateStore.ts';
@@ -12,6 +13,7 @@ import type { Logger } from './log.ts';
 import type { ArtifactReader } from './artifacts.ts';
 import type { DiffReader } from './diff.ts';
 import type { GateProvider } from './gateProvider.ts';
+import type { WorktreeProgress } from './progressNotes.ts';
 import type { SessionRoot } from './memory.ts';
 import type { AppServices } from './ipcHandlers.ts';
 import { SESSION_CAP, type SessionManager } from './sessionManager.ts';
@@ -62,6 +64,7 @@ export interface StartedApp {
   showDiffFileInFinder: (worktreeId: string, path: string) => Promise<ShowInFinderResult>;
   worktreeFiles: (worktreeId: string) => Promise<WorktreeFiles>;
   artifacts: Pick<ArtifactReader, 'list' | 'read' | 'render'>;
+  progress: Pick<WorktreeProgress, 'view' | 'add'>;
   titles: Pick<WorktreeTitleReader, 'read'>;
   updates: Pick<UpdateControls, 'view' | 'check' | 'install' | 'dismissInstallFailure'>;
 }
@@ -167,6 +170,8 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     artifactsList: async (worktreeId, filter) => (await ready()).artifacts.list(worktreeId, filter),
     artifactsRead: async (worktreeId, artifactId) => (await ready()).artifacts.read(worktreeId, artifactId),
     artifactsRender: async (worktreeId, artifactId, width) => (await ready()).artifacts.render(worktreeId, artifactId, width),
+    progressList: async (worktreeId) => (await ready()).progress.view(worktreeId),
+    progressAdd: async (worktreeId, text) => (await ready()).progress.add(worktreeId, OWNER_AUTHOR, text),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
     createCodexChat: async (worktreeId) => (await ready()).controller.createCodexChat(worktreeId),
     chatItems: (sessionId) => started?.sessions.chatItems(sessionId) ?? [],

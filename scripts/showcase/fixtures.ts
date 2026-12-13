@@ -6,6 +6,7 @@ import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
 import type { GateSnapshot, GateView, GitReading } from '../../src/shared/gate.ts';
 import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionState, SessionView } from '../../src/shared/ipc.ts';
 import { DEFAULT_PREFERENCES } from '../../src/shared/preferences.ts';
+import type { ProgressList } from '../../src/shared/progress.ts';
 
 const HOME = '/Users/dev';
 const WEB_APP_ROOT = `${HOME}/code/web-app`;
@@ -456,3 +457,12 @@ export function fileDiff(path: string): FileDiff {
 }
 
 export const BASES: BaseBranchList = { ok: true, source: 'remote', bases: ['origin/main', 'origin/develop', 'origin/release-2.4'], notListed: 0, preferred: 'origin/main', fetchFailed: null };
+
+export const PROGRESS: ProgressList = {
+  kind: 'read',
+  notes: [
+    { at: '2026-12-13T09:12:00.000Z', who: 'You', text: 'Fix the login redirect after the session expires; keep the refresh flow as it is.' },
+    { at: '2026-12-13T09:40:00.000Z', who: 'Chat 1', text: 'Redirect fixed in src/auth/session.ts; 14 tests pass. The gateway rejection case is not covered yet.' },
+  ],
+  file: `${HOME}/Library/Application Support/binnacle/progress/3f2a9c41d07be815.md`,
+};

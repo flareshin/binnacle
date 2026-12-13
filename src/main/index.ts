@@ -64,6 +64,7 @@ import { processStartTime, psProcessLookup, reapRecordedSessions } from './orpha
 import { listProcessMemory, osProcessControl, readForeground } from './processControl.ts';
 import { killSessionTree } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
+import { ProgressNotes, PROGRESS_DIR_NAME, WorktreeProgress } from './progressNotes.ts';
 import { ProjectRegistry } from './projects.ts';
 import { folderWatchOver, WorktreeListWatch } from './worktreeListWatch.ts';
 import { ProjectStore } from './projectStore.ts';
@@ -226,6 +227,11 @@ async function startServices(
   });
   app.on('will-quit', () => worktreeListWatch.close());
   const projects = new ProjectRegistry(folderPresence, (roots) => worktreeListWatch.watchRoots(roots));
+  const progress = new WorktreeProgress(
+    new ProgressNotes(path.join(dataDir, PROGRESS_DIR_NAME), () => new Date()),
+    (worktreeId) => projects.worktreePath(worktreeId),
+    (worktreeId) => currentWindow()?.webContents.send(EVENT_CHANNELS.progressChanged, worktreeId),
+  );
   const waitingNotices = new WaitingNotices();
   const verdictNotices = new VerdictNotices();
   const keelUpdateNotices = new KeelUpdateNotices();
@@ -244,6 +250,7 @@ async function startServices(
         released: (pid) => appState.removeSpawn(pid),
       },
       ...(restoresSessions ? { openTabs: openTabsIn(appState) } : {}),
+      progress,
       startCodex: (request, events) => new CodexSession({ startTurn: codexTurnStarter(), log }, events, request),
       startChat: (request, events) =>
         new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId), permissionPromptsDeniedIn: () => controller.permissionPromptsDeniedIn() }, events, request),
@@ -401,7 +408,7 @@ async function startServices(
   currentWindow()?.on('closed', () => painter.stop());
   const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId), undefined, { painter });
   const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
-  return { runtime, controller, sessions, gate, diff, showDiffFileInFinder: showDiffFile, worktreeFiles, artifacts, titles, smokeOutput, updates, flushState: () => appState.flush(), stopPainter: () => painter.stop() };
+  return { runtime, controller, sessions, gate, diff, showDiffFileInFinder: showDiffFile, worktreeFiles, artifacts, progress, titles, smokeOutput, updates, flushState: () => appState.flush(), stopPainter: () => painter.stop() };
 }
 
 async function startUpdates(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, automatic: () => boolean): Promise<UpdateControls> {

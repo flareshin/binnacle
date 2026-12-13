@@ -2,7 +2,7 @@ import { EMPTY_DELIVERY } from '../../src/shared/delivery.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
 import { isMenuCommand } from '../../src/shared/menu.ts';
 import { artifactContent, artifactList, artifactPicture } from './artifactFixtures.ts';
-import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, GATE, METRICS, sceneDiffSummary, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
+import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, GATE, METRICS, PROGRESS, sceneDiffSummary, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 export const SHOWCASE_MENU_EVENT = 'showcase-menu';
 const AFTER_FIRST_SNAPSHOT_MS = 400;
@@ -22,6 +22,8 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     artifactsList: async (worktreeId, filter) => artifactList(worktreeId, filter),
     artifactsRead: async (worktreeId, artifactId) => artifactContent(worktreeId, artifactId),
     artifactsRender: async (worktreeId, artifactId, width) => artifactPicture(worktreeId, artifactId, width),
+    progressList: async () => PROGRESS,
+    progressAdd: async () => REFUSED,
     listBases: async () => BASES,
     worktreeTitles: async () => ({}),
     removalPlan: async () => ({ ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null }),
@@ -41,6 +43,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     },
     onAppChanged: NO_SUBSCRIPTION,
     onGateChanged: NO_SUBSCRIPTION,
+    onProgressChanged: NO_SUBSCRIPTION,
     onMenuCommand: (listener) => {
       const forward = (event: Event) => {
         const command = (event as CustomEvent<unknown>).detail;

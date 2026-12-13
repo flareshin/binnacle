@@ -188,3 +188,20 @@ test('a Codex chat has no model or effort to set: both answer false through a pr
   assert.ok(answers.every((answer) => answer instanceof Promise));
   assert.deepEqual(await Promise.all(answers), [false, false]);
 });
+
+test('every turn of a Codex chat is handed the notes file the chat was started with', () => {
+  const turns: CodexTurnRequest[] = [];
+  const session = new CodexSession(
+    {
+      startTurn: (request) => {
+        turns.push(request);
+        return { pid: 1, stop: () => {} };
+      },
+      log: () => {},
+    },
+    { item: () => {}, state: () => {}, started: () => {}, auth: () => {}, delivery: () => {} },
+    { sessionId: 's1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV, progressFile: '/data/progress/f0bc43e8d428ce97.md' },
+  );
+  session.send('first');
+  assert.deepEqual(turns[0], { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'first', progressFile: '/data/progress/f0bc43e8d428ce97.md' });
+});

@@ -151,7 +151,8 @@ test('Show Gate, Show Delivery and Show Artifacts each name their tab, open the 
   assert.equal(panelTabRequestedBy('show-artifacts'), 'artifacts');
   const picked = MENU_COMMANDS.filter((command) => panelTabRequestedBy(command) !== null);
   assert.deepEqual(picked, ['show-gate', 'show-delivery', 'show-artifacts']);
-  assert.deepEqual(picked.map((command) => panelTabRequestedBy(command)), [...PANEL_TABS]);
+  assert.deepEqual([...PANEL_TABS], ['gate', 'delivery', 'artifacts', 'progress']);
+  assert.deepEqual(picked.map((command) => panelTabRequestedBy(command)), ['gate', 'delivery', 'artifacts']);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes('    else if (requestedPanelTab !== null) {\n      setPanelTab(requestedPanelTab);\n      setGateExpanded(true);\n      setPanelShowSignal((count) => count + 1);\n    } else if'));
 });

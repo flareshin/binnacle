@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { EMPTY_DELIVERY } from '../src/shared/delivery.ts';
 import type { SessionState } from '../src/shared/ipc.ts';
+import type { Transcript } from '../src/main/chat/transcript.ts';
+import type { CodexSessionRequest } from '../src/main/codex/codexSession.ts';
 import type { KillReport } from '../src/main/processTree.ts';
 import type { PtyExit, PtyProcess, PtySpawnOptions } from '../src/main/pty.ts';
 import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
@@ -760,4 +763,74 @@ test('a Shell started again is read at once: the two seconds since the ended she
   await flush();
   assert.deepEqual(reads, [ptys[0]!.pid, ptys[1]!.pid], 'no time has passed since the first read');
   assert.deepEqual(manager.views()[0]!.state, { phase: 'open', busy: true });
+});
+
+test('a chat signs the progress notes it adds with its own tab name, in its own worktree, and a Codex chat is told the notes file of its worktree', () => {
+  const chats = fakeChatStarter(7500);
+  const codexRequests: CodexSessionRequest[] = [];
+  const calls: string[] = [];
+  let nextId = 0;
+  const manager = new SessionManager(
+    {
+      spawnPty: () => assert.fail('no terminal'),
+      killTree: (target): Promise<KillReport> => Promise.resolve({ targets: [target], escalated: false, survivors: [] }),
+      now: () => 0,
+      newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
+      log: () => undefined,
+      startChat: chats.starter,
+      startCodex: (request) => {
+        codexRequests.push(request);
+        return { items: () => [], delivery: () => EMPTY_DELIVERY, close: () => undefined } as unknown as Transcript;
+      },
+      progress: {
+        view: (worktreeId) => {
+          calls.push(`view ${worktreeId}`);
+          return { kind: 'read', notes: [], file: `/data/progress/${worktreeId}.md` };
+        },
+        add: (worktreeId, who, text) => {
+          calls.push(`add ${worktreeId} ${who}: ${text}`);
+          return { ok: true };
+        },
+        file: (worktreeId) => (worktreeId === 'w1' ? '/data/progress/f0bc43e8d428ce97.md' : null),
+      },
+    },
+    { data: () => undefined, state: () => undefined },
+  );
+  for (const worktreeId of ['w1', 'w1', 'w2']) manager.createChat({ worktreeId, cwd: `/repos/${worktreeId}`, claudePath: '/Users/owner/.local/bin/claude', env: ENV });
+  const progressOf = (index: number) => chats.started[index]!.query.request.progress!;
+  progressOf(1).add('second chat in w1');
+  progressOf(2).add('first chat in w2');
+  assert.deepEqual(progressOf(0).read(), { kind: 'read', notes: [], file: '/data/progress/w1.md' });
+  assert.deepEqual(calls, ['add w1 Chat 2: second chat in w1', 'add w2 Chat 1: first chat in w2', 'view w1']);
+
+  manager.createCodexChat({ worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV });
+  manager.createCodexChat({ worktreeId: 'w9', cwd: '/repos/w9', codexPath: '/opt/homebrew/bin/codex', env: ENV });
+  assert.equal(codexRequests[0]?.progressFile, '/data/progress/f0bc43e8d428ce97.md');
+  assert.equal('progressFile' in codexRequests[1]!, false);
+  assert.equal(codexRequests[0]?.env, ENV);
+});
+
+test('without progress notes a chat gets no progress tools and a Codex chat no notes file', () => {
+  const chats = fakeChatStarter(7600);
+  const codexRequests: CodexSessionRequest[] = [];
+  let nextId = 0;
+  const manager = new SessionManager(
+    {
+      spawnPty: () => assert.fail('no terminal'),
+      killTree: (target): Promise<KillReport> => Promise.resolve({ targets: [target], escalated: false, survivors: [] }),
+      now: () => 0,
+      newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
+      log: () => undefined,
+      startChat: chats.starter,
+      startCodex: (request) => {
+        codexRequests.push(request);
+        return { items: () => [], delivery: () => EMPTY_DELIVERY, close: () => undefined } as unknown as Transcript;
+      },
+    },
+    { data: () => undefined, state: () => undefined },
+  );
+  manager.createChat({ worktreeId: 'w1', cwd: '/repos/w1', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
+  manager.createCodexChat({ worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV });
+  assert.equal('progress' in chats.started[0]!.query.request, false);
+  assert.equal('progressFile' in codexRequests[0]!, false);
 });

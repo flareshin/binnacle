@@ -7,6 +7,7 @@ import type { DiffSummary, FileChange, FileDiff, ShowInFinderResult } from '../s
 import { isStoredDrawerHeight } from '../shared/drawerHeight.ts';
 import { isChainId, type GateSnapshot } from '../shared/gate.ts';
 import type { KeelInstallResult, KeelSetupView } from '../shared/keelSetup.ts';
+import type { ProgressAddResult, ProgressList } from '../shared/progress.ts';
 import { isPaneSide, isStoredPaneWidth, type PaneSide } from '../shared/paneWidths.ts';
 import { isPreferencesPatch, type PreferencesPatch } from '../shared/preferences.ts';
 import type { UpdateView } from '../shared/update.ts';
@@ -39,6 +40,7 @@ import {
   type WorktreeTitles,
 } from '../shared/ipc.ts';
 import {
+  isProgressTextArg,
   isProjectId,
   isRefArg,
   isSessionId,
@@ -108,6 +110,8 @@ export interface AppServices {
   artifactsList(worktreeId: string, filter: string): Promise<ArtifactList>;
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
   artifactsRender(worktreeId: string, artifactId: string, width: number): Promise<ArtifactPicture>;
+  progressList(worktreeId: string): Promise<ProgressList>;
+  progressAdd(worktreeId: string, text: string): Promise<ProgressAddResult>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   createCodexChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): ChatItem[];
@@ -263,6 +267,14 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.artifactsRender, (worktreeId, artifactId, width) => {
     if (!isWorktreeId(worktreeId) || !isArtifactId(artifactId) || !isRenderWidthHint(width)) return { kind: 'failed', error: INVALID_REQUEST } satisfies ArtifactPicture;
     return services.artifactsRender(worktreeId, artifactId, width);
+  });
+  handle(INVOKE_CHANNELS.progressList, (worktreeId) => {
+    if (!isWorktreeId(worktreeId)) return { kind: 'failed', error: INVALID_REQUEST } satisfies ProgressList;
+    return services.progressList(worktreeId);
+  });
+  handle(INVOKE_CHANNELS.progressAdd, (worktreeId, text) => {
+    if (!isWorktreeId(worktreeId) || !isProgressTextArg(text)) return { ok: false, error: INVALID_REQUEST } satisfies ProgressAddResult;
+    return services.progressAdd(worktreeId, text);
   });
 
   handle(INVOKE_CHANNELS.createChat, (worktreeId) => {

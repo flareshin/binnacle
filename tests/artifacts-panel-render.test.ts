@@ -55,9 +55,10 @@ function detail(content: ArtifactContent | null, name = REPORT.name): string {
 const LIVE_MARKUP = /<(script|img|iframe|a|svg|style|object|embed|link|meta|form|input|button class="allow)[\s>/]/i;
 const EVENT_ATTRIBUTE = /<[a-z][^>]*\son[a-z]+=/i;
 
-test('the side panel has three tabs, Artifacts last, with one tab stop on the shown one', () => {
+test('the side panel has four tabs, Artifacts then Progress last, with one tab stop on the shown one', () => {
   const html = renderToStaticMarkup(createElement(PanelTabs, { active: 'artifacts', onSelect: () => {} }));
-  assert.deepEqual([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((match) => match[1]), ['Gate', 'Delivery', 'Artifacts']);
+  assert.deepEqual([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((match) => match[1]), ['Gate', 'Delivery', 'Artifacts', 'Progress']);
+  assert.match(html, /role="tab" aria-selected="false" id="panel-tab-progress" tabindex="-1"/);
   assert.match(html, /role="tab" aria-selected="true" id="panel-tab-artifacts" aria-controls="side-panel" tabindex="0"/);
   assert.match(html, /role="tab" aria-selected="false" id="panel-tab-gate" tabindex="-1"/);
 });

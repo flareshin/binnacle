@@ -50,6 +50,8 @@ test('the IPC allowlist is pinned; it names no approve or merge call, and its on
     'artifacts:list',
     'artifacts:read',
     'artifacts:render',
+    'progress:list',
+    'progress:add',
     'chat:create',
     'codex:create',
     'chat:items',
@@ -79,6 +81,7 @@ test('the IPC allowlist is pinned; it names no approve or merge call, and its on
     'chat:item',
     'chat:delivery-changed',
     'update:changed',
+    'progress:changed',
   ]);
   for (const channel of channels) assert.doesNotMatch(channel, /approve|merge|exec|shell|spawn|env/);
   assert.deepEqual(channels.filter((channel) => /push/.test(channel)), ['worktree:push']);

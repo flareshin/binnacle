@@ -13,6 +13,7 @@ import { nextSessionNeedingYou, NO_SESSION_NEEDS_YOU_TEXT, NOTHING_UNSEEN, sessi
 import { addProjectErrorText, alreadyAddedWorktreeId, type CloseTabReason } from './state/sheetText.ts';
 import { bannersWith, noticeKey, withoutViewedNotices, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { ArtifactsPanel } from './components/ArtifactsPanel.tsx';
+import { ProgressPanel } from './components/ProgressPanel.tsx';
 import { DiffDrawer } from './components/DiffDrawer.tsx';
 import { DeliveryPanel } from './components/DeliveryPanel.tsx';
 import { GatePanel } from './components/GatePanel.tsx';
@@ -811,7 +812,7 @@ export function App({ api }: { api: BinnacleApi }) {
           onOpenApproval={(chainId) => void openApproval(chainId)}
           onClose={closePanel}
         />
-      ) : (
+      ) : panelTab === 'artifacts' ? (
         <ArtifactsPanel
           api={api}
           worktreeId={selectedWorktreeId}
@@ -823,6 +824,8 @@ export function App({ api }: { api: BinnacleApi }) {
           onFilter={(text) => setArtifactFilters((filters) => withFilter(filters, selectedWorktreeId, text))}
           onClose={closePanel}
         />
+      ) : (
+        <ProgressPanel api={api} worktreeId={selectedWorktreeId} worktreeName={selectedWorktree ? shownWorktreeName(selectedWorktree) : null} folderGone={goneFolder !== null} onClose={closePanel} />
       )}
     </SidePanel>
   );

@@ -3,7 +3,7 @@ import type { MenuCommand } from '../../shared/menu.ts';
 import type { NoticeTarget } from '../../shared/notice.ts';
 import { moveRovingFocus } from '../state/rovingFocus.ts';
 
-export const PANEL_TABS = ['gate', 'delivery', 'artifacts'] as const;
+export const PANEL_TABS = ['gate', 'delivery', 'artifacts', 'progress'] as const;
 export type PanelTab = (typeof PANEL_TABS)[number];
 
 export function panelTabAfterNotice(shown: PanelTab, target: NoticeTarget): PanelTab {
@@ -16,7 +16,7 @@ export function panelTabRequestedBy(command: MenuCommand): PanelTab | null {
   return TAB_COMMANDS[command] ?? null;
 }
 
-const TAB_LABELS: Record<PanelTab, string> = { gate: 'Gate', delivery: 'Delivery', artifacts: 'Artifacts' };
+const TAB_LABELS: Record<PanelTab, string> = { gate: 'Gate', delivery: 'Delivery', artifacts: 'Artifacts', progress: 'Progress' };
 
 export const SIDE_PANEL_ID = 'side-panel';
 

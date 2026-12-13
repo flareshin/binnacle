@@ -64,10 +64,10 @@ test('a branch name that carries status marks draws them as code points wherever
   assert.equal(waitingNoticeName(MARKED_PATH), ESCAPED_BRANCH);
 });
 
-test('the Gate, Delivery and Artifacts titles name the worktree with its marks escaped, since the Gate panel draws the signed mark under its title', async () => {
+test('the Gate, Delivery, Artifacts and Progress titles name the worktree with its marks escaped, since the Gate panel draws the signed mark under its title', async () => {
   const app = readFileSync(path.join(import.meta.dirname, '../src/renderer/App.tsx'), 'utf8');
   const passedNames = [...app.matchAll(/worktreeName=\{selectedWorktree \? (\w+)\(selectedWorktree\) : null\}/g)].map((match) => match[1]);
-  assert.deepEqual(passedNames, ['shownWorktreeName', 'shownWorktreeName', 'shownWorktreeName']);
+  assert.deepEqual(passedNames, ['shownWorktreeName', 'shownWorktreeName', 'shownWorktreeName', 'shownWorktreeName']);
   const { GatePanel } = await importTsx<{ GatePanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/GatePanel.tsx');
   const html = renderToStaticMarkup(createElement(GatePanel, { worktreeName: shownWorktreeName({ branch: MARKED_BRANCH, head: null }), view: null, openSessions: [], onJumpToSession: ignore }));
   assert.match(html, /GATE · x \[U\+25CF\]\[U\+25C6\]/);

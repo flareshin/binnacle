@@ -1,4 +1,5 @@
 import type { ArtifactContent, ArtifactList, ArtifactPicture } from './artifacts.ts';
+import type { ProgressAddResult, ProgressList } from './progress.ts';
 import type { ChatAuth } from './auth.ts';
 import type { WorktreeFiles } from './worktreeFiles.ts';
 import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice, QueuedChoice } from './chat.ts';
@@ -58,6 +59,8 @@ export const INVOKE_CHANNELS = {
   artifactsList: 'artifacts:list',
   artifactsRead: 'artifacts:read',
   artifactsRender: 'artifacts:render',
+  progressList: 'progress:list',
+  progressAdd: 'progress:add',
   createChat: 'chat:create',
   createCodexChat: 'codex:create',
   chatItems: 'chat:items',
@@ -93,6 +96,7 @@ export const EVENT_CHANNELS = {
   chatItem: 'chat:item',
   chatDeliveryChanged: 'chat:delivery-changed',
   updateChanged: 'update:changed',
+  progressChanged: 'progress:changed',
 } as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
@@ -393,6 +397,8 @@ export interface BinnacleApi {
   artifactsList(worktreeId: string, filter: string): Promise<ArtifactList>;
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
   artifactsRender(worktreeId: string, artifactId: string, width: number): Promise<ArtifactPicture>;
+  progressList(worktreeId: string): Promise<ProgressList>;
+  progressAdd(worktreeId: string, text: string): Promise<ProgressAddResult>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
   createCodexChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): Promise<ChatItem[]>;
@@ -419,6 +425,7 @@ export interface BinnacleApi {
   onSessionState(listener: (sessionId: string, state: SessionState) => void): () => void;
   onAppChanged(listener: () => void): () => void;
   onGateChanged(listener: () => void): () => void;
+  onProgressChanged(listener: (worktreeId: string) => void): () => void;
   onMenuCommand(listener: (command: MenuCommand) => void): () => void;
   onNoticeBanner(listener: (notice: Notice) => void): () => void;
   onNoticeFocus(listener: (target: NoticeTarget) => void): () => void;

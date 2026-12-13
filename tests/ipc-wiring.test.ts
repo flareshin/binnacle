@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fakeAnthropicKey } from './helpers/fakeSecrets.ts';
 import { MAX_ARTIFACT_FILTER_CHARS } from '../src/shared/artifacts.ts';
+import { MAX_PROGRESS_TEXT_ARG_CHARS } from '../src/main/ipcArgs.ts';
 import { INVOKE_CHANNELS, SEND_CHANNELS } from '../src/shared/ipc.ts';
 import { registerIpc, type AppServices, type IpcMainLike, type IpcSender } from '../src/main/ipcHandlers.ts';
 
@@ -168,6 +169,25 @@ test('artifact requests carry only a worktree id, a filter text up to its cap an
   await invoke(INVOKE_CHANNELS.artifactsList, 'w1', 'x'.repeat(MAX_ARTIFACT_FILTER_CHARS));
   await invoke(INVOKE_CHANNELS.artifactsRead, 'w1', id, 'image/png');
   assert.deepEqual(calls, ['artifactsList("w1","notes")', `artifactsList("w1","${'x'.repeat(MAX_ARTIFACT_FILTER_CHARS)}")`, `artifactsRead("w1","${id}")`]);
+});
+
+test('progress requests carry only a worktree id and, to add, a text up to its cap; the author is not taken from the page', async () => {
+  const { handlers, calls } = wired();
+  const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
+  for (const worktreeId of ['/Users/owner/git/keel', '../w1', 42, null, undefined]) {
+    assert.deepEqual(await invoke(INVOKE_CHANNELS.progressList, worktreeId), { kind: 'failed', error: 'Invalid request' }, String(worktreeId));
+    assert.deepEqual(await invoke(INVOKE_CHANNELS.progressAdd, worktreeId, 'note'), { ok: false, error: 'Invalid request' }, String(worktreeId));
+  }
+  for (const text of [undefined, null, 42, ['note'], { toString: () => 'note' }, 'x'.repeat(MAX_PROGRESS_TEXT_ARG_CHARS + 1)]) {
+    assert.deepEqual(await invoke(INVOKE_CHANNELS.progressAdd, 'w1', text), { ok: false, error: 'Invalid request' }, typeof text);
+  }
+  assert.deepEqual(calls, []);
+  await invoke(INVOKE_CHANNELS.progressList, 'w1', '/etc/passwd');
+  await invoke(INVOKE_CHANNELS.progressAdd, 'w1', 'tests pass', 'Chat 9');
+  await invoke(INVOKE_CHANNELS.progressAdd, 'w2', '');
+  await invoke(INVOKE_CHANNELS.progressAdd, 'w2', 'x'.repeat(MAX_PROGRESS_TEXT_ARG_CHARS));
+  assert.deepEqual(calls, ['progressList("w1")', 'progressAdd("w1","tests pass")', 'progressAdd("w2","")', `progressAdd("w2","${'x'.repeat(MAX_PROGRESS_TEXT_ARG_CHARS)}")`]);
+  assert.equal(MAX_PROGRESS_TEXT_ARG_CHARS, 4096);
 });
 
 test('a render request carries a worktree id, an artifact id main issued and a numeric width hint, never a path, URL, MIME or HTML', async () => {

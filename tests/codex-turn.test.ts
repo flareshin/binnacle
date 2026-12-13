@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { CODEX_CANDIDATES, codexTurnArgs, codexTurnStarter, findCodex, type CodexTurnEnd } from '../src/main/codex/codexTurn.ts';
+import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 
 const ENV = { HOME: '/home/owner', PATH: '/usr/bin' } as never;
 
@@ -74,6 +75,21 @@ test('the turn starts the pinned codex in the worktree with the pinned environme
   assert.equal(written, 'hello codex');
   assert.equal(child.stdin.writableEnded, true);
   assert.equal(turn.pid, 77);
+});
+
+test('a turn is told the worktree\'s progress notes file in BINNACLE_PROGRESS_FILE, on a copy of the pinned environment, with the same arguments', () => {
+  const pinned = buildSpawnEnv({ home: '/home/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
+  const spawned: { args: readonly string[]; options: Record<string, unknown> }[] = [];
+  const start = codexTurnStarter((_command, args, options) => {
+    spawned.push({ args, options: options as Record<string, unknown> });
+    return new FakeChild() as never;
+  });
+  const progressFile = '/Users/owner/Library/Application Support/binnacle/progress/f0bc43e8d428ce97.md';
+  start({ codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: pinned, threadId: null, prompt: 'hi', progressFile }, { line: () => {}, done: () => {} });
+  assert.deepEqual(spawned[0]?.args, codexTurnArgs('/repo/wt', null));
+  assert.deepEqual(spawned[0]?.options.env, { ...pinned, BINNACLE_PROGRESS_FILE: progressFile });
+  assert.equal('BINNACLE_PROGRESS_FILE' in pinned, false);
+  assert.equal(Object.isFrozen(pinned), true);
 });
 
 test('each output line is handed on, and the end carries the exit code and the tail of what codex wrote to stderr', async () => {
