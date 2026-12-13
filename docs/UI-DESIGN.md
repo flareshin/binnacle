@@ -159,7 +159,7 @@ When the `ungated` rows of a project share one `ungated` badge (plain, keel not 
   - Enter while the IME is composing (`isComposing`) never sends;
   - the composition underline is visible in chat and in the terminal.
 - **Width:** the message list and the composer fill the center column; no `max-width` (Rule #7).
-- **Long chats** use a virtualized list. When scrolled up, a `Jump to latest` pill appears.
+- **Long chats** use a virtualized list. When scrolled up, a `Jump to latest` pill appears. While a permission card or a question still waits for the owner in a row above or below the rows on screen, the pill reads `Show the request waiting for your answer` instead, and a press brings that card to the middle of the list; with several, the earliest such row.
 
 ### Diff drawer
 - A file list, then line diffs. Read-only. If the summary and controls do not fit side by side, the controls move below the summary. Very long summaries still have a tooltip.

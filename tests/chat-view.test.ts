@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effortLevelsFor, isChatSend, MAX_CHAT_IMAGES, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary } from '../src/renderer/chat/chatView.ts';
+import { answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -212,4 +212,43 @@ test('typing into one answer keeps the other answers of the same card and leaves
 test('a held key other than Enter is not suppressed', () => {
   assert.equal(composerKeyAction({ key: 'a', repeat: true, shiftKey: false, isComposing: false, keyCode: 65 }), 'none');
   assert.equal(composerKeyAction({ key: 'ArrowDown', repeat: true, shiftKey: false, isComposing: false, keyCode: 40 }), 'none');
+});
+
+const SAID: ChatItem = { kind: 'message', id: 'm1', author: 'Claude', text: 'Reading the tabs.' };
+const openCard = (id: string): ChatItem => ({ kind: 'permission', id, tool: 'Bash', target: 'ls', detail: null, input: '{}', allowSession: false, resolution: null });
+const answeredCard: ChatItem = { kind: 'permission', id: 'p1', tool: 'Bash', target: 'ls', detail: null, input: '{}', allowSession: false, resolution: 'allow_once' };
+
+test('a card still waiting for the owner counts as out of view when its row is above or below the rows on screen', () => {
+  const rows = chatRows([SAID, answeredCard, { ...SAID, id: 'm2' }, openCard('p2'), { ...SAID, id: 'm3' }]);
+  assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 0, endIndex: 2 }), 3);
+  assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 4, endIndex: 4 }), 3);
+  assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 2, endIndex: 3 }), null);
+  assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 3, endIndex: 4 }), null);
+});
+
+test('an answered card, a list with no card and a list not measured yet are never out of view', () => {
+  assert.equal(rowAwaitingOwnerOutside(chatRows([answeredCard, SAID, { ...SAID, id: 'm2' }]), { startIndex: 2, endIndex: 2 }), null);
+  assert.equal(rowAwaitingOwnerOutside(chatRows([SAID]), { startIndex: 0, endIndex: 0 }), null);
+  assert.equal(rowAwaitingOwnerOutside(chatRows([openCard('p2'), SAID]), null), null);
+});
+
+test('an open question out of view counts like an open permission card, and the first of several is the one named', () => {
+  const question: ChatItem = { kind: 'question', id: 'q1', questions: [], resolution: null };
+  const rows = chatRows([SAID, question, openCard('p2'), { ...SAID, id: 'm2' }]);
+  assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 3, endIndex: 3 }), 1);
+  assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 0, endIndex: 1 }), 2);
+});
+
+test('the pill above the composer points at a waiting card out of view before it offers the latest message', () => {
+  assert.deepEqual(jumpPill(false, 3), { text: 'Show the request waiting for your answer', rowIndex: 3 });
+  assert.deepEqual(jumpPill(true, 3), { text: 'Show the request waiting for your answer', rowIndex: 3 });
+  assert.deepEqual(jumpPill(false, null), { text: 'Jump to latest', rowIndex: null });
+  assert.equal(jumpPill(true, null), null);
+});
+
+test('a waiting card below the rows on screen is out of view however the list got there, so a list made shorter at its end still names it', () => {
+  const rows = chatRows([SAID, { ...SAID, id: 'm2' }, openCard('p2')]);
+  assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 0, endIndex: 2 }), null);
+  assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 0, endIndex: 1 }), 2);
+  assert.deepEqual(jumpPill(true, 2), { text: 'Show the request waiting for your answer', rowIndex: 2 });
 });

@@ -16,7 +16,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, workingText, type ChatAgent, type AnswerDrafts } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, jumpPill, rowAwaitingOwnerOutside, workingText, type ChatAgent, type AnswerDrafts, type JumpPill } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 const AT_BOTTOM_SLACK_PX = 24;
@@ -148,6 +148,16 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
   useLayoutEffect(() => {
     if (atBottom && visible) jumpToLatest();
   }, [items, atBottom, visible, jumpToLatest]);
+
+  const pill = jumpPill(atBottom, rowAwaitingOwnerOutside(rows, virtualizer.calculateRange()));
+  const followPill = (followed: JumpPill) => {
+    if (followed.rowIndex !== null) {
+      virtualizer.scrollToIndex(followed.rowIndex, { align: 'center' });
+      return;
+    }
+    setAtBottom(true);
+    jumpToLatest();
+  };
 
   useFocusOnSignal(focusSignal, visible, () => inputRef.current?.focus());
   const noteSequence = draftNote?.sequence ?? 0;
@@ -294,12 +304,9 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
         </div>
       </div>
       <div className="chat-dock">
-        {!atBottom && (
-          <button type="button" className="jump-latest" onClick={() => {
-            setAtBottom(true);
-            jumpToLatest();
-          }}>
-            Jump to latest
+        {pill !== null && (
+          <button type="button" className="jump-latest" onClick={() => followPill(pill)}>
+            {pill.text}
           </button>
         )}
         {state.phase === 'working' && <WorkingStatus agent={agent} />}

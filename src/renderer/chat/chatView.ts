@@ -1,5 +1,6 @@
 import { awaitsOwnerChoice, isChatImageType, isWithdrawnMessage, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution, type QuestionResolution } from '../../shared/chat.ts';
 import type { SessionPhase } from '../../shared/ipc.ts';
+import { isAwaitingOwner } from '../../shared/ownerAttention.ts';
 
 const IME_PROCESS_KEY_CODE = 229;
 
@@ -168,6 +169,30 @@ export function chatRows(items: readonly ChatItem[]): ChatRow[] {
   }
   closeRun();
   return rows;
+}
+
+export interface RowRange {
+  startIndex: number;
+  endIndex: number;
+}
+
+export function rowAwaitingOwnerOutside(rows: readonly ChatRow[], shown: RowRange | null): number | null {
+  if (shown === null) return null;
+  const index = rows.findIndex((row, position) => row.kind === 'item' && isAwaitingOwner(row.item) && (position < shown.startIndex || position > shown.endIndex));
+  return index === -1 ? null : index;
+}
+
+export const JUMP_TO_LATEST_TEXT = 'Jump to latest';
+export const JUMP_TO_WAITING_CARD_TEXT = 'Show the request waiting for your answer';
+
+export interface JumpPill {
+  text: string;
+  rowIndex: number | null;
+}
+
+export function jumpPill(atBottom: boolean, rowAwaitingOwner: number | null): JumpPill | null {
+  if (rowAwaitingOwner !== null) return { text: JUMP_TO_WAITING_CARD_TEXT, rowIndex: rowAwaitingOwner };
+  return atBottom ? null : { text: JUMP_TO_LATEST_TEXT, rowIndex: null };
 }
 
 export function toolGroupSummary(calls: readonly ToolCallItem[]): string {

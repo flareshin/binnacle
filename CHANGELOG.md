@@ -176,6 +176,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A permission card or a question that waits for you outside the part of a chat on screen is pointed at: the pill above the message box reads `Show the request waiting for your answer` and a press brings the card into view. Before, with the chat scrolled away from its end, a new card further down was not drawn and the pill said only `Jump to latest`, while the tab said the chat waited for input; seen once in a live chat, where a card stayed out of sight for over two minutes.
 - Tab and Shift+Tab leave a terminal whose session has ended, so `Start shell again` and `Resume session` can be reached from the keyboard. A running terminal still takes Tab itself.
 - A sheet closed with one of its own buttons hands focus back so that the window can keep it: narrowing the window afterwards moved focus to the page instead of the rail, in the sidebar and in the side panel alike. Closing with Escape already worked.
 - Below 900 px, Add Project and Archive Worktree say why they did nothing: `Already added`, `Not a git repository` and the archive refusal are drawn as banners with `Dismiss`. Before, the narrow rail drew none of them.

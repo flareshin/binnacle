@@ -44,7 +44,12 @@ test('an empty ended chat with no composer never invites a message, and a restor
 test('the composer and the ended footer sit in one dock, which the Jump to latest pill is placed against', () => {
   assert.match(render({ phase: 'waiting', estimated: false }), /<div class="chat-dock"><div class="chat-composer">/);
   assert.match(render({ phase: 'ended', exitCode: 0 }), /<div class="chat-dock"><div class="terminal-footer">/);
-  assert.match(SOURCE, /<div className="chat-dock">\n\s+\{!atBottom && \(\n\s+<button type="button" className="jump-latest"/);
+  assert.match(SOURCE, /<div className="chat-dock">\n\s+\{pill !== null && \(\n\s+<button type="button" className="jump-latest" onClick=\{\(\) => followPill\(pill\)\}>\n\s+\{pill\.text\}/);
+});
+
+test('the pill is worked out from the rows the list shows now, and a press on a waiting card goes to that card\'s row', () => {
+  assert.match(SOURCE, /const pill = jumpPill\(atBottom, rowAwaitingOwnerOutside\(rows, virtualizer\.calculateRange\(\)\)\);/);
+  assert.match(SOURCE, /const followPill = \(followed: JumpPill\) => \{\n\s+if \(followed\.rowIndex !== null\) \{\n\s+virtualizer\.scrollToIndex\(followed\.rowIndex, \{ align: 'center' \}\);\n\s+return;\n\s+\}\n\s+setAtBottom\(true\);\n\s+jumpToLatest\(\);\n\s+\};/);
 });
 
 test('a send locks until the request settles, clears the box at once and puts back what the request did not take', () => {
