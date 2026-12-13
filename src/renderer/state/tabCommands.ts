@@ -1,6 +1,6 @@
 import { MENU_COMMANDS, tabIndexOf, type MenuCommand } from '../../shared/menu.ts';
 
-const GUARDED_COMMANDS: ReadonlySet<MenuCommand> = new Set<MenuCommand>(['close-tab', 'remove-worktree', 'remove-project', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', ...MENU_COMMANDS.filter((command) => tabIndexOf(command) !== null)]);
+const GUARDED_COMMANDS: ReadonlySet<MenuCommand> = new Set<MenuCommand>(['close-tab', 'remove-worktree', 'remove-project', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', ...MENU_COMMANDS.filter((command) => tabIndexOf(command) !== null)]);
 const MODAL_DIALOG_SELECTOR = 'dialog:modal';
 
 export interface OpenOverlays {

@@ -15,7 +15,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, WORKING_TEXT, type AnswerDrafts } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, codexSendRefusal, composerPlaceholder, workingText, type ChatAgent, type AnswerDrafts } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 const AT_BOTTOM_SLACK_PX = 24;
@@ -23,6 +23,7 @@ const AT_BOTTOM_SLACK_PX = 24;
 interface ChatViewProps {
   api: BinnacleApi;
   sessionId: string;
+  agent: ChatAgent;
   worktreeId: string;
   state: SessionState;
   auth: ChatAuth | undefined;
@@ -42,7 +43,7 @@ interface ChatViewProps {
 export const AUTH_NOT_READ_TEXT = 'claude: sign-in not read yet';
 export const RESUME_CHAT_LABEL = 'Resume chat';
 
-export function ChatView({ api, sessionId, worktreeId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal, findSignal, draftNote, panelId, tabId }: ChatViewProps) {
+export function ChatView({ api, sessionId, agent, worktreeId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal, findSignal, draftNote, panelId, tabId }: ChatViewProps) {
   const live = state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -180,6 +181,11 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
       setSendError(NEW_CONVERSATION_REFUSED);
       return;
     }
+    const busy = codexSendRefusal(agent, state.phase);
+    if (busy !== null) {
+      setSendError(busy);
+      return;
+    }
     sendingRef.current = true;
     setSending(true);
     setDraft('');
@@ -200,6 +206,10 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
   };
 
   const attachPasted = async (files: File[]) => {
+    if (agent === 'codex') {
+      setSendError(CODEX_IMAGE_REFUSAL);
+      return;
+    }
     for (const file of files) {
       const refusal = attachmentProblem(file, attachedCount.current);
       const image = refusal === null ? imageFromDataUrl(await readAsDataUrl(file)) : null;
@@ -277,7 +287,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
             Jump to latest
           </button>
         )}
-        {state.phase === 'working' && <WorkingStatus />}
+        {state.phase === 'working' && <WorkingStatus agent={agent} />}
         {live ? (
           <div className="chat-composer">
             <div className="chat-box">
@@ -303,7 +313,7 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
                 aria-autocomplete="list"
                 aria-controls={menuOpen ? menuId : undefined}
                 aria-activedescendant={menuOpen ? composerOptionId(menuId, Math.min(menuIndex, menuOptions.length - 1)) : undefined}
-                placeholder="Message… (/ for commands, @ for files)"
+                placeholder={composerPlaceholder(agent)}
                 rows={3}
                 value={draft}
                 onChange={(event) => {
@@ -330,14 +340,14 @@ export function ChatView({ api, sessionId, worktreeId, state, auth, controls, us
                 }}
               />
               <div className="chat-box-footer">
-                <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />
+                {agent === 'codex' ? <span /> : <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />}
                 <div className="chat-composer-actions">
                   {usage && (
                     <span className="chat-box-note" {...describedTip(USAGE_TOOLTIP)}>
                       {usageText(usage)}
                     </span>
                   )}
-                  {auth ? <AuthChip auth={auth} /> : <span className="chat-box-note">{AUTH_NOT_READ_TEXT}</span>}
+                  {auth ? <AuthChip auth={auth} /> : <span className="chat-box-note">{agent === 'codex' ? CODEX_LIMITS_TEXT : AUTH_NOT_READ_TEXT}</span>}
                   {state.phase === 'working' && (
                     <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
                       Stop
@@ -395,7 +405,7 @@ function withIds(ids: ReadonlySet<string>, added: readonly string[]): ReadonlySe
 
 const WORKING_TICK_MS = 1000;
 
-function WorkingStatus() {
+function WorkingStatus({ agent }: { agent: ChatAgent }) {
   const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(startedAt);
   useEffect(() => startTicking(() => setNow(Date.now()), WORKING_TICK_MS), []);
@@ -404,7 +414,7 @@ function WorkingStatus() {
       <span className="act-mark act-working" aria-hidden="true">
         ◌
       </span>
-      <span>{`${WORKING_TEXT} · ${elapsedText(now - startedAt)}`}</span>
+      <span>{`${workingText(agent)} · ${elapsedText(now - startedAt)}`}</span>
     </p>
   );
 }

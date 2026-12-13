@@ -109,6 +109,7 @@ export interface AppServices {
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
   artifactsRender(worktreeId: string, artifactId: string, width: number): Promise<ArtifactPicture>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
+  createCodexChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): ChatItem[];
   chatDelivery(sessionId: string): SessionDelivery;
   chatSend(sessionId: string, text: string, images: ChatImage[]): boolean;
@@ -267,6 +268,10 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.createChat, (worktreeId) => {
     if (!isWorktreeId(worktreeId)) return { ok: false, error: INVALID_REQUEST } satisfies CreateSessionResult;
     return services.createChat(worktreeId);
+  });
+  handle(INVOKE_CHANNELS.createCodexChat, (worktreeId) => {
+    if (!isWorktreeId(worktreeId)) return { ok: false, error: INVALID_REQUEST } satisfies CreateSessionResult;
+    return services.createCodexChat(worktreeId);
   });
   handle(INVOKE_CHANNELS.chatItems, (sessionId) => (isSessionId(sessionId) ? services.chatItems(sessionId) : []));
   handle(INVOKE_CHANNELS.chatDelivery, (sessionId) => (isSessionId(sessionId) ? services.chatDelivery(sessionId) : EMPTY_DELIVERY));

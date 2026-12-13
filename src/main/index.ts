@@ -52,6 +52,8 @@ import { FIRES_LOG, keelLogsDir, readLogTail, sessionDenies, type SessionDeny } 
 import { ChatSession } from './chat/chatSession.ts';
 import { sdkSavedSessions } from './chat/sdkHistory.ts';
 import { startSdkQuery } from './chat/sdkQuery.ts';
+import { CodexSession } from './codex/codexSession.ts';
+import { codexTurnStarter, findCodex } from './codex/codexTurn.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
 import { spawnNodePty } from './nodePty.ts';
 import { isAppFrame } from './appFrame.ts';
@@ -242,6 +244,7 @@ async function startServices(
         released: (pid) => appState.removeSpawn(pid),
       },
       ...(restoresSessions ? { openTabs: openTabsIn(appState) } : {}),
+      startCodex: (request, events) => new CodexSession({ startTurn: codexTurnStarter(), log }, events, request),
       startChat: (request, events) =>
         new ChatSession({ startQuery: startSdkQuery, now: () => performance.now(), log, readDenies: (sessionId) => readSessionDenies(runtime, sessionId), permissionPromptsDeniedIn: () => controller.permissionPromptsDeniedIn() }, events, request),
     },
@@ -325,6 +328,7 @@ async function startServices(
   });
   const openInMacOs = ([file, ...args]: readonly string[]) => execSetupCommand(file ?? '', args, runtime.spawnEnv);
   const controller: AppController = new AppController({
+    findCodex: () => findCodex(isExecutable),
     isPackaged: app.isPackaged,
     runtime,
     projects,

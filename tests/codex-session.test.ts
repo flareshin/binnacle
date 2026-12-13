@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { ChatItem } from '../src/shared/chat.ts';
+import type { SessionState } from '../src/shared/ipc.ts';
+import { CODEX_NO_REPLY_TEXT, CODEX_STOPPED_TEXT, CodexSession } from '../src/main/codex/codexSession.ts';
+import type { CodexTurnHandlers, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
+
+const ENV = { HOME: '/home/owner', PATH: '/usr/bin' } as never;
+
+interface StartedTurn {
+  request: CodexTurnRequest;
+  handlers: CodexTurnHandlers;
+  stopped: boolean;
+}
+
+function codexSession(pid: number | null = 4242) {
+  const turns: StartedTurn[] = [];
+  const shown: ChatItem[] = [];
+  const states: SessionState[] = [];
+  const startedPids: number[] = [];
+  const exitedPids: number[] = [];
+  const logged: [string, Record<string, unknown>][] = [];
+  const session = new CodexSession(
+    {
+      startTurn: (request, handlers) => {
+        const turn: StartedTurn = { request, handlers, stopped: false };
+        turns.push(turn);
+        return { pid, stop: () => void (turn.stopped = true) };
+      },
+      log: (event, fields) => void logged.push([event, fields ?? {}]),
+    },
+    { item: (item) => shown.push(item), state: (state) => states.push(state), started: (startedPid) => startedPids.push(startedPid), exited: (exitedPid) => exitedPids.push(exitedPid), auth: () => {}, delivery: () => {} },
+    { sessionId: 's1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV },
+  );
+  return { session, turns, shown, states, startedPids, exitedPids, logged };
+}
+
+test('a new Codex chat waits for the owner and has started nothing', () => {
+  const { session, turns, states } = codexSession();
+  assert.deepEqual(states, [{ phase: 'waiting', estimated: false }]);
+  assert.equal(turns.length, 0);
+  assert.equal(session.pid, null);
+  assert.deepEqual(session.items(), []);
+});
+
+test('sending starts one turn in the worktree with the pinned codex, shows the message, and reports working and the pid', () => {
+  const { session, turns, shown, states, startedPids } = codexSession();
+  assert.equal(session.send('What does this repo do?'), true);
+  assert.equal(turns.length, 1);
+  assert.deepEqual(turns[0]?.request, { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'What does this repo do?' });
+  assert.deepEqual(shown, [{ kind: 'message', id: 'codex-1:you', author: 'You', text: 'What does this repo do?' }]);
+  assert.deepEqual(states.at(-1), { phase: 'working' });
+  assert.deepEqual(startedPids, [4242]);
+  assert.equal(session.pid, 4242);
+});
+
+test('nothing is sent while a turn runs, with an image, with only spaces, or after the tab closed', () => {
+  const { session, turns } = codexSession();
+  assert.equal(session.send('   '), false);
+  assert.equal(session.send('look', [{ mediaType: 'image/png', data: 'AAAA' }]), false);
+  assert.equal(session.send('first'), true);
+  assert.equal(session.send('second'), false);
+  assert.equal(turns.length, 1);
+  const closed = codexSession();
+  closed.session.close();
+  assert.equal(closed.session.send('hello'), false);
+  assert.equal(closed.turns.length, 0);
+});
+
+test('the reply is shown as it arrives, the turn ends in waiting, and the next message resumes the same thread', () => {
+  const { session, turns, states, exitedPids } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d"}');
+  turns[0]?.handlers.line('{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Hello."}}');
+  assert.deepEqual(exitedPids, []);
+  turns[0]?.handlers.done({ exitCode: 0, stderrTail: 'Reading prompt from stdin...\n' });
+  assert.deepEqual(exitedPids, [4242]);
+  assert.deepEqual(session.items(), [
+    { kind: 'message', id: 'codex-1:you', author: 'You', text: 'hi' },
+    { kind: 'message', id: 'codex-1:item_0', author: 'Codex', text: 'Hello.' },
+  ]);
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+  assert.equal(session.pid, null);
+  assert.equal(session.send('and then?'), true);
+  assert.equal(turns[1]?.request.threadId, '01a26d9e-9e66-7263-a188-580142d3960d');
+  turns[1]?.handlers.line('{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"More."}}');
+  assert.deepEqual(session.items().map((item) => item.id), ['codex-1:you', 'codex-1:item_0', 'codex-2:you', 'codex-2:item_0']);
+});
+
+test('a turn codex fails shows its reason once, though codex prints it as an error and again as turn.failed', () => {
+  const { session, turns, states } = codexSession();
+  session.send('hi');
+  const reason = 'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.';
+  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d"}');
+  turns[0]?.handlers.line('{"type":"turn.started"}');
+  turns[0]?.handlers.line(`{"type":"error","message":"${reason}"}`);
+  turns[0]?.handlers.line(`{"type":"turn.failed","error":{"message":"${reason}"}}`);
+  turns[0]?.handlers.done({ exitCode: 1, stderrTail: 'Reading prompt from stdin...\n' });
+  assert.deepEqual(session.items().slice(1), [{ kind: 'notice', id: 'codex-1:failure', text: reason }]);
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+});
+
+test('a turn that ends having shown nothing says how it ended', () => {
+  const quiet = codexSession();
+  quiet.session.send('hi');
+  quiet.turns[0]?.handlers.done({ exitCode: 0, stderrTail: 'Reading prompt from stdin...\n' });
+  assert.deepEqual(quiet.session.items().at(-1), { kind: 'notice', id: 'codex-1:failure', text: CODEX_NO_REPLY_TEXT });
+
+  const crashed = codexSession();
+  crashed.session.send('hi');
+  crashed.turns[0]?.handlers.done({ exitCode: 2, stderrTail: 'Reading prompt from stdin...\nerror: unexpected argument\n\n' });
+  assert.deepEqual(crashed.session.items().at(-1), { kind: 'notice', id: 'codex-1:failure', text: 'Codex stopped with exit code 2: error: unexpected argument' });
+
+  const missing = codexSession(null);
+  missing.session.send('hi');
+  assert.deepEqual(missing.startedPids, []);
+  missing.turns[0]?.handlers.done({ exitCode: null, stderrTail: 'spawn /opt/homebrew/bin/codex ENOENT' });
+  assert.deepEqual(missing.session.items().at(-1), { kind: 'notice', id: 'codex-1:failure', text: 'Codex could not be run: spawn /opt/homebrew/bin/codex ENOENT' });
+
+  const silent = codexSession();
+  silent.session.send('hi');
+  silent.turns[0]?.handlers.done({ exitCode: 1, stderrTail: '' });
+  assert.deepEqual(silent.session.items().at(-1), { kind: 'notice', id: 'codex-1:failure', text: 'Codex stopped with exit code 1.' });
+});
+
+test('Stop ends the running turn and says Stopped once; with no turn running it does nothing', async () => {
+  const { session, turns, shown, states } = codexSession();
+  await session.stop();
+  assert.equal(shown.length, 0);
+  session.send('hi');
+  await session.stop();
+  assert.equal(turns[0]?.stopped, true);
+  turns[0]?.handlers.line('{"type":"turn.failed","error":{"message":"interrupted"}}');
+  turns[0]?.handlers.done({ exitCode: null, stderrTail: '' });
+  assert.deepEqual(session.items().slice(1), [{ kind: 'notice', id: 'codex-1:failure', text: CODEX_STOPPED_TEXT }]);
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+});
+
+test('closing stops the running turn, and what it prints afterwards is not shown', () => {
+  const { session, turns, shown, states } = codexSession();
+  session.send('hi');
+  const statesBefore = states.length;
+  session.close();
+  assert.equal(turns[0]?.stopped, true);
+  turns[0]?.handlers.line('{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"late"}}');
+  turns[0]?.handlers.done({ exitCode: null, stderrTail: '' });
+  assert.equal(shown.length, 1);
+  assert.equal(states.length, statesBefore);
+});
+
+test('a Codex chat has no queue, model, effort, permission card or question to answer, and an empty delivery', async () => {
+  const { session } = codexSession();
+  assert.equal(session.withdrawQueued(), false);
+  assert.equal(session.sendQueuedNow(), false);
+  assert.equal(await session.setModel(), false);
+  assert.equal(await session.setEffort(), false);
+  assert.equal(session.answerPermission(), false);
+  assert.equal(session.answerQuestion(), false);
+  assert.deepEqual(session.delivery(), { plan: [], agents: [] });
+});
+
+test('a message after a failed turn resumes the thread that turn started', () => {
+  const { session, turns } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d"}');
+  turns[0]?.handlers.line('{"type":"turn.failed","error":{"message":"out of credits"}}');
+  turns[0]?.handlers.done({ exitCode: 1, stderrTail: '' });
+  session.send('again');
+  assert.equal(turns[1]?.request.threadId, '01a26d9e-9e66-7263-a188-580142d3960d');
+});
+
+test('each turn is logged when it starts and when it ends, with its pid, exit code and whether it resumed, and without the message', () => {
+  const { session, turns, logged } = codexSession();
+  session.send('secret words');
+  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d"}');
+  turns[0]?.handlers.done({ exitCode: 1, stderrTail: '' });
+  session.send('again');
+  assert.deepEqual(logged, [
+    ['codex.turn_started', { sessionId: 's1', turn: 1, pid: 4242, resumed: false }],
+    ['codex.turn_ended', { sessionId: 's1', turn: 1, exitCode: 1, threadId: true }],
+    ['codex.turn_started', { sessionId: 's1', turn: 2, pid: 4242, resumed: true }],
+  ]);
+});
+
+test('a Codex chat has no model or effort to set: both answer false through a promise, as the chat channel expects', async () => {
+  const { session } = codexSession();
+  const answers = [session.setModel(), session.setEffort()];
+  assert.ok(answers.every((answer) => answer instanceof Promise));
+  assert.deepEqual(await Promise.all(answers), [false, false]);
+});

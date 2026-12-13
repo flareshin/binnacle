@@ -69,7 +69,7 @@ test('Window has Show Previous Tab and Show Next Tab on Control-Tab, with Shift-
   const window = submenuOf('Window');
   assert.deepEqual(labelsOf(window), [
     'role:minimize', 'role:zoom', 'separator',
-    'New Agent Terminal', 'New Chat', 'New Shell', 'Focus Input', 'separator',
+    'New Agent Terminal', 'New Chat', 'New Shell', 'New Codex Chat', 'Focus Input', 'separator',
     'Previous Worktree', 'Next Worktree', 'Next Session Needing You', 'separator',
     'Show Previous Tab', 'Show Next Tab', 'Show Previous Tab', 'Show Next Tab', 'Select Tab', 'separator',
     'role:front',

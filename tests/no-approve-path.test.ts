@@ -70,6 +70,7 @@ test('only the known modules spawn processes, and every keel call takes its argv
   const spawners = sourceFiles().filter((file) => PROCESS_SPAWNERS.test(readFileSync(file, 'utf8'))).map((file) => path.relative(SRC, file)).sort();
   assert.deepEqual(spawners, [
     'main/chat/chatProcess.ts',
+    'main/codex/codexTurn.ts',
     'main/gateCheck.ts',
     'main/git.ts',
     'main/keelSetup.ts',

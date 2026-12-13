@@ -131,6 +131,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice, sho
         command('new-session'),
         command('new-chat'),
         command('new-shell'),
+        command('new-codex-chat'),
         command('focus-terminal'),
         { type: 'separator' },
         command('previous-worktree'),

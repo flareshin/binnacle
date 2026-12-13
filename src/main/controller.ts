@@ -40,6 +40,7 @@ import { openPullRequest, type GhRunner } from './pullRequest.ts';
 import type { KeelRunner } from './gateCheck.ts';
 import { binaryPath } from './binaries.ts';
 import { CLAUDE_CLEAR_NOT_WRITTEN, chooseClaudeAt, type PickedFileFacts } from './claudeChoice.ts';
+import { CODEX_CANDIDATES } from './codex/codexTurn.ts';
 import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
 import type { GateDetection } from './gateCheck.ts';
 import { readOriginKey } from './gatedRegistry.ts';
@@ -85,6 +86,7 @@ export interface Runtime {
 
 export interface ControllerDeps {
   isPackaged: boolean;
+  findCodex?: () => Promise<string | null>;
   runtime: Runtime;
   projects: ProjectRegistry;
   projectStore: ProjectStore;
@@ -110,6 +112,8 @@ export interface ControllerDeps {
 }
 
 const NO_IGNORED_ENTRIES: IgnoredEntries = { kind: 'read', entries: [], cut: false };
+
+export const CODEX_NOT_FOUND_ERROR = `codex was not found at ${CODEX_CANDIDATES.join(' or ')}. Install the Codex CLI there to use Codex Chat.`;
 
 export class AppController {
   readonly #deps: ControllerDeps;
@@ -316,11 +320,31 @@ export class AppController {
     return this.#startSession(worktreeId, 'chat', CHAT_NOMINAL_COLS, CHAT_NOMINAL_ROWS);
   }
 
+  async createCodexChat(worktreeId: string): Promise<CreateSessionResult> {
+    const { runtime, projects, sessions, log, firstLaunch, findCodex } = this.#deps;
+    if (!firstLaunch.dataDirsConfirmed) {
+      log('session.refused_data_dirs_unconfirmed', { worktreeId, kind: 'codex' });
+      return { ok: false, error: DATA_DIRS_UNCONFIRMED_ERROR };
+    }
+    const location = projects.locate(worktreeId);
+    if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
+    if (folderPresence(location.worktree.path) === 'gone') {
+      log('session.refused_folder_gone', { worktreeId, kind: 'codex', resume: false });
+      return { ok: false, error: FOLDER_GONE_TEXT };
+    }
+    const codexPath = (await findCodex?.()) ?? null;
+    if (codexPath === null) return { ok: false, error: CODEX_NOT_FOUND_ERROR };
+    const result = sessions.createCodexChat({ worktreeId, cwd: location.worktree.path, codexPath, env: runtime.spawnEnv });
+    this.#unarchiveWorktreeWithTab(worktreeId);
+    if (result.ok) this.#deps.notifyChanged();
+    return result;
+  }
+
   async resumeSession(sessionId: string, cols: number, rows: number): Promise<CreateSessionResult> {
     const { sessions, projects, savedSessions } = this.#deps;
     const view = sessions.views().find((candidate) => candidate.id === sessionId);
     if (view?.kind === 'shell') return this.#startShell(view.worktreeId, cols, rows, sessionId);
-    if (!view?.resumable) return { ok: false, error: NOT_RESUMABLE_ERROR };
+    if (!view?.resumable || view.kind === 'codex') return { ok: false, error: NOT_RESUMABLE_ERROR };
     const location = projects.locate(view.worktreeId);
     if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
     if (savedSessions !== null) {

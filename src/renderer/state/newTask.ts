@@ -1,4 +1,4 @@
-import type { BinnacleApi, SessionView } from '../../shared/ipc.ts';
+import type { BinnacleApi, CreateSessionResult, SessionKind, SessionView } from '../../shared/ipc.ts';
 import { newSessionRefusal, pendingConfirmationNote, type PendingConfirmations } from './viewModel.ts';
 
 export const FIRST_MESSAGE_LABEL = 'First message for claude (optional)';
@@ -39,4 +39,10 @@ export async function startFirstChat(api: Pick<BinnacleApi, 'createChat' | 'chat
   if (!created.ok) return { session: null, draft: null, error: `Chat not opened: ${created.error}. Your message was: ${text}` };
   const sent = created.session.state.phase !== 'refused' && (await api.chatSend(created.session.id, text, []).catch(() => false));
   return { session: created.session, draft: sent ? null : text, error: null };
+}
+
+export function startSessionOfKind(api: Pick<BinnacleApi, 'createChat' | 'createCodexChat' | 'createSession'>, worktreeId: string, kind: SessionKind, size: { cols: number; rows: number }): Promise<CreateSessionResult> {
+  if (kind === 'chat') return api.createChat(worktreeId);
+  if (kind === 'codex') return api.createCodexChat(worktreeId);
+  return api.createSession(worktreeId, size.cols, size.rows, kind);
 }

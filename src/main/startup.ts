@@ -25,6 +25,7 @@ export interface StartedApp {
     | 'addProjectFrom'
     | 'createSession'
     | 'createChat'
+    | 'createCodexChat'
     | 'closeSession'
     | 'sessionHold'
     | 'resumeSession'
@@ -167,6 +168,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
     artifactsRead: async (worktreeId, artifactId) => (await ready()).artifacts.read(worktreeId, artifactId),
     artifactsRender: async (worktreeId, artifactId, width) => (await ready()).artifacts.render(worktreeId, artifactId, width),
     createChat: async (worktreeId) => (await ready()).controller.createChat(worktreeId),
+    createCodexChat: async (worktreeId) => (await ready()).controller.createCodexChat(worktreeId),
     chatItems: (sessionId) => started?.sessions.chatItems(sessionId) ?? [],
     chatDelivery: (sessionId) => started?.sessions.chat(sessionId)?.delivery() ?? EMPTY_DELIVERY,
     chatSend: (sessionId, text, images) => started?.sessions.chat(sessionId)?.send(text, images) ?? false,

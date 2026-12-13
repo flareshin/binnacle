@@ -56,6 +56,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     addProject: async () => ({ ok: false, error: 'Cancelled' }),
     createSession: async () => REFUSED,
     createChat: async () => REFUSED,
+    createCodexChat: async () => REFUSED,
     createWorktree: async () => REFUSED,
     removeWorktree: async () => REFUSED,
     openApproval: async () => REFUSED,

@@ -50,6 +50,7 @@ export interface ChatSessionEvents {
   item(item: ChatItem): void;
   state(state: SessionState): void;
   started(pid: number): void;
+  exited?(pid: number): void;
   auth(auth: ChatAuth): void;
   controls?(controls: ChatControls): void;
   usage?(usage: ChatUsage): void;

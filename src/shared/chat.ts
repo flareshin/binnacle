@@ -141,7 +141,7 @@ export function isQueuedChoice(value: unknown): value is QueuedChoice {
 }
 
 export type ChatItem =
-  | { kind: 'message'; id: string; author: 'Claude' | 'You'; text: string; imageCount?: number; delivery?: MessageDelivery }
+  | { kind: 'message'; id: string; author: 'Claude' | 'Codex' | 'You'; text: string; imageCount?: number; delivery?: MessageDelivery }
   | { kind: 'tool_call'; id: string; tool: string; summary: string; input: string; edit?: FileEdit; status: ToolCallStatus; durationMs: number | null; output: string | null }
   | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; input: string; edit?: FileEdit; allowSession: boolean; resolution: PermissionResolution | null }
   | { kind: 'question'; id: string; questions: ChatQuestion[]; resolution: QuestionResolution | null }

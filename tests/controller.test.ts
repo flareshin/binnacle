@@ -14,7 +14,7 @@ import { INVOKE_CHANNELS } from '../src/shared/ipc.ts';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { ThemeChoice } from '../src/shared/menu.ts';
 import type { Preferences } from '../src/shared/preferences.ts';
-import { AppController, MAIN_WORKTREE_ARCHIVE_ERROR, NOTHING_SAVED_ERROR, UNKNOWN_WORKTREE_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PUBLISH_BUSY_ERROR, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
+import { AppController, CODEX_NOT_FOUND_ERROR, MAIN_WORKTREE_ARCHIVE_ERROR, NOTHING_SAVED_ERROR, UNKNOWN_WORKTREE_ERROR, OPEN_FAILED_ERROR, PAST_CHAT_NOT_LISTED_ERROR, PAST_CHATS_LIMIT, PUBLISH_BUSY_ERROR, PROJECTS_REREAD_MIN_INTERVAL_MS } from '../src/main/controller.ts';
 import { OPEN_TABS_ARCHIVE_ERROR } from '../src/shared/worktreeFolder.ts';
 import type { SavedSessionInfo } from '../src/main/chat/sdkHistory.ts';
 import { PAST_CHAT_UNTITLED } from '../src/shared/ipc.ts';
@@ -28,6 +28,8 @@ import { AppStateStore, openTabsIn } from '../src/main/appStateStore.ts';
 import { folderPresence, type GitCommandName } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
+import { CodexSession } from '../src/main/codex/codexSession.ts';
+import type { CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
 import { SessionManager } from '../src/main/sessionManager.ts';
 import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
 import { sessionIsOnScreen } from '../src/main/notices.ts';
@@ -79,6 +81,7 @@ function controllerFor(
   isPackaged = true,
   options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string } = {},
 ) {
+  const codex: { path: string | null; turns: CodexTurnRequest[] } = { path: '/opt/homebrew/bin/codex', turns: [] };
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
   const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false, listed: [], listedFor: [] };
   const openedInMacOs: Array<readonly string[]> = [];
@@ -112,6 +115,18 @@ function controllerFor(
       newSessionId: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
       log: () => {},
       openTabs: openTabsIn(appState),
+      startCodex: (request, events) =>
+        new CodexSession(
+          {
+            startTurn: (turn) => {
+              codex.turns.push(turn);
+              return { pid: null, stop: () => {} };
+            },
+            log: () => {},
+          },
+          events,
+          request,
+        ),
       readForeground: async (pid) => {
         foreground.asked.push(pid);
         return foreground.read;
@@ -166,6 +181,7 @@ function controllerFor(
   });
   const controller = new AppController({
     isPackaged,
+    findCodex: async () => codex.path,
     runtime: {
       host,
       binaries: [{ name: 'claude', path: '/bin/claude', searched: ['/bin/claude'] }],
@@ -214,7 +230,7 @@ function controllerFor(
     applyTheme: (choice) => void appliedThemes.push(choice),
     claudeFileFacts: async (file) => options.claudeFiles?.[file] ?? { isFile: false, isExecutable: false },
   });
-  return { box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, shownWorktreeChanges, clock, ptys, foreground };
+  return { codex, box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, shownWorktreeChanges, clock, ptys, foreground };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -880,6 +896,16 @@ test('an unconfirmed close of a Shell tab with a command in the foreground close
   assert.deepEqual(await controller.closeSession(idle.session.id, false), { closed: true });
   assert.deepEqual(open(), []);
   assert.deepEqual(await controller.closeSession(idle.session.id, false), { closed: true }, 'a second close of the same tab converges');
+});
+
+test('starting a Codex chat in an archived worktree unarchives it, in the state file and in the snapshot', async (t) => {
+  const { box, controller, appState } = controllerFor(t);
+  const worktree = await archivedFeatWorktree(controller, box);
+  assert.deepEqual(appState.state().archivedWorktrees, [worktree.path]);
+  const started = await controller.createCodexChat(worktree.id);
+  assert.ok(started.ok);
+  assert.deepEqual(appState.state().archivedWorktrees, []);
+  assert.deepEqual(controller.snapshot().archivedWorktrees, []);
 });
 
 test('starting a Shell tab in an archived worktree unarchives it, in the state file and in the snapshot', async (t) => {
@@ -1742,6 +1768,40 @@ test('a shell tab starts the login shell in the worktree after the data director
   assert.deepEqual(await controller.resumeSession(started.session.id, 80, 24), { ok: false, error: 'The folder is not there' }, 'an ended Shell is not started again in a folder that is gone');
   assert.equal(sessions.views().length, 1);
   assert.equal(ptys.length, 2);
+});
+
+test('a Codex chat starts in the worktree with the codex that was found and the pinned environment, with no claude or keel check; it is refused before the data directories are confirmed, without codex, for an unknown worktree and for a folder that is gone', async (t) => {
+  const { box, controller, sessions, ptys, keel, codex, changeNotices } = controllerFor(t, {}, false);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktree = added.project.worktrees[0]!;
+  assert.deepEqual(await controller.createCodexChat(worktree.id), { ok: false, error: 'Confirm the data directories first' });
+  controller.confirmDataDirs();
+  keel.missing = true;
+
+  codex.path = null;
+  assert.deepEqual(await controller.createCodexChat(worktree.id), { ok: false, error: CODEX_NOT_FOUND_ERROR });
+  assert.equal(CODEX_NOT_FOUND_ERROR, 'codex was not found at /opt/homebrew/bin/codex or /usr/local/bin/codex. Install the Codex CLI there to use Codex Chat.');
+  codex.path = '/usr/local/bin/codex';
+  assert.deepEqual(await controller.createCodexChat('no-such-worktree'), { ok: false, error: 'Unknown worktree' });
+  assert.equal(sessions.views().length, 0);
+
+  const noticesBefore = changeNotices.count;
+  const started = await controller.createCodexChat(worktree.id);
+  assert.ok(started.ok);
+  assert.deepEqual([started.session.kind, started.session.label, started.session.worktreeId], ['codex', 'Codex 1', worktree.id]);
+  assert.equal(changeNotices.count, noticesBefore + 1);
+  assert.equal(sessions.chat(started.session.id)?.send('hello'), true);
+  assert.equal(codex.turns.length, 1);
+  assert.deepEqual([codex.turns[0]!.codexPath, codex.turns[0]!.cwd, codex.turns[0]!.threadId, codex.turns[0]!.prompt], ['/usr/local/bin/codex', worktree.path, null, 'hello']);
+  assert.equal(codex.turns[0]!.env.HOME, path.join(box.dir, 'home'));
+  assert.equal(ptys.length, 0);
+  assert.deepEqual(await controller.resumeSession(started.session.id, 80, 24), { ok: false, error: 'This session cannot be resumed' });
+
+  rmSync(worktree.path, { recursive: true, force: true });
+  assert.deepEqual(await controller.createCodexChat(worktree.id), { ok: false, error: 'The folder is not there' });
+  assert.equal(sessions.views().length, 1);
+  assert.deepEqual(keel.logged.filter((logEvent) => logEvent.startsWith('session.refused')), ['session.refused_data_dirs_unconfirmed', 'session.refused_folder_gone']);
 });
 
 test('a shell tab is refused for a worktree binnacle does not know and for a login shell outside the supported list, and nothing is spawned', async (t) => {

@@ -11,6 +11,7 @@ export const REMOVE_WORKTREE_LABEL = 'Remove worktree…';
 export const SESSION_KIND_NOTES: Record<SessionKind, { name: string; note: string }> = {
   chat: { name: 'Chat', note: "binnacle's own view of a claude session. Permission requests and blocked calls show as cards, and the Delivery tab reads its plan and agents." },
   terminal: { name: 'Agent Terminal', note: "claude's own terminal interface in a tab, as it runs in Terminal.app. The Delivery tab cannot read its plan or agents." },
+  codex: { name: 'Codex Chat', note: "The Codex CLI answering in a chat view, run in Codex's read-only sandbox with no approval prompts, web search set off and without your Codex user config and its MCP servers. binnacle sets these limits and does not verify them; keel does not check it." },
   shell: { name: 'Shell', note: 'Your login shell in the worktree folder, for your own commands. keel does not check what is typed here.' },
 };
 
@@ -39,7 +40,7 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
     return (
       <div className="empty-state session-start">
         <p className="session-start-text" tabIndex={-1}>
-          Open Agent Terminal, Chat or Shell
+          Open Agent Terminal, Chat, Shell or Codex Chat
         </p>
         {pendingNote !== null && (
           <p className="pending-note" role="status">

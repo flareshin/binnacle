@@ -4,7 +4,7 @@ import { MENU_COMMANDS } from '../src/shared/menu.ts';
 import { modalDialogOpen, tabCommandRuns, type OpenOverlays } from '../src/renderer/state/tabCommands.ts';
 
 const NOTHING_OPEN: OpenOverlays = { appSheet: false, palette: false, preferences: false, keelSetup: false, dataDirs: false, pluginDirs: false, credentialHelper: false, modalDialog: false };
-const GUARDED = ['close-tab', 'remove-worktree', 'remove-project', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal'] as const;
+const GUARDED = ['close-tab', 'remove-worktree', 'remove-project', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal'] as const;
 
 test('the commands that act on the tabs, the selection or the view behind a sheet run when nothing covers the window', () => {
   for (const command of GUARDED) assert.equal(tabCommandRuns(command, NOTHING_OPEN), true, command);
@@ -26,7 +26,7 @@ test('Select Tab 1 to 9 do nothing while a sheet, the command palette or Prefere
 });
 
 test('a new session or a worktree step started from the command palette runs although the palette is still counted as open, but not under any other overlay', () => {
-  for (const command of ['new-session', 'new-chat', 'new-shell', 'next-worktree', 'previous-worktree'] as const) {
+  for (const command of ['new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'next-worktree', 'previous-worktree'] as const) {
     assert.equal(tabCommandRuns(command, { ...NOTHING_OPEN, palette: true }, true), true, command);
     assert.equal(tabCommandRuns(command, { ...NOTHING_OPEN, palette: true }), false, command);
     for (const overlay of Object.keys(NOTHING_OPEN).filter((key) => key !== 'palette') as Array<keyof OpenOverlays>) {

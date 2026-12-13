@@ -25,12 +25,12 @@ const tabBar = (props: Record<string, unknown>) =>
 const emptyState = (props: Record<string, unknown>) =>
   renderToStaticMarkup(createElement(SessionEmptyState, { hasProjects: true, worktreeSelected: true, canCreate: true, refusedReason: '', onCreate: ignore, onAddProject: ignore, ...props }));
 
-test('the empty state, the New session menu and the kind notes list Agent Terminal first, then Chat, then Shell', () => {
+test('the empty state, the New session menu and the kind notes list Agent Terminal first, then Chat, then Shell, then Codex Chat', () => {
   const empty = emptyState({});
-  assert.deepEqual([...empty.matchAll(/<button type="button" class="btn-ui"[^>]*>([^<]*)<kbd/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell']);
-  assert.deepEqual([...empty.matchAll(/<dt>([^<]*): <\/dt>/g)].map((match) => match[1]), ['Agent Terminal', 'Chat', 'Shell']);
+  assert.deepEqual([...empty.matchAll(/<button type="button" class="btn-ui"[^>]*>([^<]*)<kbd/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell', 'New Codex Chat']);
+  assert.deepEqual([...empty.matchAll(/<dt>([^<]*): <\/dt>/g)].map((match) => match[1]), ['Agent Terminal', 'Chat', 'Shell', 'Codex Chat']);
   const menu = renderToStaticMarkup(createElement(NewSessionMenu, { allowed: true, refusedReason: '', pendingNote: null, onCreate: ignore, closeSignal: 0 }));
-  assert.deepEqual([...menu.matchAll(/<span class="menu-item-label">([^<]*)<\/span>/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell']);
+  assert.deepEqual([...menu.matchAll(/<span class="menu-item-label">([^<]*)<\/span>/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell', 'New Codex Chat']);
 });
 
 test('with no tab open the tab bar draws no + and no cap tag; with a tab open it draws both', () => {
@@ -100,7 +100,7 @@ test('the cap refusal line goes once a tab closes and a start is possible again,
   assert.match(app, /const result = await api\.resumeSession\(sessionId, size\.cols, size\.rows\);\n      setStartError\(failedStart\(result\.ok \? null : result\.error\)\);/);
   assert.match(app, /async \(sessionId: string, size: TerminalSize\) => \{\n      const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n      if \(refusedAtCap !== null\) \{\n        setStartError\(refusedAtCap\);\n        return;\n      \}\n      const result = await api\.resumeSession/);
   assert.match(app, /\[api, readPendingConfirmations, runningSessions, sessionCap\],/);
-  assert.match(app, /if \(selectedWorktreeId === null\) return;\n    const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n    if \(refusedAtCap !== null\) \{\n      setStartError\(refusedAtCap\);\n      return;\n    \}\n    const result = kind === 'chat' \? await api\.createChat/);
+  assert.match(app, /if \(selectedWorktreeId === null\) return;\n    const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n    if \(refusedAtCap !== null\) \{\n      setStartError\(refusedAtCap\);\n      return;\n    \}\n    const result = await startSessionOfKind\(api, selectedWorktreeId, kind, size\);/);
   assert.match(app, /setSessionToFocus\(result\.session\.id\);\n  \}, \[api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap\]\);/);
   assert.deepEqual(refusalAtCap(8, 8), { kind: 'cap', text: '8 sessions are running, the most binnacle starts. Close a tab to start another.' });
   assert.equal(refusalAtCap(7, 8), null);
@@ -113,7 +113,7 @@ test('when the last tab closes, focus goes to the empty state\'s opening line, w
   const focus = readFileSync(new URL('../src/renderer/state/tabFocus.ts', import.meta.url), 'utf8');
   assert.match(focus, /SESSION_START_FOCUS_SELECTOR = '\.empty-state \.session-start-text'/);
   assert.doesNotMatch(focus, /btn-ui/);
-  assert.match(emptyState({}), /<div class="empty-state session-start"><p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat or Shell<\/p>/);
+  assert.match(emptyState({}), /<div class="empty-state session-start"><p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat, Shell or Codex Chat<\/p>/);
   assert.match(emptyState({}), /<div class="empty-actions"><button type="button" class="btn-ui"/);
 });
 
@@ -180,7 +180,7 @@ test('an ended Shell offers Start shell again, an agent terminal with a saved co
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /await api\.resumeSession\(sessionId, size\.cols, size\.rows\);[\s\S]{0,700}setActiveSessionId\(result\.session\.id\);\n      setSessionToFocus\(result\.session\.id\);/, 'the button leaves the page when the session starts, so focus goes into the session');
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
-  assert.match(area, /const resume = \(session: SessionView\) => \{\n    const measured = session\.kind !== 'chat' && measureRef\.current/);
+  assert.match(area, /const resume = \(session: SessionView\) => \{\n    const measured = !isTranscriptKind\(session\.kind\) && measureRef\.current/);
 });
 
 test('when the last tab closes in a worktree whose folder is gone, focus lands on the statement, not on Remove worktree…', async () => {

@@ -4,6 +4,8 @@ import type { SessionDelivery } from '../shared/delivery.ts';
 import { shellIsBusy, type CloseHold, type CreateSessionResult, type RestorableSessionKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
+import type { Transcript } from './chat/transcript.ts';
+import type { CodexSessionRequest } from './codex/codexSession.ts';
 import type { ForegroundReader } from './processControl.ts';
 import { ShellBusyWatch } from './shellBusyWatch.ts';
 import type { KillReport } from './processTree.ts';
@@ -18,7 +20,7 @@ export const NOT_RESUMABLE_ERROR = 'This session cannot be resumed';
 const RESTORED_STATE: SessionState = { phase: 'ended', exitCode: 0 };
 const RESUMABLE_PHASES: ReadonlySet<SessionState['phase']> = new Set(['ended', 'error']);
 const LABEL_NUMBER = /(\d{1,6})$/;
-const KIND_LABELS: Record<SessionKind, string> = { terminal: 'Agent terminal', chat: 'Chat', shell: 'Shell' };
+const KIND_LABELS: Record<SessionKind, string> = { terminal: 'Agent terminal', chat: 'Chat', shell: 'Shell', codex: 'Codex' };
 const LOGIN_SHELL_ARGS = ['-l'];
 
 export interface SessionManagerDeps {
@@ -30,6 +32,7 @@ export interface SessionManagerDeps {
   watchSettings?: SettingsWatchStarter;
   records?: SpawnRecords;
   startChat?: ChatStarter;
+  startCodex?: CodexStarter;
   openTabs?: OpenTabs;
   readForeground?: ForegroundReader;
 }
@@ -47,6 +50,15 @@ export interface OpenTabs {
 }
 
 export type ChatStarter = (request: ChatSessionRequest, events: ChatSessionEvents) => ChatSession;
+
+export type CodexStarter = (request: CodexSessionRequest, events: ChatSessionEvents) => Transcript;
+
+export interface CreateCodexChatRequest {
+  worktreeId: string;
+  cwd: string;
+  codexPath: string;
+  env: SpawnEnv;
+}
 
 export interface SettingsWatchScope {
   keelPluginFiles: readonly string[];
@@ -106,8 +118,8 @@ export interface RestoreSessionRequest {
 interface Session {
   view: SessionView;
   pty: PtyProcess | null;
-  chat: ChatSession | null;
-  transcript: ChatSession | null;
+  chat: Transcript | null;
+  transcript: Transcript | null;
   restoredHistory: readonly ChatItem[];
   mayHaveConversation: boolean;
   size: [number, number] | null;
@@ -182,6 +194,29 @@ export class SessionManager {
     return { ok: true, session: { ...session.view } };
   }
 
+  createCodexChat(request: CreateCodexChatRequest): CreateSessionResult {
+    if (this.#closing) return { ok: false, error: QUITTING_ERROR };
+    if (!this.#deps.startCodex) return { ok: false, error: 'Codex is not available' };
+    const atCap = this.#capRefusal();
+    if (atCap !== null) return { ok: false, error: atCap };
+
+    const session = this.#addSession(request.worktreeId, 'codex', { phase: 'starting' });
+    const id = session.view.id;
+    session.chat = session.transcript = this.#deps.startCodex(
+      { sessionId: id, cwd: request.cwd, codexPath: request.codexPath, env: request.env },
+      {
+        item: (item) => this.#events.chatItem?.(id, item),
+        state: (state) => this.#setState(id, session, state),
+        started: (pid) => this.#handleChatStarted(id, pid, 'codex'),
+        exited: (pid) => this.#deps.records?.released(pid),
+        auth: () => undefined,
+        delivery: () => undefined,
+      },
+    );
+    this.#deps.log('codex.created', { sessionId: id, cwd: request.cwd });
+    return { ok: true, session: { ...session.view } };
+  }
+
   restore(request: RestoreSessionRequest): SessionView | null {
     if (this.#closing || this.#sessions.has(request.sessionId)) return null;
     const session = this.#addSession(request.worktreeId, request.kind, RESTORED_STATE, { id: request.sessionId, label: request.label });
@@ -221,7 +256,7 @@ export class SessionManager {
 
   #recordOpenTab(session: Session, cwd: string): void {
     const kind = session.view.kind;
-    if (!isLive(session) || kind === 'shell') return;
+    if (!isLive(session) || kind === 'shell' || kind === 'codex') return;
     this.#deps.openTabs?.opened({ sessionId: session.view.id, cwd, kind, label: session.view.label });
   }
 
@@ -275,7 +310,7 @@ export class SessionManager {
       {
         item: (item) => this.#events.chatItem?.(id, item),
         state: (state) => this.#handleChatState(id, state),
-        started: (pid) => this.#handleChatStarted(id, pid),
+        started: (pid) => this.#handleChatStarted(id, pid, 'chat'),
         auth: (auth) => this.#handleChatAuth(id, auth),
         controls: (controls) => this.#handleChatControls(id, controls),
         usage: (usage) => this.#handleChatUsage(id, usage),
@@ -291,7 +326,7 @@ export class SessionManager {
     return session.transcript?.items() ?? [...session.restoredHistory];
   }
 
-  chat(sessionId: string): ChatSession | null {
+  chat(sessionId: string): Transcript | null {
     return this.#sessions.get(sessionId)?.transcript ?? null;
   }
 
@@ -503,8 +538,8 @@ export class SessionManager {
     return pid;
   }
 
-  #handleChatStarted(sessionId: string, pid: number): void {
-    this.#deps.log('session.spawned', { sessionId, pid, kind: 'chat' });
+  #handleChatStarted(sessionId: string, pid: number, kind: 'chat' | 'codex'): void {
+    this.#deps.log('session.spawned', { sessionId, pid, kind });
     this.#deps.records?.spawned(pid, sessionId);
   }
 

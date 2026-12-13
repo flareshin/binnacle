@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import type { GateSnapshot } from '../shared/gate.ts';
 import type { ChatItem } from '../shared/chat.ts';
+import { isTranscriptKind } from '../shared/ipc.ts';
 import type { AppMetrics, AppSnapshot, BinnacleApi, ClaudeChoiceView, ProjectView, SessionKind, SessionState, SessionView, WorktreeOpener, WorktreeTitles, WorktreeView } from '../shared/ipc.ts';
 import { upsertItem } from './chat/chatView.ts';
 import { tabIndexOf, type MenuCommand } from '../shared/menu.ts';
@@ -45,7 +46,7 @@ import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet
 import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { closedTabFocus, sessionReadyForFocus, tabCommandCarriesFocusIntoContent, selectedTabAfter, sessionPanelId, tabShownOnReturn, withoutSession, type TerminalSize } from './state/sessionList.ts';
 import { ownedWorktree, projectIdOfFocusedRow, removalSheetFor, selectedWorktreeNote, archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, movedSelectionFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
-import { firstMessageRefusal, startFirstChat, worktreeNotListedError } from './state/newTask.ts';
+import { firstMessageRefusal, startFirstChat, startSessionOfKind, worktreeNotListedError } from './state/newTask.ts';
 import { pullRequestOutcome, pushOutcome, type PushOutcome } from './state/pushText.ts';
 import { TerminalOutputRouter } from './terminal/outputRouter.ts';
 
@@ -95,6 +96,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const [pushed, setPushed] = useState<{ worktreeId: string; outcome: PushOutcome } | null>(null);
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [newShellSignal, setNewShellSignal] = useState(0);
+  const [newCodexSignal, setNewCodexSignal] = useState(0);
   const [findSignal, setFindSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [noticeBanners, setNoticeBanners] = useState<Notice[]>([]);
@@ -135,7 +137,7 @@ export function App({ api }: { api: BinnacleApi }) {
         setProjects(latest.projects);
         setSessions(latest.sessions);
         noteUnseen({ kind: 'listed', sessions: latest.sessions });
-        for (const session of latest.sessions.filter((candidate) => candidate.kind === 'chat')) {
+        for (const session of latest.sessions.filter((candidate) => isTranscriptKind(candidate.kind))) {
           void api.chatItems(session.id).then((fetched) =>
             setChatItems((current) => ({ ...current, [session.id]: (current[session.id] ?? []).reduce(upsertItem, fetched) })),
           );
@@ -343,6 +345,7 @@ export function App({ api }: { api: BinnacleApi }) {
     } else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
     else if (command === 'new-chat') setNewChatSignal((count) => count + 1);
     else if (command === 'new-shell') setNewShellSignal((count) => count + 1);
+    else if (command === 'new-codex-chat') setNewCodexSignal((count) => count + 1);
     else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
     else if (command === 'command-palette') setPaletteOpen(paletteOpen || paletteList().length > 0);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
@@ -450,7 +453,7 @@ export function App({ api }: { api: BinnacleApi }) {
       setStartError(refusedAtCap);
       return;
     }
-    const result = kind === 'chat' ? await api.createChat(selectedWorktreeId) : await api.createSession(selectedWorktreeId, size.cols, size.rows, kind);
+    const result = await startSessionOfKind(api, selectedWorktreeId, kind, size);
     if (!result.ok) {
       setStartError(failedStart(result.error));
       return;
@@ -1064,6 +1067,7 @@ export function App({ api }: { api: BinnacleApi }) {
             newSessionSignal={newSessionSignal}
             newChatSignal={newChatSignal}
             newShellSignal={newShellSignal}
+            newCodexSignal={newCodexSignal}
             focusSignal={focusSignal}
             draftNote={draftNote}
             findSignal={findSignal}

@@ -1,0 +1,151 @@
+import type { ChatImage, ChatItem } from '../../shared/chat.ts';
+import { EMPTY_DELIVERY, type SessionDelivery } from '../../shared/delivery.ts';
+import type { ChatSessionEvents } from '../chat/chatSession.ts';
+import type { Transcript } from '../chat/transcript.ts';
+import type { SpawnEnv } from '../spawnEnv.ts';
+import { chatItemFor, failureItemId, failureNotice, failureTextOf, parseCodexLine, threadIdOf } from './codexEvents.ts';
+import type { CodexTurn, CodexTurnEnd, CodexTurnStarter } from './codexTurn.ts';
+
+export const CODEX_STOPPED_TEXT = 'Stopped.';
+export const CODEX_NO_REPLY_TEXT = 'Codex ended the turn without a reply.';
+
+export interface CodexSessionRequest {
+  sessionId: string;
+  cwd: string;
+  codexPath: string;
+  env: SpawnEnv;
+}
+
+export interface CodexSessionDeps {
+  startTurn: CodexTurnStarter;
+  log: (event: string, fields: Record<string, unknown>) => void;
+}
+
+export class CodexSession implements Transcript {
+  readonly #deps: CodexSessionDeps;
+  readonly #events: ChatSessionEvents;
+  readonly #request: CodexSessionRequest;
+  readonly #items = new Map<string, ChatItem>();
+  #threadId: string | null = null;
+  #turn: CodexTurn | null = null;
+  #turnCount = 0;
+  #turnShowedSomething = false;
+  #closed = false;
+
+  constructor(deps: CodexSessionDeps, events: ChatSessionEvents, request: CodexSessionRequest) {
+    this.#deps = deps;
+    this.#events = events;
+    this.#request = request;
+    this.#events.state({ phase: 'waiting', estimated: false });
+  }
+
+  get pid(): number | null {
+    return this.#turn?.pid ?? null;
+  }
+
+  items(): ChatItem[] {
+    return [...this.#items.values()];
+  }
+
+  delivery(): SessionDelivery {
+    return EMPTY_DELIVERY;
+  }
+
+  send(text: string, images: readonly ChatImage[] = []): boolean {
+    if (this.#closed || this.#turn !== null || images.length > 0 || text.trim() === '') return false;
+    this.#turnCount += 1;
+    this.#turnShowedSomething = false;
+    const turnKey = this.#turnKey();
+    this.#show({ kind: 'message', id: `${turnKey}:you`, author: 'You', text });
+    this.#events.state({ phase: 'working' });
+    const turn = this.#deps.startTurn(
+      { codexPath: this.#request.codexPath, cwd: this.#request.cwd, env: this.#request.env, threadId: this.#threadId, prompt: text },
+      { line: (line) => this.#readLine(turnKey, line), done: (end) => this.#endTurn(turnKey, turn, end) },
+    );
+    this.#turn = turn;
+    this.#deps.log('codex.turn_started', { sessionId: this.#request.sessionId, turn: this.#turnCount, pid: turn.pid, resumed: this.#threadId !== null });
+    if (turn.pid !== null) this.#events.started(turn.pid);
+    return true;
+  }
+
+  async stop(): Promise<void> {
+    if (this.#turn === null) return;
+    this.#showReply(failureNotice(this.#turnKey(), CODEX_STOPPED_TEXT));
+    this.#turn.stop();
+  }
+
+  close(): void {
+    this.#closed = true;
+    this.#turn?.stop();
+  }
+
+  withdrawQueued(): boolean {
+    return false;
+  }
+
+  sendQueuedNow(): boolean {
+    return false;
+  }
+
+  setModel(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
+  setEffort(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
+  answerPermission(): boolean {
+    return false;
+  }
+
+  answerQuestion(): boolean {
+    return false;
+  }
+
+  #turnKey(): string {
+    return `codex-${this.#turnCount}`;
+  }
+
+  #readLine(turnKey: string, line: string): void {
+    if (this.#closed) return;
+    const event = parseCodexLine(line);
+    if (event === null) return;
+    this.#threadId = threadIdOf(event) ?? this.#threadId;
+    const failure = failureTextOf(event);
+    if (failure !== null && !this.#items.has(failureItemId(turnKey))) this.#showReply(failureNotice(turnKey, failure));
+    const item = chatItemFor(event, turnKey);
+    if (item !== null) this.#showReply(item);
+  }
+
+  #endTurn(turnKey: string, turn: CodexTurn, end: CodexTurnEnd): void {
+    if (this.#turn !== turn) return;
+    this.#turn = null;
+    if (turn.pid !== null) this.#events.exited?.(turn.pid);
+    this.#deps.log('codex.turn_ended', { sessionId: this.#request.sessionId, turn: this.#turnCount, exitCode: end.exitCode, threadId: this.#threadId !== null });
+    if (this.#closed) return;
+    if (!this.#turnShowedSomething) this.#show(failureNotice(turnKey, silentEndText(end)));
+    this.#events.state({ phase: 'waiting', estimated: false });
+  }
+
+  #showReply(item: ChatItem): void {
+    this.#turnShowedSomething = true;
+    this.#show(item);
+  }
+
+  #show(item: ChatItem): void {
+    this.#items.set(item.id, item);
+    this.#events.item(item);
+  }
+}
+
+function silentEndText(end: CodexTurnEnd): string {
+  if (end.exitCode === 0) return CODEX_NO_REPLY_TEXT;
+  const detail = lastLine(end.stderrTail);
+  const how = end.exitCode === null ? 'Codex could not be run' : `Codex stopped with exit code ${end.exitCode}`;
+  return detail === null ? `${how}.` : `${how}: ${detail}`;
+}
+
+function lastLine(text: string): string | null {
+  return text.split('\n').map((line) => line.trim()).findLast((line) => line.length > 0) ?? null;
+}

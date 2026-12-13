@@ -13,7 +13,7 @@ const MESSAGE: ChatItem = { kind: 'message', id: 'm1', author: 'You', text: 'Run
 
 function render(state: SessionState, props: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(
-    createElement(ChatView as never, { api: {}, sessionId: 's1', worktreeId: 'w1', state, auth: undefined, controls: undefined, usage: undefined, resumable: false, onResume: () => {}, items: [MESSAGE], visible: true, focusSignal: 0, findSignal: 0, ...props }),
+    createElement(ChatView as never, { api: {}, sessionId: 's1', agent: 'claude', worktreeId: 'w1', state, auth: undefined, controls: undefined, usage: undefined, resumable: false, onResume: () => {}, items: [MESSAGE], visible: true, focusSignal: 0, findSignal: 0, ...props }),
   );
 }
 
@@ -27,9 +27,9 @@ test('while claude works, a quiet status row outside the message log says so wit
 });
 
 test('the working time ticks each second from a timer the row owns, so the message list does not re-render on each tick', () => {
-  assert.match(SOURCE, /function WorkingStatus\(\) \{\n  const \[startedAt\] = useState\(\(\) => Date\.now\(\)\);/);
+  assert.match(SOURCE, /function WorkingStatus\({ agent }: \{ agent: ChatAgent \}\) \{\n  const \[startedAt\] = useState\(\(\) => Date\.now\(\)\);/);
   assert.match(SOURCE, /const WORKING_TICK_MS = 1000;/);
-  assert.match(SOURCE, /\{state\.phase === 'working' && <WorkingStatus \/>\}/);
+  assert.match(SOURCE, /\{state\.phase === 'working' && <WorkingStatus agent=\{agent\} \/>\}/);
 });
 
 test('an empty ended chat with no composer never invites a message, and a restored one points at Resume chat', () => {
@@ -69,4 +69,13 @@ test('typed answers live in the chat, not in the card the list unmounts, and are
   assert.match(SOURCE, /const \[answerDrafts, setAnswerDrafts\] = useState<AnswerDrafts>\(new Map\(\)\);/);
   assert.match(SOURCE, /useEffect\(\(\) => setAnswerDrafts\(\(current\) => draftsOfOpenQuestions\(current, items\)\), \[items\]\);/);
   assert.match(SOURCE, /setAnswerDraft: \(itemId, index, value\) => setAnswerDrafts\(\(current\) => withAnswerDraft\(current, itemId, index, value\)\),/);
+});
+
+test('a Codex chat draws its own composer hint, its limits in the footer and no model control, and says codex is working', () => {
+  const waiting = render({ phase: 'waiting', estimated: false }, { agent: 'codex' });
+  assert.match(waiting, /placeholder="Message Codex… \(@ for files\)"/);
+  assert.match(waiting, /<span class="chat-box-note">codex: read-only, no MCP servers<\/span>/);
+  assert.doesNotMatch(waiting, /model: /);
+  assert.match(render({ phase: 'waiting', estimated: false }), /placeholder="Message… \(\/ for commands, @ for files\)"/);
+  assert.match(render({ phase: 'working' }, { agent: 'codex' }), /<span>codex is working · 0:00<\/span>/);
 });

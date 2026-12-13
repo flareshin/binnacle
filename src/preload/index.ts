@@ -58,6 +58,7 @@ const api: BinnacleApi = {
   artifactsRead: (worktreeId, artifactId) => ipcRenderer.invoke(INVOKE_CHANNELS.artifactsRead, worktreeId, artifactId),
   artifactsRender: (worktreeId, artifactId, width) => ipcRenderer.invoke(INVOKE_CHANNELS.artifactsRender, worktreeId, artifactId, width),
   createChat: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.createChat, worktreeId),
+  createCodexChat: (worktreeId) => ipcRenderer.invoke(INVOKE_CHANNELS.createCodexChat, worktreeId),
   chatItems: (sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.chatItems, sessionId),
   chatDelivery: (sessionId) => ipcRenderer.invoke(INVOKE_CHANNELS.chatDelivery, sessionId),
   chatSend: (sessionId, text, images) => ipcRenderer.invoke(INVOKE_CHANNELS.chatSend, sessionId, text, images),

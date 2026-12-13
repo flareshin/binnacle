@@ -193,6 +193,8 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(APP_FRAME, ...args);
   const session = '00000000-0000-4000-8000-0000000000c1';
   assert.deepEqual(await invoke(INVOKE_CHANNELS.createChat, '/Users/owner/git/keel'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.createCodexChat, '/Users/owner/git/keel'), { ok: false, error: 'Invalid request' });
+  assert.deepEqual(await invoke(INVOKE_CHANNELS.createCodexChat, { worktreeId: 'w1', codexPath: '/tmp/x' }), { ok: false, error: 'Invalid request' });
   assert.deepEqual(await invoke(INVOKE_CHANNELS.chatItems, '../x'), []);
   assert.deepEqual(await invoke(INVOKE_CHANNELS.chatDelivery, '../x'), { plan: [], agents: [] });
   assert.equal(await invoke(INVOKE_CHANNELS.chatSend, session, '   '), false);
@@ -222,6 +224,7 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   await invoke(INVOKE_CHANNELS.chatStop, 42);
   assert.deepEqual(calls, []);
   await invoke(INVOKE_CHANNELS.createChat, 'w1');
+  await invoke(INVOKE_CHANNELS.createCodexChat, 'w1', '/tmp/other-codex', ['--trust']);
   await invoke(INVOKE_CHANNELS.chatSend, session, 'list the files');
   await invoke(INVOKE_CHANNELS.chatSend, session, '', [{ mediaType: 'image/png', data: 'iVBORw0KGgo=' }]);
   await invoke(INVOKE_CHANNELS.chatPermission, session, 'p1', 'deny');
@@ -237,6 +240,7 @@ test('chat requests need a session id, a request id, a known choice and bounded 
   await invoke(INVOKE_CHANNELS.chatStop, session);
   assert.deepEqual(calls, [
     'createChat("w1")',
+    'createCodexChat("w1")',
     `chatSend("${session}","list the files",[])`,
     `chatSend("${session}","",[{"mediaType":"image/png","data":"iVBORw0KGgo="}])`,
     `chatPermission("${session}","p1","deny")`,

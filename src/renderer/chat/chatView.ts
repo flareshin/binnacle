@@ -45,7 +45,24 @@ export function imagesAfterSend(submitted: readonly ChatImage[], current: readon
   return [...submitted, ...current].slice(0, MAX_CHAT_IMAGES);
 }
 
-export const WORKING_TEXT = 'claude is working';
+export type ChatAgent = 'claude' | 'codex';
+
+export const CODEX_LIMITS_TEXT = 'codex: read-only, no MCP servers';
+
+export const CODEX_BUSY_REFUSAL = 'Not sent: Codex is still answering. Wait for it or press Stop.';
+export const CODEX_IMAGE_REFUSAL = 'Not attached: Codex Chat takes text only.';
+
+export function codexSendRefusal(agent: ChatAgent, phase: SessionPhase): string | null {
+  return agent === 'codex' && phase === 'working' ? CODEX_BUSY_REFUSAL : null;
+}
+
+export function composerPlaceholder(agent: ChatAgent): string {
+  return agent === 'codex' ? 'Message Codex… (@ for files)' : 'Message… (/ for commands, @ for files)';
+}
+
+export function workingText(agent: ChatAgent): string {
+  return `${agent} is working`;
+}
 
 export interface TickTimer {
   set(run: () => void, intervalMs: number): unknown;

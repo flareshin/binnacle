@@ -51,6 +51,7 @@ test('the IPC allowlist is pinned; it names no approve or merge call, and its on
     'artifacts:read',
     'artifacts:render',
     'chat:create',
+    'codex:create',
     'chat:items',
     'chat:delivery',
     'chat:send',

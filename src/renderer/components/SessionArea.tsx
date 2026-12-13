@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { ChatItem } from '../../shared/chat.ts';
-import type { BinnacleApi, SessionKind, SessionView, WorktreeOpener } from '../../shared/ipc.ts';
+import { isTranscriptKind, type BinnacleApi, type SessionKind, type SessionView, type WorktreeOpener } from '../../shared/ipc.ts';
 import type { DraftNote } from '../state/diffNote.ts';
 import type { EditorChoice, Preferences } from '../../shared/preferences.ts';
 import { ChatView } from '../chat/ChatView.tsx';
@@ -33,6 +33,7 @@ interface SessionAreaProps {
   newSessionSignal: number;
   newChatSignal: number;
   newShellSignal: number;
+  newCodexSignal: number;
   draftNote: DraftNote | null;
   focusSignal: number;
   findSignal: number;
@@ -61,11 +62,11 @@ export function SessionArea(props: SessionAreaProps) {
   const tabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
   const measureRef = useRef<HTMLDivElement>(null);
   const create = (kind: SessionKind) => {
-    const measured = kind !== 'chat' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
+    const measured = !isTranscriptKind(kind) && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
     props.onCreateSession(kind, spawnSize(measured));
   };
   const resume = (session: SessionView) => {
-    const measured = session.kind !== 'chat' && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
+    const measured = !isTranscriptKind(session.kind) && measureRef.current ? measureTerminalSize(measureRef.current, terminalAppearance(props.preferences)) : undefined;
     props.onResumeSession(session.id, spawnSize(measured));
   };
   const startAgain = (session: SessionView) => {
@@ -90,6 +91,9 @@ export function SessionArea(props: SessionAreaProps) {
   useEffect(() => {
     if (props.newShellSignal > 0) createFromShortcut('shell');
   }, [props.newShellSignal]);
+  useEffect(() => {
+    if (props.newCodexSignal > 0) createFromShortcut('codex');
+  }, [props.newCodexSignal]);
 
   return (
     <div className="center-session">
@@ -102,7 +106,7 @@ export function SessionArea(props: SessionAreaProps) {
         refusedReason={refusal}
         pendingNote={pendingNote}
         createError={props.createError}
-        menuCloseSignal={props.newSessionSignal + props.newChatSignal + props.newShellSignal}
+        menuCloseSignal={props.newSessionSignal + props.newChatSignal + props.newShellSignal + props.newCodexSignal}
         onCreate={create}
         onSelectSession={props.onSelectSession}
         onUseSession={props.onUseSession}
@@ -137,8 +141,8 @@ export function SessionArea(props: SessionAreaProps) {
             const nextStep = refusalNextStep(session.state.refusal, props.pendingConfirmations);
             return <RefusalPanel key={session.id} refusal={session.state.refusal} visible={visible} panelId={panelId} onOpenConfirmation={nextStep === 'confirm' ? props.onOpenConfirmation : undefined} onStartAgain={nextStep === 'start-again' && refusal === null ? () => startAgain(session) : undefined} onCloseTab={() => props.onCloseSession(session.id)} />;
           }
-          if (session.kind === 'chat') {
-            return <ChatView key={session.id} api={api} sessionId={session.id} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} draftNote={props.draftNote?.sessionId === session.id ? props.draftNote : null} panelId={panelId} tabId={tabId} />;
+          if (isTranscriptKind(session.kind)) {
+            return <ChatView key={session.id} api={api} sessionId={session.id} agent={session.kind === 'codex' ? 'codex' : 'claude'} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} draftNote={props.draftNote?.sessionId === session.id ? props.draftNote : null} panelId={panelId} tabId={tabId} />;
           }
           return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumeLabel={terminalResumeLabel(session, props.goneFolder !== null)} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
         })}

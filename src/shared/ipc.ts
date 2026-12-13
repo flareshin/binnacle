@@ -59,6 +59,7 @@ export const INVOKE_CHANNELS = {
   artifactsRead: 'artifacts:read',
   artifactsRender: 'artifacts:render',
   createChat: 'chat:create',
+  createCodexChat: 'codex:create',
   chatItems: 'chat:items',
   chatDelivery: 'chat:delivery',
   chatSend: 'chat:send',
@@ -195,11 +196,17 @@ export interface PastChat {
 
 export type PastChatList = { kind: 'read'; chats: PastChat[] } | { kind: 'off' } | { kind: 'failed'; error: string };
 
-export type SessionKind = 'terminal' | 'chat' | 'shell';
+export type SessionKind = 'terminal' | 'chat' | 'shell' | 'codex';
 
-export type RestorableSessionKind = Exclude<SessionKind, 'shell'>;
+export type RestorableSessionKind = 'terminal' | 'chat';
 
-export type PtySessionKind = Exclude<SessionKind, 'chat'>;
+export type PtySessionKind = 'terminal' | 'shell';
+
+export type TranscriptSessionKind = 'chat' | 'codex';
+
+export function isTranscriptKind(kind: SessionKind): kind is TranscriptSessionKind {
+  return kind === 'chat' || kind === 'codex';
+}
 
 export function isPtySessionKind(value: unknown): value is PtySessionKind {
   return value === 'terminal' || value === 'shell';
@@ -387,6 +394,7 @@ export interface BinnacleApi {
   artifactsRead(worktreeId: string, artifactId: string): Promise<ArtifactContent>;
   artifactsRender(worktreeId: string, artifactId: string, width: number): Promise<ArtifactPicture>;
   createChat(worktreeId: string): Promise<CreateSessionResult>;
+  createCodexChat(worktreeId: string): Promise<CreateSessionResult>;
   chatItems(sessionId: string): Promise<ChatItem[]>;
   chatDelivery(sessionId: string): Promise<SessionDelivery>;
   chatSend(sessionId: string, text: string, images: ChatImage[]): Promise<boolean>;

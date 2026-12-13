@@ -123,7 +123,7 @@ function keelStatus(checks: readonly KeelCheckView[], linkExit: number | null): 
   return failed.length === 1 && failed[0] === 'link' && linkExit === LINK_DRIFT_EXIT ? 'link_drift' : 'not_installed';
 }
 
-async function firstExecutable(candidates: readonly string[], isExecutable: (file: string) => Promise<boolean>): Promise<string | null> {
+export async function firstExecutable(candidates: readonly string[], isExecutable: (file: string) => Promise<boolean>): Promise<string | null> {
   for (const candidate of candidates) if (await isExecutable(candidate)) return candidate;
   return null;
 }
