@@ -1,6 +1,7 @@
 import { isWithdrawnMessage, PERMISSION_RESOLUTION_TEXT, type ChatItem, type MessageDelivery } from '../../shared/chat.ts';
 import { MAX_SESSION_LABEL_CHARS } from '../appStateStore.ts';
 import { isTranscriptKind, type SessionKind, type SessionPhase, type TranscriptSessionKind } from '../../shared/ipc.ts';
+import type { WaitEnd } from './sessionWait.ts';
 
 export const DEFAULT_SESSION_ITEMS = 20;
 export const MAX_SESSION_ITEMS = 100;
@@ -28,10 +29,15 @@ export interface SessionSummary {
 
 export type SessionRead = { ok: true; tab: string; items: ChatItem[] } | { ok: false; error: string };
 
+export type SessionWait = { ok: true; tab: string; end: WaitEnd; items: ChatItem[] } | { ok: false; error: string };
+
 export interface SessionsAccess {
   list(): SessionSummary[];
   read(tab: string, items: number): SessionRead;
+  wait(tab: string, items: number, seconds: number, signal: AbortSignal): Promise<SessionWait>;
 }
+
+export type ChatSessionsAccess = Omit<SessionsAccess, 'wait'> & { wait(tab: string, items: number, seconds: number): Promise<SessionWait> };
 
 export type ReadTarget<T> = { ok: true; target: T } | { ok: false; error: string };
 
@@ -59,6 +65,30 @@ export function readTarget<T extends Omit<SessionSummary, 'phase'>>(tabs: readon
   if (kind === 'shell') return { ok: false, error: `"${tab}" is a shell tab; ${words.shell}.` };
   if (!isTranscriptKind(kind)) return { ok: false, error: `"${tab}" is an Agent Terminal; ${words.terminal}.` };
   return { ok: true, target: { ...target, kind } };
+}
+
+export interface SessionWaitResult {
+  text: string;
+  isError: boolean;
+}
+
+export function sessionWaitResult(wait: Extract<SessionWait, { ok: true }>, seconds: number): SessionWaitResult {
+  const { tab, end, items } = wait;
+  if (end === 'closed') return { text: `"${tab}" was closed while waiting.`, isError: true };
+  if (end === 'stopped') return { text: `Stopped waiting for "${tab}": this chat's turn ended.`, isError: true };
+  const report = sessionTranscriptReport(tab, items);
+  const firstLine = items.some(isUnansweredCard)
+    ? `"${tab}" is waiting for the owner to answer a card; its turn is not over.`
+    : {
+        finished: `"${tab}" finished its turn.`,
+        not_answering: `"${tab}" was not answering.`,
+        still_answering: `"${tab}" is still answering after ${seconds} seconds; call wait_for_session again or read_session.`,
+      }[end];
+  return { text: `${firstLine}${BLOCK_SEPARATOR}${report}`, isError: false };
+}
+
+function isUnansweredCard(item: ChatItem): boolean {
+  return 'resolution' in item && item.resolution === null;
 }
 
 export function readableItems(items: readonly ChatItem[], count: number): ChatItem[] {

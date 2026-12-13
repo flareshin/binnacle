@@ -4,7 +4,7 @@ import type { GitRunner } from '../git.ts';
 import { SCRATCH_ROOTS, scratchGitRepoRefusal } from '../smokeScratch.ts';
 import type { ShellTabsReader } from '../shellOutput.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
-import type { SessionsAccess } from './sessionReport.ts';
+import type { ChatSessionsAccess } from './sessionReport.ts';
 import type { CoordinationAccess } from './sessionSend.ts';
 import { binnacleToolServer, SHELL_TOOL_SERVER, type ProgressNotesAccess } from './shellTool.ts';
 
@@ -34,7 +34,7 @@ export interface ChatQueryRequest {
   spawn: (options: SpawnOptions) => SpawnedProcess;
   readShellTabs: ShellTabsReader;
   progress?: ProgressNotesAccess;
-  sessions?: SessionsAccess;
+  sessions?: ChatSessionsAccess;
   coordination?: CoordinationAccess;
 }
 

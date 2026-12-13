@@ -1,11 +1,13 @@
+import { setTimeout as sleepFor } from 'node:timers/promises';
 import type { ChatAuth } from '../shared/auth.ts';
 import type { ChatControls, ChatItem, ChatUsage } from '../shared/chat.ts';
 import type { SessionDelivery } from '../shared/delivery.ts';
 import { shellIsBusy, type CloseHold, type CreateSessionResult, type RestorableSessionKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
 import { ActivityEstimate } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
-import { readableItems, readTarget, type ReadTarget, type SessionRead, type SessionsAccess, type SessionSummary } from './chat/sessionReport.ts';
+import { readableItems, readTarget, type ReadTarget, type SessionRead, type SessionsAccess, type SessionSummary, type SessionWait } from './chat/sessionReport.ts';
 import { codexAnsweringRefusal, startOutcome, unreachableTarget, type SendOutcome, type SendTarget, type SessionCoordination, type StartableKind, type StartOutcome, type TargetNow } from './chat/sessionSend.ts';
+import { waitForTurnEnd } from './chat/sessionWait.ts';
 import type { ProgressNotesAccess } from './chat/shellTool.ts';
 import type { Transcript } from './chat/transcript.ts';
 import type { CodexSessionRequest } from './codex/codexSession.ts';
@@ -31,6 +33,7 @@ export interface SessionManagerDeps {
   spawnPty: PtySpawner;
   killTree: (pid: number) => Promise<KillReport>;
   now: () => number;
+  sleep?: (ms: number) => Promise<void>;
   newSessionId: () => string;
   log: (event: string, fields: Record<string, unknown>) => void;
   watchSettings?: SettingsWatchStarter;
@@ -349,7 +352,11 @@ export class SessionManager {
   #sessionsAccessOf(caller: Session): SessionsAccess {
     const callerId = caller.view.id;
     const worktreeId = caller.view.worktreeId;
-    return { list: () => this.#sessionSummaries(worktreeId, callerId), read: (tab, items) => this.#readSession(worktreeId, callerId, tab, items) };
+    return {
+      list: () => this.#sessionSummaries(worktreeId, callerId),
+      read: (tab, items) => this.#readSession(worktreeId, callerId, tab, items),
+      wait: (tab, items, seconds, signal) => this.#waitForSession(worktreeId, callerId, { tab, items, seconds, signal }),
+    };
   }
 
   #sessionSummaries(worktreeId: string, callerId: string): SessionSummary[] {
@@ -357,10 +364,28 @@ export class SessionManager {
   }
 
   #readSession(worktreeId: string, callerId: string, tab: string, items: number): SessionRead {
-    const tabs = this.#viewsIn(worktreeId).map((view) => ({ id: view.id, label: view.label, kind: view.kind, self: view.id === callerId }));
-    const chosen = readTarget(tabs, tab);
+    const chosen = this.#readTargetIn(worktreeId, callerId, tab);
     if (!chosen.ok) return chosen;
     return { ok: true, tab, items: readableItems(this.chatItems(chosen.target.id), items) };
+  }
+
+  #readTargetIn(worktreeId: string, callerId: string, tab: string) {
+    const tabs = this.#viewsIn(worktreeId).map((view) => ({ id: view.id, label: view.label, kind: view.kind, self: view.id === callerId }));
+    return readTarget(tabs, tab);
+  }
+
+  async #waitForSession(worktreeId: string, callerId: string, { tab, items, seconds, signal }: { tab: string; items: number; seconds: number; signal: AbortSignal }): Promise<SessionWait> {
+    const chosen = this.#readTargetIn(worktreeId, callerId, tab);
+    if (!chosen.ok) return chosen;
+    const targetId = chosen.target.id;
+    const end = await waitForTurnEnd({
+      phaseOf: () => this.#sessions.get(targetId)?.view.state.phase ?? null,
+      seconds,
+      now: this.#deps.now,
+      sleep: this.#deps.sleep ?? ((ms) => sleepFor(ms)),
+      signal,
+    });
+    return { ok: true, tab, end, items: readableItems(this.chatItems(targetId), items) };
   }
 
   #coordinationOf(caller: Session, ownerStartedFresh: boolean): { coordination?: SessionCoordination } {

@@ -14,7 +14,7 @@ import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuer
 import { DeliveryTracker } from './deliveryTracker.ts';
 import { InputQueue } from './inputQueue.ts';
 import type { ShellTabsReader } from '../shellOutput.ts';
-import type { SessionsAccess } from './sessionReport.ts';
+import type { ChatSessionsAccess, SessionsAccess } from './sessionReport.ts';
 import { sentMessageText, type CoordinationAccess, type SessionCoordination } from './sessionSend.ts';
 import { OWNER_CONFIRMED_TOOLS, type ProgressNotesAccess } from './shellTool.ts';
 
@@ -105,6 +105,7 @@ export class ChatSession {
   readonly #toolStartedAt = new Map<string, number>();
   readonly #allowedThisSession = new Set<string>();
   readonly #ownerApprovals = new Map<string, number>();
+  #waits = new AbortController();
   readonly #shownDenies = new Set<string>();
   readonly #earlierDenies: Promise<void>;
   readonly #delivery = new DeliveryTracker();
@@ -159,7 +160,8 @@ export class ChatSession {
       deps.spawnChild,
     );
     const askOwner: AskOwner = (tool, input, ask) => this.#askOwner(tool, input, ask);
-    const { sessionId, cwd, claudePath, env, readShellTabs, progress, sessions } = request;
+    const { sessionId, cwd, claudePath, env, readShellTabs, progress } = request;
+    const sessions = request.sessions && this.#sessionsAccess(request.sessions);
     const coordination = this.#coordinationAccess(request.coordination);
     this.#query = deps.startQuery(this.#inputs, {
       sessionId,
@@ -701,7 +703,17 @@ export class ChatSession {
     if (pending.waiters.size === 0) this.#cancel(pending.itemId);
   }
 
+  #sessionsAccess(sessions: SessionsAccess): ChatSessionsAccess {
+    return { ...sessions, wait: (tab, items, seconds) => sessions.wait(tab, items, seconds, this.#waits.signal) };
+  }
+
+  #endWaits(): void {
+    this.#waits.abort();
+    this.#waits = new AbortController();
+  }
+
   #cancelPending(): void {
+    this.#endWaits();
     for (const itemId of [...this.#pending.keys()]) this.#cancel(itemId);
   }
 

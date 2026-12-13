@@ -99,7 +99,7 @@ test('a chat with coordination gets seven binnacle tools; start_session and send
     spawn: () => assert.fail('not spawned'),
     readShellTabs: () => [],
     progress: { read: () => ({ kind: 'failed', error: 'unused' }), add: () => ({ ok: true }) },
-    sessions: { list: () => [], read: () => ({ ok: false, error: 'unused' }) },
+    sessions: { list: () => [], read: () => ({ ok: false, error: 'unused' }), wait: async () => ({ ok: false, error: 'unused' }) },
     coordination: { sessions, owner: { takeApproval: () => false, ask: async () => false } },
   };
   const options = chatQueryOptions(request);
@@ -109,9 +109,9 @@ test('a chat with coordination gets seven binnacle tools; start_session and send
   const listed = (await client.listTools()).tools;
   assert.deepEqual(
     listed.map((listedTool) => listedTool.name),
-    ['read_shell_tabs', 'read_progress_notes', 'add_progress_note', 'list_sessions', 'read_session', 'start_session', 'send_to_session'],
+    ['read_shell_tabs', 'read_progress_notes', 'add_progress_note', 'list_sessions', 'read_session', 'wait_for_session', 'start_session', 'send_to_session'],
   );
-  const coordinationTools = listed.slice(5);
+  const coordinationTools = listed.slice(6);
   assert.deepEqual(
     coordinationTools.map((listedTool) => [listedTool.name, Object.keys(listedTool.inputSchema.properties ?? {}), listedTool.inputSchema.required ?? [], listedTool.annotations?.readOnlyHint ?? false]),
     [
@@ -828,9 +828,9 @@ test('depth 1: only a chat the owner started fresh can start or message tabs; a 
   assert.notEqual(ownerStarted!.request.coordination, undefined);
   assert.equal(toolStarted!.request.coordination, undefined);
   assert.equal(resumed!.request.coordination, undefined);
-  assert.deepEqual(await toolNamesOf(ownerStarted!.query.request), ['read_shell_tabs', 'list_sessions', 'read_session', 'start_session', 'send_to_session']);
-  assert.deepEqual(await toolNamesOf(toolStarted!.query.request), ['read_shell_tabs', 'list_sessions', 'read_session']);
-  assert.deepEqual(await toolNamesOf(resumed!.query.request), ['read_shell_tabs', 'list_sessions', 'read_session']);
+  assert.deepEqual(await toolNamesOf(ownerStarted!.query.request), ['read_shell_tabs', 'list_sessions', 'read_session', 'wait_for_session', 'start_session', 'send_to_session']);
+  assert.deepEqual(await toolNamesOf(toolStarted!.query.request), ['read_shell_tabs', 'list_sessions', 'read_session', 'wait_for_session']);
+  assert.deepEqual(await toolNamesOf(resumed!.query.request), ['read_shell_tabs', 'list_sessions', 'read_session', 'wait_for_session']);
 
   const noStarter = coordinatingManager({ tabStarter: false });
   noStarter.open.chat('w1');
