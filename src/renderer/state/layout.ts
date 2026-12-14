@@ -4,7 +4,7 @@ import { PANE_LIMITS, type PaneSide, type StoredPaneWidths } from '../../shared/
 export const GATE_RAIL_BELOW_PX = 1100;
 export const SIDEBAR_RAIL_BELOW_PX = 900;
 export const SESSION_TAB_BAR_PX = 38;
-export const SESSION_STRIP_PX = 148;
+export const SESSION_STRIP_PX = 172;
 export const DRAWER_KEY_STEP_PX = 24;
 export const CENTER_MIN_PX = 440;
 export const RAIL_PX: Readonly<Record<PaneSide, number>> = { sidebar: 56, gate: 32 };

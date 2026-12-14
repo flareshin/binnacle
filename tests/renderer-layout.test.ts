@@ -15,20 +15,20 @@ test('below 1100 px the gate panel is a rail; below 900 px the sidebar is a rail
   assert.equal(layoutMode(850), 'compact');
 });
 
-test('the diff drawer height stays between 220 px and the center column less the tab bar and a 148 px strip of the session', () => {
+test('the diff drawer height stays between 220 px and the center column less the tab bar and a 172 px strip of the session', () => {
   assert.equal(clampDrawerHeight(100, 1000), 220);
   assert.equal(clampDrawerHeight(300.4, 1000), 300);
-  assert.equal(clampDrawerHeight(900, 1000), 814);
-  assert.equal(drawerMaxPx(1000), 1000 - 38 - 148);
-  assert.equal(drawerMaxPx(450), 264);
+  assert.equal(clampDrawerHeight(900, 1000), 790);
+  assert.equal(drawerMaxPx(1000), 1000 - 38 - 172);
+  assert.equal(drawerMaxPx(450), 240);
   assert.equal(drawerMaxPx(400), 220);
   assert.equal(clampDrawerHeight(300, 350), 220);
 });
 
 test('the tallest toggle shows the largest height and leaves the dragged one to come back to', () => {
-  assert.equal(shownDrawerHeight(300, true, 1000), 814);
+  assert.equal(shownDrawerHeight(300, true, 1000), 790);
   assert.equal(shownDrawerHeight(300, false, 1000), 300);
-  assert.equal(shownDrawerHeight(900, false, 700), 514);
+  assert.equal(shownDrawerHeight(900, false, 700), 490);
   assert.equal(shownDrawerHeight(300, true, 0), 220);
 });
 
@@ -234,7 +234,9 @@ test('at rail width the sidebar\'s two error lines are drawn as banners; wider w
 test('a short chat keeps the composer reachable under Tallest, including Codex draft buttons', () => {
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\n\.chat-pane \{[^}]*container: chat-pane \/ size;[^}]*overflow-y: auto;/);
-  assert.match(css, /@container chat-pane \(max-height: 240px\)[\s\S]*?\.jump-latest \{[^}]*bottom: 100%;/);
+  const compactJump = /@container chat-pane \(max-height: 240px\)[\s\S]*?\.jump-latest \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  assert.match(compactJump, /padding-block: 2px;/);
+  assert.doesNotMatch(compactJump, /position:|bottom:/);
   assert.match(css, /@container chat-pane \(max-height: 240px\)[\s\S]*?\.chat-input \{[^}]*max-height: 40px;/);
   assert.match(css, /@container codex-start \(max-height: 86px\)[\s\S]*?\.codex-welcome p \{\s*display: none;/);
 });
@@ -246,7 +248,7 @@ test('worktree actions collapse to icons by tab bar width and session descriptio
   assert.match(css, /@container session-start \(min-width: \d+px\) and \(min-height: \d+px\) \{[\s\S]*?\.session-start \.empty-actions \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
 });
 
-test('Tallest leaves room for a one-line send refusal under the wrapped composer', () => {
+test('Tallest leaves room for the jump button and a one-line send refusal under the wrapped composer', () => {
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   const compact = css.split('@container chat-pane (max-height: 240px) {')[1]!.split('\n}')[0]!;
   const measure = (pattern: RegExp) => Number(pattern.exec(compact)?.[1]);
@@ -259,6 +261,9 @@ test('Tallest leaves room for a one-line send refusal under the wrapped composer
   const footerPadding = measure(/\.chat-box-footer \{[^}]*padding-block: (\d+)px;/);
   const wrappedFooter = 22 + 27 + footerGap + 2 * footerPadding + 1;
   const refusal = 12 * 1.45;
-  const needed = log + 2 * padding + editor + wrappedFooter + 3 + errorGap + refusal;
+  const jumpPadding = measure(/\.jump-latest \{[^}]*padding-block: (\d+)px;/);
+  const jumpFont = Number(/\.jump-latest \{[^}]*font-size: (\d+)px;/.exec(css)?.[1]);
+  const jump = Math.ceil(jumpFont * 1.45 + 2 * jumpPadding + 2);
+  const needed = log + jump + 2 * padding + editor + wrappedFooter + 3 + errorGap + refusal;
   assert.ok(needed <= SESSION_STRIP_PX, 'wrapped composer and refusal need ' + needed + 'px');
 });

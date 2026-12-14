@@ -40,10 +40,12 @@ test('buttons show a pressed state built from the theme tokens, and the working 
   assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{\n  \*,\n  \*::before,\n  \*::after \{\n    animation: none !important;/);
 });
 
-test('Jump to latest sits a fixed gap above the top of the composer or the ended footer, however tall the composer grows', () => {
-  assert.match(rule('.chat-dock'), /position: relative;/);
-  assert.match(rule('.jump-latest'), /position: absolute;\n  right: 24px;\n  bottom: calc\(100% \+ 12px\);/);
-  assert.doesNotMatch(CSS, /bottom: 124px/);
+test('the jump button reserves its own row outside the scrolling messages and their actions', () => {
+  assert.match(rule('.chat-dock'), /flex-shrink: 0;/);
+  const jump = rule('.jump-latest');
+  assert.match(jump, /display: block;/);
+  assert.match(jump, /max-width: calc\(100% - 32px\);/);
+  assert.doesNotMatch(jump, /position: (absolute|fixed)|bottom:/);
 });
 
 test('the working row is quiet muted text in the mono note style', () => {
