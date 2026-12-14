@@ -23,7 +23,7 @@ test('with no project the centre says what a project is and offers the one next 
 
 test('a worktree with no session offers New Agent Terminal, New Chat, New Shell and New Codex Chat as buttons with their menu shortcuts', () => {
   const html = emptyState({ hasProjects: true, worktreeSelected: true });
-  assert.match(html, /<p class="session-start-text" tabindex="-1">Open Agent Terminal, Chat, Shell or Codex Chat<\/p>/);
+  assert.match(html, /<h2 class="session-start-text" tabindex="-1">Start a session<\/h2>/);
   const buttons = [...html.matchAll(/<button type="button" class="btn-ui"([^>]*)>([^<]*)<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd><\/button>/g)].map((match) => [match[2], match[3], /aria-keyshortcuts="([^"]*)"/.exec(match[1]!)?.[1]]);
   assert.deepEqual(buttons, [
     ['New Agent Terminal', '⌘T', 'Meta+T'],

@@ -54,6 +54,13 @@
   --pad-card: 10px 12px;
   --ease-quick: 120ms ease-out;
 
+  --icon-compass: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 8a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM11.4 4.6 9 9l-4.4 2.4L7 7Z'/%3E%3C/svg%3E");
+  --icon-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.5 6.5a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM10 10l4.5 4.5'/%3E%3C/svg%3E");
+  --icon-terminal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 2.5h13v11h-13zM4.5 6l2 2-2 2M8.5 10h3'/%3E%3C/svg%3E");
+  --icon-shell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4 7 8l-4.5 4M9 12h5'/%3E%3C/svg%3E");
+  --icon-codex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 1.5 14.5 8 8 14.5 1.5 8ZM8 6v4M6 8h4'/%3E%3C/svg%3E");
+  --icon-folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 13V3h5l1.5 2h6.5v8z'/%3E%3C/svg%3E");
+  --icon-diff: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M2 4h6M5 1v6M8 12h6'/%3E%3C/svg%3E");
   --icon-chat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z'/%3E%3C/svg%3E");
   --icon-lock-open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7.5' width='10' height='6.5' rx='1.5'/%3E%3Cpath d='M5.5 7.5V4.6a2.5 2.5 0 0 1 4.9-.8'/%3E%3C/svg%3E");
   --icon-shield: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5 13.5 3.4v4.2c0 3.2-2.2 5.6-5.5 6.9-3.3-1.3-5.5-3.7-5.5-6.9V3.4z'/%3E%3C/svg%3E");
@@ -121,6 +128,7 @@ dialog.sheet,
 .owner-window-review,
 .owner-window-value-text,
 .field select::picker(select),
+.chat-pane,
 .chat-scroll,
 .diff-body,
 .diff-lines,
@@ -232,8 +240,22 @@ dialog.sheet,
 }
 
 .app-name {
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
   letter-spacing: 0.01em;
+}
+
+.app-name::before,
+.welcome-title::before,
+.palette-launch::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  background: var(--navigation);
+  mask: var(--icon-compass) center / contain no-repeat;
 }
 
 .dev-pill,
@@ -529,8 +551,9 @@ dialog.sheet .ignored-files .inline-error {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  margin: 12px 10px 0;
-  padding: 6px 9px;
+  margin: 12px 8px 0;
+  padding: 6px 7px;
+  white-space: nowrap;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   background: var(--bg-app);
@@ -538,7 +561,19 @@ dialog.sheet .ignored-files .inline-error {
   font-size: 12px;
 }
 
+.palette-launch::before {
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask-image: var(--icon-search);
+}
+
 .palette-launch kbd {
+  margin-left: auto;
+  padding-inline: 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-panel);
   font-family: var(--font-mono);
   font-size: 11px;
 }
@@ -613,6 +648,20 @@ dialog.sheet .ignored-files .inline-error {
 .project-row.holds-selection {
   background: var(--bg-selected);
   border-color: var(--border-strong);
+}
+
+.project-toggle::before {
+  content: "";
+  order: 1;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  background: var(--text-secondary);
+  mask: var(--icon-folder) center / contain no-repeat;
+}
+
+.project-toggle > :not(.project-chevron) {
+  order: 2;
 }
 
 .project-toggle {
@@ -908,6 +957,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .approval-queue {
+  background: var(--bg-panel);
   flex-shrink: 0;
   max-height: 40%;
   overflow-y: auto;
@@ -971,11 +1021,14 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .aq-repo {
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .aq-chain {
   font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .aq-row:hover .aq-chain {
@@ -1036,6 +1089,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .session-start-text {
+  font-size: 13px;
   color: var(--text-primary);
   font-weight: 600;
   text-align: center;
@@ -1063,20 +1117,21 @@ dialog.sheet .ignored-files .inline-error {
 
 @container session-start (min-height: 340px) {
   .session-start-text {
-    margin: 10px 0 6px;
-    font-size: 16px;
+    margin: 10px 0 8px;
+    font-size: 18px;
   }
 
   .session-start .empty-actions {
     width: min(100%, 620px);
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: 0;
     flex-shrink: 0;
   }
 
   .session-choice {
     display: grid;
-    grid-template-columns: 166px 1fr;
+    grid-template-columns: 172px minmax(0, 1fr);
     align-items: center;
     gap: 16px;
     padding: 9px 0;
@@ -1093,6 +1148,97 @@ dialog.sheet .ignored-files .inline-error {
   }
 }
 
+@container session-start (min-width: 560px) and (min-height: 390px) {
+  .session-start-text {
+    margin-top: auto;
+    margin-bottom: 16px;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+
+  .session-start .empty-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: min(100%, 700px);
+  }
+
+  .session-start > :last-child {
+    margin-bottom: auto;
+  }
+
+  .session-choice {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 14px 16px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-panel);
+    transition: border-color var(--ease-quick), background-color var(--ease-quick);
+  }
+
+  .session-choice:has(.btn-ui:enabled:hover),
+  .session-choice:focus-within {
+    border-color: var(--navigation);
+    background: var(--bg-selected);
+  }
+
+  .session-start .session-choice .btn-ui,
+  .session-choice .btn-ui:hover:not(:disabled) {
+    justify-content: flex-start;
+    gap: 9px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .session-choice .btn-ui::before {
+    content: "";
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    background: var(--navigation);
+    mask: var(--icon-terminal) center / contain no-repeat;
+  }
+
+  .session-choice .btn-ui[data-kind='chat']::before {
+    mask-image: var(--icon-chat);
+  }
+
+  .session-choice .btn-ui[data-kind='shell']::before {
+    mask-image: var(--icon-shell);
+  }
+
+  .session-choice .btn-ui[data-kind='codex']::before {
+    mask-image: var(--icon-codex);
+  }
+
+  .session-choice .btn-ui:disabled::before {
+    background: var(--text-muted);
+  }
+
+  .session-choice .btn-ui::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+  }
+
+  .session-choice .shortcut-hint:not(:empty) {
+    padding: 1px 5px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    color: var(--text-secondary);
+    background: var(--bg-app);
+  }
+}
+
 .empty-state.welcome {
   max-width: 420px;
   margin: 0 auto;
@@ -1100,9 +1246,16 @@ dialog.sheet .ignored-files .inline-error {
   text-align: center;
 }
 
+.welcome-title::before {
+  display: block;
+  margin: 0 auto 16px;
+  width: 40px;
+  height: 40px;
+}
+
 .welcome-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 22px;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -1177,6 +1330,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .tab-bar {
+  container: session-bar / inline-size;
   height: var(--tabbar-height);
   flex-shrink: 0;
   display: flex;
@@ -1211,7 +1365,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .session-tab {
-  height: 26px;
+  height: 28px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: stretch;
@@ -1518,8 +1672,38 @@ dialog.sheet .ignored-files .inline-error {
   margin-left: auto;
   display: flex;
   flex-shrink: 0;
-  gap: 12px;
-  padding: 0 12px;
+  gap: 2px;
+  border-left: 1px solid var(--border);
+  padding-left: 8px;
+}
+
+.worktree-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.worktree-action:disabled {
+  color: var(--text-muted);
+}
+
+.worktree-action:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+@container session-bar (max-width: 760px) {
+  .worktree-action span {
+    display: none;
+  }
 }
 
 .terminal-footer.error {
@@ -1564,6 +1748,8 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .chat-pane {
+  container: chat-pane / size;
+  overflow-y: auto;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -1623,7 +1809,7 @@ dialog.sheet .ignored-files .inline-error {
 
 .chat-scroll {
   flex: 1;
-  min-height: 0;
+  min-height: 52px;
   overflow-y: auto;
   padding: 16px 16px 4px;
 }
@@ -1639,10 +1825,6 @@ dialog.sheet .ignored-files .inline-error {
   left: 0;
   width: 100%;
   padding-bottom: 12px;
-}
-
-.chat-pane:has(.codex-welcome) {
-  container: codex-pane / size;
 }
 
 .chat-scroll:has(> .codex-welcome) {
@@ -1721,6 +1903,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .chat-message.author-owner {
+  box-shadow: inset 3px 0 var(--navigation);
   border-color: var(--border);
   background: var(--bg-elevated);
 }
@@ -2164,9 +2347,10 @@ dialog.sheet .ignored-files .inline-error {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
+  border-radius: 12px;
   background: var(--bg-app);
-  transition: border-color var(--ease-quick);
+  box-shadow: 0 2px 5px var(--shadow-color);
+  transition: border-color var(--ease-quick), box-shadow var(--ease-quick);
 }
 
 .chat-box:hover {
@@ -2175,6 +2359,20 @@ dialog.sheet .ignored-files .inline-error {
 
 .chat-box:has(.chat-input:focus-visible) {
   border-color: var(--sky);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sky) 16%, transparent);
+}
+
+.chat-composer-actions > .btn-ui:last-child:enabled,
+.welcome .btn-ui.primary:enabled {
+  border-color: var(--navigation);
+  background: var(--navigation);
+  color: var(--bg-app);
+  font-weight: 600;
+}
+
+.chat-composer-actions > .btn-ui:last-child:enabled:hover,
+.welcome .btn-ui.primary:enabled:hover {
+  box-shadow: 0 0 0 2px var(--bg-app), 0 0 0 3px var(--navigation);
 }
 
 .chat-input {
@@ -2186,7 +2384,7 @@ dialog.sheet .ignored-files .inline-error {
   padding: 9px 12px 4px;
   outline-offset: -2px;
   border: 0;
-  border-radius: var(--radius-card);
+  border-radius: 11px 11px 0 0;
   background: none;
   color: var(--text-primary);
   font: inherit;
@@ -2211,7 +2409,7 @@ dialog.sheet .ignored-files .inline-error {
   padding: 7px 10px;
   border-top: 1px solid var(--border);
   background: var(--bg-panel);
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  border-radius: 0 0 11px 11px;
 }
 
 .chat-composer-actions {
@@ -2223,13 +2421,24 @@ dialog.sheet .ignored-files .inline-error {
   margin-left: auto;
 }
 
-@container codex-pane (max-height: 240px) {
+@container chat-pane (max-height: 240px) {
   .chat-scroll {
-    padding-block: 4px;
+    min-height: 24px;
+    padding-block: 2px;
+  }
+
+  .jump-latest {
+    bottom: 100%;
+    padding-block: 2px;
+  }
+
+  .chat-working {
+    padding-block: 2px;
   }
 
   .chat-composer {
-    padding-block: 4px;
+    gap: 2px;
+    padding-block: 2px;
   }
 
   .chat-input {
@@ -2238,10 +2447,11 @@ dialog.sheet .ignored-files .inline-error {
   }
 
   .chat-box-footer {
-    padding-block: 3px;
+    row-gap: 2px;
+    padding-block: 2px;
   }
 
-  .chat-box-footer > span:first-child {
+  .chat-pane:has(.codex-welcome) .chat-box-footer > span:first-child {
     display: none;
   }
 }
@@ -2367,6 +2577,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .diff-header {
+  background: var(--bg-panel);
   width: 100%;
   min-height: calc(var(--drawer-collapsed) - 1px);
   flex-shrink: 0;
@@ -2376,6 +2587,15 @@ dialog.sheet .ignored-files .inline-error {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-secondary);
+}
+
+.diff-toggle::before {
+  content: "";
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  mask: var(--icon-diff) center / contain no-repeat;
+  background: currentColor;
 }
 
 .diff-toggle {
@@ -2392,6 +2612,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .diff-toggle > span:first-child {
+  margin-right: auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2419,6 +2640,7 @@ dialog.sheet .ignored-files .inline-error {
 
 .diff-control {
   min-block-size: 24px;
+  background: var(--bg-app);
   white-space: nowrap;
   padding: 0 5px;
   border: 1px solid var(--border);
@@ -2428,6 +2650,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .diff-control:disabled {
+  background: transparent;
   color: var(--text-muted);
   border-color: transparent;
 }
@@ -2438,6 +2661,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .diff-control[aria-pressed='true'] {
+  box-shadow: inset 0 -2px var(--navigation);
   color: var(--text-primary);
   background: var(--bg-elevated);
   border-color: var(--navigation);
@@ -2634,6 +2858,8 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .diff-file-count {
+  font-weight: 600;
+  color: var(--text-secondary);
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -2776,7 +3002,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .gp-title-row > .gp-section-title {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-primary);
   letter-spacing: 0.02em;
 }
@@ -2792,13 +3018,13 @@ dialog.sheet .ignored-files .inline-error {
 .gp-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 0;
+  gap: 7px;
+  padding: 11px 0;
   border-top: 1px solid var(--border);
 }
 
 .gp-group > .gp-section-title {
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 
 .gp-row {
@@ -2810,7 +3036,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .gp-label {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .gp-value {
@@ -3038,13 +3264,14 @@ dialog.sheet::backdrop {
 }
 
 .sheet-title {
-  margin: 0 0 10px;
-  font-size: 17px;
+  margin: 0 0 12px;
+  font-size: 18px;
   font-weight: 600;
 }
 
 .sheet-text {
   margin: 6px 0;
+  line-height: 1.55;
   font-size: 13px;
   color: var(--text-secondary);
 }
@@ -3455,6 +3682,7 @@ dialog.sheet > .sheet-actions {
 .palette-scopes,
 .palette-keys {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
@@ -3882,13 +4110,14 @@ body.owner-window {
 
 .panel-tabs {
   display: grid;
-  grid-template-columns: auto 1fr 1fr 1fr;
+  grid-template-columns: 0.75fr 1fr 1fr 1fr;
   gap: 2px;
   position: sticky;
   top: -12px;
   z-index: 1;
-  margin-top: -12px;
-  padding: 10px 0 12px;
+  margin: -12px -8px 14px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
   background: var(--bg-sidebar);
 }
 
@@ -3902,7 +4131,7 @@ body.owner-window {
 }
 
 .panel-tab {
-  padding: 5px 4px;
+  padding: 5px 2px;
 }
 
 .panel-tab:hover,
