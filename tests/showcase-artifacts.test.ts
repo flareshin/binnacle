@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { crc32, inflateSync } from 'node:zlib';
 import { artifactTypeOf, isArtifactId, MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_TEXT_BYTES, MAX_LISTED_ARTIFACTS, type ArtifactMeta } from '../src/shared/artifacts.ts';
-import { BASES, SCENES, WORKTREE } from '../scripts/showcase/fixtures.ts';
+import { BASES, SCENES, SNAPSHOT, WORKTREE } from '../scripts/showcase/fixtures.ts';
 import { isStartableBase } from '../src/main/worktreeOps.ts';
 import { showcaseApi } from '../scripts/showcase/showcaseApi.ts';
 
@@ -133,14 +133,17 @@ test('the showcase hands a chat item dispatched on the window to the chat listen
   assert.equal(seen.length, 1);
 });
 
-test('each registry-change scene lists registry changes on its own worktree only, and other scenes list none', async () => {
+test('each registry-change scene lists registry changes on every worktree of its own project, as one registry row covers the repo, and other scenes list none', async () => {
   for (const [name, kinds, gated] of [['registryChanged', ['changed', 'removed'], false], ['registryChangedGated', ['changed'], true]] as const) {
     const scene = sceneOrThrow(name);
     const gates = (await showcaseApi(scene).gateSnapshot()).gates;
     const listed = gates.filter((view) => view.registryChanges.length > 0);
-    assert.deepEqual(listed.map((view) => view.worktreeId), [scene.worktreeId]);
-    assert.deepEqual(listed[0]!.registryChanges.map((change) => change.kind), kinds);
-    assert.equal(listed[0]!.check?.kind === 'read' && listed[0]!.check.gated, gated);
+    const project = SNAPSHOT.projects.find((candidate) => candidate.worktrees.some((worktree) => worktree.id === scene.worktreeId))!;
+    assert.deepEqual(listed.map((view) => view.worktreeId).sort(), gates.map((view) => view.worktreeId).filter((id) => project.worktrees.some((worktree) => worktree.id === id)).sort());
+    assert.ok(listed.length > 1);
+    const focused = listed.find((view) => view.worktreeId === scene.worktreeId)!;
+    assert.deepEqual(focused.registryChanges.map((change) => change.kind), kinds);
+    assert.equal(focused.check?.kind === 'read' && focused.check.gated, gated);
   }
   assert.ok((await api.gateSnapshot()).gates.every((view) => view.registryChanges.length === 0));
 });

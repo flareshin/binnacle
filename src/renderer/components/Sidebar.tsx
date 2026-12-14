@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FocusEventHandler } from 'react';
 import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
 import { ariaKeyShortcuts } from '../state/shortcuts.ts';
-import { gateBadgesSettled, projectWideBadge, rowDrawsBadge, rowShowsGate, worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
+import { gateBadgesSettled, projectWideBadge, registryRowChanged, rowDrawsBadge, rowShowsGate, worktreeBadge, type GateView, type QueueEntry, type ShowUnread } from '../../shared/gate.ts';
 import { describedTip, tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeTitles, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { containedText, containedTip, FOLDER_GONE_ROW_TEXT, folderGoneTip, OPEN_TABS_ARCHIVE_ERROR, UNLISTED_WORKTREE_NOTE, UNLISTED_WORKTREE_TEXT } from '../../shared/worktreeFolder.ts';
 import { SIGNED_MARK, WAITING_MARK } from '../../shared/statusMarks.ts';
 import { shownWorktreeName } from '../../shared/worktreeName.ts';
-import { badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
+import { REGISTRY_MARK, REGISTRY_MARK_TIP, badgeParts, CHECKING_TEXT, EMPTY_QUEUE_TEXT, gateBadgeLabel, OWN_FOLDER_LABEL, OWN_FOLDER_TIP, gateBadgeTip, MERGE_READINESS_TOOLTIP, queueUnreadText, worktreeRowTip } from '../state/gateText.ts';
 import { activityClass } from './Rails.tsx';
 import { ownedWorktree, worktreeRowActions, archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, focusFirstKeyed, moveRowFocus, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusKeys, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
@@ -206,10 +206,11 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
   const waiting = collapsed && marks.waiting;
   const hasUnseen = collapsed && marks.unseen;
   const heldSelection = collapsed && marks.selectedWorktree !== null ? shownWorktreeName(marks.selectedWorktree) : null;
+  const registryChanged = registryRowChanged(project.worktrees.map((worktree) => worktree.id), gates);
   return (
     <div className="project-group">
       <div className={`project-row ${heldSelection !== null ? 'holds-selection' : ''}`} {...describedTip(project.root)} data-focus-row={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })}>
-        <button type="button" className="project-toggle" aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} data-focus-key={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })} onClick={onToggle}>
+        <button type="button" className="project-toggle" aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, registryChanged, selectedWorktreeName: heldSelection })} data-focus-key={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })} onClick={onToggle}>
           <span className="project-chevron" aria-hidden="true">
             {collapsed ? '▸' : '▾'}
           </span>
@@ -238,14 +239,18 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
             ⎇ {heldSelection}
           </span>
         )}
-        {(projectBadge !== null || stillChecking) && (
+        {(projectBadge !== null || stillChecking || registryChanged) && (
           <span className="project-badge-line">
-            {projectBadge !== null ? (
+            {projectBadge !== null && (
               <span className="gate-badge badge-dim project-badge" {...tip(gateBadgeTip(projectBadge))}>
                 {projectBadge}
               </span>
-            ) : (
-              <span className="gate-badge badge-dim project-badge">{CHECKING_TEXT}</span>
+            )}
+            {stillChecking && <span className="gate-badge badge-dim project-badge">{CHECKING_TEXT}</span>}
+            {registryChanged && (
+              <span className="gate-badge badge-amber registry-mark" {...tip(REGISTRY_MARK_TIP)} aria-hidden="true">
+                {REGISTRY_MARK}
+              </span>
             )}
           </span>
         )}

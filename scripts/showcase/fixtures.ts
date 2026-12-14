@@ -515,5 +515,6 @@ export function sceneBases(focus: SceneFocus): BaseBranchList {
 export function sceneGate(focus: SceneFocus): GateSnapshot {
   const registryChanges = focus.registryChanges;
   if (registryChanges === undefined) return GATE;
-  return { ...GATE, gates: GATE.gates.map((view) => (view.worktreeId === focus.worktreeId ? { ...view, registryChanges: [...registryChanges] } : view)) };
+  const sameRepo = new Set(PROJECTS.find((project) => project.worktrees.some((worktree) => worktree.id === focus.worktreeId))?.worktrees.map((worktree) => worktree.id));
+  return { ...GATE, gates: GATE.gates.map((view) => (sameRepo.has(view.worktreeId) ? { ...view, registryChanges: [...registryChanges] } : view)) };
 }

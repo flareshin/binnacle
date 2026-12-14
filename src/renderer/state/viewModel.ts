@@ -1,4 +1,5 @@
 import type { ChatAuth } from '../../shared/auth.ts';
+import { REGISTRY_MARK_LABEL } from './gateText.ts';
 import type { ChatItemKind } from '../../shared/chat.ts';
 import { shellIsBusy, type ProjectView, type SessionState, type SessionView, type SettingsFinding, type StartRefusal, type WorktreeView } from '../../shared/ipc.ts';
 import type {
@@ -209,14 +210,16 @@ const HOLDS_SELECTION_TEXT = 'holds the selected worktree';
 export interface ProjectToggleMarks {
   waiting: boolean;
   unseen: boolean;
+  registryChanged: boolean;
   selectedWorktreeName: string | null;
 }
 
-export function projectToggleLabel(name: string, { waiting, unseen, selectedWorktreeName }: ProjectToggleMarks): string {
+export function projectToggleLabel(name: string, { waiting, unseen, registryChanged, selectedWorktreeName }: ProjectToggleMarks): string {
   return [
     name,
     ...(waiting ? [COLLAPSED_WAITING_TEXT] : []),
     ...(unseen ? [COLLAPSED_UNSEEN_TEXT] : []),
+    ...(registryChanged ? [REGISTRY_MARK_LABEL] : []),
     ...(selectedWorktreeName === null ? [] : [`${HOLDS_SELECTION_TEXT} ${selectedWorktreeName}`]),
   ].join(', ');
 }

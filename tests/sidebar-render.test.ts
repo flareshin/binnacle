@@ -20,7 +20,7 @@ const PROJECT: ProjectView = {
   ],
 };
 
-const UNGATED_VIEW = { worktreeId: 'w1', git: null, checking: false, checkedAt: null, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
+const UNGATED_VIEW = { worktreeId: 'w1', git: null, checking: false, checkedAt: null, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] }, registryChanges: [] };
 
 function render(worktreeTitles: WorktreeTitles, keelLessBadge: string | null = null, gates: Map<string, unknown> = new Map(), addProjectError: string | null = null): string {
   const ignore = () => {};

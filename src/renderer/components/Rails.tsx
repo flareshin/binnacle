@@ -1,4 +1,4 @@
-import { rowShowsGate, worktreeBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
+import { registryRowChanged, rowShowsGate, worktreeBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
 import { useEffect, useLayoutEffect, useRef, type FocusEventHandler, type Ref } from 'react';
 import { tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
@@ -6,7 +6,7 @@ import type { GateBadge } from '../../shared/types.ts';
 import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
-import { gateBadgeLabel, OWN_FOLDER_LABEL } from '../state/gateText.ts';
+import { gateBadgeLabel, OWN_FOLDER_LABEL, REGISTRY_MARK_LABEL, REGISTRY_RAIL_MARK } from '../state/gateText.ts';
 import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, focusFirstKeyed, moveRowFocus, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, railFocusKeys, sidebarFocusKey, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
@@ -51,7 +51,7 @@ export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates,
           const railNames = new Map(worktreeRailNames(project.worktrees).map((railName, index) => [project.worktrees[index]!.id, railName]));
           return (
             <li key={project.id} className="rail-project">
-              <RailProjectToggle project={project} sessions={sessions} unseen={unseen} selectedWorktreeId={selectedWorktreeId} collapsed={collapsed} onToggle={() => onToggleProject(project, !collapsed)} />
+              <RailProjectToggle project={project} sessions={sessions} unseen={unseen} selectedWorktreeId={selectedWorktreeId} registryChanged={registryRowChanged(project.worktrees.map((worktree) => worktree.id), gates)} collapsed={collapsed} onToggle={() => onToggleProject(project, !collapsed)} />
               {!collapsed && (
                 <ul className="rail-worktrees">
                   {drawnWorktrees(project, archivedPaths, false, selectedWorktreeId).map((worktree) => (
@@ -82,21 +82,27 @@ interface RailProjectToggleProps {
   sessions: SessionView[];
   unseen: ReadonlySet<string>;
   selectedWorktreeId: string | null;
+  registryChanged: boolean;
   collapsed: boolean;
   onToggle: () => void;
 }
 
-function RailProjectToggle({ project, sessions, unseen, selectedWorktreeId, collapsed, onToggle }: RailProjectToggleProps) {
+function RailProjectToggle({ project, sessions, unseen, selectedWorktreeId, registryChanged, collapsed, onToggle }: RailProjectToggleProps) {
   const marks = collapsedProjectMarks(project, sessions, unseen, selectedWorktreeId);
   const waiting = collapsed && marks.waiting;
   const hasUnseen = collapsed && marks.unseen;
   const heldSelection = collapsed && marks.selectedWorktree !== null ? shownWorktreeName(marks.selectedWorktree) : null;
   return (
-    <button type="button" className={`rail-project-toggle ${heldSelection !== null ? 'selected' : ''}`} data-focus-key={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })} aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, selectedWorktreeName: heldSelection })} {...tip(project.name)} onClick={onToggle}>
+    <button type="button" className={`rail-project-toggle ${heldSelection !== null ? 'selected' : ''}`} data-focus-key={sidebarFocusKey({ kind: 'project-toggle', projectId: project.id })} aria-expanded={!collapsed} aria-label={projectToggleLabel(project.name, { waiting, unseen: hasUnseen, registryChanged, selectedWorktreeName: heldSelection })} {...tip(project.name)} onClick={onToggle}>
       <span className="rail-project-marker" aria-hidden="true">
         {collapsed ? '▸' : '▾'}
         {projectRailMarker(project.name)}
       </span>
+      {registryChanged && (
+        <span className="registry-rail-mark" {...tip(REGISTRY_MARK_LABEL)} aria-hidden="true">
+          {REGISTRY_RAIL_MARK}
+        </span>
+      )}
       {collapsed && (
         <span className="row-marks">
           <span className={`act-mark act-${waiting ? 'waiting' : 'none'}`} {...(waiting ? tip(COLLAPSED_WAITING_TEXT) : {})} aria-hidden="true">

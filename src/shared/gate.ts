@@ -132,6 +132,10 @@ export function projectWideBadge(badges: readonly (GateBadge | null)[]): GateBad
   return ungated.size === 1 ? shared : null;
 }
 
+export function registryRowChanged(worktreeIds: readonly string[], gates: ReadonlyMap<string, GateView>): boolean {
+  return worktreeIds.some((worktreeId) => (gates.get(worktreeId)?.registryChanges.length ?? 0) > 0);
+}
+
 export function gateBadge(view: GateView): GateBadge | null {
   const check = view.check;
   if (check === null) return null;

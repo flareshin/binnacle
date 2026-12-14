@@ -91,7 +91,7 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
    | `NEEDS_FIXES` | latest review asks for fixes | rose outline |
    | `needs approval` | review PASS, not approved, not an auto_merge repo | amber outline, amber text (never sky) |
    | `approval recorded` | `show` reports an approval (unsigned since keel@9a67f72d) | tier 1: neutral outline + key glyph |
-   | `auto-merge PASS*` | PASS in an auto_merge repo; not in the queue. `*`: until keel's `show` reports the registry flag, a repo whose registry row changed is treated as not auto_merge: it keeps `needs approval`, stays in the queue and gets a `registry !` mark | neutral outline |
+   | `auto-merge PASS*` | PASS in an auto_merge repo; not in the queue. `*`: until keel's `show` reports the registry flag. Not built: no badge reads auto_merge today; a repo whose registry row changed gets a `registry !` mark on its project row and nothing else changes | neutral outline |
    | `push-ready*` | `check` exit 0, push readiness only | neutral outline, superscript `*` with tooltip "merge readiness is not checked by keel yet" |
    | `not ready` | none of the above | neutral text, no outline |
 
@@ -262,7 +262,7 @@ All 10 states from SCREENS.md, plus the surfaces main draws:
 5. **Dev build.** The title bar shows the `DEV BUILD` pill; each refused session's panel reads `Dev build cannot host sessions on gated repos. Use the packaged build.`, `[+]` is disabled for that repo, and no session in a gated repo is shown running: each reads `▲ refused at start`.
 6. **keel data directory changed.** The amber `data ! changed` chip opens a popover with the previous and current values of the three variables.
 7. **Restart limit reached.** The panel shows the restart count (`3/3`) and the last error. The session stays stopped and read-only.
-8. **Registry changed.** A warning card in the gate panel shows the old and new values.
+8. **Registry changed.** A warning card in the gate panel shows the old and new values, and the project row carries an amber `registry !` mark (`!` in the 56 px rail).
 9. **Push and pull request.** Under the gate rows, two `btn-ui` buttons side by side (`6px` gap, wrapping): `Push…` and `Open pull request…`, drawn only while the last reading is gated, ready and approved. Otherwise one `gp-plain` line stands in their place and says why they are not offered (the repo is not gated, the push is not ready, no chain yet, the chain is not approved, or keel could not be read); nothing is drawn before the first reading. While one runs both are held (`aria-disabled`, so the pressed button keeps keyboard focus) and its label reads `Pushing…` or `Opening…`. The outcome is one line under them: plain text for success, `inline-error` for a refusal or failure.
 9. **Gate unknown.** A gray dashed `unknown` badge (never green) with the exit code or error from `keel evidence check`.
 10. **Empty states.**

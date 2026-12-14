@@ -709,6 +709,7 @@ dialog.sheet .ignored-files .inline-error {
 
 .project-badge-line {
   display: flex;
+  gap: 4px;
 }
 
 .project-badge {
@@ -943,6 +944,10 @@ dialog.sheet .ignored-files .inline-error {
 .badge-amber {
   color: var(--amber);
   border-color: var(--amber);
+}
+
+.registry-mark {
+  flex-shrink: 0;
 }
 
 .badge-signed,
@@ -3190,6 +3195,13 @@ dialog.sheet .ignored-files .inline-error {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+.registry-rail-mark {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--amber);
 }
 
 .rail-row:hover,

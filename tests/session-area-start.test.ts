@@ -221,7 +221,7 @@ test('a missing folder leaves history available and explains each disabled opene
 
 test('the gate, delivery, artifacts and progress panels of a gone folder say so in one short line, with no keel or git text', () => {
   const keelLine = 'exit 2: keel: /Users/owner/git/web-app-feat is not in a git repository';
-  const view = { worktreeId: 'w2', git: { kind: 'unknown', detail: 'The folder is not there' }, checking: false, checkedAt: null, check: { kind: 'unknown', detail: keelLine }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
+  const view = { worktreeId: 'w2', git: { kind: 'unknown', detail: 'The folder is not there' }, checking: false, checkedAt: null, check: { kind: 'unknown', detail: keelLine }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] }, registryChanges: [] };
   const gate = renderToStaticMarkup(createElement(GatePanel, { worktreeName: 'feat', folderGone: true, view, openSessions: [], onJumpToSession: ignore }));
   const delivery = renderToStaticMarkup(createElement(DeliveryPanel, { worktreeId: 'w2', worktreeName: 'feat', folderGone: true, view, sessions: [], activeSessionId: null, deliveries: {}, queue: [], onJumpToSession: ignore, onOpenApproval: ignore }));
   const artifacts = renderToStaticMarkup(createElement(ArtifactsView, { worktreeId: 'w2', worktreeName: 'feat', folderGone: true, list: { kind: 'failed', error: 'The folder is not there' }, filter: '', onFilter: ignore, openName: null, content: null, now: new Date(), focusName: null, focusBack: false, onOpen: ignore, onBack: ignore, onRefresh: ignore, onFocused: ignore, onBackFocused: ignore }));
