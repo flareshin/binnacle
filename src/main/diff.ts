@@ -10,6 +10,7 @@ import {
   UNTRACKED_DIFF_MAX_BYTES,
   untrackedPatchLines,
   type DiffFile,
+  type DiffMode,
   type DiffSummary,
   type FileChange,
   type FileDiff,
@@ -172,15 +173,36 @@ type ListedEntry = Omit<DiffFile, 'bodyStamp'>;
 type NumstatEntry = Omit<ListedEntry, 'stage' | 'deletion'>;
 
 export function parseNumstatZ(stdout: string): NumstatEntry[] {
-  return stdout
-    .split('\0')
-    .filter((entry) => entry.length > 0)
-    .flatMap((entry) => {
-      const match = /^(-|\d+)\t(-|\d+)\t([\s\S]+)$/.exec(entry);
-      if (!match) return [];
-      const binary = match[1] === '-' && match[2] === '-';
-      return [{ path: match[3]!, change: 'diffed' as const, added: binary ? 0 : Number(match[1]), deleted: binary ? 0 : Number(match[2]), binary }];
-    });
+  const fields = stdout.split('\0');
+  const modes = new Map<string, DiffMode>();
+  let index = 0;
+  while (fields[index]?.startsWith(':')) {
+    const header = fields[index++]!;
+    const path = fields[index++];
+    const match = /^:(\d{6}) (\d{6}) /.exec(header);
+    if (!match || !path) continue;
+    const mode = diffMode(match[1]!, match[2]!);
+    if (mode) modes.set(path, mode);
+  }
+
+  const entries: NumstatEntry[] = [];
+  for (; index < fields.length; index++) {
+    const match = /^(-|\d+)\t(-|\d+)\t([\s\S]+)$/.exec(fields[index]!);
+    if (!match) continue;
+    const path = match[3]!;
+    const binary = match[1] === '-' && match[2] === '-';
+    const mode = modes.get(path);
+    entries.push({ path, change: 'diffed', added: binary ? 0 : Number(match[1]), deleted: binary ? 0 : Number(match[2]), binary, ...(mode && { mode }) });
+  }
+  return entries;
+}
+
+function diffMode(before: string, after: string): DiffMode | undefined {
+  if (after === '120000') return 'symlink';
+  if (before === '120000') return after === '000000' ? 'symlink' : 'was-symlink';
+  if (before === '100644' && after === '100755') return 'executable-added';
+  if (before === '100755' && after === '100644') return 'executable-removed';
+  return undefined;
 }
 
 interface StatusRecord {
@@ -257,7 +279,8 @@ export async function withBodyStamp(worktreePath: string, entry: ListedEntry): P
   if (hasDotOrEmptyPart(entry.path)) return { ...entry, bodyStamp: UNSTAMPED_PATH };
   try {
     const stats = await lstat(join(worktreePath, entry.path), { bigint: true });
-    return { ...entry, bodyStamp: entry.binary ? null : `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}` };
+    const link = entry.change === 'untracked' && stats.isSymbolicLink();
+    return { ...entry, ...(link && { mode: 'symlink' }), bodyStamp: entry.binary ? null : `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}` };
   } catch (error) {
     if (error instanceof Error && 'code' in error) return { ...entry, bodyStamp: `no stat: ${String(error.code)}` };
     throw error;

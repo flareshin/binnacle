@@ -32,7 +32,10 @@ export function fileGroupRank(stage: FileStage): number {
 export const FILE_CHANGES = ['diffed', 'untracked'] as const;
 export type FileChange = (typeof FILE_CHANGES)[number];
 
+export type DiffMode = 'symlink' | 'was-symlink' | 'executable-added' | 'executable-removed';
+
 export interface DiffFile {
+  mode?: DiffMode;
   path: string;
   change: FileChange;
   stage: FileStage;

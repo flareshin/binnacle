@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { ARTIFACT_REFUSALS } from '../src/main/artifactFile.ts';
@@ -23,6 +23,7 @@ import {
   type DiffSummary,
 } from '../src/shared/diff.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
+import { stageMarkText } from '../src/renderer/state/diffList.ts';
 import { openFileOnRefresh } from '../src/renderer/state/diffSections.ts';
 import type { GitRunner } from '../src/main/git.ts';
 
@@ -40,6 +41,36 @@ function withoutStamps(summary: DiffSummary): unknown {
   }
   return { ...summary, files: summary.files.map(({ bodyStamp: _stamp, ...file }) => file) };
 }
+
+test('diff rows distinguish links and executable bit changes even with zero changed lines', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('modes');
+  box.fixtureGit(repo, 'config', 'core.filemode', 'true');
+  const link = '1\t2\talias\nname';
+  chmodSync(path.join(repo, 'README.md'), 0o755);
+  symlinkSync('README.md', path.join(repo, link));
+  box.fixtureGit(repo, 'add', link);
+  const reader = readerFor(box, repo);
+  const added = await reader.summary('w1');
+  assert.ok(added.kind === 'read');
+  assert.deepEqual(added.files.map((file) => [file.path, stageMarkText(file), file.added, file.deleted]), [
+    [link, 'symlink', 1, 0],
+    ['README.md', 'mode +x', 0, 0],
+  ]);
+
+  box.fixtureGit(repo, 'add', 'README.md');
+  box.fixtureGit(repo, 'commit', '-qm', 'add link and executable');
+  chmodSync(path.join(repo, 'README.md'), 0o644);
+  rmSync(path.join(repo, link));
+  const removed = await reader.summary('w1');
+  assert.ok(removed.kind === 'read');
+  assert.deepEqual(removed.files.map(stageMarkText), ['deleted · symlink', 'mode −x']);
+  writeFileSync(path.join(repo, link), 'ordinary file\n');
+  const replaced = await reader.summary('w1');
+  assert.ok(replaced.kind === 'read');
+  assert.deepEqual(replaced.files.map(stageMarkText), ['was symlink', 'mode −x']);
+});
 
 test('a repo without a remote diffs against its local main, listing tracked changes with counts and untracked files by name with their content', async (t) => {
   const box = gitSandbox();
@@ -571,6 +602,7 @@ test('an untracked file the artifact guards refuse says why, and nothing outside
   assert.ok(summary.kind === 'read');
   assert.deepEqual(summary.files.map((file) => `${file.change} ${file.path}`), ['untracked blob.bin', 'untracked huge.txt', 'untracked link.txt', 'untracked nested/']);
 
+  assert.equal(stageMarkText(summary.files.find((file) => file.path === 'link.txt')!), 'symlink');
   assert.deepEqual(await reader.file('w1', 'link.txt', 'untracked', false), { kind: 'refused', path: 'link.txt', reason: ARTIFACT_REFUSALS.symlink });
   assert.deepEqual(await reader.file('w1', 'blob.bin', 'untracked', false), { kind: 'refused', path: 'blob.bin', reason: ARTIFACT_REFUSALS.binary });
   assert.deepEqual(await reader.file('w1', 'huge.txt', 'untracked', true), { kind: 'refused', path: 'huge.txt', reason: "The file is larger than 8 MB; binnacle shows a new file's lines up to that size." });
