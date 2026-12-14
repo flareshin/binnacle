@@ -59,6 +59,7 @@ test('one refusal decides the +, the empty-state buttons and the shortcuts: a go
   assert.equal(newSessionRefusal(2, 8, true), 'The folder is not there');
   assert.equal(newSessionRefusal(8, 8, true), 'The folder is not there');
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
+  assert.match(area, /<ChatView [^\n]*resumeRefusal=\{refusal\}/);
   assert.match(area, /const refusal = newSessionRefusal\(running, props\.sessionCap, props\.goneFolder !== null\);/);
   assert.match(area, /if \(!worktreeSelected\) return;\n\s+if \(refusal === null\) \{\n\s+create\(kind\);\n\s+return;\n\s+\}\n\s+const note = shortcutRefusalNote\(running, props\.sessionCap, props\.goneFolder !== null\);\n\s+if \(note !== null\) props\.onStartRefused\(note\);/);
   assert.match(area, /<SessionEmptyState [^\n]*canCreate=\{refusal === null\} refusedReason=\{refusal \?\? ''\}/);

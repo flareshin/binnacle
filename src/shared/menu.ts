@@ -11,7 +11,7 @@ export const MENU_ITEMS = {
   'new-session': { label: 'New Agent Terminal', accelerator: 'CmdOrCtrl+T' },
   'new-chat': { label: 'New Chat', accelerator: 'CmdOrCtrl+Shift+T' },
   'new-shell': { label: 'New Shell', accelerator: 'CmdOrCtrl+Alt+T' },
-  'new-codex-chat': { label: 'New Codex Chat', accelerator: null },
+  'new-codex-chat': { label: 'New Codex Chat', accelerator: 'CmdOrCtrl+Alt+Shift+T' },
   'focus-terminal': { label: 'Focus Input', accelerator: 'CmdOrCtrl+L' },
   'previous-worktree': { label: 'Previous Worktree', accelerator: 'CmdOrCtrl+Alt+Up' },
   'next-worktree': { label: 'Next Worktree', accelerator: 'CmdOrCtrl+Alt+Down' },

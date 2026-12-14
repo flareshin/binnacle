@@ -192,6 +192,7 @@ test('the shortcuts follow UI-DESIGN §8', () => {
     'New Agent Terminal': 'CmdOrCtrl+T',
     'New Chat': 'CmdOrCtrl+Shift+T',
     'New Shell': 'CmdOrCtrl+Alt+T',
+    'New Codex Chat': 'CmdOrCtrl+Alt+Shift+T',
     'Focus Input': 'CmdOrCtrl+L',
     'Previous Worktree': 'CmdOrCtrl+Alt+Up',
     'Next Worktree': 'CmdOrCtrl+Alt+Down',

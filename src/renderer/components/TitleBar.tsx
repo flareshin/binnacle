@@ -66,15 +66,10 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
                 </KvRow>
               ) : (
                 dataDirs.map((use) => (
-                  <div className="kv-row" key={use.name}>
-                    <span className="kv-k">
-                      <span className="neutral-mark" aria-hidden="true">◇</span> {use.name}
-                    </span>
-                    <span className="kv-v">
-                      {use.used ?? unsetDataDirText(use.name, use.dropped)}
-                      {use.dropped !== null && <span className="kv-dropped"> (dropped {use.dropped}: not an absolute path)</span>}
-                    </span>
-                  </div>
+                  <KvRow key={use.name} label={use.name} marked>
+                    {use.used ?? unsetDataDirText(use.name, use.dropped)}
+                    {use.dropped !== null && <span className="kv-dropped"> (dropped {use.dropped}: not an absolute path)</span>}
+                  </KvRow>
                 ))
               )}
             </ChipPopover>
@@ -89,12 +84,9 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
               <PopoverTitle popoverId={changesId}>Changed since the last launch · login shell</PopoverTitle>
               <p className="popover-note">{LOGIN_SHELL_NOTE}</p>
               {dataDirChanges.map((change) => (
-                <div className="kv-row" key={change.name}>
-                  <span className="kv-k">{change.name}</span>
-                  <span className="kv-v">
-                    {change.previous ?? unsetDataDirText(change.name)} → {change.current ?? unsetDataDirText(change.name)}
-                  </span>
-                </div>
+                <KvRow key={change.name} label={change.name}>
+                  {change.previous ?? unsetDataDirText(change.name)} → {change.current ?? unsetDataDirText(change.name)}
+                </KvRow>
               ))}
             </ChipPopover>
           </>

@@ -1,4 +1,4 @@
-import { FILE_GROUP_HEADINGS, fileGroup, type DiffFile, type FileGroup, type FileStage } from '../../shared/diff.ts';
+import { FILE_GROUP_HEADINGS, fileGroup, type DiffFile, type DiffMode, type FileGroup, type FileStage } from '../../shared/diff.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 
 export const DIFF_FILTER_MIN_FILES = 12;
@@ -44,10 +44,17 @@ const STAGE_MARKS: ReadonlyMap<FileStage, string> = new Map([
   ['conflicted', 'conflicted'],
 ]);
 
+const MODE_MARKS: Record<DiffMode, string> = {
+  symlink: 'symlink',
+  'was-symlink': 'was symlink',
+  'executable-added': 'mode +x',
+  'executable-removed': 'mode −x',
+};
+
 const DELETION_MARK = 'deleted';
 
 export function stageMarkText(file: DiffFile): string | null {
-  const marks = [STAGE_MARKS.get(file.stage), file.deletion ? DELETION_MARK : undefined].filter((mark) => mark !== undefined);
+  const marks = [STAGE_MARKS.get(file.stage), file.deletion ? DELETION_MARK : undefined, file.mode && MODE_MARKS[file.mode]].filter((mark) => mark !== undefined);
   return marks.length === 0 ? null : marks.join(' · ');
 }
 

@@ -30,6 +30,7 @@ interface ChatViewProps {
   controls: ChatControls | undefined;
   usage: ChatUsage | undefined;
   resumable: boolean;
+  resumeRefusal?: string | null;
   onResume: () => void;
   items: ChatItem[];
   visible: boolean;
@@ -43,7 +44,7 @@ interface ChatViewProps {
 export const AUTH_NOT_READ_TEXT = 'claude: sign-in not read yet';
 export const RESUME_CHAT_LABEL = 'Resume chat';
 
-export function ChatView({ api, sessionId, agent, worktreeId, state, auth, controls, usage, resumable, onResume, items, visible, focusSignal, findSignal, draftNote, panelId, tabId }: ChatViewProps) {
+export function ChatView({ api, sessionId, agent, worktreeId, state, auth, controls, usage, resumable, resumeRefusal = null, onResume, items, visible, focusSignal, findSignal, draftNote, panelId, tabId }: ChatViewProps) {
   const live = state.phase === 'starting' || state.phase === 'working' || state.phase === 'waiting';
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -408,7 +409,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
           <div className="terminal-footer">
             <span>{state.phase === 'ended' ? 'Chat ended' : 'Chat stopped'} · read-only</span>
             {resumable && (
-              <button type="button" className="btn-ui" onClick={onResume}>
+              <button type="button" className="btn-ui" disabled={resumeRefusal !== null} {...(resumeRefusal === null ? {} : describedTip(resumeRefusal))} onClick={onResume}>
                 {RESUME_CHAT_LABEL}
               </button>
             )}

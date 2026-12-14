@@ -1,4 +1,6 @@
-# Execution Plan: binnacle UI Visual Polish & GitHub Showcase
+# Archived plan for UI polish and the GitHub showcase
+
+Closed on 2026-12-13. This records the original proposal. See [Screens](SCREENS.md) for current behavior and the [README](../README.md#screens) for the published examples in this repository.
 
 ## 1. Objective & Scope
 
@@ -135,9 +137,6 @@ Replace the current `"Status: design ... No code yet."` stub with:
 
 ---
 
-## 4. Definition of Done
+## 4. Closing record
 
-- [ ] `npm run typecheck`, `npm run build`, and `npm test` all pass with zero errors after final edits.
-- [ ] Dark and Light mode screenshots visually verified against all `docs/UI-DESIGN.md` rules (no success green on gates and no green verdict on a diff, Tier 1–3 grammar intact, grayscale card distinction intact, `>= 11px` text, no `max-width` on chat).
-- [ ] Clean, high-resolution screenshots saved in `docs/images/` with no personal/sensitive paths exposed.
-- [ ] `README.md` updated to reflect the implemented app, showcasing screenshots, safety model, and setup instructions.
+The README now covers setup, the safety model and the workspace. It links paired dark and light captures in [images](images/). The original checklist also called for a full design-rule audit and a privacy review of every image. Closing this plan does not certify either audit. Verify builds and tests against the revision being shipped.

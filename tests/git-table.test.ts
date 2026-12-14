@@ -34,7 +34,7 @@ test('the command table is pinned', () => {
     goneWorktreeRemove: ['worktree', 'remove', '--', '<path>'],
     checkedOutBranch: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'HEAD'],
     originHead: ['rev-parse', '--abbrev-ref', '--verify', '--quiet', 'refs/remotes/origin/HEAD'],
-    diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--numstat', '-z', '--merge-base', '<base>', '--'],
+    diffNumstat: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--raw', '--numstat', '-z', '--merge-base', '<base>', '--'],
     diffFile: ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=dirty', '--submodule=short', '--merge-base', '<base>', '--', '<file>'],
     originUrl: ['remote', 'get-url', 'origin'],
     headCommit: ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'],
