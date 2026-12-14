@@ -61,7 +61,7 @@ Not in the MVP:
 interface GateProvider {
   status(worktree: string): Promise<GateStatus>;   // ready, risk, reasons
   chains(repo: string): Promise<ReviewChain[]>;    // verdict, approved, score (unverified)
-  approvalQueue(): Promise<ReviewChain[]>;         // from `show`: PASS, unapproved, auto_merge repos left out
+  approvalQueue(): Promise<ReviewChain[]>;         // from `show`: PASS, unapproved (auto_merge exclusion not built, §10)
   events(): AsyncIterable<GateEvent>;              // denies, verdicts, test runs
   approveHint(chain: ReviewChain): ApproveHint;    // text for the owner to type; binnacle never runs it
 }

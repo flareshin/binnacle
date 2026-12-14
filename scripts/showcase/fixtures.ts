@@ -3,7 +3,7 @@ import { sentMessageText } from '../../src/main/chat/sessionSend.ts';
 import type { ChatAuth } from '../../src/shared/auth.ts';
 import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
 import type { SessionDelivery } from '../../src/shared/delivery.ts';
-import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
+import type { DiffFile, DiffSummary, FileDiff } from '../../src/shared/diff.ts';
 import type { GateSnapshot, GateView, GitReading } from '../../src/shared/gate.ts';
 import type { RegistryRowChange } from '../../src/shared/registryRows.ts';
 import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionState, SessionView } from '../../src/shared/ipc.ts';
@@ -49,6 +49,7 @@ export interface SceneFocus {
   collapsedProjects?: readonly string[];
   stateEvents?: readonly SceneStateEvent[];
   bigFileFirst?: boolean;
+  modeFiles?: boolean;
   sceneSessions?: readonly SessionView[];
   registryChanges?: readonly RegistryRowChange[];
   included?: IncludePlan;
@@ -88,6 +89,7 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   restored: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsChat },
   unseen: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, collapsedProjects: [DOCS_ROOT], stateEvents: UNSEEN_STATE_EVENTS },
   bigDiff: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal, bigFileFirst: true },
+  diffModes: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal, modeFiles: true },
   sentByChat: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.coordinatingChat, sceneSessions: SENT_BY_CHAT_SESSIONS },
   registryChanged: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsTerminal, registryChanges: DOCS_REGISTRY_CHANGES },
   registryChangedGated: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, registryChanges: WEB_APP_REGISTRY_CHANGES },
@@ -455,7 +457,7 @@ export const TERMINAL_OUTPUT: Readonly<Record<string, string>> = {
 const RATE_LIMIT_PATH = 'src/auth/rateLimit.ts';
 const LOGIN_PATH = 'src/auth/login.ts';
 
-export const DIFF_SUMMARY: DiffSummary = {
+const READ_DIFF: Extract<DiffSummary, { kind: 'read' }> = {
   kind: 'read',
   base: 'refs/remotes/origin/main',
   files: [
@@ -468,11 +470,22 @@ export const DIFF_SUMMARY: DiffSummary = {
   deleted: 1,
 };
 
+export const DIFF_SUMMARY: DiffSummary = READ_DIFF;
+
 const BIG_FILE = { path: 'big.txt', change: 'diffed', stage: 'unstaged', added: 2999, deleted: 2999, binary: false, bodyStamp: '61000:1', deletion: false } as const;
 
+const MODE_FILE = { change: 'diffed', stage: 'unstaged', added: 0, deleted: 0, binary: false, bodyStamp: null, deletion: false } as const;
+const MODE_FILES: readonly DiffFile[] = [
+  { ...MODE_FILE, path: 'bin/dev', mode: 'symlink' },
+  { ...MODE_FILE, path: 'config/current.json', mode: 'was-symlink' },
+  { ...MODE_FILE, path: 'scripts/release.sh', mode: 'executable-added' },
+  { ...MODE_FILE, path: 'scripts/legacy.sh', mode: 'executable-removed' },
+];
+
 export function sceneDiffSummary(focus: SceneFocus): DiffSummary {
-  if (!focus.bigFileFirst || DIFF_SUMMARY.kind !== 'read') return DIFF_SUMMARY;
-  return { ...DIFF_SUMMARY, files: [BIG_FILE, ...DIFF_SUMMARY.files], added: DIFF_SUMMARY.added + BIG_FILE.added, deleted: DIFF_SUMMARY.deleted + BIG_FILE.deleted };
+  if (focus.modeFiles) return { ...READ_DIFF, files: [...READ_DIFF.files, ...MODE_FILES] };
+  if (!focus.bigFileFirst) return READ_DIFF;
+  return { ...READ_DIFF, files: [BIG_FILE, ...READ_DIFF.files], added: READ_DIFF.added + BIG_FILE.added, deleted: READ_DIFF.deleted + BIG_FILE.deleted };
 }
 
 const LOGIN_PATCH = [

@@ -89,9 +89,9 @@ Between the name and the badge, a row shows the **title of the latest Claude Cod
    | `unknown` | `check` failed | gray dashed |
    | `ungated` | repo not in keel's registry | gray dashed |
    | `NEEDS_FIXES` | latest review asks for fixes | rose outline |
-   | `needs approval` | review PASS, not approved, not an auto_merge repo | amber outline, amber text (never sky) |
+   | `needs approval` | review PASS, not approved (auto_merge repos included; see `auto-merge PASS*`) | amber outline, amber text (never sky) |
    | `approval recorded` | `show` reports an approval (unsigned since keel@9a67f72d) | tier 1: neutral outline + key glyph |
-   | `auto-merge PASS*` | PASS in an auto_merge repo; not in the queue. `*`: until keel's `show` reports the registry flag. Not built: no badge reads auto_merge today; a repo whose registry row changed gets a `registry !` mark on its project row and nothing else changes | neutral outline |
+   | `auto-merge PASS*` | Reserved for PASS in an auto_merge repo. Never shown today: no badge or queue reads the registry's `auto_merge` flag (the registry-change display reads the rows only to compare them), so such a chain keeps `needs approval` and stays in the queue (DESIGN §10). A repo whose registry row changed gets a `registry !` mark on its project row and nothing else changes | neutral outline |
    | `push-ready*` | `check` exit 0, push readiness only | neutral outline, superscript `*` with tooltip "merge readiness is not checked by keel yet" |
    | `not ready` | none of the above | neutral text, no outline |
 
@@ -197,7 +197,7 @@ Rows are grouped by trust tier and use words only:
 | Tier 3 | `score 91 unverified` |
 | Why not ready | `· approval missing*` |
 | Recent denies | `10:42 F-force-push → Chat 1`. Clicking jumps to that tab; if the tab is closed, the row says `(session closed)` and does nothing. |
-| Footer | `registry unchanged`, `checked 10:43`; while reading, rows show `checking…` |
+| Footer | `no change to this repo's registry row seen`, `checked 10:43`; while reading, rows show `checking…` |
 
 - An ungated repo shows `ungated: this repo is not in keel's registry` and no evidence rows.
 - When no worktree is selected, the panel shows `Select a worktree`.
@@ -268,7 +268,7 @@ All 10 states from SCREENS.md, plus the surfaces main draws:
 10. **Empty states.**
     - No projects: the text `No projects`. The header `+` and the centre's `Add project…` add one; the tree has no button of its own.
     - No worktrees: `+ New worktree`.
-    - The start screen pairs Agent Terminal, Chat, Shell and Codex Chat with descriptions when space allows. Short layouts retain all four actions, tooltips and shortcuts. Codex Chat has no shortcut. At the session cap the four buttons are disabled and each one's tooltip and accessible description is the refusal reason instead of its description; the descriptions beside the buttons stay, and the reason is shown once under them.
+    - The start screen pairs Agent Terminal, Chat, Shell and Codex Chat with descriptions when space allows. Short layouts retain all four actions, tooltips and shortcuts. Codex Chat's shortcut is `⌥⇧⌘T`. At the session cap the four buttons are disabled and each one's tooltip and accessible description is the refusal reason instead of its description; the descriptions beside the buttons stay, and the reason is shown once under them.
     - An empty waiting Codex chat offers two editable drafts. Neither sends a message. Typing disables both until the draft is empty. Codex is configured for read-only work without verification by binnacle. Switching right panel tabs shows the new panel from the top.
     - No worktree selected: `Select a worktree`.
     - Empty queue: `Nothing needs your approval. A review that passed and waits for your approval is listed here.`

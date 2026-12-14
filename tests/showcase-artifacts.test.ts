@@ -147,3 +147,33 @@ test('each registry-change scene lists registry changes on every worktree of its
   }
   assert.ok((await api.gateSnapshot()).gates.every((view) => view.registryChanges.length === 0));
 });
+
+test('the showcase has a diff scene whose list carries one file of each mode change, on top of the usual files', async () => {
+  const usual = await showcaseApi(workspace).diffSummary(workspace.worktreeId);
+  const summary = await showcaseApi(sceneOrThrow('diffModes')).diffSummary(workspace.worktreeId);
+  assert.equal(usual.kind, 'read');
+  assert.equal(summary.kind, 'read');
+  if (usual.kind !== 'read' || summary.kind !== 'read') return;
+  assert.deepEqual(usual.files.filter((file) => file.mode !== undefined), []);
+  assert.deepEqual(
+    summary.files.filter((file) => file.mode !== undefined).map((file) => [file.path, file.mode]),
+    [
+      ['bin/dev', 'symlink'],
+      ['config/current.json', 'was-symlink'],
+      ['scripts/release.sh', 'executable-added'],
+      ['scripts/legacy.sh', 'executable-removed'],
+    ],
+  );
+  assert.equal(summary.files.length, usual.files.length + 4);
+});
+
+test('the big diff scene puts a 2999-line file first and adds its lines to the totals', async () => {
+  const usual = await showcaseApi(workspace).diffSummary(workspace.worktreeId);
+  const summary = await showcaseApi(sceneOrThrow('bigDiff')).diffSummary(workspace.worktreeId);
+  assert.equal(usual.kind, 'read');
+  assert.equal(summary.kind, 'read');
+  if (usual.kind !== 'read' || summary.kind !== 'read') return;
+  assert.deepEqual([summary.files[0]?.path, summary.files[0]?.added, summary.files[0]?.deleted], ['big.txt', 2999, 2999]);
+  assert.deepEqual(summary.files.slice(1), usual.files);
+  assert.deepEqual([summary.added, summary.deleted], [108 + 2999, 1 + 2999]);
+});
