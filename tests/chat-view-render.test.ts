@@ -13,7 +13,7 @@ const MESSAGE: ChatItem = { kind: 'message', id: 'm1', author: 'You', text: 'Run
 
 function render(state: SessionState, props: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(
-    createElement(ChatView as never, { api: {}, sessionId: 's1', agent: 'claude', worktreeId: 'w1', state, auth: undefined, controls: undefined, usage: undefined, resumable: false, onResume: () => {}, items: [MESSAGE], visible: true, focusSignal: 0, findSignal: 0, ...props }),
+    createElement(ChatView as never, { api: {}, sessionId: 's1', agent: 'claude', worktreeId: 'w1', state, auth: undefined, controls: undefined, usage: undefined, resumable: false, resumeRefusal: null, onResume: () => {}, items: [MESSAGE], visible: true, focusSignal: 0, findSignal: 0, ...props }),
   );
 }
 
@@ -30,6 +30,16 @@ test('the working time ticks each second from a timer the row owns, so the messa
   assert.match(SOURCE, /function WorkingStatus\({ agent }: \{ agent: ChatAgent \}\) \{\n  const \[startedAt\] = useState\(\(\) => Date\.now\(\)\);/);
   assert.match(SOURCE, /const WORKING_TICK_MS = 1000;/);
   assert.match(SOURCE, /\{state\.phase === 'working' && <WorkingStatus agent=\{agent\} \/>\}/);
+});
+
+test('a full session cap keeps restored chats readable but disables Resume chat with the new-session reason', () => {
+  const ended = { phase: 'ended', exitCode: 0 };
+  const full = render(ended, { resumable: true, resumeRefusal: '8/8 running' });
+  assert.match(full, /Chat ended · read-only/);
+  assert.match(full, /<button [^>]*disabled=""[^>]*data-tip="8\/8 running" aria-description="8\/8 running">Resume chat<\/button>/);
+  const available = render(ended, { resumable: true, resumeRefusal: null });
+  assert.match(available, /<button type="button" class="btn-ui">Resume chat<\/button>/);
+  assert.doesNotMatch(render(ended, { resumable: false, resumeRefusal: '8/8 running' }), /<button [^>]*>Resume chat/);
 });
 
 test('an empty ended chat with no composer never invites a message, and a restored one points at Resume chat', () => {

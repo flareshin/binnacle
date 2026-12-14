@@ -65,3 +65,7 @@ test('the diff summary and controls can move onto separate rows and each button 
   assert.match(rule('.diff-control:disabled'), /color: var\(--text-muted\);/);
   assert.doesNotMatch(CSS, /\n\.diff-control:hover \{/);
 });
+
+test('disabled chat resume and new session share the muted dashed border treatment', () => {
+  assert.match(CSS, /\.new-tab-btn:disabled,\n\.chat-dock \.terminal-footer \.btn-ui:disabled \{\s*color: var\(--text-muted\);\s*border-style: dashed;/);
+});

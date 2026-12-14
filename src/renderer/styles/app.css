@@ -1493,7 +1493,8 @@ dialog.sheet .ignored-files .inline-error {
   color: var(--text-primary);
 }
 
-.new-tab-btn:disabled {
+.new-tab-btn:disabled,
+.chat-dock .terminal-footer .btn-ui:disabled {
   color: var(--text-muted);
   border-style: dashed;
 }
