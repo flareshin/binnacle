@@ -19,6 +19,7 @@ function view(check: CheckReading | null, chainReading: ChainReading | null = nu
     show: { kind: 'read', repo: 'owner/web-app', chain: chainReading, testsRecorded: true },
     score: null,
     denies: { kind: 'read', rows: [] },
+    registryChanges: [],
   };
 }
 

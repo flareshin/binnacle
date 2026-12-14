@@ -1,3 +1,4 @@
+import type { RegistryRowChange } from './registryRows.ts';
 import type { GateBadge } from './types.ts';
 
 export const CHAIN_ID_PATTERN = /^[A-Za-z0-9._-]{8,64}$/;
@@ -87,6 +88,7 @@ export interface GateView {
   show: ShowReading;
   score: number | null;
   denies: DenyReading;
+  registryChanges: RegistryRowChange[];
 }
 
 export interface QueueEntry {

@@ -12,6 +12,7 @@ import {
   type GitReading,
   type ShowReading,
 } from '../shared/gate.ts';
+import type { RegistryRowChange } from '../shared/registryRows.ts';
 import { readKeelCheck, unknownReading, type KeelRunner } from './gateCheck.ts';
 import { keelCheckArgs, keelShowArgs } from './keelArgs.ts';
 import { denyRows, FIRES_LOG, reviewScore, SCORES_LOG, type LogTail } from './keelLogs.ts';
@@ -42,6 +43,13 @@ export interface GateProviderDeps {
   viewRead?: (view: GateView) => void;
   readGit?: (worktreePath: string) => Promise<GitReading>;
   selectedWorktreeId?: () => string | null;
+  registry?: RegistryChanges;
+  originKey?: (projectRoot: string) => Promise<string | null>;
+}
+
+export interface RegistryChanges {
+  see: () => void;
+  changesFor: (origin: string) => RegistryRowChange[];
 }
 
 export type ChainConfirmation =
@@ -178,9 +186,11 @@ export class GateProvider {
     try {
       const logs = await this.#readLogs();
       const shows = new Map<string, Promise<ShowResult>>();
+      const origins = new Map<string, Promise<string | null>>();
+      this.#deps.registry?.see();
       for (const worktree of targets) {
         if (this.#abort.signal.aborted) break;
-        const view = await this.#readWorktree(worktree, shows, logs);
+        const view = { ...(await this.#readWorktree(worktree, shows, logs)), registryChanges: await this.#registryChanges(worktree, origins) };
         this.#logChange(worktree, reason, view);
         this.#views.set(worktree.id, view);
         this.#inFlight.delete(worktree.id);
@@ -205,7 +215,17 @@ export class GateProvider {
       show,
       score: chain ? reviewScore(logs.scores, chain.headEvidenceId) : null,
       denies: this.#denies(worktree.id, logs),
+      registryChanges: [],
     };
+  }
+
+  async #registryChanges(worktree: GateWorktree, origins: Map<string, Promise<string | null>>): Promise<RegistryRowChange[]> {
+    const { registry, originKey } = this.#deps;
+    if (!registry || !originKey) return [];
+    const asked = origins.get(worktree.projectRoot) ?? originKey(worktree.projectRoot);
+    origins.set(worktree.projectRoot, asked);
+    const origin = await asked;
+    return origin === null ? [] : registry.changesFor(origin);
   }
 
   async #readCheck(worktree: GateWorktree): Promise<CheckReading> {
@@ -270,5 +290,5 @@ export class GateProvider {
 }
 
 function unreadView(worktreeId: string): GateView {
-  return { worktreeId, git: null, checking: false, checkedAt: null, check: null, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } };
+  return { worktreeId, git: null, checking: false, checkedAt: null, check: null, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] }, registryChanges: [] };
 }

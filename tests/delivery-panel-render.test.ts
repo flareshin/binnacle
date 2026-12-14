@@ -22,6 +22,7 @@ const GATE: GateView = {
   git: null,
   score: null,
   denies: { kind: 'read', rows: [] },
+  registryChanges: [],
 };
 const CHAT: SessionView = { id: 'c1', worktreeId: 'w1', kind: 'chat', label: 'Chat 1', state: { phase: 'working' } };
 const TERMINAL: SessionView = { id: 't1', worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 1', state: { phase: 'waiting', estimated: true } };

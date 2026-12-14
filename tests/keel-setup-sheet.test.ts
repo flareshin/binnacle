@@ -152,7 +152,7 @@ test('link drift gets its own sheet title and wording, still refusing like missi
 });
 
 test('every worktree reads ungated (keel not installed) only when keel is missing and there is no registry', () => {
-  const view = { worktreeId: 'w1', git: null, checking: false, checkedAt: null, check: { kind: 'unknown', detail: 'keel not found' }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] } } as GateView;
+  const view = { worktreeId: 'w1', git: null, checking: false, checkedAt: null, check: { kind: 'unknown', detail: 'keel not found' }, show: { kind: 'not_read' }, score: null, denies: { kind: 'read', rows: [] }, registryChanges: [] } as GateView;
   assert.equal(keelLessBadge(readView()), KEEL_LESS_BADGE);
   assert.equal(keelLessBadge(readView({ registry: { kind: 'rows', count: 2 } })), null);
   assert.equal(keelLessBadge(readView({ missing: false, status: 'installed' })), null);

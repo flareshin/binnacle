@@ -320,3 +320,47 @@ async function processGoneWithin(pid: number, ms: number): Promise<boolean> {
   }
   return false;
 }
+
+test('a view carries the registry changes of its own repo, and the registry is looked at once per round', async (t) => {
+  const change = { origin: 'acme/web-app', seenAt: '2026-12-07T10:42:00.000Z', kind: 'changed' as const, fields: [{ name: 'gate', previous: 'code', current: 'off' }] };
+  const seen: string[] = [];
+  const asked: string[] = [];
+  const other = { id: 'w2', path: '/repos/web-app-fix', projectRoot: '/repos/web-app' };
+  const { keel, provider } = harness(t, {
+    worktrees: () => [WORKTREE, other],
+    originKey: async (worktreePath) => {
+      asked.push(worktreePath);
+      return 'acme/web-app';
+    },
+    registry: {
+      see: () => seen.push('see'),
+      changesFor: (origin) => (origin === 'acme/web-app' ? [change] : []),
+    },
+  });
+  keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false, repo: null, risk: null }) });
+  await provider.refreshAll('test');
+  assert.deepEqual(provider.snapshot().gates.map((view) => view.registryChanges), [[change], [change]]);
+  assert.deepEqual(seen, ['see']);
+  assert.deepEqual(asked, ['/repos/web-app']);
+});
+
+test('a worktree whose origin cannot be read, or a provider with no registry watch, lists no registry change', async (t) => {
+  const withoutOrigin = harness(t, { originKey: async () => null, registry: { see: () => {}, changesFor: () => [{ origin: 'x/y', seenAt: '', kind: 'removed', fields: [] }] } });
+  withoutOrigin.keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false, repo: null, risk: null }) });
+  await withoutOrigin.provider.refreshAll('test');
+  assert.deepEqual(withoutOrigin.view().registryChanges, []);
+
+  const stray = [{ origin: 'acme/web-app', seenAt: '', kind: 'removed' as const, fields: [] }];
+  for (const half of [{ registry: { see: () => {}, changesFor: () => stray } }, { originKey: async () => 'acme/web-app' }]) {
+    const halfWired = harness(t, half);
+    halfWired.keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false, repo: null, risk: null }) });
+    await halfWired.provider.refreshAll('test');
+    assert.deepEqual(halfWired.view().registryChanges, []);
+  }
+
+  const plain = harness(t);
+  assert.deepEqual(plain.view().registryChanges, []);
+  plain.keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false, repo: null, risk: null }) });
+  await plain.provider.refreshAll('test');
+  assert.deepEqual(plain.view().registryChanges, []);
+});

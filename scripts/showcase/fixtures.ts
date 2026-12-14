@@ -5,6 +5,7 @@ import type { ChatControls, ChatItem } from '../../src/shared/chat.ts';
 import type { SessionDelivery } from '../../src/shared/delivery.ts';
 import type { DiffSummary, FileDiff } from '../../src/shared/diff.ts';
 import type { GateSnapshot, GateView, GitReading } from '../../src/shared/gate.ts';
+import type { RegistryRowChange } from '../../src/shared/registryRows.ts';
 import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionState, SessionView } from '../../src/shared/ipc.ts';
 import { DEFAULT_PREFERENCES } from '../../src/shared/preferences.ts';
 import type { ProgressList } from '../../src/shared/progress.ts';
@@ -48,6 +49,7 @@ export interface SceneFocus {
   stateEvents?: readonly SceneStateEvent[];
   bigFileFirst?: boolean;
   sceneSessions?: readonly SessionView[];
+  registryChanges?: readonly RegistryRowChange[];
 }
 
 const UNSEEN_STATE_EVENTS: readonly SceneStateEvent[] = [
@@ -55,6 +57,15 @@ const UNSEEN_STATE_EVENTS: readonly SceneStateEvent[] = [
   { sessionId: SESSION.cartChat, state: { phase: 'waiting', estimated: false } },
   { sessionId: SESSION.docsChat, state: { phase: 'working' } },
   { sessionId: SESSION.docsChat, state: { phase: 'waiting', estimated: false } },
+];
+
+const DOCS_REGISTRY_CHANGES: readonly RegistryRowChange[] = [
+  { origin: 'owner/docs-site', seenAt: '2026-12-07T10:38:00', kind: 'changed', fields: [{ name: 'gate', previous: 'code', current: 'off' }, { name: 'auto_merge', previous: 'false', current: 'true' }] },
+  { origin: 'owner/docs-site', seenAt: '2026-12-07T10:41:00', kind: 'removed', fields: [{ name: 'gate', previous: 'off', current: null }, { name: 'integration_base', previous: 'main', current: null }, { name: 'auto_merge', previous: 'true', current: null }] },
+];
+
+const WEB_APP_REGISTRY_CHANGES: readonly RegistryRowChange[] = [
+  { origin: 'owner/web-app', seenAt: '2026-12-07T10:40:00', kind: 'changed', fields: [{ name: 'push_approval', previous: 'true', current: 'false' }, { name: 'auto_merge', previous: 'false', current: 'true' }] },
 ];
 
 const SENT_BY_CHAT_SESSIONS: readonly SessionView[] = [
@@ -73,6 +84,8 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   unseen: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, collapsedProjects: [DOCS_ROOT], stateEvents: UNSEEN_STATE_EVENTS },
   bigDiff: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal, bigFileFirst: true },
   sentByChat: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.coordinatingChat, sceneSessions: SENT_BY_CHAT_SESSIONS },
+  registryChanged: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsTerminal, registryChanges: DOCS_REGISTRY_CHANGES },
+  registryChangedGated: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, registryChanges: WEB_APP_REGISTRY_CHANGES },
 };
 
 const AUTH: ChatAuth = {
@@ -231,6 +244,7 @@ function gated(worktreeId: string, view: Partial<GateView>): GateView {
     show: { kind: 'read', repo: 'web-app', chain: null, testsRecorded: true },
     score: null,
     denies: { kind: 'read', rows: [] },
+    registryChanges: [],
     ...view,
   };
 }
@@ -245,6 +259,7 @@ function ungated(worktreeId: string): GateView {
     show: { kind: 'not_read' },
     score: null,
     denies: { kind: 'read', rows: [] },
+    registryChanges: [],
   };
 }
 
@@ -485,3 +500,9 @@ export const PROGRESS: ProgressList = {
   ],
   file: `${HOME}/Library/Application Support/binnacle/progress/3f2a9c41d07be815.md`,
 };
+
+export function sceneGate(focus: SceneFocus): GateSnapshot {
+  const registryChanges = focus.registryChanges;
+  if (registryChanges === undefined) return GATE;
+  return { ...GATE, gates: GATE.gates.map((view) => (view.worktreeId === focus.worktreeId ? { ...view, registryChanges: [...registryChanges] } : view)) };
+}

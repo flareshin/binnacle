@@ -491,3 +491,20 @@ test('the tab list hands a Codex tab to the state file with its thread id, and a
   tabs.closed(CODEX_TAB);
   assert.deepEqual(store.state().openSessions.map((record) => record.sessionId), ['55555555-5555-4555-8555-555555555555']);
 });
+
+test('the registry rows binnacle last saw persist, and a stored value of another shape reads as never seen', (t) => {
+  const dir = tempDir(t);
+  const store = new AppStateStore(dir);
+  store.load();
+  assert.equal(store.state().lastSeenRegistryRows, null);
+  store.rememberRegistryRows({ 'acme/web-app': { gate: 'code', auto_merge: 'false' } });
+  const reloaded = new AppStateStore(dir);
+  reloaded.load();
+  assert.deepEqual(reloaded.state().lastSeenRegistryRows, { 'acme/web-app': { gate: 'code', auto_merge: 'false' } });
+
+  const stored = JSON.parse(readFileSync(path.join(dir, STATE_FILE), 'utf8'));
+  writeFileSync(path.join(dir, STATE_FILE), JSON.stringify({ ...stored, lastSeenRegistryRows: ['acme/web-app'] }));
+  const tampered = new AppStateStore(dir);
+  tampered.load();
+  assert.equal(tampered.state().lastSeenRegistryRows, null);
+});

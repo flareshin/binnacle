@@ -5,7 +5,22 @@ import type { SessionView } from '../../shared/ipc.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { heldWhile } from './Sheets.tsx';
 import { PR_LABEL, PR_OPENING_LABEL, PR_TIP, PUSH_LABEL, PUSH_TIP, PUSHING_LABEL, pushStanding, type PushOutcome, type PushStanding } from '../state/pushText.ts';
-import { CHECKING_TEXT, clockTime, commitTip, GATE_TERM_TIPS, gateRowValue, MERGE_READINESS_TOOLTIP, REGISTRY_NOTE, REGISTRY_NOTE_TIP, UNGATED_MEANING, UNGATED_NOTE } from '../state/gateText.ts';
+import { registryChangeText, type RegistryRowChange } from '../../shared/registryRows.ts';
+import {
+  CHECKING_TEXT,
+  clockTime,
+  commitTip,
+  GATE_TERM_TIPS,
+  gateRowValue,
+  MERGE_READINESS_TOOLTIP,
+  REGISTRY_CHANGED_LABEL,
+  REGISTRY_CHANGED_NOTE,
+  REGISTRY_CHANGED_TITLE,
+  REGISTRY_NOTE,
+  REGISTRY_NOTE_TIP,
+  UNGATED_MEANING,
+  UNGATED_NOTE,
+} from '../state/gateText.ts';
 import { PanelTitle } from './PanelTitle.tsx';
 
 const Checking = createContext(false);
@@ -91,6 +106,7 @@ function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps)
           <Row label="gated" value={check.gated ? 'yes' : 'no'} tip={GATE_TERM_TIPS.gated} />
         </div>
       )}
+      {view.registryChanges.length > 0 && <RegistryChanged changes={view.registryChanges} />}
       {check.kind === 'read' && !check.gated && (
         <div className="gp-note">
           {UNGATED_NOTE}
@@ -106,10 +122,26 @@ function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps)
       {view.git && <GitRows git={view.git} />}
       <Denies denies={view.denies} openSessions={openSessions} onJumpToSession={onJumpToSession} />
       <div className="gp-group gp-footer">
-        <div {...tip(REGISTRY_NOTE_TIP)}>{REGISTRY_NOTE}</div>
+        {view.registryChanges.length === 0 && <div {...tip(REGISTRY_NOTE_TIP)}>{REGISTRY_NOTE}</div>}
         <div>{view.checking || view.checkedAt === null ? CHECKING_TEXT : `checked ${clockTime(view.checkedAt)}`}</div>
       </div>
     </>
+  );
+}
+
+function RegistryChanged({ changes }: { changes: RegistryRowChange[] }) {
+  return (
+    <div className="gp-group gp-registry-changed" role="group" aria-label={REGISTRY_CHANGED_LABEL}>
+      <div className="gp-section-title">{REGISTRY_CHANGED_TITLE}</div>
+      <div className="gp-detail">{REGISTRY_CHANGED_NOTE}</div>
+      <ul className="gp-list">
+        {changes.map((change, index) => (
+          <li key={`${change.seenAt}-${index}`}>
+            {clockTime(change.seenAt)} {registryChangeText(change)}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

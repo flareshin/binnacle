@@ -40,7 +40,8 @@ import { AppController, PROJECTS_REREAD_MIN_INTERVAL_MS, type Runtime } from './
 import { detectGate, execKeel } from './gateCheck.ts';
 import { GateProvider } from './gateProvider.ts';
 import { focusedSelectionId } from './selection.ts';
-import { gatedReposFile, readGatedRegistry } from './gatedRegistry.ts';
+import { gatedReposFile, readGatedRegistry, readOriginKey } from './gatedRegistry.ts';
+import { readRegistryRows, RegistryWatch } from './registryWatch.ts';
 import { detectKeel, execSetupCommand, INSTALL_SCRIPT_NAME, keelCheckoutDir, KeelSetup, UPDATE_SCRIPT_NAME } from './keelSetup.ts';
 import { checkKeelUpdate, KEEL_UPDATE_RECHECK_MS } from './keelUpdate.ts';
 import { KEEL_README_COMMANDS } from '../shared/keelSetup.ts';
@@ -307,6 +308,7 @@ async function startServices(
     refreshDockBadge();
     showShownWorktree();
   };
+  const registryFile = gatedReposFile(runtime.spawnEnv.KEEL_OVERLAY_DIR ?? path.join(runtime.host.home, KEEL_OVERLAY_DIR_DEFAULT));
   const keelSetup = new KeelSetup({
     isPackaged: app.isPackaged,
     now: () => new Date(),
@@ -322,7 +324,7 @@ async function startServices(
       }),
     projectDisablesKeel: (cwd) => keelPluginDisabledIn(projectSettingsFiles(cwd)),
     hooksDisabled: (cwd) => hooksDisabledIn([path.join(claudeUserConfigDir(runtime.host.home, runtime.spawnEnv), 'settings.json'), ...projectSettingsFiles(cwd)]),
-    readRegistry: () => readGatedRegistry(gatedReposFile(runtime.spawnEnv.KEEL_OVERLAY_DIR ?? path.join(runtime.host.home, KEEL_OVERLAY_DIR_DEFAULT))),
+    readRegistry: () => readGatedRegistry(registryFile),
     installScript: () => bundledScript(INSTALL_SCRIPT_NAME),
     updateScript: () => bundledScript(UPDATE_SCRIPT_NAME),
     readUpdate: () => checkKeelUpdate(git, keelCheckoutDir(runtime.host.home)),
@@ -369,6 +371,14 @@ async function startServices(
   gate = new GateProvider({
     runKeel: execKeel,
     readGit: (worktreePath) => readGitStatus(git, worktreePath),
+    registry: new RegistryWatch({
+      read: () => readRegistryRows(registryFile),
+      lastSeen: appState.state().lastSeenRegistryRows,
+      remember: (rows) => appState.rememberRegistryRows(rows),
+      now: () => new Date(),
+      log,
+    }),
+    originKey: (projectRoot) => readOriginKey(git, projectRoot),
     keelPath: binaryPath(runtime.binaries, 'keel'),
     env: runtime.spawnEnv,
     logsDir: keelLogsDir(runtime.spawnEnv),

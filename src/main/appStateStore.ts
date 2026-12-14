@@ -7,6 +7,7 @@ import { DEFAULT_PANE_WIDTHS, isStoredPaneWidth, PANE_SIDES, type PaneSide, type
 import { isMacText, PROCESS_ONLY_CONFIRMATION_KEY, type ConfirmationKey, type ConfirmationKind } from './confirmationKey.ts';
 import { isSessionId } from './ipcArgs.ts';
 import { DEFAULT_PREFERENCES, preferencesFromStored, type Preferences } from '../shared/preferences.ts';
+import { storedRegistryRows, type RegistryRows } from '../shared/registryRows.ts';
 import { readJsonFile, writeJsonFileAtomic } from './jsonFile.ts';
 import type { Logger } from './log.ts';
 import type { OpenTabs } from './sessionManager.ts';
@@ -74,6 +75,7 @@ export interface AppState {
   selection: StoredSelection | null;
   collapsedProjects: string[];
   archivedWorktrees: string[];
+  lastSeenRegistryRows: RegistryRows | null;
 }
 
 type ConfirmedField = 'confirmedDataDirs' | 'confirmedPluginDirs' | 'chosenClaudePath' | 'confirmedCredentialHelpers';
@@ -113,6 +115,7 @@ const EMPTY_STATE: UnconfirmedState = {
   selection: null,
   collapsedProjects: [],
   archivedWorktrees: [],
+  lastSeenRegistryRows: null,
 };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -303,6 +306,11 @@ export class AppStateStore {
     this.#save();
   }
 
+  rememberRegistryRows(rows: RegistryRows): void {
+    this.#state.lastSeenRegistryRows = structuredClone(rows);
+    this.#save();
+  }
+
   flush(): void {
     if (this.#pendingSave === null) return;
     this.#saveReportingFailure();
@@ -432,6 +440,7 @@ function parseUnconfirmedState(raw: Record<string, unknown>): UnconfirmedState {
     selection: isStoredSelection(raw.selection) ? { worktreePath: raw.selection.worktreePath, sessionId: raw.selection.sessionId } : null,
     collapsedProjects: parseAbsolutePaths(raw.collapsedProjects, MAX_COLLAPSED_PROJECTS),
     archivedWorktrees: parseAbsolutePaths(raw.archivedWorktrees, MAX_ARCHIVED_WORKTREES),
+    lastSeenRegistryRows: storedRegistryRows(raw.lastSeenRegistryRows),
   };
 }
 

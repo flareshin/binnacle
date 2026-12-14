@@ -208,6 +208,7 @@ function view(worktreeId: string, readChain: ChainReading | null): GateView {
     show: { kind: 'read', repo: 'web-app', chain: readChain, testsRecorded: true },
     score: null,
     denies: { kind: 'read', rows: [] },
+    registryChanges: [],
   };
 }
 

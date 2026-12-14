@@ -15,6 +15,7 @@ function gate(overrides: { ok?: boolean; chain?: ChainReading | null; testsRecor
     git: null,
     score: null,
     denies: { kind: 'read', rows: [] },
+    registryChanges: [],
   };
 }
 

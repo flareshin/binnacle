@@ -18,6 +18,7 @@ function gatedView(checking: boolean): GateView {
     show: { kind: 'read', repo: 'owner/web-app', chain: { id: 'rv-20261207T101712Z-f58ac8', repo: 'owner/web-app', verdict: 'PASS', headEvidenceId: 'review-1', approved: true }, testsRecorded: true },
     score: null,
     denies: { kind: 'read', rows: [] },
+    registryChanges: [],
   };
 }
 
@@ -42,7 +43,8 @@ test('while keel is being read the rendered gate panel shows checking… in plac
 test('an ungated repo says what ungated means, and the risk and gated rows carry their glossary meaning', () => {
   const ungated = render({ ...gatedView(false), check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, show: { kind: 'not_read' } } as GateView);
   assert.match(ungated, /ungated: this repo is not in keel&#x27;s registry<div class="gp-detail">keel does not check its pushes and merges, so no review or approval shows here\. Where keel&#x27;s hooks are on, they still run in sessions started here, and what they stop is listed under Recent denies\.<\/div>/);
-  assert.match(ungated, /<div data-tip="An agent can edit a repo&#x27;s row in keel&#x27;s registry\. binnacle is meant to warn when that row changes; that warning is not built yet\.">changes to keel&#x27;s registry are not shown yet<\/div>/);
+  assert.match(ungated, /<div data-tip="An agent can edit a repo&#x27;s row in keel&#x27;s registry\. binnacle compares the row with the one it saw in its last run and again at every check, and lists a change here until you quit binnacle\.">no change to this repo&#x27;s registry row seen<\/div>/);
+  assert.doesNotMatch(ungated, /REGISTRY ROW CHANGED/);
   assert.doesNotMatch(ungated, /registry not tracked yet/);
   assert.match(ungated, /data-tip="The registry&#x27;s label for how strict keel&#x27;s gate is for this repo"[^>]*><span class="gp-label">risk</);
   assert.match(ungated, /data-tip="A gated repo is listed in keel&#x27;s registry: keel checks its pushes and merges"[^>]*><span class="gp-label">gated</);
@@ -164,4 +166,22 @@ test('App runs one push or pull request at a time for the selected worktree and 
       "          push={{ busy: publishing?.worktreeId === selectedWorktreeId ? publishing.kind : null, outcome: pushed?.worktreeId === selectedWorktreeId ? pushed.outcome : null, onPush: () => void publishSelectedWorktree('branch'), onOpenPullRequest: () => void publishSelectedWorktree('pull-request') }}\n",
     ),
   );
+});
+
+test('a changed registry row is listed with its earlier and current values, for an ungated repo too, in place of the no-change line', () => {
+  const registryChanges = [
+    { origin: 'owner/web-app', seenAt: '2026-12-07T10:42:00', kind: 'changed' as const, fields: [{ name: 'gate', previous: 'code', current: 'off' }] },
+    { origin: 'owner/web-app', seenAt: '2026-12-07T10:44:00', kind: 'removed' as const, fields: [{ name: 'gate', previous: 'off', current: null }] },
+  ];
+  const ungated = render({ ...gatedView(false), check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] }, show: { kind: 'not_read' }, registryChanges });
+  assert.match(
+    ungated,
+    /<div class="gp-group gp-registry-changed" role="group" aria-label="Registry row changed"><div class="gp-section-title">! REGISTRY ROW CHANGED<\/div><div class="gp-detail">This repo&#x27;s row in keel&#x27;s registry is not the one binnacle saw before\. An agent can edit that row\. Listed until you quit binnacle\.<\/div><ul class="gp-list"><li>10:42 gate code → off<\/li><li>10:44 row removed \(was gate off\)<\/li><\/ul><\/div>/,
+  );
+  assert.doesNotMatch(ungated, /no change to this repo&#x27;s registry row seen/);
+  assert.ok(ungated.indexOf('REGISTRY ROW CHANGED') < ungated.indexOf('ungated: this repo is not in keel'), 'the warning comes before the ungated note');
+
+  const unknown = render({ ...gatedView(false), check: { kind: 'unknown', detail: 'keel not found' }, show: { kind: 'not_read' }, registryChanges });
+  assert.match(unknown, /! REGISTRY ROW CHANGED/);
+  assert.match(render({ ...gatedView(false), registryChanges }), /! REGISTRY ROW CHANGED/);
 });

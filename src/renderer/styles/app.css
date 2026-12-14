@@ -3097,6 +3097,14 @@ dialog.sheet .ignored-files .inline-error {
   font-style: normal;
 }
 
+.gp-registry-changed .gp-section-title {
+  color: var(--amber);
+}
+
+.gp-registry-changed .gp-list {
+  overflow-wrap: anywhere;
+}
+
 .gp-footer {
   gap: 2px;
   font-size: 11px;

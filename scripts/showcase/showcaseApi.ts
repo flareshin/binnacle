@@ -3,7 +3,7 @@ import type { ChatItem } from '../../src/shared/chat.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
 import { isMenuCommand } from '../../src/shared/menu.ts';
 import { artifactContent, artifactList, artifactPicture } from './artifactFixtures.ts';
-import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, GATE, METRICS, PROGRESS, sceneDiffSummary, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
+import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, METRICS, PROGRESS, sceneDiffSummary, sceneGate, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 export const SHOWCASE_MENU_EVENT = 'showcase-menu';
 export const SHOWCASE_CHAT_ITEM_EVENT = 'showcase-chat-item';
@@ -15,7 +15,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
   return {
     snapshot: async () => ({ ...SNAPSHOT, sessions: [...SNAPSHOT.sessions, ...(focus.sceneSessions ?? [])], collapsedProjects: [...(focus.collapsedProjects ?? SNAPSHOT.collapsedProjects)] }),
     metrics: async () => METRICS,
-    gateSnapshot: async () => GATE,
+    gateSnapshot: async () => sceneGate(focus),
     chatItems: async (sessionId) => CHAT_ITEMS[sessionId] ?? [],
     diffSummary: async () => sceneDiffSummary(focus),
     worktreeFiles: async () => ({ kind: 'read', files: DIFF_SUMMARY.kind === 'read' ? DIFF_SUMMARY.files.map((file) => file.path) : [], truncated: false }),

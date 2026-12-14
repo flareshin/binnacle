@@ -4,9 +4,9 @@ import type { KeelLessReason } from '../shared/ipc.ts';
 import type { GitRunner } from './git.ts';
 
 export const GATED_REPOS_FILE = 'gated-repos.tsv';
-const ORIGIN_HEADER = 'origin';
-const LINE_BREAK = /\r\n|\r|\n/;
-const BLANK_LINE = /^[^\S﻿]*$/;
+export const ORIGIN_HEADER = 'origin';
+export const LINE_BREAK = /\r\n|\r|\n/;
+export const BLANK_LINE = /^[^\S﻿]*$/;
 const KEEL_EDGE_SPACE = /^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$/g;
 export const ORIGIN_UNREADABLE = 'the origin remote could not be read';
 

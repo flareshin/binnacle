@@ -43,9 +43,9 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 │                     │  Run the review.                                 │ 10:42 F-force-push    │
 │                     │                                                  │   → Chat 1            │
 │                     │ [ Message…                       ] [Send] [Stop] │                       │
-│                     ├──────────────────────────────────────────────────┤ changes to keel's     │
-│ NEEDS YOUR APPROVAL │ DIFF vs origin/main · 3 files +48 −12          ▾ │ registry are not      │
-│ in Terminal.app (2) │ src/gate/panel.ts                                │ shown yet             │
+│                     ├──────────────────────────────────────────────────┤ no change to this     │
+│ NEEDS YOUR APPROVAL │ DIFF vs origin/main · 3 files +48 −12          ▾ │ repo's registry row   │
+│ in Terminal.app (2) │ src/gate/panel.ts                                │ seen                  │
 │ web-app r-11c0a9f2  │ - const limit = 64;                              │ checked  10:43        │
 │ api     r-52d9e417  │ + const limit = LIMIT_BYTES;                     │                       │
 └─────────────────────┴──────────────────────────────────────────────────┴───────────────────────┘
@@ -136,7 +136,7 @@ Rows are grouped by trust level (rule 4) and use words, never `✓` or green.
 - **Why not ready:** the reasons from `keel evidence check`.
 - **Git** `unverified`: for the selected worktree, gated or not, read when it is focused, when a session there ends a turn, and on each 30-second refresh while the window is in front (for the selected worktree only, so changes made in a Shell tab show up): branch, upstream with ahead and behind (`origin/main · 2 ahead`, `none`, `gone`), changes (`1 staged · 3 unstaged · 1 untracked` or `clean`) and the last five commits as short hash and subject. Muted italic like other unverified values, no buttons, no colour.
 - **Recent denies:** each with its time, rule id and the session tab it came from. Clicking one jumps to that tab. If the tab is closed, the row says "(session closed)" and does nothing.
-- **Registry:** `changes to keel's registry are not shown yet`, with a tooltip saying an agent can edit a repo's registry row and that the warning for a changed row is not built yet.
+- **Registry:** the last line reads `no change to this repo's registry row seen`, with a tooltip saying an agent can edit a repo's registry row, that binnacle compares the row with the one it saw in its last run and again at every check, and that a change is listed until binnacle is quit. When the row changed, that line is replaced by a group under the risk and gated rows, titled `! REGISTRY ROW CHANGED` in amber, with one line per change: the time binnacle saw it and each value as `name earlier → current`, or `row removed (was …)`, or `row added (…)`. The group shows for a gated repo, an ungated repo and a check that could not be read alike, because removing the row or setting its gate off is how a repo becomes ungated.
 - **Last read:** when keel was last read ("checked 10:43"). While reading, rows show "checking…".
 
 ### 5a. Delivery tab (right): the selected worktree
@@ -195,7 +195,7 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **Dev build.** No session runs on a gated repo: new ones are refused and none is shown as running, with a note that only the packaged build may host them.
 - **keel data directory changed** since the last launch: a warning in the title bar.
 - **Restart limit reached.** A failing session hit its restart cap or backoff; show the count and the last error, and leave it stopped.
-- **Registry changed.** The repo's registry row differs from what binnacle saw before (an agent can edit it); a warning in the gate panel, with the old and new values.
+- **Registry changed.** The repo's registry row differs from what binnacle saw in its last run, or changed during this run (an agent can edit it); a warning in the gate panel, with the old and new values, listed until binnacle is quit. A row changed back is listed as a second change. The sidebar carries no mark for it yet.
 - **Gate unknown.** `check` failed or exited with a code other than 0 or 1. Show "unknown", never green.
 - **Empty states:** no projects, no worktrees, no sessions, no worktree selected, an empty approval queue, a diff with no changes.
 

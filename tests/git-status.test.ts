@@ -234,6 +234,7 @@ test('the gate panel draws a GIT group with branch, upstream, changes and commit
     show: { kind: 'not_read' },
     score: null,
     denies: { kind: 'read', rows: [] },
+    registryChanges: [],
   });
   const render = (git: GitReading | null) => renderToStaticMarkup(createElement(GatePanel as never, { worktreeName: 'main', view: view(git), openSessions: [], onJumpToSession: () => {} }));
 

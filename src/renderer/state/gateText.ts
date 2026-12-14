@@ -14,8 +14,11 @@ export const GATE_TERM_TIPS = {
 
 export const UNGATED_NOTE = "ungated: this repo is not in keel's registry";
 export const UNGATED_MEANING = "keel does not check its pushes and merges, so no review or approval shows here. Where keel's hooks are on, they still run in sessions started here, and what they stop is listed under Recent denies.";
-export const REGISTRY_NOTE = "changes to keel's registry are not shown yet";
-export const REGISTRY_NOTE_TIP = "An agent can edit a repo's row in keel's registry. binnacle is meant to warn when that row changes; that warning is not built yet.";
+export const REGISTRY_NOTE = "no change to this repo's registry row seen";
+export const REGISTRY_NOTE_TIP = "An agent can edit a repo's row in keel's registry. binnacle compares the row with the one it saw in its last run and again at every check, and lists a change here until you quit binnacle.";
+export const REGISTRY_CHANGED_TITLE = '! REGISTRY ROW CHANGED';
+export const REGISTRY_CHANGED_LABEL = 'Registry row changed';
+export const REGISTRY_CHANGED_NOTE = "This repo's row in keel's registry is not the one binnacle saw before. An agent can edit that row. Listed until you quit binnacle.";
 export const OWN_FOLDER_LABEL = 'project folder';
 export const OWN_FOLDER_TIP = 'The folder you added as the project. Its other rows are worktrees made from it; this one cannot be removed here.';
 

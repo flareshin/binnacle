@@ -119,3 +119,15 @@ test('the showcase hands a chat item dispatched on the window to the chat listen
   page.dispatchEvent(new CustomEvent('showcase-chat-item', { detail: { sessionId: 'chat-cards', item } }));
   assert.equal(seen.length, 1);
 });
+
+test('each registry-change scene lists registry changes on its own worktree only, and other scenes list none', async () => {
+  for (const [name, kinds, gated] of [['registryChanged', ['changed', 'removed'], false], ['registryChangedGated', ['changed'], true]] as const) {
+    const scene = sceneOrThrow(name);
+    const gates = (await showcaseApi(scene).gateSnapshot()).gates;
+    const listed = gates.filter((view) => view.registryChanges.length > 0);
+    assert.deepEqual(listed.map((view) => view.worktreeId), [scene.worktreeId]);
+    assert.deepEqual(listed[0]!.registryChanges.map((change) => change.kind), kinds);
+    assert.equal(listed[0]!.check?.kind === 'read' && listed[0]!.check.gated, gated);
+  }
+  assert.ok((await api.gateSnapshot()).gates.every((view) => view.registryChanges.length === 0));
+});
