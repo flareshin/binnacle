@@ -19,7 +19,7 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['New Agent Terminal', '⌘T'],
     ['New Chat', '⇧⌘T'],
     ['New Shell', '⌥⌘T'],
-    ['New Codex Chat', ''],
+    ['New Codex Chat', '⌥⇧⌘T'],
     ['Find…', '⌘F'],
     ['Toggle Diff', '⇧⌘D'],
     ['Toggle Side Panel', '⇧⌘G'],

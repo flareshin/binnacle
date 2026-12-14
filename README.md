@@ -229,6 +229,7 @@ From the app menu (`src/shared/menu.ts`, and `src/main/appMenu.ts` for tab selec
 | `⌘T` | New Agent Terminal |
 | `⇧⌘T` | New Chat |
 | `⌥⌘T` | New Shell |
+| `⌥⇧⌘T` | New Codex Chat |
 | `⌘L` | Focus Input |
 | `⌘1` … `⌘9` | Select Tab 1 to 9 |
 | `⌃⇥` or `⇧⌘]` | Show Next Tab |

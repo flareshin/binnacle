@@ -29,7 +29,7 @@ test('a worktree with no session offers New Agent Terminal, New Chat, New Shell 
     ['New Agent Terminal', '⌘T', 'Meta+T'],
     ['New Chat', '⇧⌘T', 'Meta+Shift+T'],
     ['New Shell', '⌥⌘T', 'Meta+Alt+T'],
-    ['New Codex Chat', '', undefined],
+    ['New Codex Chat', '⌥⇧⌘T', 'Meta+Alt+Shift+T'],
   ]);
   assert.doesNotMatch(html, /disabled/);
 });
@@ -73,8 +73,8 @@ test('the new-session menu and its button share one name, and every item is disa
   assert.match(menu(true), /<div[^>]*role="menu"[^>]*aria-label="New session"/);
   assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*data-tip="New session"[^>]*aria-label="New session"/);
   assert.deepEqual([...menu(true).matchAll(/role="menuitem" aria-label="([^"]*)"/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell', 'New Codex Chat']);
-  assert.deepEqual([...menu(true).matchAll(/aria-keyshortcuts="([^"]*)" tabindex="-1"/g)].map((match) => match[1]), ['Meta+T', 'Meta+Shift+T', 'Meta+Alt+T']);
-  assert.deepEqual([...menu(true).matchAll(/<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd>/g)].map((match) => match[1]), ['⌘T', '⇧⌘T', '⌥⌘T', '']);
+  assert.deepEqual([...menu(true).matchAll(/aria-keyshortcuts="([^"]*)" tabindex="-1"/g)].map((match) => match[1]), ['Meta+T', 'Meta+Shift+T', 'Meta+Alt+T', 'Meta+Alt+Shift+T']);
+  assert.deepEqual([...menu(true).matchAll(/<kbd class="shortcut-hint" aria-hidden="true">([^<]*)<\/kbd>/g)].map((match) => match[1]), ['⌘T', '⇧⌘T', '⌥⌘T', '⌥⇧⌘T']);
   assert.match(menu(true), /<button[^>]*class="new-tab-btn"[^>]*aria-haspopup="menu"/);
   assert.match(menu(false), /class="new-tab-btn" disabled="" data-tip="session cap reached" aria-description="session cap reached"/);
   assert.equal([...menu(false).matchAll(/role="menuitem"[^>]*disabled=""/g)].length, 4);
