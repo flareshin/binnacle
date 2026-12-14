@@ -33,7 +33,7 @@ test('the working time ticks each second from a timer the row owns, so the messa
 });
 
 test('a full session cap keeps restored chats readable but disables Resume chat with the new-session reason', () => {
-  const ended = { phase: 'ended', exitCode: 0 };
+  const ended: SessionState = { phase: 'ended', exitCode: 0 };
   const full = render(ended, { resumable: true, resumeRefusal: '8/8 running' });
   assert.match(full, /Chat ended · read-only/);
   assert.match(full, /<button [^>]*disabled=""[^>]*data-tip="8\/8 running" aria-description="8\/8 running">Resume chat<\/button>/);
