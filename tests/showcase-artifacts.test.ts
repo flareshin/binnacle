@@ -94,6 +94,19 @@ test('another worktree lists nothing, and an id that is not listed is refused as
   assert.deepEqual(await api.artifactsRead(workspace.worktreeId, `f${'0'.repeat(24)}`), { kind: 'refused', reason: 'This file is not in the current list; refresh the list.' });
 });
 
+test('the showcase has a New worktree sheet for each state of the .worktreeinclude note: three files, more files than it lists, and a refusal', async () => {
+  const included = async (scene: string) => {
+    const bases = await showcaseApi(SCENES[scene]!).listBases('p1');
+    assert.ok(bases.ok);
+    return bases.included;
+  };
+  assert.deepEqual(await included('workspace'), { kind: 'copy', count: 3, paths: ['.env', '.env.local', 'config/local.json'] });
+  const many = await included('includeMany');
+  assert.ok(many?.kind === 'copy');
+  assert.deepEqual([many.count, many.paths.length], [11, 8]);
+  assert.deepEqual(await included('includeRefused'), { kind: 'refused', reason: '.worktreeinclude names more than 500 git-ignored files. None is copied.' });
+});
+
 test('the showcase offers only base branches the New worktree sheet would list', () => {
   assert.ok(BASES.ok);
   const { source, bases, notListed } = BASES;

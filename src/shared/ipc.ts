@@ -2,6 +2,7 @@ import type { ArtifactContent, ArtifactList, ArtifactPicture } from './artifacts
 import type { ProgressAddResult, ProgressList } from './progress.ts';
 import type { ChatAuth } from './auth.ts';
 import type { WorktreeFiles } from './worktreeFiles.ts';
+import type { IncludePlan } from './worktreeInclude.ts';
 import type { ChatControls, ChatImage, ChatItem, ChatUsage, EffortLevel, PermissionChoice, QueuedChoice } from './chat.ts';
 import type { SessionDelivery } from './delivery.ts';
 import type { DiffSummary, FileChange, FileDiff, ShowInFinderResult } from './diff.ts';
@@ -307,7 +308,7 @@ export type CreateSessionResult = { ok: true; session: SessionView } | { ok: fal
 
 export type BaseBranches = { ok: true; source: BaseSource; bases: string[]; notListed: number } | { ok: false; error: string };
 
-export type BaseBranchList = (Extract<BaseBranches, { ok: true }> & { preferred: string | null; fetchFailed: string | null }) | Extract<BaseBranches, { ok: false }>;
+export type BaseBranchList = (Extract<BaseBranches, { ok: true }> & { preferred: string | null; fetchFailed: string | null; included: IncludePlan | null }) | Extract<BaseBranches, { ok: false }>;
 
 export type CreateWorktreeResult = { ok: true; path: string } | { ok: false; error: string };
 

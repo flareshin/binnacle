@@ -4,6 +4,7 @@ import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi,
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
+import { includePlanText, unlistedIncludedText, type IncludePlan } from '../../shared/worktreeInclude.ts';
 import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, addedIgnoredPaths, changedFilesMessage, ignoredAcceptLabel, ignoredFilesText, ignoredListChanged, ignoredToConfirm, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
@@ -210,6 +211,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
             <span>Folder</span>
             <code className="folder-preview">{worktreeFolderPreview(project.root, branchName)}</code>
           </div>
+          <IncludedFilesNote plan={bases.included} />
           <FirstMessageField value={firstMessage} refusal={chatRefusal} onChange={editFirstMessage} />
           {error && (
             <p className="inline-error" role="alert">
@@ -372,6 +374,23 @@ export function RemovalActions({ plan, error, busy, ignoredAccepted, remove, onD
           {worktreeActionLabel('remove', busy)}
         </button>
       )}
+    </div>
+  );
+}
+
+export function IncludedFilesNote({ plan }: { plan: IncludePlan | null }) {
+  if (plan === null) return null;
+  if (plan.kind === 'refused') return <p className="sheet-text included-files">{plan.reason}</p>;
+  const unlisted = unlistedIncludedText(plan.count, plan.paths.length);
+  return (
+    <div className="sheet-text included-files">
+      <p>{includePlanText(plan.count)}</p>
+      <ul className="mono changed-paths" aria-label="Files copied into the new worktree">
+        {plan.paths.map((includedPath) => (
+          <li key={includedPath}>{removalNameShown(includedPath)}</li>
+        ))}
+        {unlisted !== null && <li className="changed-paths-more">{unlisted}</li>}
+      </ul>
     </div>
   );
 }

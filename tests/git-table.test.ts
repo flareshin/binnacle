@@ -47,6 +47,7 @@ test('the command table is pinned', () => {
     trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
     untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
     ignoredFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
+    includedFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-from=.worktreeinclude'],
     originPushUrl: ['remote', 'get-url', '--push', '--all', 'origin'],
     pushCommit: ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<branch>'],
     originBranchTip: ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/<branch>^{commit}'],
@@ -117,6 +118,7 @@ test('fetch runs with no credential helper, and a file diff reads its path liter
     trackedFiles: ['--no-optional-locks'],
     untrackedFiles: ['--no-optional-locks'],
     ignoredFiles: ['--no-optional-locks'],
+    includedFiles: ['--no-optional-locks'],
     pushCommit: ['-c', 'remote.origin.receivepack=git-receive-pack', '-c', 'push.followTags=false', '-c', 'push.pushOption='],
   });
   assert.deepEqual(gitArgv('fetchAll'), ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', 'fetch', '--all', '--quiet', '--no-recurse-submodules']);

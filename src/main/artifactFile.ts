@@ -221,7 +221,7 @@ function jpegSize(bytes: Buffer): ImageSize | null {
   return null;
 }
 
-async function readAtMost(handle: FileHandle, limit: number): Promise<Buffer> {
+export async function readAtMost(handle: FileHandle, limit: number): Promise<Buffer> {
   const buffer = Buffer.alloc(limit);
   let filled = 0;
   while (filled < limit) {

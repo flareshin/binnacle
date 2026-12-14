@@ -61,7 +61,7 @@ export function outermostEntries(entries: readonly string[]): string[] {
   return entries.filter((entry) => !enclosingFolders(entry).some((folder) => listed.has(folder)));
 }
 
-function enclosingFolders(entry: string): string[] {
+export function enclosingFolders(entry: string): string[] {
   const parents = entry.replace(/\/$/, '').split('/').slice(0, -1);
   return parents.map((_, depth) => `${parents.slice(0, depth + 1).join('/')}/`);
 }
@@ -88,7 +88,7 @@ function listedPaths(listed: GitResult): { paths: string[]; cut: boolean } | nul
   return { paths: namedRecords(listed.stdoutSoFar.slice(0, wholeRecordsEnd)), cut: true };
 }
 
-function namedRecords(output: string): string[] {
+export function namedRecords(output: string): string[] {
   return output.split('\0').filter((record) => record !== '');
 }
 

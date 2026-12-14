@@ -58,6 +58,7 @@ export const GIT_COMMAND_TABLE = {
   trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
   untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
   ignoredFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
+  includedFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-from=.worktreeinclude'],
   originPushUrl: ['remote', 'get-url', '--push', '--all', 'origin'],
   pushCommit: ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<branch>'],
   originBranchTip: ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/<branch>^{commit}'],
@@ -81,6 +82,7 @@ export const GIT_COMMAND_CONFIG = {
   trackedFiles: ['--no-optional-locks'],
   untrackedFiles: ['--no-optional-locks'],
   ignoredFiles: ['--no-optional-locks'],
+  includedFiles: ['--no-optional-locks'],
   pushCommit: ['-c', 'remote.origin.receivepack=git-receive-pack', '-c', 'push.followTags=false', '-c', 'push.pushOption='],
 } as const satisfies Partial<Record<GitCommandName, readonly string[]>>;
 

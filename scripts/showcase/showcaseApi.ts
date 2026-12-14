@@ -3,7 +3,7 @@ import type { ChatItem } from '../../src/shared/chat.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
 import { isMenuCommand } from '../../src/shared/menu.ts';
 import { artifactContent, artifactList, artifactPicture } from './artifactFixtures.ts';
-import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, METRICS, PROGRESS, sceneDiffSummary, sceneGate, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
+import { CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, METRICS, PROGRESS, sceneBases, sceneDiffSummary, sceneGate, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 export const SHOWCASE_MENU_EVENT = 'showcase-menu';
 export const SHOWCASE_CHAT_ITEM_EVENT = 'showcase-chat-item';
@@ -26,7 +26,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     artifactsRender: async (worktreeId, artifactId, width) => artifactPicture(worktreeId, artifactId, width),
     progressList: async () => PROGRESS,
     progressAdd: async () => REFUSED,
-    listBases: async () => BASES,
+    listBases: async () => sceneBases(focus),
     worktreeTitles: async () => ({}),
     removalPlan: async () => ({ ok: true, folderGone: false, changedFiles: 0, changedPaths: [], runningSessions: [], ignored: null }),
     onNoticeFocus: (listener) => {

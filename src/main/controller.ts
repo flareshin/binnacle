@@ -59,6 +59,7 @@ import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
 import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
+import { copyIncludedFiles, includePlan, readIncludedFiles } from './worktreeInclude.ts';
 import { createWorktree, fetchBaseBranches, lockRefusal, readWorktreeFolder, removalRefusal, removeWorktree, UNREADABLE_STATUS_ERROR, type PathExists } from './worktreeOps.ts';
 
 const CHAT_NOMINAL_COLS = 120;
@@ -271,9 +272,10 @@ export class AppController {
   async listBases(projectId: string): Promise<BaseBranchList> {
     const project = this.#deps.projects.project(projectId);
     if (!project) return { ok: false, error: 'Unknown project' };
-    const result = await fetchBaseBranches(this.#deps.git, project.root);
-    this.#deps.log('worktree.bases', { root: project.root, ...result });
-    return result;
+    const fetched = await fetchBaseBranches(this.#deps.git, project.root);
+    const bases: BaseBranchList = fetched.ok ? { ...fetched, included: includePlan(await readIncludedFiles(this.#deps.git, project.root)) } : fetched;
+    this.#deps.log('worktree.bases', { root: project.root, ...bases });
+    return bases;
   }
 
   async createWorktree(projectId: string, base: string, branch: string): Promise<CreateWorktreeResult> {
@@ -285,9 +287,21 @@ export class AppController {
     if (!result.ok) return result;
     this.#deps.appState.recordWorktreeBase(result.path, result.baseRef);
     this.#deps.appState.setWorktreeArchived(result.path, false);
+    await this.#copyIncludedFiles(project.root, result.path);
     await this.#refreshProject(projectId);
     this.#deps.notifyChanged();
     return { ok: true, path: result.path };
+  }
+
+  async #copyIncludedFiles(root: string, folder: string): Promise<void> {
+    const included = await readIncludedFiles(this.#deps.git, root);
+    if (included.kind === 'none') return;
+    if (included.kind === 'refused') {
+      this.#deps.log('worktree.include', { root, path: folder, copied: 0, skipped: [], refused: included.reason });
+      return;
+    }
+    const copy = await copyIncludedFiles(root, folder, included.paths);
+    this.#deps.log('worktree.include', { root, path: folder, copied: copy.copied.length, skipped: copy.skipped, refused: null });
   }
 
   async removalPlan(worktreeId: string): Promise<WorktreeRemovalPlan> {

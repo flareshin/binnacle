@@ -1,4 +1,4 @@
-import type { BaseBranchList, BaseBranches, RemoveWorktreeResult } from '../shared/ipc.ts';
+import type { BaseBranches, RemoveWorktreeResult } from '../shared/ipc.ts';
 import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts';
 import { BASE_SOURCE_PREFIXES, isBaseRefName, isBranchName, type BaseSource } from '../shared/refName.ts';
 import { isFolderGone, isWorktreeFolder, type FolderPresence, type GitResult, type GitRunner } from './git.ts';
@@ -13,6 +13,7 @@ export type PathExists = (file: string) => boolean;
 
 type ListedBases = Extract<BaseBranches, { ok: true }>;
 type ReadBases = Omit<ListedBases, 'notListed'> | Extract<BaseBranches, { ok: false }>;
+export type FetchedBases = (ListedBases & { preferred: string | null; fetchFailed: string | null }) | Extract<BaseBranches, { ok: false }>;
 
 export const ORIGIN_PREFIX = 'origin/';
 
@@ -23,7 +24,7 @@ export async function originDefaultRef(git: GitRunner, root: string): Promise<st
   return named;
 }
 
-export async function fetchBaseBranches(git: GitRunner, root: string): Promise<BaseBranchList> {
+export async function fetchBaseBranches(git: GitRunner, root: string): Promise<FetchedBases> {
   const fetched = await git('fetchAll', root);
   const listed = await listBaseBranches(git, root);
   if (!listed.ok) return listed;

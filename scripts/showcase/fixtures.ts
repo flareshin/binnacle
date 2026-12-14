@@ -9,6 +9,7 @@ import type { RegistryRowChange } from '../../src/shared/registryRows.ts';
 import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionState, SessionView } from '../../src/shared/ipc.ts';
 import { DEFAULT_PREFERENCES } from '../../src/shared/preferences.ts';
 import type { ProgressList } from '../../src/shared/progress.ts';
+import { INCLUDED_PATHS_SHOWN, TOO_MANY_INCLUDED, type IncludePlan } from '../../src/shared/worktreeInclude.ts';
 
 const HOME = '/Users/dev';
 const WEB_APP_ROOT = `${HOME}/code/web-app`;
@@ -50,6 +51,7 @@ export interface SceneFocus {
   bigFileFirst?: boolean;
   sceneSessions?: readonly SessionView[];
   registryChanges?: readonly RegistryRowChange[];
+  included?: IncludePlan;
 }
 
 const UNSEEN_STATE_EVENTS: readonly SceneStateEvent[] = [
@@ -73,6 +75,9 @@ const SENT_BY_CHAT_SESSIONS: readonly SessionView[] = [
   { id: SESSION.cartCodex, worktreeId: WORKTREE.fixCart, kind: 'codex', label: 'Codex 1', state: { phase: 'waiting', estimated: false } },
 ];
 
+const MANY_INCLUDED_PATHS = ['.env', '.env.local', '.env.test', 'config/local.json', 'config/secrets.json', 'certs/dev.pem', 'certs/dev-key.pem', 'data/seed.sqlite', 'data/fixtures.json', 'tools/licence.key', 'tools/tokens.json'];
+const MANY_INCLUDED: IncludePlan = { kind: 'copy', count: MANY_INCLUDED_PATHS.length, paths: MANY_INCLUDED_PATHS.slice(0, INCLUDED_PATHS_SHOWN) };
+
 export const SCENES: Readonly<Record<string, SceneFocus>> = {
   workspace: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat },
   cards: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.cardsChat },
@@ -86,6 +91,8 @@ export const SCENES: Readonly<Record<string, SceneFocus>> = {
   sentByChat: { worktreeId: WORKTREE.fixCart, sessionId: SESSION.coordinatingChat, sceneSessions: SENT_BY_CHAT_SESSIONS },
   registryChanged: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsTerminal, registryChanges: DOCS_REGISTRY_CHANGES },
   registryChangedGated: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, registryChanges: WEB_APP_REGISTRY_CHANGES },
+  includeMany: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, included: MANY_INCLUDED },
+  includeRefused: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, included: { kind: 'refused', reason: TOO_MANY_INCLUDED } },
 };
 
 const AUTH: ChatAuth = {
@@ -490,7 +497,7 @@ export function fileDiff(path: string): FileDiff {
   return { kind: 'lines', path, lines: [`diff --git a/${path} b/${path}`, '@@ -0,0 +1,2 @@', '+export const WINDOW_MS = 60_000;', '+export const MAX_ATTEMPTS = 5;'], totalLines: 4, limit: null, notShown: nothingCut };
 }
 
-export const BASES: BaseBranchList = { ok: true, source: 'remote', bases: ['origin/main', 'origin/develop', 'origin/release-2.4'], notListed: 0, preferred: 'origin/main', fetchFailed: null };
+export const BASES: BaseBranchList = { ok: true, source: 'remote', bases: ['origin/main', 'origin/develop', 'origin/release-2.4'], notListed: 0, preferred: 'origin/main', fetchFailed: null, included: { kind: 'copy', count: 3, paths: ['.env', '.env.local', 'config/local.json'] } };
 
 export const PROGRESS: ProgressList = {
   kind: 'read',
@@ -500,6 +507,10 @@ export const PROGRESS: ProgressList = {
   ],
   file: `${HOME}/Library/Application Support/binnacle/progress/3f2a9c41d07be815.md`,
 };
+
+export function sceneBases(focus: SceneFocus): BaseBranchList {
+  return BASES.ok && focus.included ? { ...BASES, included: focus.included } : BASES;
+}
 
 export function sceneGate(focus: SceneFocus): GateSnapshot {
   const registryChanges = focus.registryChanges;

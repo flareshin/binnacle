@@ -456,6 +456,21 @@ test('the new worktree sheet shows only the fetching line until the base branche
   assert.doesNotMatch(html, /<form|<button/);
 });
 
+test('the new worktree sheet lists the files .worktreeinclude copies with the count of those not shown, and shows a refusal as its one line', async () => {
+  const { IncludedFilesNote } = await importTsx<{ IncludedFilesNote: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
+  const note = (plan: unknown) => renderToStaticMarkup(createElement(IncludedFilesNote, { plan }));
+
+  const copied = note({ kind: 'copy', count: 5, paths: ['.env', 'config/local.json'] });
+  assert.match(copied, /<p>5 git-ignored files named in \.worktreeinclude are copied into the new worktree\.<\/p>/);
+  assert.match(copied, /<ul[^>]*aria-label="Files copied into the new worktree"><li>\.env<\/li><li>config\/local\.json<\/li><li class="changed-paths-more">and 3 more<\/li><\/ul>/);
+  assert.doesNotMatch(note({ kind: 'copy', count: 1, paths: ['.env'] }), /changed-paths-more/);
+  assert.equal(note(null), '');
+  assert.doesNotMatch(note({ kind: 'copy', count: 1, paths: ['a\u200bb.env'] }), /a\u200bb/);
+
+  const refused = note({ kind: 'refused', reason: '.worktreeinclude names more than 500 git-ignored files. None is copied.' });
+  assert.equal(refused, '<p class="sheet-text included-files">.worktreeinclude names more than 500 git-ignored files. None is copied.</p>');
+});
+
 test('the base branch field draws an invisible character in a name as its code point but keeps the raw name as the value sent, says how many branches it leaves out, and offers no select when none is left', async () => {
   const { BaseBranchField } = await importTsx<{ BaseBranchField: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
   const { notListedBasesText } = await import('../src/shared/refName.ts');

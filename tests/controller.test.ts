@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CLAUDE_CHOICE_UNSIGNED } from '../src/main/claudeChoice.ts';
@@ -92,6 +92,7 @@ function controllerFor(
   const changeNotices = { count: 0 };
   const shownWorktreeChanges = { count: 0 };
   const clock = { now: new Date('2026-12-07T00:00:00Z') };
+  const events: Array<{ name: string; fields: unknown }> = [];
   const box = gitSandbox();
   const gitFault: { command: GitCommandName | null } = { command: null };
   t.after(box.cleanup);
@@ -206,7 +207,10 @@ function controllerFor(
     ghPath: () => null,
     runGh: async () => ({ exitCode: 1, stdout: '', stderr: '' }),
     keelSetup,
-    log: (event) => keel.logged.push(event),
+    log: (event, fields) => {
+      keel.logged.push(event);
+      events.push({ name: event, fields });
+    },
     notifyChanged: () => void changeNotices.count++,
     shownWorktreeChanged: () => void shownWorktreeChanges.count++,
     now: () => clock.now,
@@ -235,7 +239,7 @@ function controllerFor(
     applyTheme: (choice) => void appliedThemes.push(choice),
     claudeFileFacts: async (file) => options.claudeFiles?.[file] ?? { isFile: false, isExecutable: false },
   });
-  return { codex, box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, shownWorktreeChanges, clock, ptys, foreground };
+  return { codex, box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, shownWorktreeChanges, clock, ptys, foreground, events };
 }
 
 test('the snapshot carries the data directories actually used, so the first-launch sheet shows them', (t) => {
@@ -297,6 +301,75 @@ test('the snapshot carries the claude that was chosen when binnacle started, bes
   const { controller } = controllerFor(t, {}, true, true, { chosenClaudeAtStart: chosenAtStart });
   assert.deepEqual(controller.snapshot().claudeChoice, { saved: null, atStart: chosenAtStart });
   assert.equal(controller.snapshot().binaries.find((binary) => binary.name === 'claude')?.path, '/bin/claude');
+});
+
+test('the bases of a project carry the git-ignored files .worktreeinclude names, and creating a worktree copies them and logs names and counts only', async (t) => {
+  const { box, controller, events } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  box.commitFile(repo, '.gitignore', '.env\nlinked\n');
+  box.commitFile(repo, '.worktreeinclude', '.env\nlinked\n');
+  writeFileSync(path.join(repo, '.env'), 'TOKEN=invented\n');
+  symlinkSync(path.join(box.dir, 'home'), path.join(repo, 'linked'));
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+
+  const bases = await controller.listBases(added.project.id);
+  assert.ok(bases.ok);
+  assert.deepEqual(bases.included, { kind: 'copy', count: 1, paths: ['.env'] });
+  assert.deepEqual(events.filter((event) => event.name === 'worktree.bases').map((event) => event.fields), [{ root: added.project.root, ...bases }]);
+
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  assert.equal(readFileSync(path.join(created.path, '.env'), 'utf8'), 'TOKEN=invented\n');
+  assert.equal(existsSync(path.join(created.path, 'linked')), false);
+  const logged = events.filter((event) => event.name === 'worktree.include');
+  assert.deepEqual(logged.map((event) => event.fields), [{ root: added.project.root, path: created.path, copied: 1, skipped: [], refused: null }]);
+  assert.doesNotMatch(JSON.stringify(events), /TOKEN=invented/);
+});
+
+test('a project with no .worktreeinclude has nothing to copy and logs no copy, and a refused or failed copy never fails the create', async (t) => {
+  const { box, controller, events } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const bases = await controller.listBases(added.project.id);
+  assert.ok(bases.ok);
+  assert.equal(bases.included, null);
+  assert.ok((await controller.createWorktree(added.project.id, 'main', 'plain')).ok);
+  assert.deepEqual(events.filter((event) => event.name === 'worktree.include'), []);
+
+  box.commitFile(repo, '.gitignore', 'settings.json\n');
+  writeFileSync(path.join(repo, '.worktreeinclude'), 'settings.json\n');
+  writeFileSync(path.join(repo, 'settings.json'), 'from the repository\n');
+  box.fixtureGit(repo, 'branch', 'tracks-it');
+  box.fixtureGit(repo, 'checkout', '-q', 'tracks-it');
+  box.fixtureGit(repo, 'add', '-f', 'settings.json');
+  box.fixtureGit(repo, 'commit', '-q', '-m', 'track settings on this branch');
+  box.fixtureGit(repo, 'checkout', '-q', 'main');
+  writeFileSync(path.join(repo, 'settings.json'), 'from the repository\n');
+
+  const created = await controller.createWorktree(added.project.id, 'tracks-it', 'kept');
+  assert.ok(created.ok);
+  assert.notEqual(readFileSync(path.join(created.path, 'settings.json'), 'utf8'), '');
+  const logged = events.filter((event) => event.name === 'worktree.include').map((event) => event.fields);
+  assert.deepEqual(logged, [{ root: added.project.root, path: created.path, copied: 0, skipped: [{ path: 'settings.json', reason: 'the new worktree already has this file' }], refused: null }]);
+});
+
+test('a .worktreeinclude that names more files than the limit copies nothing, logs the refusal once and still makes the worktree', async (t) => {
+  const { box, controller, events } = controllerFor(t);
+  const repo = box.initRepo('web-app');
+  box.commitFile(repo, '.gitignore', 'cache/\n');
+  box.commitFile(repo, '.worktreeinclude', 'cache/\n');
+  mkdirSync(path.join(repo, 'cache'));
+  for (let index = 0; index <= 500; index++) writeFileSync(path.join(repo, 'cache', `${index}.txt`), 'x');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+
+  const created = await controller.createWorktree(added.project.id, 'main', 'feat');
+  assert.ok(created.ok);
+  assert.equal(existsSync(path.join(created.path, 'cache')), false);
+  const refusal = '.worktreeinclude names more than 500 git-ignored files. None is copied.';
+  assert.deepEqual(events.filter((event) => event.name === 'worktree.include').map((event) => event.fields), [{ root: added.project.root, path: created.path, copied: 0, skipped: [], refused: refusal }]);
 });
 
 test('removing a clean worktree stops its sessions first and drops it from the list', async (t) => {
