@@ -1,4 +1,6 @@
-# Overnight build status (2026-12-07)
+# Archived overnight build log (2026-12-07)
+
+This log is closed. Its branch names, test counts, decisions and outstanding work describe that build only. See the [README](../README.md#build-from-source) for build instructions and [Screens](SCREENS.md) for current behavior.
 
 Owner asleep; decisions go to Fable (logged below). Branches stacked locally during the build; stages 10 and 11 are merged on `main`.
 

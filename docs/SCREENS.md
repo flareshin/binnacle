@@ -6,7 +6,7 @@ This file lists the screen content and the rules any visual design must keep. Th
 
 - **keel**: the review and approval harness that binnacle reports on. binnacle only reads keel; it never acts for it.
 - **gated repo**: a repo listed in keel's registry. keel checks its pushes and merges. An unlisted repo is **ungated**.
-- **registry row**: a repo's line in keel's registry, with its gate settings. An agent can edit it, so a change is shown as a warning.
+- **registry row**: a repo's entry in keel's registry. The Gate panel says that changes to this entry are not shown yet.
 - **risk class**: the registry's label for how strict the gate is for that repo (for example `standard`).
 - **review chain**: one code review and its follow-up re-reviews. **Links** is the number of reviews in it. **chain id** is its id (8–64 characters, such as `r-11c0a9f2`).
 - **verdict**: a review's result, `PASS` or `NEEDS_FIXES`.
@@ -19,7 +19,7 @@ This file lists the screen content and the rules any visual design must keep. Th
 
 ## Full window
 
-One window, full width at every monitor size, with no side margins. `*` marks a value that needs a keel prerequisite (DESIGN §5): merge readiness (until it lands, `check` reports push readiness only) or the registry `auto_merge` flag in `show` (until it lands, the flag comes from the registry, which an agent can edit). Draw `*` as a small superscript with one of two tooltips: on readiness, "merge readiness is not checked by keel yet"; on `auto-merge PASS*`, "the auto_merge flag comes from the registry, which an agent can edit, until keel's `show` reports it". The mockup tabs leave out their memory for space.
+One window, full width at every monitor size, with no side margins. The star in `push-ready*` refers to push readiness. The mockup tabs leave out their memory for space.
 
 ```
 ┌─ binnacle ─────────────────────────────────────────── data: <data dir> (login shell) · 412 MB ─┐
@@ -62,7 +62,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 - **Each worktree shows two separate marks.**
   - **Session activity** is a mark at the right of the worktree name. It sums up the worktree's sessions; the first that applies wins:
     - `●` waiting for your input;
-    - `▲` a session failed (error, refused at start, stopped by settings watcher or restart limit reached);
+    - `▲` a session failed (error, refused at start, or stopped by the settings watcher);
     - `◌` working;
     - none: no session is working, waiting or in error.
   - **Gate state** is a text badge under the name. When several apply, it shows the first in this list:
@@ -71,7 +71,6 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
     - `NEEDS_FIXES`: the latest review asks for fixes;
     - `needs approval`: the review passed and the owner has not approved yet. This worktree's chain is in the approval queue;
     - `approval recorded`: `show` reports an approval for the chain (the approval level, rule 4; keel does not sign it);
-    - `auto-merge PASS*`: the review passed in an auto_merge repo. It does not enter the approval queue. Until the `show` prerequisite lands, a repo whose registry row changed since binnacle first saw it is treated as not auto_merge: its chains stay in the queue, its badge stays `needs approval`, and a `registry !` mark shows in the sidebar and the panel. An agent's registry edit never changes a badge to `auto-merge PASS*`;
     - `push-ready*`: `check` says ready, push readiness only;
     - `not ready`: none of the above.
   - **Unseen** is a third mark, `◆`, beside the activity mark, in a slot every row keeps empty while nothing is unseen, so the mark never makes a row taller or moves the rows below. A session is unseen when its turn finished, it raised a permission card or question, or it ended, failed, was refused or was stopped while its tab was not the one on screen (the selected tab of the selected worktree, in the focused window). Showing that tab clears it. The worktree row shows `◆` when any of its sessions is unseen, and says "has an unseen session" in its accessible name. The unseen state is not kept across a relaunch.
@@ -88,7 +87,7 @@ One window, full width at every monitor size, with no side margins. `*` marks a 
 - **Approval queue** (bottom):
   - Header: "Needs your approval in Terminal.app (N)".
   - Each entry is a plain text row: repo, chain id, and the branches of the listed worktrees that wait on that chain. It is not a button, has no hover lift and no "done" look when selected.
-  - auto_merge repos do not appear here, except as above while the registry row has changed.
+  - A PASS chain for an open worktree stays in the queue until approved, including on an auto_merge repo. The app cannot infer the registry policy from `show.auto_merge` (DESIGN §10).
   - Clicking an entry opens the approval window (§6). It never starts anything.
 
 ### 3. Session area (center)
@@ -190,12 +189,10 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **Command palette.** `⇧⌘P` opens a centred dialog: a text field and a list of menu commands with their shortcuts, Add Project, `Go to worktree: <project> / <branch>` and `Go to tab: <label> in <project> / <branch>`. An entry that names a tab puts keyboard focus inside that tab. While the field is empty, the list starts with the sessions that need the owner, in the order of Next Session Needing You, each row saying why: `Needs your decision: Chat 1 in web-app / feat-login`, `Finished a turn, unseen: …` (an Agent Terminal, whose waiting is estimated: `Waiting for input (estimated), unseen: …`), `Ended, unseen: …`, `Refused at start: …`. A status mark inside a branch or folder name is written as its code point, `[U+25CF]`, so a name cannot pass for a mark, and so is an invisible or direction-changing character, `[U+202E]`. The palette lists `Settings…` only while no sheet is open beneath it (another sheet holds Settings back until it closes), and `keel Setup and Updates…` only while neither keel Setup itself, an app sheet (New worktree, Remove project and the like) nor a first-launch confirmation sheet (data folders, plugin directories, credential helper) is open; an app sheet holds keel Setup back until it closes. Right after launch, until the data folders are known to be confirmed and keel has been read, it lists neither, since either would only open later.
 - **Next session needing you.** `⌘J` (Window → Next Session Needing You) selects the worktree and the tab of the next session that needs the owner and puts keyboard focus inside that tab, across projects: sessions with an open permission card or question first, then unseen sessions, then refused or stopped ones, each group in sidebar order. Pressed again it moves on and wraps. With none, or only the one on screen, nothing changes and a status line under the title bar says `No other session needs you: no open card, unseen session or refused start.`, until it is dismissed or the selection changes. Enter runs the highlighted row; Escape or a click outside closes. Every typed word must appear in the entry's whole text, or in a worktree's folder path; every match is listed and the list scrolls with the arrow keys. It holds no approve, push, merge, remove or close action. While Settings or a sheet is open it leaves out every menu command but `keel Setup and Updates…` over Settings (New Agent Terminal, New Chat, New Shell, Previous Worktree, Next Worktree, Next Session Needing You, Find…, Toggle Diff, Toggle Side Panel, Show Gate, Show Delivery, Show Artifacts and Focus Input would not run there or would change the view behind the sheet), and Add Project, every `New Worktree in <project>…`, `Go to worktree`, `Go to tab` and the sessions that need the owner, which would open a second sheet or change the selection behind the open one; those menu commands and Close Tab, Next Tab and Previous Tab do nothing from the menu or the keyboard while a sheet, Settings, the palette or a dialog is open, and `⇧⌘P` does not open the palette while it would list nothing, which is over every sheet but Settings. It also lists `New Worktree in <project>…` for each project without a problem, which opens that project's new worktree sheet; in a window narrower than 900px, where the sidebar is a rail, this is the way to it.
 - **Hooks turned off.** A settings file sets `disableAllHooks`: a new session is refused like any start without keel, naming the file; a running one admitted with keel stops with "disableAllHooks in <file> turns every hook off, keel's included".
-- **Session cap reached.** `[+]` is disabled and shows how many run and what the cap is. With no tab open, the empty session area's four buttons are disabled with the same text as their tooltip and under them. New Shell, New Chat or New Agent Terminal from the menu or the keyboard, and `Resume chat` or `Start again` on an ended tab, show "8 sessions are running, the most binnacle starts. Close a tab to start another." in the session error line; the line goes away once fewer sessions run than the cap.
-- **Memory budget.** First a warning. When the budget is exceeded, the renderer reloads; afterwards, say that it reloaded and why ("Renderer reloaded: memory exceeded 1.50 GB").
+- **Session cap reached.** The new-session button and `Resume chat` are disabled. Both explain the limit with the running count and cap, for example `8/8 running`. Past chats still open for reading. Adding a first message to a new worktree shows the same reason and disables Create. Leave the message empty to create just the worktree. A session shortcut at the cap explains how to free a slot in the error line.
+- **Memory budget.** The title bar and banner warn at 90% of the budget. The banner reads `Memory high` or `Memory over budget` with the measured usage and budget. The current build keeps the renderer open. Automatic reload remains an open decision.
 - **Dev build.** No session runs on a gated repo: new ones are refused and none is shown as running, with a note that only the packaged build may host them.
 - **keel data directory changed** since the last launch: a warning in the title bar.
-- **Restart limit reached.** A failing session hit its restart cap or backoff; show the count and the last error, and leave it stopped.
-- **Registry changed.** The repo's registry row differs from what binnacle saw before (an agent can edit it); a warning in the gate panel, with the old and new values.
 - **Gate unknown.** `check` failed or exited with a code other than 0 or 1. Show "unknown", never green.
 - **Empty states:** no projects, no worktrees, no sessions, no worktree selected, an empty approval queue, a diff with no changes.
 
@@ -204,7 +201,7 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **Long chats** use a virtualized list. Scrolled up, a "Jump to latest" control appears; while a card that waits for the owner is off screen, the control says so and goes to that card.
 - **Tool output** is collapsed by default. Expanded, it shows the first 200 lines and a "Show full output" control that opens a read-only scrolling view.
 - **File edits** in chat draw their first 200 lines; past them a line says how many are not shown, and "Show all" opens the whole change in the same read-only view.
-- **Diffs:** by default the diff shows the file list, grouped under Staged, Unstaged, Untracked and Committed with counts (Unstaged also says how many of its files are partly staged, "UNSTAGED 152 · 1 partly staged"). A file git lists as unmerged during a merge is under Unstaged with the mark `conflicted` in its row, and a file whose deletion is staged or unstaged has the mark `deleted` (`partly staged · deleted` when a staged change is under it); a deletion already committed on the branch has no mark. A file removed from the index but kept on disk (`git rm --cached`) is listed twice, as a staged deletion and as untracked, and each row opens and shows its own diff. A staged rename shows there as a deleted file under the old name plus a new file under the new one (the diff is read without rename detection), and as one entry in the Gate panel's changes count. The drawer expands one file at a time. "All files" shows every file's diff one under another under a header that stays in view, reading each file only as it comes near the view (at most 3 reads at once, at most 24 files and 40000 lines kept); a tracked file over 400 lines starts folded to its header. With more than 12 files a filter box narrows both views by path. When a refresh leaves no row for the one that held keyboard focus (its file is gone and nothing else is listed, or the filter shows nothing), focus goes to the filter box, or to the Diff button when there is none. An invisible or direction-changing character in a path is drawn as its code point, `[U+202E]`, in the file row and the names read by a screen reader, and the filter finds the path by what is drawn or by the exact text. A binary file shows "binary file changed". An empty diff says "No changes against <base>".
+- **Diffs:** by default the diff shows the file list, grouped under Staged, Unstaged, Untracked and Committed with counts (Unstaged also says how many of its files are partly staged, "UNSTAGED 152 · 1 partly staged"). A file git lists as unmerged during a merge is under Unstaged with the mark `conflicted` in its row, and a file whose deletion is staged or unstaged has the mark `deleted` (`partly staged · deleted` when a staged change is under it); a deletion already committed on the branch has no `deleted` mark. The list and All files show `symlink` for a link, `was symlink` for a link replaced by another type, and `mode +x` or `mode −x` for an executable bit change. A file removed from the index but kept on disk (`git rm --cached`) is listed twice, as a staged deletion and as untracked, and each row opens and shows its own diff. A staged rename shows there as a deleted file under the old name plus a new file under the new one (the diff is read without rename detection), and as one entry in the Gate panel's changes count. The drawer expands one file at a time. "All files" shows every file's diff one under another under a header that stays in view, reading each file only as it comes near the view (at most 3 reads at once, at most 24 files and 40000 lines kept); a tracked file over 400 lines starts folded to its header. With more than 12 files a filter box narrows both views by path. When a refresh leaves no row for the one that held keyboard focus (its file is gone and nothing else is listed, or the filter shows nothing), focus goes to the filter box, or to the Diff button when there is none. An invisible or direction-changing character in a path is drawn as its code point, `[U+202E]`, in the file row and the names read by a screen reader, and the filter finds the path by what is drawn or by the exact text. A binary file shows "binary file changed". An empty diff says "No changes against <base>".
 - **Many projects:** the sidebar scrolls; projects collapse. Projects and worktrees are read again when the window gains focus and when a linked worktree is added to or removed from a project (binnacle watches the project's `.git/worktrees` folder), at most once every 5 s, so a worktree made or removed in a Shell tab or another terminal shows up without a restart or a click on the window. A worktree git no longer lists stays, marked `git no longer lists this worktree`, while one of its sessions runs; a re-read never stops a session.
 
 ## Layout, theme and accessibility
@@ -216,24 +213,14 @@ Each state below needs its own screen or banner, showing the reason in words:
 - **VoiceOver.** Each worktree row reads as, for example, "feat-login, waiting for your input, gate: needs approval", with "has an unseen session" after the activity when one is unseen; an unseen tab reads "Chat 1, waiting for input, unseen". A session title, when there is one, is read last, as "session title: …".
 - **Korean input.** Enter during IME composition never sends. The composition underline shows in chat and in the terminal.
 
-## Not yet in DESIGN.md
+## Screen details beyond DESIGN.md
 
-These lines go beyond reviewed DESIGN v0.5 and need a matching DESIGN line or the owner's decision:
-- an agent terminal's PTY runs `claude` directly, never a shell (a shell tab is its own kind, DESIGN "Shell tab");
-- first launch asks the owner to confirm the data directories once;
-- a worktree with uncommitted changes cannot be removed (follows from the git allowlist, which has no force);
-- the markdown renderer cannot draw badges, cards, buttons or trust marks (Rule 8);
-- the gate badge list and its order, and the activity mark order (● before ▲ before ◌);
-- removing a project from binnacle's list (DESIGN §3 names only worktree removal);
-- first launch reporting a missing `keel` or `claude` and the path searched (DESIGN §5 pins the paths);
-- where the previous data directories and registry rows are kept for the change warnings (DESIGN §4 says the settings hold no paths or environment);
-- the chat `Stop` control and IME Enter never sending;
-- the `starting…` session state;
-- recent denies jumping to their tab, and "(session closed)";
-- notification wording and that a click only focuses;
-- the approval dialog showing `keel evidence show --root <id>` and only a Close button;
-- auto_merge chains staying in the queue while the registry row has changed;
-- the Settings sheet (`⌘,`): theme, terminal font, font size, scrollback, terminal screen reader support, the editor for Open in <editor> (None, Visual Studio Code, Cursor or Xcode) and the in-app notice sound, with the binary paths and the chat permission mode shown read-only (DESIGN §10). When the sheet is taller than the window its body scrolls and its button row (`Reset to defaults`, `Close`) stays at the bottom in view.
+Compared with [DESIGN §10](DESIGN.md#10-unreviewed-draft-2026-12-07-overnight-build) on 2026-12-13. That section is a draft. The details below remain specific to these screens.
+
+- **Setup.** The missing-claude screen lists the paths searched. The keel installation sheet has its own checks.
+- **Notifications.** The examples above illustrate the review and waiting messages. DESIGN covers the events and what a click does.
+- **Settings.** When the sheet is taller than the window, its body scrolls while the reset and close controls stay in view.
+- **Open decision.** A warning about edits to the registry would need a decision about where to keep the previous row. The last-seen data directories already have separate storage in `state.json`.
 
 ## Rules the visual design must keep
 
