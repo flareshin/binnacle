@@ -643,9 +643,9 @@ test('a re-read of a project restored as no repository changes nothing and tells
   assert.equal(changeNotices.count, notices);
 });
 
-test('main re-reads the projects when the window gains focus', () => {
+test('main re-reads the projects and the selected worktree\'s git when the window gains focus', () => {
   const main = readFileSync(path.join(import.meta.dirname, '../src/main/index.ts'), 'utf8');
-  assert.match(main, /window\?\.on\('focus', \(\) => void controller\.rereadProjects\('window_focus'\)\);/);
+  assert.match(main, /window\?\.on\('focus', \(\) => \{\n    void controller\.rereadProjects\('window_focus'\);\n    gate\.readSelectedGit\(\);\n  \}\);/);
 });
 
 test('removing a project stops its sessions, keeps the repo and persists the shorter list', async (t) => {

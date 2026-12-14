@@ -176,6 +176,9 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- The chat list keeps its end in view when its height changes: with the list following its end, reopening or growing the diff drawer left it short of the end with no `Jump to latest`, because only a scroll event updated where the list thought it was. The list now goes back to its end when its height changes, and it stops following only when a scroll moves it up and away from the end, so a scroll event that arrives while a new row is still being measured no longer stops it.
+- The Gate panel's git rows are read at once when the window gains focus. While the window is not focused the 30-second poll reads no git, so on the way back from an editor the changes line could be up to one poll old.
+- A `send_to_session` message that starts with `/` is refused with a sentence that is true for a Codex tab too; it used to say the message would run as a command in a claude chat whatever the target was.
 - A permission card or a question that waits for you outside the part of a chat on screen is pointed at: the pill above the message box reads `Show the request waiting for your answer` and a press brings the card into view. Before, with the chat scrolled away from its end, a new card further down was not drawn and the pill said only `Jump to latest`, while the tab said the chat waited for input; seen once in a live chat, where a card stayed out of sight for over two minutes.
 - Tab and Shift+Tab leave a terminal whose session has ended, so `Start shell again` and `Resume session` can be reached from the keyboard. A running terminal still takes Tab itself.
 - A sheet closed with one of its own buttons hands focus back so that the window can keep it: narrowing the window afterwards moved focus to the page instead of the rail, in the sidebar and in the side panel alike. Closing with Escape already worked.

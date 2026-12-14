@@ -91,7 +91,7 @@ export class GateProvider {
   }
 
   async refreshAll(reason: string): Promise<void> {
-    this.#readSelectedGit();
+    this.readSelectedGit();
     if (this.#roundRunning) {
       this.#deps.log('gate.round_skipped', { reason });
       return;
@@ -111,7 +111,7 @@ export class GateProvider {
     await this.#read([worktree], reason);
   }
 
-  #readSelectedGit(): void {
+  readSelectedGit(): void {
     const selectedId = this.#deps.selectedWorktreeId?.() ?? null;
     if (selectedId === null) return;
     const worktree = this.#deps.worktrees().find((candidate) => candidate.id === selectedId);

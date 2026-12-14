@@ -25,7 +25,7 @@ const SEND_DETAIL = 'claude wants to send this message to Codex 1. binnacle puts
 const SEND_NOT_ALLOWED_TEXT = 'The owner did not allow this message in binnacle, so nothing was sent.';
 const START_NOT_ALLOWED_TEXT = 'The owner did not allow this in binnacle, so no tab was started.';
 const SENT_TEXT = 'Sent the message to "Codex 1".';
-const SLASH_TEXT = 'Not sent: a message whose first character is / would run as a command in a claude chat. Start the message with something else.';
+const SLASH_TEXT = 'Not sent: a message whose first character is / is refused for every tab, because a claude chat would run it as a command. Start the message with something else.';
 const RESULT_SUCCESS = { type: 'result', subtype: 'success' };
 
 function fakeSessions() {

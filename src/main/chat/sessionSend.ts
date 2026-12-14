@@ -8,7 +8,7 @@ export const STARTABLE_KINDS = ['claude', 'codex'] as const;
 export type StartableKind = (typeof STARTABLE_KINDS)[number];
 export const MAX_SENT_MESSAGE_CHARS = 4000;
 
-export const SLASH_MESSAGE_REFUSED = 'Not sent: a message whose first character is / would run as a command in a claude chat. Start the message with something else.';
+export const SLASH_MESSAGE_REFUSED = 'Not sent: a message whose first character is / is refused for every tab, because a claude chat would run it as a command. Start the message with something else.';
 export const SEND_NOT_ALLOWED = 'The owner did not allow this message in binnacle, so nothing was sent.';
 export const START_NOT_ALLOWED = 'The owner did not allow this in binnacle, so no tab was started.';
 

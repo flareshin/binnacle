@@ -172,6 +172,18 @@ test('a poll round reads git for the one worktree selected in the focused window
   assert.deepEqual(gates[1]?.git, { ...CLEAN, unstaged: 2 });
 });
 
+test('a window that gains focus reads git for the selected worktree at once, without a keel round', async () => {
+  const box = gitProvider(true);
+  box.select('w2');
+  box.provider.readSelectedGit();
+  assert.deepEqual(box.read, ['/repos/other']);
+  box.answer()({ ...CLEAN, unstaged: 3 });
+  await settle();
+  const gates = box.provider.snapshot().gates;
+  assert.deepEqual(gates[1]?.git, { ...CLEAN, unstaged: 3 });
+  assert.equal(gates[1]?.check, null);
+});
+
 test('a poll round reads no git while the window is not focused, when nothing is selected, or when the selected worktree is gone', async () => {
   const box = gitProvider(true);
   box.select(null);

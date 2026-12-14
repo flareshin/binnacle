@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effortLevelsFor, isChatSend, MAX_CHAT_IMAGES, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill } from '../src/renderer/chat/chatView.ts';
+import { answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill, followsEndAfterScroll } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -251,4 +251,17 @@ test('a waiting card below the rows on screen is out of view however the list go
   assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 0, endIndex: 2 }), null);
   assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 0, endIndex: 1 }), 2);
   assert.deepEqual(jumpPill(true, 2), { text: 'Show the request waiting for your answer', rowIndex: 2 });
+});
+
+test('the list goes on following its end while a scroll event leaves it at the end or moves it down, and stops only when it moves up and away from the end', () => {
+  assert.equal(followsEndAfterScroll(true, 700, { top: 700, distanceFromEnd: 380 }), true);
+  assert.equal(followsEndAfterScroll(true, 700, { top: 900, distanceFromEnd: 180 }), true);
+  assert.equal(followsEndAfterScroll(true, 700, { top: 640, distanceFromEnd: 60 }), false);
+  assert.equal(followsEndAfterScroll(true, 700, { top: 690, distanceFromEnd: 24 }), true);
+});
+
+test('a list that stopped following its end follows it again only once a scroll event leaves it within 24 px of the end', () => {
+  assert.equal(followsEndAfterScroll(false, 100, { top: 400, distanceFromEnd: 25 }), false);
+  assert.equal(followsEndAfterScroll(false, 100, { top: 60, distanceFromEnd: 300 }), false);
+  assert.equal(followsEndAfterScroll(false, 100, { top: 425, distanceFromEnd: 0 }), true);
 });

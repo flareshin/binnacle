@@ -1,10 +1,12 @@
 import { EMPTY_DELIVERY } from '../../src/shared/delivery.ts';
+import type { ChatItem } from '../../src/shared/chat.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
 import { isMenuCommand } from '../../src/shared/menu.ts';
 import { artifactContent, artifactList, artifactPicture } from './artifactFixtures.ts';
 import { BASES, CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, GATE, METRICS, PROGRESS, sceneDiffSummary, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 export const SHOWCASE_MENU_EVENT = 'showcase-menu';
+export const SHOWCASE_CHAT_ITEM_EVENT = 'showcase-chat-item';
 const AFTER_FIRST_SNAPSHOT_MS = 400;
 const NO_SUBSCRIPTION = () => () => undefined;
 const REFUSED = { ok: false as const, error: 'The showcase runs no sessions.' };
@@ -53,7 +55,14 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
       return () => window.removeEventListener(SHOWCASE_MENU_EVENT, forward);
     },
     onNoticeBanner: NO_SUBSCRIPTION,
-    onChatItem: NO_SUBSCRIPTION,
+    onChatItem: (listener) => {
+      const forward = (event: Event) => {
+        const { sessionId, item } = (event as CustomEvent<{ sessionId: string; item: ChatItem }>).detail;
+        listener(sessionId, item);
+      };
+      window.addEventListener(SHOWCASE_CHAT_ITEM_EVENT, forward);
+      return () => window.removeEventListener(SHOWCASE_CHAT_ITEM_EVENT, forward);
+    },
     chatDelivery: async (sessionId) => DELIVERIES[sessionId] ?? EMPTY_DELIVERY,
     onChatDelivery: NO_SUBSCRIPTION,
     addProject: async () => ({ ok: false, error: 'Cancelled' }),

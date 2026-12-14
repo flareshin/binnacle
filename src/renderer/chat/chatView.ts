@@ -190,9 +190,22 @@ export interface JumpPill {
   rowIndex: number | null;
 }
 
-export function jumpPill(atBottom: boolean, rowAwaitingOwner: number | null): JumpPill | null {
+const END_SLACK_PX = 24;
+
+export interface ScrollReading {
+  top: number;
+  distanceFromEnd: number;
+}
+
+export function followsEndAfterScroll(following: boolean, previousTop: number, now: ScrollReading): boolean {
+  if (now.distanceFromEnd <= END_SLACK_PX) return true;
+  if (now.top < previousTop) return false;
+  return following;
+}
+
+export function jumpPill(followsEnd: boolean, rowAwaitingOwner: number | null): JumpPill | null {
   if (rowAwaitingOwner !== null) return { text: JUMP_TO_WAITING_CARD_TEXT, rowIndex: rowAwaitingOwner };
-  return atBottom ? null : { text: JUMP_TO_LATEST_TEXT, rowIndex: null };
+  return followsEnd ? null : { text: JUMP_TO_LATEST_TEXT, rowIndex: null };
 }
 
 export function toolGroupSummary(calls: readonly ToolCallItem[]): string {

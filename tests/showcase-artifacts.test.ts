@@ -101,3 +101,21 @@ test('the showcase offers only base branches the New worktree sheet would list',
   assert.deepEqual(bases.filter((base) => !isStartableBase(source, base)), []);
   assert.equal(notListed, 0);
 });
+
+test('the showcase hands a chat item dispatched on the window to the chat listener until the listener is removed', (t) => {
+  const page = new EventTarget();
+  const holder = globalThis as { window?: unknown };
+  const before = holder.window;
+  holder.window = page;
+  t.after(() => {
+    holder.window = before;
+  });
+  const item = { kind: 'notice', id: 'n1', text: 'appended' } as const;
+  const seen: unknown[] = [];
+  const stop = api.onChatItem((sessionId, received) => seen.push([sessionId, received]));
+  page.dispatchEvent(new CustomEvent('showcase-chat-item', { detail: { sessionId: 'chat-cards', item } }));
+  assert.deepEqual(seen, [['chat-cards', item]]);
+  stop();
+  page.dispatchEvent(new CustomEvent('showcase-chat-item', { detail: { sessionId: 'chat-cards', item } }));
+  assert.equal(seen.length, 1);
+});

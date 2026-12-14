@@ -155,7 +155,10 @@ async function main(): Promise<void> {
   }
   const { runtime, sessions, gate, controller, smokeOutput, updates, flushState } = started;
   log('app.services_ready', {});
-  window?.on('focus', () => void controller.rereadProjects('window_focus'));
+  window?.on('focus', () => {
+    void controller.rereadProjects('window_focus');
+    gate.readSelectedGit();
+  });
   quitAfterClosingSessions(started, () => window, path.join(dataDir, INSTALL_FAILURE_FILE), log);
   startUpdateSchedule({ check: () => updates.automaticCheck(), automatic: () => updates.view().automatic, timer: { set: (run, delayMs) => setTimeout(run, delayMs) } });
   await controller.checkKeel();
