@@ -16,7 +16,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, followsEndAfterScroll, jumpPill, rowAwaitingOwnerOutside, workingText, type ChatAgent, type AnswerDrafts, type JumpPill } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView, jumpPill, rowAwaitingOwnerOutside, workingText, type ChatAgent, type AnswerDrafts, type EndFollowing, type JumpPill } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 
@@ -49,7 +49,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fullRef = useRef<HTMLDialogElement>(null);
-  const [followsEnd, setFollowsEnd] = useState(true);
+  const [following, setFollowing] = useState<EndFollowing>('following');
   const lastScrollTop = useRef(0);
   const [draft, setDraft] = useState('');
   const [images, setImages] = useState<ChatImage[]>([]);
@@ -142,16 +142,22 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     getItemKey: (index) => rows[index]?.id ?? index,
   });
 
+  const [readItems, setReadItems] = useState(items);
+  if (items !== readItems) {
+    setReadItems(items);
+    setFollowing(followingAfterItems(following, readItems, items, idsAwaitingOwnerInView(chatRows(readItems), virtualizer.calculateRange())));
+  }
+
   const jumpToLatest = useCallback(() => {
     if (rows.length > 0) virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
   }, [rows.length, virtualizer]);
 
   useLayoutEffect(() => {
-    if (followsEnd && visible) jumpToLatest();
-  }, [items, followsEnd, visible, jumpToLatest]);
+    if (following === 'following' && visible) jumpToLatest();
+  }, [items, following, visible, jumpToLatest]);
 
   const keepEndInView = useEffectEvent(() => {
-    if (followsEnd && visible) jumpToLatest();
+    if (following === 'following' && visible) jumpToLatest();
   });
   useEffect(() => {
     const element = scrollRef.current;
@@ -161,14 +167,14 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     return () => observer.disconnect();
   }, []);
 
-  const pill = jumpPill(followsEnd, rowAwaitingOwnerOutside(rows, virtualizer.calculateRange()));
+  const pill = jumpPill(following, rowAwaitingOwnerOutside(rows, virtualizer.calculateRange()));
   const followPill = (followed: JumpPill) => {
     if (followed.rowIndex !== null) {
-      setFollowsEnd(false);
+      setFollowing('held');
       virtualizer.scrollToIndex(followed.rowIndex, { align: 'center' });
       return;
     }
-    setFollowsEnd(true);
+    setFollowing('following');
     jumpToLatest();
   };
 
@@ -187,7 +193,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     const row = rows[currentHit];
     if (row?.kind === 'tool_group') setOpenGroups((current) => new Set(current).add(row.id));
     if (findHit !== null) setOpenCalls((current) => withIds(current, [...findHit.callIds]));
-    setFollowsEnd(false);
+    setFollowing('stopped');
     virtualizer.scrollToIndex(currentHit, { align: 'center' });
   }, [currentHit, findQuery, findSteps]);
 
@@ -206,7 +212,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     const reading = { top: element.scrollTop, distanceFromEnd: element.scrollHeight - element.scrollTop - element.clientHeight };
     const previousTop = lastScrollTop.current;
     lastScrollTop.current = reading.top;
-    setFollowsEnd((following) => followsEndAfterScroll(following, previousTop, reading));
+    setFollowing((current) => followingAfterScroll(current, previousTop, reading));
   };
 
   const send = async () => {
@@ -237,7 +243,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     setImages((current) => imagesAfterSend(submittedImages, current, accepted));
     if (accepted) {
       setSendError(null);
-      setFollowsEnd(true);
+      setFollowing('following');
     } else setSendError('Not sent: the chat did not take the message.');
   };
 

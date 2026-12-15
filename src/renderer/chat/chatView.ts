@@ -182,6 +182,11 @@ export function rowAwaitingOwnerOutside(rows: readonly ChatRow[], shown: RowRang
   return index === -1 ? null : index;
 }
 
+export function idsAwaitingOwnerInView(rows: readonly ChatRow[], shown: RowRange | null): Set<string> {
+  const rowsInView = shown === null ? [] : rows.slice(shown.startIndex, shown.endIndex + 1);
+  return new Set(rowsInView.filter((row) => row.kind === 'item' && isAwaitingOwner(row.item)).map((row) => row.id));
+}
+
 export const JUMP_TO_LATEST_TEXT = 'Jump to latest';
 export const JUMP_TO_WAITING_CARD_TEXT = 'Show the request waiting for your answer';
 
@@ -197,15 +202,35 @@ export interface ScrollReading {
   distanceFromEnd: number;
 }
 
-export function followsEndAfterScroll(following: boolean, previousTop: number, now: ScrollReading): boolean {
-  if (now.distanceFromEnd <= END_SLACK_PX) return true;
-  if (now.top < previousTop) return false;
-  return following;
+export type EndFollowing = 'following' | 'held' | 'stopped';
+
+export function followingAfterScroll(current: EndFollowing, previousTop: number, now: ScrollReading): EndFollowing {
+  const atEnd = now.distanceFromEnd <= END_SLACK_PX;
+  if (current === 'held' && atEnd && now.top <= previousTop) return 'held';
+  if (atEnd) return 'following';
+  if (now.top < previousTop) return 'stopped';
+  return current;
 }
 
-export function jumpPill(followsEnd: boolean, rowAwaitingOwner: number | null): JumpPill | null {
+export function followingAfterItems(current: EndFollowing, before: readonly ChatItem[], now: readonly ChatItem[], awaitingInViewBefore: ReadonlySet<string>): EndFollowing {
+  if (current === 'stopped') return 'stopped';
+  if (current === 'held') return now.some(isAwaitingOwner) ? 'held' : 'following';
+  const cardInView = now.find((item) => isAwaitingOwner(item) && awaitingInViewBefore.has(item.id));
+  if (cardInView === undefined) return 'following';
+  const awaitingOutOfView = new Set(before.filter((item) => isAwaitingOwner(item) && !awaitingInViewBefore.has(item.id)).map((item) => item.id));
+  const settledOutOfView = now.some((item) => awaitingOutOfView.has(item.id) && !isAwaitingOwner(item));
+  return settledOutOfView || changedBelow(cardInView.id, before, now) ? 'held' : 'following';
+}
+
+function changedBelow(cardId: string, before: readonly ChatItem[], now: readonly ChatItem[]): boolean {
+  const itemsBelow = (items: readonly ChatItem[]) => items.slice(items.findIndex((item) => item.id === cardId) + 1);
+  const below = itemsBelow(before);
+  return itemsBelow(now).some((item, index) => item !== below[index]);
+}
+
+export function jumpPill(following: EndFollowing, rowAwaitingOwner: number | null): JumpPill | null {
   if (rowAwaitingOwner !== null) return { text: JUMP_TO_WAITING_CARD_TEXT, rowIndex: rowAwaitingOwner };
-  return followsEnd ? null : { text: JUMP_TO_LATEST_TEXT, rowIndex: null };
+  return following === 'following' ? null : { text: JUMP_TO_LATEST_TEXT, rowIndex: null };
 }
 
 export function toolGroupSummary(calls: readonly ToolCallItem[]): string {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effortLevelsFor, isChatSend, MAX_CHAT_IMAGES, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill, followsEndAfterScroll } from '../src/renderer/chat/chatView.ts';
+import { answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -240,28 +240,87 @@ test('an open question out of view counts like an open permission card, and the 
 });
 
 test('the pill above the composer points at a waiting card out of view before it offers the latest message', () => {
-  assert.deepEqual(jumpPill(false, 3), { text: 'Show the request waiting for your answer', rowIndex: 3 });
-  assert.deepEqual(jumpPill(true, 3), { text: 'Show the request waiting for your answer', rowIndex: 3 });
-  assert.deepEqual(jumpPill(false, null), { text: 'Jump to latest', rowIndex: null });
-  assert.equal(jumpPill(true, null), null);
+  assert.deepEqual(jumpPill('stopped', 3), { text: 'Show the request waiting for your answer', rowIndex: 3 });
+  assert.deepEqual(jumpPill('following', 3), { text: 'Show the request waiting for your answer', rowIndex: 3 });
+  assert.deepEqual(jumpPill('stopped', null), { text: 'Jump to latest', rowIndex: null });
+  assert.deepEqual(jumpPill('held', null), { text: 'Jump to latest', rowIndex: null });
+  assert.equal(jumpPill('following', null), null);
 });
 
 test('a waiting card below the rows on screen is out of view however the list got there, so a list made shorter at its end still names it', () => {
   const rows = chatRows([SAID, { ...SAID, id: 'm2' }, openCard('p2')]);
   assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 0, endIndex: 2 }), null);
   assert.equal(rowAwaitingOwnerOutside(rows, { startIndex: 0, endIndex: 1 }), 2);
-  assert.deepEqual(jumpPill(true, 2), { text: 'Show the request waiting for your answer', rowIndex: 2 });
+  assert.deepEqual(jumpPill('following', 2), { text: 'Show the request waiting for your answer', rowIndex: 2 });
 });
 
 test('the list goes on following its end while a scroll event leaves it at the end or moves it down, and stops only when it moves up and away from the end', () => {
-  assert.equal(followsEndAfterScroll(true, 700, { top: 700, distanceFromEnd: 380 }), true);
-  assert.equal(followsEndAfterScroll(true, 700, { top: 900, distanceFromEnd: 180 }), true);
-  assert.equal(followsEndAfterScroll(true, 700, { top: 640, distanceFromEnd: 60 }), false);
-  assert.equal(followsEndAfterScroll(true, 700, { top: 690, distanceFromEnd: 24 }), true);
+  assert.equal(followingAfterScroll('following', 700, { top: 700, distanceFromEnd: 380 }), 'following');
+  assert.equal(followingAfterScroll('following', 700, { top: 900, distanceFromEnd: 180 }), 'following');
+  assert.equal(followingAfterScroll('following', 700, { top: 640, distanceFromEnd: 60 }), 'stopped');
+  assert.equal(followingAfterScroll('following', 700, { top: 690, distanceFromEnd: 24 }), 'following');
 });
 
 test('a list that stopped following its end follows it again only once a scroll event leaves it within 24 px of the end', () => {
-  assert.equal(followsEndAfterScroll(false, 100, { top: 400, distanceFromEnd: 25 }), false);
-  assert.equal(followsEndAfterScroll(false, 100, { top: 60, distanceFromEnd: 300 }), false);
-  assert.equal(followsEndAfterScroll(false, 100, { top: 425, distanceFromEnd: 0 }), true);
+  assert.equal(followingAfterScroll('stopped', 100, { top: 400, distanceFromEnd: 25 }), 'stopped');
+  assert.equal(followingAfterScroll('stopped', 100, { top: 60, distanceFromEnd: 300 }), 'stopped');
+  assert.equal(followingAfterScroll('stopped', 100, { top: 425, distanceFromEnd: 0 }), 'following');
+});
+
+test('a held list follows its end again when a scroll moves it down to the end, not when a shorter list pulls it up to the end, and stops when it moves up and away', () => {
+  assert.equal(followingAfterScroll('held', 100, { top: 425, distanceFromEnd: 24 }), 'following');
+  assert.equal(followingAfterScroll('held', 825, { top: 650, distanceFromEnd: 0 }), 'held');
+  assert.equal(followingAfterScroll('held', 425, { top: 425, distanceFromEnd: 0 }), 'held');
+  assert.equal(followingAfterScroll('held', 100, { top: 200, distanceFromEnd: 180 }), 'held');
+  assert.equal(followingAfterScroll('held', 425, { top: 300, distanceFromEnd: 125 }), 'stopped');
+});
+
+const P1_IN_VIEW = new Set(['p1']);
+const P1_ANSWERED = answeredCard;
+
+test('a following list is held when something arrives below an unanswered card in view, so the card keeps its place', () => {
+  const before = [SAID, openCard('p1')];
+  assert.equal(followingAfterItems('following', before, [...before, openCard('p2')], P1_IN_VIEW), 'held');
+  assert.equal(followingAfterItems('following', before, [...before, { ...SAID, id: 'm2' }], P1_IN_VIEW), 'held');
+  const withReply = [...before, { ...SAID, id: 'm2' }];
+  assert.equal(followingAfterItems('following', withReply, [...before, { ...SAID, id: 'm2', text: 'A longer reply.' }], P1_IN_VIEW), 'held');
+});
+
+test('a following list goes on to a card that just arrived, past a card out of view, and past one that was answered', () => {
+  assert.equal(followingAfterItems('following', [SAID], [SAID, openCard('p1')], new Set()), 'following');
+  assert.equal(followingAfterItems('following', [openCard('p1')], [openCard('p1'), SAID], new Set()), 'following');
+  assert.equal(followingAfterItems('following', [openCard('p1')], [P1_ANSWERED, SAID], P1_IN_VIEW), 'following');
+});
+
+test('a change above the card in view does not hold the list', () => {
+  const card = openCard('p1');
+  assert.equal(followingAfterItems('following', [SAID, card], [{ ...SAID, text: 'Edited.' }, card], P1_IN_VIEW), 'following');
+});
+
+test('a list at its end is held when the unanswered card out of view is settled while another is in view, so the pill stays and the card in view does not drop', () => {
+  const inView = openCard('p2');
+  assert.equal(followingAfterItems('following', [openCard('p1'), SAID, inView], [P1_ANSWERED, SAID, inView], new Set(['p2'])), 'held');
+});
+
+test('a list at its end goes on following it when a card in view is answered beside another, and when an unanswered card out of view just stays open', () => {
+  const inView = openCard('p2');
+  const outOfView = openCard('p1');
+  assert.equal(followingAfterItems('following', [outOfView, inView], [P1_ANSWERED, inView], new Set(['p1', 'p2'])), 'following');
+  assert.equal(followingAfterItems('following', [outOfView, SAID, inView], [outOfView, { ...SAID, text: 'Edited.' }, inView], new Set(['p2'])), 'following');
+});
+
+test('a held list waits until no card is unanswered, then follows its end, and a list the owner scrolled away stays where it is', () => {
+  const both = [openCard('p1'), openCard('p2')];
+  assert.equal(followingAfterItems('held', both, [P1_ANSWERED, openCard('p2')], new Set()), 'held');
+  assert.equal(followingAfterItems('held', [P1_ANSWERED, openCard('p2')], [P1_ANSWERED, { ...P1_ANSWERED, id: 'p2' }], new Set()), 'following');
+  assert.equal(followingAfterItems('stopped', [openCard('p1')], [P1_ANSWERED], P1_IN_VIEW), 'stopped');
+});
+
+test('the unanswered cards in view are those whose row is among the rows on screen', () => {
+  const rows = chatRows([openCard('p0'), SAID, openCard('p2'), answeredCard, openCard('p3')]);
+  assert.deepEqual(idsAwaitingOwnerInView(rows, { startIndex: 1, endIndex: 3 }), new Set(['p2']));
+  assert.deepEqual(idsAwaitingOwnerInView(rows, { startIndex: 2, endIndex: 4 }), new Set(['p2', 'p3']));
+  assert.deepEqual(idsAwaitingOwnerInView(rows, null), new Set());
+  const groupThenCard = chatRows([...['t1', 't2', 't3'].map((id): ChatItem => ({ kind: 'tool_call', id, tool: 'Read', summary: 'a.ts', input: 'a.ts', status: 'ok', durationMs: 1, output: '' })), openCard('p4')]);
+  assert.deepEqual(idsAwaitingOwnerInView(groupThenCard, { startIndex: 0, endIndex: 1 }), new Set(['p4']));
 });

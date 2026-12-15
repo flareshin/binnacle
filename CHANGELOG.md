@@ -179,6 +179,7 @@ No version has been released yet. `package.json` reads 0.1.0, a pre-release vers
 
 ### Fixed
 
+- A chat no longer moves a waiting card away from the pointer. With the list at its end, a second permission card used to scroll in with its `Allow once` on the spot where the first card's was, so a press meant for one command could allow another. While a permission card or a question waits on screen, new items below it now leave the list where it is and the pill above the message box points at them; once no card waits, the list follows its end again.
 - The chat list keeps its end in view when its height changes: with the list following its end, reopening or growing the diff drawer left it short of the end with no `Jump to latest`, because only a scroll event updated where the list thought it was. The list now goes back to its end when its height changes, and it stops following only when a scroll moves it up and away from the end, so a scroll event that arrives while a new row is still being measured no longer stops it.
 - The Gate panel's git rows are read at once when the window gains focus. While the window is not focused the 30-second poll reads no git, so on the way back from an editor the changes line could be up to one poll old.
 - A `send_to_session` message that starts with `/` is refused with a sentence that is true for a Codex tab too; it used to say the message would run as a command in a claude chat whatever the target was.

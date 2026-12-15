@@ -58,8 +58,8 @@ test('the composer and the ended footer sit in one dock, which the Jump to lates
 });
 
 test('the pill is worked out from the rows the list shows now, and a press on a waiting card goes to that card\'s row', () => {
-  assert.match(SOURCE, /const pill = jumpPill\(followsEnd, rowAwaitingOwnerOutside\(rows, virtualizer\.calculateRange\(\)\)\);/);
-  assert.match(SOURCE, /const followPill = \(followed: JumpPill\) => \{\n\s+if \(followed\.rowIndex !== null\) \{\n\s+setFollowsEnd\(false\);\n\s+virtualizer\.scrollToIndex\(followed\.rowIndex, \{ align: 'center' \}\);\n\s+return;\n\s+\}\n\s+setFollowsEnd\(true\);\n\s+jumpToLatest\(\);\n\s+\};/);
+  assert.match(SOURCE, /const pill = jumpPill\(following, rowAwaitingOwnerOutside\(rows, virtualizer\.calculateRange\(\)\)\);/);
+  assert.match(SOURCE, /const followPill = \(followed: JumpPill\) => \{\n\s+if \(followed\.rowIndex !== null\) \{\n\s+setFollowing\('held'\);\n\s+virtualizer\.scrollToIndex\(followed\.rowIndex, \{ align: 'center' \}\);\n\s+return;\n\s+\}\n\s+setFollowing\('following'\);\n\s+jumpToLatest\(\);\n\s+\};/);
 });
 
 test('a send locks until the request settles, clears the box at once and puts back what the request did not take', () => {
@@ -76,7 +76,7 @@ test('a chat named as a tab panel carries the panel id and the id of its tab', (
 
 test('a find hit opens the tool calls of its row that hold the text, as it opens a folded group', () => {
   assert.match(SOURCE, /const findHit = useMemo\(\(\): FindHit \| null => \(currentHitRow === undefined \? null : \{ query: findQuery, callIds: new Set\(callsHoldingQuery\(currentHitRow, findQuery\)\) \}\)/);
-  assert.match(SOURCE, /if \(row\?\.kind === 'tool_group'\) setOpenGroups\([^\n]*\n\s+if \(findHit !== null\) setOpenCalls\(\(current\) => withIds\(current, \[\.\.\.findHit\.callIds\]\)\);\n\s+setFollowsEnd\(false\);\n\s+virtualizer\.scrollToIndex\(currentHit, \{ align: 'center' \}\);/);
+  assert.match(SOURCE, /if \(row\?\.kind === 'tool_group'\) setOpenGroups\([^\n]*\n\s+if \(findHit !== null\) setOpenCalls\(\(current\) => withIds\(current, \[\.\.\.findHit\.callIds\]\)\);\n\s+setFollowing\('stopped'\);\n\s+virtualizer\.scrollToIndex\(currentHit, \{ align: 'center' \}\);/);
   assert.match(SOURCE, /<ToolGroupCard [^\n]*view=\{cardView\} \/>/);
   assert.match(SOURCE, /<ChatCard [^\n]*view=\{cardView\} /);
 });
@@ -128,14 +128,18 @@ test('the composer reads its keys against the menu state: options while the menu
 });
 
 test('a scroll event is read against the last scroll position, and a list that follows its end goes back to it when the list changes size', () => {
-  assert.ok(SOURCE.includes("    const reading = { top: element.scrollTop, distanceFromEnd: element.scrollHeight - element.scrollTop - element.clientHeight };\n    const previousTop = lastScrollTop.current;\n    lastScrollTop.current = reading.top;\n    setFollowsEnd((following) => followsEndAfterScroll(following, previousTop, reading));"));
-  assert.ok(SOURCE.includes("  const keepEndInView = useEffectEvent(() => {\n    if (followsEnd && visible) jumpToLatest();\n  });"));
+  assert.ok(SOURCE.includes("    const reading = { top: element.scrollTop, distanceFromEnd: element.scrollHeight - element.scrollTop - element.clientHeight };\n    const previousTop = lastScrollTop.current;\n    lastScrollTop.current = reading.top;\n    setFollowing((current) => followingAfterScroll(current, previousTop, reading));"));
+  assert.ok(SOURCE.includes("  const keepEndInView = useEffectEvent(() => {\n    if (following === 'following' && visible) jumpToLatest();\n  });"));
   assert.ok(SOURCE.includes("    const observer = new ResizeObserver(() => keepEndInView());\n    observer.observe(element);\n    return () => observer.disconnect();"));
 });
 
 test('a following list goes to its end when its items change and after a message is taken, and both scroll readers leave when the list is not mounted', () => {
-  assert.ok(SOURCE.includes("  useLayoutEffect(() => {\n    if (followsEnd && visible) jumpToLatest();\n  }, [items, followsEnd, visible, jumpToLatest]);"));
-  assert.ok(SOURCE.includes("    if (accepted) {\n      setSendError(null);\n      setFollowsEnd(true);"));
+  assert.ok(SOURCE.includes("  useLayoutEffect(() => {\n    if (following === 'following' && visible) jumpToLatest();\n  }, [items, following, visible, jumpToLatest]);"));
+  assert.ok(SOURCE.includes("    if (accepted) {\n      setSendError(null);\n      setFollowing('following');"));
   assert.ok(SOURCE.includes("    const element = scrollRef.current;\n    if (element === null) return;\n    const observer = new ResizeObserver("));
   assert.ok(SOURCE.includes("    const element = scrollRef.current;\n    if (!element) return;\n    const reading = {"));
+});
+
+test('a change of items is read against the cards in view before the list is drawn, so a held list never goes to its end first', () => {
+  assert.ok(SOURCE.includes("  const [readItems, setReadItems] = useState(items);\n  if (items !== readItems) {\n    setReadItems(items);\n    setFollowing(followingAfterItems(following, readItems, items, idsAwaitingOwnerInView(chatRows(readItems), virtualizer.calculateRange())));\n  }"));
 });
