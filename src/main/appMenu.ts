@@ -108,6 +108,7 @@ export function appMenuTemplate(actions: AppMenuActions, theme: ThemeChoice, sho
       label: 'View',
       submenu: [
         command('command-palette'),
+        command('show-overview'),
         { type: 'separator' },
         command('toggle-diff'),
         command('toggle-gate-panel'),

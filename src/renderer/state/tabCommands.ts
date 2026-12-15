@@ -1,6 +1,6 @@
 import { MENU_COMMANDS, tabIndexOf, type MenuCommand } from '../../shared/menu.ts';
 
-const GUARDED_COMMANDS: ReadonlySet<MenuCommand> = new Set<MenuCommand>(['close-tab', 'remove-worktree', 'remove-project', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', ...MENU_COMMANDS.filter((command) => tabIndexOf(command) !== null)]);
+const GUARDED_COMMANDS: ReadonlySet<MenuCommand> = new Set<MenuCommand>(['close-tab', 'remove-worktree', 'remove-project', 'next-tab', 'previous-tab', 'new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'next-worktree', 'previous-worktree', 'next-session-needing-you', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-overview', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', ...MENU_COMMANDS.filter((command) => tabIndexOf(command) !== null)]);
 const MODAL_DIALOG_SELECTOR = 'dialog:modal';
 
 export interface OpenOverlays {
@@ -11,10 +11,11 @@ export interface OpenOverlays {
   dataDirs: boolean;
   pluginDirs: boolean;
   credentialHelper: boolean;
+  overview: boolean;
   modalDialog: boolean;
 }
 
-export const NO_OVERLAYS: OpenOverlays = { appSheet: false, palette: false, preferences: false, keelSetup: false, dataDirs: false, pluginDirs: false, credentialHelper: false, modalDialog: false };
+export const NO_OVERLAYS: OpenOverlays = { appSheet: false, palette: false, preferences: false, keelSetup: false, dataDirs: false, pluginDirs: false, credentialHelper: false, overview: false, modalDialog: false };
 
 export function tabCommandRuns(command: MenuCommand, open: OpenOverlays, fromPalette = false): boolean {
   if (!GUARDED_COMMANDS.has(command)) return true;

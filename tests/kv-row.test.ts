@@ -27,6 +27,7 @@ const { TitleBar } = await importTsx<{ TitleBar: FunctionComponent<Record<string
 test('the title bar uses the shared rows for directories, changes, app and agent memory', () => {
   const html = renderToStaticMarkup(createElement(TitleBar, {
     isDevBuild: false,
+    overview: null,
     auth: null,
     loginShell: { status: 'read', shell: '/bin/zsh', values: {} },
     dataDirs: [{ name: 'KEEL_DATA_DIR', used: '/data', dropped: null }, { name: 'CLAUDE_CONFIG_DIR', used: null, dropped: 'relative' }],

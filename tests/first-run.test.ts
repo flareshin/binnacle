@@ -159,6 +159,7 @@ test('the data directory popovers say where the values come from in a sentence, 
       auth: null,
       keelSetup: null,
       onOpenKeelSetup: () => {},
+      overview: null,
     }),
   );
   assert.equal(html.split(note).length - 1, 2);
@@ -536,7 +537,7 @@ test('the empty approval queue says what will be listed there, the memory chip s
   const { TitleBar } = await importTsx<{ TitleBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/TitleBar.tsx');
   assert.equal(EMPTY_QUEUE_TEXT, 'Nothing needs your approval. A review that passed and waits for your approval is listed here.');
   const metrics = { totalMb: 476, budgetMb: 4096, level: 'normal', app: [], agents: { kind: 'read', mb: 0, processes: [] } };
-  const titleBar = renderToStaticMarkup(createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics, auth: null, keelSetup: null, onOpenKeelSetup: () => {} }));
+  const titleBar = renderToStaticMarkup(createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics, auth: null, keelSetup: null, onOpenKeelSetup: () => {}, overview: null }));
   assert.match(titleBar, /<button[^>]*data-tip="Memory used by binnacle&#x27;s own processes\. Click for each one, and for what agent sessions use on top\."[^>]*>476 MB<\/button>/);
 });
 

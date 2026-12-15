@@ -49,7 +49,7 @@ test('an available update shows both commits, the Update keel button first and t
   assert.match(html, /~\/git\/keel\/bin\/keel update/);
   assert.match(html, /start new ones afterwards/);
   const titleBar = renderToStaticMarkup(
-    createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics: null, auth: null, keelSetup: view, onOpenKeelSetup: () => {} }),
+    createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics: null, auth: null, keelSetup: view, onOpenKeelSetup: () => {}, overview: null }),
   );
   assert.ok(titleBar.includes(`>${KEEL_UPDATE_CHIP}</button>`), titleBar);
 });
@@ -109,7 +109,7 @@ test('with every check passing the sheet shows no install text, commands or butt
 test('the title bar shows the keel: not installed chip only while keel is missing', () => {
   const titleBar = (keelSetup: KeelSetupView) =>
     renderToStaticMarkup(
-      createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics: null, auth: null, keelSetup, onOpenKeelSetup: () => {} }),
+      createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics: null, auth: null, keelSetup, onOpenKeelSetup: () => {}, overview: null }),
     );
   assert.match(titleBar(readView()), new RegExp(`<button[^>]*>${KEEL_NOT_INSTALLED_CHIP}</button>`));
   assert.doesNotMatch(titleBar(readView({ missing: false, status: 'installed' })), /keel:/);

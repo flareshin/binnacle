@@ -7,7 +7,10 @@ import { tip } from './Tooltip.tsx';
 import { formatGb } from '../state/memory.ts';
 import { dataChipText, unsetDataDirText } from '../state/dataDirs.ts';
 import { KvRow } from './KvRow.tsx';
+import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
+import { overviewButtonText } from '../state/overview.ts';
 
+const OVERVIEW_TIP = `Every worktree by what comes next (${shortcutText(MENU_ITEMS['show-overview'].accelerator)})`;
 const READING_LOGIN_SHELL = 'reading login shell…';
 
 interface TitleBarProps {
@@ -19,9 +22,10 @@ interface TitleBarProps {
   auth: ChatAuth | null;
   keelSetup: KeelSetupView | null;
   onOpenKeelSetup: () => void;
+  overview: { needing: number; onOpen: () => void } | null;
 }
 
-export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, metrics, auth, keelSetup, onOpenKeelSetup }: TitleBarProps) {
+export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, metrics, auth, keelSetup, onOpenKeelSetup, overview }: TitleBarProps) {
   const dataId = useId();
   const changesId = useId();
   const memoryId = useId();
@@ -38,6 +42,11 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
         {isDevBuild && <span className="dev-pill">DEV BUILD</span>}
       </div>
       <div className="titlebar-right">
+        {overview !== null && (
+          <button type="button" className={`tb-chip overview-chip${overview.needing > 0 ? ' waiting' : ''}`} aria-haspopup="dialog" {...tip(OVERVIEW_TIP)} onClick={overview.onOpen}>
+            {overviewButtonText(overview.needing)}
+          </button>
+        )}
         {keelChip !== null && (
           <button type="button" className="tb-chip warn" aria-haspopup="dialog" onClick={onOpenKeelSetup}>
             {keelChip}

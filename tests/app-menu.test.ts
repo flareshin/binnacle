@@ -100,7 +100,7 @@ test('the app menu has About, Services and Hide, Hide Others and Show All in the
 test('View has Actual Size, Zoom In and Zoom Out on Command-0, = and -, which zoom through main and use no zoom role', () => {
   const view = submenuOf('View');
   assert.deepEqual(labelsOf(view), [
-    'Command Palette…', 'separator',
+    'Command Palette…', 'Show Overview', 'separator',
     'Toggle Diff', 'Toggle Side Panel', 'Show Gate', 'Show Delivery', 'Show Artifacts', 'separator',
     'Actual Size', 'Zoom In', 'Zoom Out', 'separator',
     'Theme', 'separator',
@@ -188,6 +188,7 @@ test('the shortcuts follow UI-DESIGN §8', () => {
     'Show Delivery': 'CmdOrCtrl+Alt+2',
     'Show Artifacts': 'CmdOrCtrl+Alt+3',
     'Command Palette…': 'CmdOrCtrl+Shift+P',
+    'Show Overview': 'CmdOrCtrl+Shift+O',
     'Find…': 'CmdOrCtrl+F',
     'New Agent Terminal': 'CmdOrCtrl+T',
     'New Chat': 'CmdOrCtrl+Shift+T',

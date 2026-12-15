@@ -52,6 +52,7 @@ interface Shot {
 
 const README_SHOTS: Shot[] = [
   { name: 'hero-workspace', scene: 'workspace', width: 1440, height: 900 },
+  { name: 'feature-overview', scene: 'workspace', width: 1440, height: 900, menuCommand: 'show-overview', expectText: { selector: '.ov-need .ov-asks', text: 'Edit src/auth/login.ts' } },
   { name: 'gate-and-approval', scene: 'workspace', width: 1100, height: 640, clicks: ['.diff-toggle'] },
   { name: 'feature-gate', scene: 'workspace', width: 1100, height: 480, clip: ['.gate-panel'] },
   { name: 'feature-session', scene: 'terminal', width: 1100, height: 700, clicks: ['.diff-file-row'], clip: ['.center-pane'] },
@@ -75,7 +76,7 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'artifacts-rendered-svg', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, RENDERED_SVG_ROW] },
   { name: 'artifacts-rendered-larger', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, RENDERED_REPORT_ROW, LARGER_VIEW] },
   { name: 'compact-850', scene: 'workspace', width: 850, height: 760 },
-  { name: 'data-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:not(.auth-chip)'] },
+  { name: 'data-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:not(.auth-chip, .overview-chip)'] },
   { name: 'memory-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .tb-chip:last-of-type'] },
   { name: 'auth-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .auth-chip'] },
   { name: 'new-session-menu', scene: 'workspace', width: 1440, height: 900, clicks: ['.new-tab-btn'] },
@@ -89,6 +90,7 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'slash-menu', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], focus: '.chat-pane:not([hidden]) .chat-input', typed: '/co' },
   { name: 'file-menu', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], focus: '.chat-pane:not([hidden]) .chat-input', typed: 'look at @src' },
   { name: 'find-in-chat', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], menuCommand: 'find-in-chat', typed: 'test' },
+  { name: 'overview-700', scene: 'workspace', width: 700, height: 760, menuCommand: 'show-overview' },
   { name: 'command-palette', scene: 'workspace', width: 1440, height: 900, menuCommand: 'command-palette', typed: 'go web' },
   { name: 'slash-picked', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], focus: '.chat-pane:not([hidden]) .chat-input', typed: '/co', keys: ['Down', 'Enter'], expectText: { selector: '.chat-pane:not([hidden]) .chat-input', text: '/context ' } },
   { name: 'slash-escaped-then-sent', scene: 'tools', width: 1440, height: 900, clicks: ['.diff-toggle'], focus: '.chat-pane:not([hidden]) .chat-input', typed: '/co', keys: ['Escape', 'Enter'], expectText: { selector: '.chat-pane:not([hidden]) .inline-error', text: 'Not sent: the chat did not take the message.' } },

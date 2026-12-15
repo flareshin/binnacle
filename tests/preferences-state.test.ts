@@ -9,7 +9,7 @@ test('only the two sheet commands ask for a sheet, each for its own', () => {
   assert.equal(sheetRequestedBy('open-preferences'), 'preferences');
   assert.equal(sheetRequestedBy('open-keel-setup'), 'keel-setup');
   const others = MENU_COMMANDS.filter((command) => command !== 'open-preferences' && command !== 'open-keel-setup');
-  assert.equal(others.length, 29);
+  assert.equal(others.length, 30);
   for (const command of others) assert.equal(sheetRequestedBy(command), null, command);
 });
 

@@ -43,8 +43,12 @@ export function deliveryStages(view: GateView | null): StageStrip {
     { name: 'Approval', status: chain?.approved ? 'done' : 'todo', detail: chain?.approved ? 'approval recorded' : chain && awaitsApproval(chain) ? 'waits for you' : 'not approved' },
     { name: 'Push check', status: view.check.ok ? 'done' : 'todo', detail: view.check.ok ? 'push-ready' : 'not ready', readinessOnly: view.check.ok },
   ];
-  const currentIndex = read.findIndex((stage) => stage.status !== 'done');
-  return { kind: 'stages', stages: read.map((stage, index) => ({ ...stage, isCurrent: index === currentIndex })) };
+  return { kind: 'stages', stages: withCurrentStage(read) };
+}
+
+export function withCurrentStage(stages: ReadonlyArray<Omit<DeliveryStage, 'isCurrent'>>): DeliveryStage[] {
+  const currentIndex = stages.findIndex((stage) => stage.status !== 'done');
+  return stages.map((stage, index) => ({ ...stage, isCurrent: index === currentIndex }));
 }
 
 const STAGE_STATUS_WORDS: Record<StageStatus, string> = { done: 'done', failed: 'failed', todo: 'to do' };

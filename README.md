@@ -73,6 +73,7 @@ Other agent workspaces show what an agent is doing. binnacle also shows what it 
 |---|---|
 | **A worktree per task** | Projects hold worktrees, and worktrees hold sessions. Create a worktree from a base branch in a form; it goes in a sibling folder `<repo>-<branch>`. A worktree with uncommitted changes cannot be removed, because binnacle never forces git. |
 | **Terminal and chat, side by side** | A session is an agent terminal (a real PTY running `claude` directly), a chat built on the Claude Agent SDK, or a shell tab (your login shell in the worktree folder, for your own commands). Several run at once, each with its own state: working, waiting for input, ended or error (a shell tab is just open or ended). A chat can read the recent output of the shell tabs in its worktree, with your permission each time; it cannot type into them. |
+| **Every worktree by what comes next** | `⇧⌘O` opens the overview: which worktrees need you and for what, which ones keel's review sent back, which are not through the gate yet, and which keel says are ready to push. Each row shows Review, Approval and Push check as keel reads them, and leads to the card, the approval window or the worktree. |
 | **The gate where you work** | A gate panel per worktree, read from `keel evidence check` and `keel evidence show`: risk, review verdict, chain, tests, the reasons a branch is not ready and the recent denies. When a keel hook denies a tool call, the chat shows a blocked card with the guard, the rule and the command, and no buttons. |
 | **Approval an agent cannot press** | The approval queue lists passed review chains that wait for you. Picking one opens an owner window that binnacle's main process draws and the app page cannot reach; it shows the `keel approve <id>` command, with only a Close button. You type the command yourself in Terminal.app. |
 | **Delivery and diff** | The Delivery tab shows where the worktree's work stands (Tests, Review, Approval, Push check), what needs you, its sessions, and the active chat's plan and subagents. A read-only diff drawer against the integration base sits under the session that produced it. |
@@ -103,6 +104,7 @@ keel is optional. Without it every repository runs with the badge `ungated (keel
 
 | | |
 |---|---|
+| <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-overview-light.png"><img src="docs/images/feature-overview.png" alt="The overview: five counts on top, then worktrees grouped as Needs you, Sent back by review, Not through the gate yet, Ready to push and Not checked by keel, each with its review, approval and push check" width="420"></picture> | **Overview.** Every worktree in one list, grouped by what comes next. The gate steps are keel's reading; nothing is allowed, approved or pushed from here. |
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-gate-light.png"><img src="docs/images/feature-gate.png" alt="The gate panel for one worktree: risk, approval state, review verdict, chain, tests, an unverified score, why the branch is not ready and the recent denies" width="300"></picture> | **Gate panel.** A recorded approval, keel's judgment and unverified values each look different; the score carries the word `unverified`. |
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-artifacts-light.png"><img src="docs/images/feature-artifacts.png" alt="The Artifacts tab showing a markdown review report from the worktree, under its path, the unverified note and its type, size and date" width="300"></picture> | **Artifacts tab.** A report the agent wrote, read beside the session. It is marked unverified, and its markdown is drawn without HTML, links or images. |
 | <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/feature-session-light.png"><img src="docs/images/feature-session.png" alt="An agent terminal session above the diff drawer with one file expanded" width="420"></picture> | **Agent terminal over the diff.** The real `claude` CLI in a terminal tab, with the read-only diff against `origin/main` below it. |
@@ -238,6 +240,7 @@ From the app menu (`src/shared/menu.ts`, and `src/main/appMenu.ts` for tab selec
 | `⌥⌘↑` | Previous Worktree |
 | `⌥⌘↓` | Next Worktree |
 | `⌘J` | Next Session Needing You |
+| `⇧⌘O` | Show Overview |
 | `⇧⌘D` | Toggle Diff |
 | `⇧⌘G` | Toggle Side Panel |
 | `⌥⌘1`, `⌥⌘2`, `⌥⌘3` | Show Gate, Show Delivery, Show Artifacts |

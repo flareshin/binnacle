@@ -25,7 +25,7 @@ export interface PaletteEntry {
   action: PaletteAction;
 }
 
-const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
+const PALETTE_COMMANDS: readonly NamedMenuCommand[] = ['new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'show-overview', 'open-preferences', 'open-keel-setup'];
 
 export function paletteEntries(projects: readonly ProjectView[], sessions: readonly SessionView[], archivedPaths: readonly string[] = NO_ARCHIVED_PATHS, overlays: OpenOverlays = NO_OVERLAYS, notReady: readonly NamedMenuCommand[] = ALL_READY, selectedWorktreeId: string | null = null): PaletteEntry[] {
   const shownTabCount = selectedWorktreeId === null ? null : sessions.filter((session) => session.worktreeId === selectedWorktreeId).length;
@@ -71,7 +71,7 @@ export function sheetCommandsNotReady(dataDirsConfirmed: boolean, keelSetupRead:
 
 function opensNoSheetNow(command: NamedMenuCommand, overlays: OpenOverlays): boolean {
   if (command === 'open-preferences') return overlayOpen(overlays, true);
-  return command === 'open-keel-setup' && (overlays.appSheet || overlays.keelSetup || overlays.dataDirs || overlays.pluginDirs || overlays.credentialHelper);
+  return command === 'open-keel-setup' && (overlays.appSheet || overlays.keelSetup || overlays.dataDirs || overlays.pluginDirs || overlays.credentialHelper || overlays.overview);
 }
 
 export function needingYouEntries(projects: readonly ProjectView[], needing: readonly SessionNeedingYou[], overlays: OpenOverlays = NO_OVERLAYS): PaletteEntry[] {

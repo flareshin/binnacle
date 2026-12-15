@@ -32,6 +32,7 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['Previous Worktree', '⌥⌘↑'],
     ['Next Worktree', '⌥⌘↓'],
     ['Next Session Needing You', '⌘J'],
+    ['Show Overview', '⇧⌘O'],
     ['Settings…', '⌘,'],
     ['keel Setup and Updates…', ''],
     ['Add Project…', ''],
@@ -43,8 +44,8 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
     ['Go to tab: Chat 1 in web-app / main', ''],
   ]);
   assert.deepEqual(entries.at(-1)!.action, { kind: 'session', worktreeId: 'w1', sessionId: 's1' });
-  assert.deepEqual(entries[19]!.action, { kind: 'new-worktree', projectId: 'p1' });
-  assert.deepEqual(entries[21]!.action, { kind: 'worktree', worktreeId: 'w1' });
+  assert.deepEqual(entries[20]!.action, { kind: 'new-worktree', projectId: 'p1' });
+  assert.deepEqual(entries[22]!.action, { kind: 'worktree', worktreeId: 'w1' });
   assert.deepEqual(paletteEntries([{ ...PROJECTS[0]!, problem: 'Not a git repository' }], []).filter((entry) => entry.action.kind === 'new-worktree'), []);
 });
 
@@ -53,7 +54,7 @@ test('no palette entry approves, pushes, merges, removes or closes anything: eve
   for (const entry of entries) assert.doesNotMatch(entry.label, /approve|push|merge|remove|delete|close/i);
   assert.deepEqual([...new Set(entries.map((entry) => entry.action.kind))].sort(), ['add-project', 'archive-worktree', 'menu', 'new-worktree', 'session', 'worktree']);
   const menuCommands = paletteEntries(PROJECTS, SESSIONS).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
-  assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup']);
+  assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'show-overview', 'open-preferences', 'open-keel-setup']);
 });
 
 test('Show Next Tab and Show Previous Tab are listed only while the selected worktree shows another tab to go to', () => {
@@ -74,7 +75,7 @@ test('Find is listed only while the selected worktree shows a tab, the rule the 
 test('while Settings or another overlay is open beneath the palette, it leaves out the commands that would not run there, and lists them again over nothing but itself', async () => {
   const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
   const menuCommandsUnder = (overlays: typeof NO_OVERLAYS) => paletteEntries(PROJECTS, SESSIONS, [], overlays).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
-  const everyCommand = ['new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'open-preferences', 'open-keel-setup'];
+  const everyCommand = ['new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'show-overview', 'open-preferences', 'open-keel-setup'];
   const sheetCommands = ['open-preferences', 'open-keel-setup'];
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true }), everyCommand);
   assert.deepEqual(menuCommandsUnder({ ...NO_OVERLAYS, palette: true, preferences: true }), sheetCommands.filter((command) => command !== 'open-preferences'));
@@ -105,7 +106,7 @@ test('the palette offers Settings… only over nothing but itself and keel Setup
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(
     app.includes(
-      "  const keelSheetView =\n    snapshot?.firstLaunch.dataDirsConfirmed &&\n    sheet === null &&\n    !pluginDirsSheetOpen &&\n    !credentialHelperSheetOpen &&\n    keelSetup?.state === 'read' &&\n    (keelSheetRequested || keelSheetOpenedUnasked)\n      ? keelSetup\n      : null;\n",
+      "  const keelSheetView =\n    snapshot?.firstLaunch.dataDirsConfirmed &&\n    sheet === null &&\n    !overviewOpen &&\n    !pluginDirsSheetOpen &&\n    !credentialHelperSheetOpen &&\n    keelSetup?.state === 'read' &&\n    (keelSheetRequested || keelSheetOpenedUnasked)\n      ? keelSetup\n      : null;\n",
     ),
     'keel Setup asked for while an app sheet is open waits for it to close, as Settings does',
   );

@@ -27,6 +27,7 @@ import { KeelSetupSheet } from './components/KeelSetupSheet.tsx';
 import { PreferencesSheet } from './components/PreferencesSheet.tsx';
 import { keelLessBadge as keelLessBadgeFor, keelSheetOpensUnasked } from '../shared/keelSetup.ts';
 import { CloseTabSheet, CredentialHelperSheet, DataDirsSheet, NewWorktreeSheet, PluginDirsSheet, RemoveProjectSheet, RemoveWorktreeSheet } from './components/Sheets.tsx';
+import { OverviewSheet } from './components/OverviewSheet.tsx';
 import { PastChatsSheet } from './components/PastChatsSheet.tsx';
 import { closeTabWarning } from '../shared/ownerAttention.ts';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -41,6 +42,7 @@ import { readyBannerText, restartWarningText } from './state/updateText.ts';
 import { PaneSplitter } from './components/PaneSplitter.tsx';
 import { ElementWidthTracker } from './state/elementWidth.ts';
 import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, railErrorLines, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks, type SidebarErrorKind } from './state/layout.ts';
+import { overviewRows } from './state/overview.ts';
 import { paneWidthActions } from './state/paneWidthActions.ts';
 import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsView.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
@@ -100,6 +102,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const [newCodexSignal, setNewCodexSignal] = useState(0);
   const [findSignal, setFindSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [overviewRequested, setOverviewRequested] = useState(false);
+  const closeOverview = useCallback(() => setOverviewRequested(false), []);
   const [noticeBanners, setNoticeBanners] = useState<Notice[]>([]);
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [], showUnread: [] });
@@ -349,6 +353,7 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (command === 'new-codex-chat') setNewCodexSignal((count) => count + 1);
     else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
     else if (command === 'command-palette') setPaletteOpen(paletteOpen || paletteList().length > 0);
+    else if (command === 'show-overview') setOverviewRequested(true);
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
     else if (command === 'close-tab') {
       const target = closeTabTarget(gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel'), activeSessionId);
@@ -583,9 +588,12 @@ export function App({ api }: { api: BinnacleApi }) {
     if (keelSheetOpenedUnasked) setKeelSheetRequested(true);
   }, [keelSheetOpenedUnasked]);
   const keelLessBadge = keelLessBadgeFor(keelSetup ?? undefined);
+  const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
+  const overviewOpen = overviewRequested && missing.length === 0 && sheet === null && !dataDirsSheetOpen && !pluginDirsSheetOpen && !credentialHelperSheetOpen;
   const keelSheetView =
     snapshot?.firstLaunch.dataDirsConfirmed &&
     sheet === null &&
+    !overviewOpen &&
     !pluginDirsSheetOpen &&
     !credentialHelperSheetOpen &&
     keelSetup?.state === 'read' &&
@@ -596,7 +604,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const showPreferencesSheet = preferencesSheetOpen({
     requested: preferencesRequested,
     dataDirsConfirmed: snapshot?.firstLaunch.dataDirsConfirmed ?? false,
-    anotherSheetOpen: pluginDirsSheetOpen || credentialHelperSheetOpen || Boolean(keelSheetView) || sheet !== null,
+    anotherSheetOpen: pluginDirsSheetOpen || credentialHelperSheetOpen || Boolean(keelSheetView) || overviewOpen || sheet !== null,
   });
   const openOverlays: Omit<OpenOverlays, 'modalDialog'> = {
     appSheet: sheet !== null,
@@ -606,6 +614,7 @@ export function App({ api }: { api: BinnacleApi }) {
     dataDirs: dataDirsSheetOpen,
     pluginDirs: pluginDirsSheetOpen,
     credentialHelper: credentialHelperSheetOpen,
+    overview: overviewOpen,
   };
   const clearSidebarFocusRequest = useCallback(() => setSidebarFocusRequest(null), []);
   const sheetShown = Object.values(openOverlays).some(Boolean);
@@ -763,7 +772,7 @@ export function App({ api }: { api: BinnacleApi }) {
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = worktreeWithId(selectedWorktreeId);
   const goneFolder = goneFolderOf(projects, selectedWorktreeId);
-  const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
+  const overview = overviewRows({ projects, sessions, chatItems, needing: needingYou, gates: gatesByWorktree, queue: gate.queue, archivedPaths, keelLessBadge });
   const titleBar = (
     <TitleBar
       isDevBuild={snapshot !== null && !snapshot.isPackaged}
@@ -774,6 +783,7 @@ export function App({ api }: { api: BinnacleApi }) {
       auth={latestChatAuth(sessions)}
       keelSetup={keelSetup}
       onOpenKeelSetup={() => setKeelSheetRequested(true)}
+      overview={missing.length > 0 ? null : { needing: overview.filter((row) => row.group === 'needs-you').length, onOpen: () => setOverviewRequested(true) }}
     />
   );
 
@@ -939,6 +949,27 @@ export function App({ api }: { api: BinnacleApi }) {
           onDone={closeSheet}
           readHold={api.sessionHold}
           shellIsOpen={sessions.some((session) => session.id === sheet.session.id && session.state.phase === 'open')}
+        />
+      )}
+      {overviewOpen && (
+        <OverviewSheet
+          rows={overview}
+          keelLessBadge={keelLessBadge}
+          approvalError={approvalError}
+          onOpenSession={(worktreeId, sessionId) => {
+            closeOverview();
+            showSessionForUse(worktreeId, sessionId);
+          }}
+          onOpenWorktree={(worktreeId) => {
+            closeOverview();
+            selectWorktree(worktreeId);
+          }}
+          onOpenApproval={(chainId) => void openApproval(chainId)}
+          onOpenKeelSetup={() => {
+            closeOverview();
+            setKeelSheetRequested(true);
+          }}
+          onDismiss={closeOverview}
         />
       )}
       {paletteOpen && <CommandPalette entries={paletteList()} needingYou={needingYouEntries(projects, needingYou, { ...openOverlays, modalDialog: false })} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}

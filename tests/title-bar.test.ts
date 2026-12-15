@@ -10,7 +10,7 @@ const { TitleBar } = await importTsx<{ TitleBar: FunctionComponent<Record<string
 const LOGIN_SHELL = { status: 'read', shell: '/bin/zsh', startupFiles: '.zshrc', values: { KEEL_DATA_DIR: '/Volumes/data/keel-with-a-long-name' } } as unknown as LoginShellState;
 const METRICS: AppMetrics = { totalMb: 412, budgetMb: 1536, level: 'normal', app: [{ pid: 1, label: 'main', mb: 200 }], agents: { kind: 'read', mb: 0, processes: [] } } as unknown as AppMetrics;
 
-function titleBar(): string {
+function titleBar(overview: { needing: number; onOpen: () => void } | null = null): string {
   return renderToStaticMarkup(
     createElement(TitleBar, {
       isDevBuild: false,
@@ -21,6 +21,7 @@ function titleBar(): string {
       auth: null,
       keelSetup: null,
       onOpenKeelSetup: () => {},
+      overview,
     }),
   );
 }
@@ -53,5 +54,15 @@ test('the memory reading keeps its number and unit together when space runs shor
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(titleBar(), /class="tb-chip memory-chip"[^>]*>412 MB<\/button>/);
-  assert.match(css, /\.memory-chip \{[^}]*flex-shrink: 0;/);
+  assert.match(css, /\.overview-chip,\n\.memory-chip \{[^}]*flex-shrink: 0;/);
+});
+
+test('the overview chip says how many worktrees need the owner, and is left out while the setup screen covers the app', () => {
+  const chip = (needing: number) => titleBar({ needing, onOpen: () => {} }).match(/<button type="button" class="tb-chip overview-chip[^>]*>([^<]*)</);
+  assert.equal(chip(0)?.[1], 'Overview');
+  assert.equal(chip(1)?.[1], 'Overview · 1 needs you');
+  assert.equal(chip(2)?.[1], 'Overview · 2 need you');
+  assert.match(titleBar({ needing: 1, onOpen: () => {} }), /class="tb-chip overview-chip waiting"/);
+  assert.match(titleBar({ needing: 0, onOpen: () => {} }), /class="tb-chip overview-chip"/);
+  assert.doesNotMatch(titleBar(null), /overview-chip/);
 });
