@@ -12,7 +12,7 @@ const CSS = readFileSync(path.join(RENDERER, 'styles/app.css'), 'utf8');
 const CARDS = readFileSync(path.join(RENDERER, 'chat/ChatCards.tsx'), 'utf8');
 const { ChatCard } = await importTsx<{ ChatCard: FunctionComponent<Record<string, unknown>> }>('src/renderer/chat/ChatCards.tsx');
 const NO_ACTIONS = { permission: () => {}, answer: () => {}, showFull: () => {} };
-const NO_VIEW = { openCalls: new Set<string>(), toggleCall: () => {}, findHit: null, answerDrafts: new Map<string, string[]>(), setAnswerDraft: () => {} };
+const NO_VIEW = { answersHeld: false, openCalls: new Set<string>(), toggleCall: () => {}, findHit: null, answerDrafts: new Map<string, string[]>(), setAnswerDraft: () => {} };
 
 function rule(selector: string): string {
   const start = CSS.indexOf(`\n${selector} {`);
@@ -162,4 +162,31 @@ test('a closed tool group shows one line and no call rows; opened, it shows ever
   const opened = render(true);
   for (const index of [0, 1, 2]) assert.match(opened, new RegExp(`call ${index}`));
   assert.doesNotMatch(opened, /[✓✔☑]/);
+});
+
+test('while answers are held, every button that answers a permission card or a question is disabled, the typed answer stays editable and nothing is added or taken away', () => {
+  const question: ChatItem = { kind: 'question', id: 'q1', questions: [{ header: 'Expiry', question: 'How?', options: ['Sweep', 'Keep'] }], resolution: null };
+  const typed = { answerDrafts: new Map([['q1', ['Later']]]) };
+  const cards = [(held: boolean) => renderCard(PERMISSION, { answersHeld: held }), (held: boolean) => renderCard(question, { ...typed, answersHeld: held })];
+  for (const card of cards) {
+    assert.equal(card(true).match(/<button[^>]* disabled=""/g)?.length, 3);
+    assert.doesNotMatch(card(false), /disabled=""/);
+    assert.equal(card(true).replaceAll(' disabled=""', ''), card(false));
+  }
+  assert.doesNotMatch(renderCard(question, { ...typed, answersHeld: true }), /<input[^>]*disabled/);
+});
+
+test('a hold on answers leaves the choices of a message that was not delivered in place', () => {
+  const unsent: ChatItem = { kind: 'message', id: 'm1', author: 'You', text: 'Go on.', delivery: 'queued' };
+  assert.equal(renderCard(unsent, { answersHeld: true }), renderCard(unsent));
+});
+
+test('in a chat that has ended, a card left waiting offers no enabled button, held or not', () => {
+  const question: ChatItem = { kind: 'question', id: 'q1', questions: [{ header: 'Expiry', question: 'How?', options: ['Sweep', 'Keep'] }], resolution: null };
+  const view = { ...NO_VIEW, answerDrafts: new Map([['q1', ['Later']]]) };
+  for (const item of [PERMISSION, question]) {
+    const markup = renderToStaticMarkup(createElement(ChatCard, { item, actions: NO_ACTIONS, view, readOnly: true }));
+    assert.equal(markup.match(/<button[^>]* disabled=""/g)?.length, 3);
+    assert.equal(markup.match(/<button/g)?.length, 3);
+  }
 });

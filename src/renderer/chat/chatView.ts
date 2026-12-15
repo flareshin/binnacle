@@ -217,9 +217,20 @@ export function followingAfterItems(current: EndFollowing, before: readonly Chat
   if (current === 'held') return now.some(isAwaitingOwner) ? 'held' : 'following';
   const cardInView = now.find((item) => isAwaitingOwner(item) && awaitingInViewBefore.has(item.id));
   if (cardInView === undefined) return 'following';
-  const awaitingOutOfView = new Set(before.filter((item) => isAwaitingOwner(item) && !awaitingInViewBefore.has(item.id)).map((item) => item.id));
-  const settledOutOfView = now.some((item) => awaitingOutOfView.has(item.id) && !isAwaitingOwner(item));
+  const settledOutOfView = idsSettled(before, now).some((id) => !awaitingInViewBefore.has(id));
   return settledOutOfView || changedBelow(cardInView.id, before, now) ? 'held' : 'following';
+}
+
+export function idsSettled(before: readonly ChatItem[], now: readonly ChatItem[]): string[] {
+  const awaitingBefore = new Set(before.filter(isAwaitingOwner).map((item) => item.id));
+  return now.filter((item) => awaitingBefore.has(item.id) && !isAwaitingOwner(item)).map((item) => item.id);
+}
+
+export const ANSWER_HOLD_MS = 500;
+
+export function startAnswerHold(release: () => void): () => void {
+  const timer = setTimeout(release, ANSWER_HOLD_MS);
+  return () => clearTimeout(timer);
 }
 
 function changedBelow(cardId: string, before: readonly ChatItem[], now: readonly ChatItem[]): boolean {

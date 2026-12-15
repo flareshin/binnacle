@@ -16,7 +16,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView, jumpPill, rowAwaitingOwnerOutside, workingText, type ChatAgent, type AnswerDrafts, type EndFollowing, type JumpPill } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView, idsSettled, jumpPill, rowAwaitingOwnerOutside, startAnswerHold, workingText, type ChatAgent, type AnswerDrafts, type EndFollowing, type JumpPill } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 
@@ -142,10 +142,16 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     getItemKey: (index) => rows[index]?.id ?? index,
   });
 
+  const [settleCount, setSettleCount] = useState(0);
+  const [releasedSettleCount, setReleasedSettleCount] = useState(0);
+  const answersHeld = settleCount !== releasedSettleCount;
+  useEffect(() => startAnswerHold(() => setReleasedSettleCount(settleCount)), [settleCount]);
+
   const [readItems, setReadItems] = useState(items);
   if (items !== readItems) {
     setReadItems(items);
     setFollowing(followingAfterItems(following, readItems, items, idsAwaitingOwnerInView(chatRows(readItems), virtualizer.calculateRange())));
+    if (idsSettled(readItems, items).length > 0) setSettleCount(settleCount + 1);
   }
 
   const jumpToLatest = useCallback(() => {
@@ -276,6 +282,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
   };
 
   const cardView: ChatCardView = {
+    answersHeld,
     openCalls,
     toggleCall: (callId) => setOpenCalls((current) => toggledId(current, callId)),
     findHit,

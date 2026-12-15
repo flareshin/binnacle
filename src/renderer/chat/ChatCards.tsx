@@ -22,6 +22,7 @@ export interface FindHit {
 }
 
 export interface ChatCardView {
+  answersHeld: boolean;
   openCalls: ReadonlySet<string>;
   toggleCall(callId: string): void;
   findHit: FindHit | null;
@@ -36,7 +37,7 @@ export function ChatCard({ item, actions, view, readOnly }: { item: ChatItem; ac
     case 'tool_call':
       return <ToolCallCard item={item} actions={actions} view={view} />;
     case 'permission':
-      return <PermissionCard item={item} actions={actions} readOnly={readOnly} />;
+      return <PermissionCard item={item} actions={actions} view={view} readOnly={readOnly} />;
     case 'question':
       return <QuestionCard item={item} actions={actions} view={view} readOnly={readOnly} />;
     case 'blocked':
@@ -151,7 +152,7 @@ const PERMISSION_BUTTONS: Array<[PermissionChoice, string]> = [
   ['deny', 'Deny'],
 ];
 
-function PermissionCard({ item, actions, readOnly }: { item: Item<'permission'>; actions: ChatCardActions; readOnly: boolean }) {
+function PermissionCard({ item, actions, view, readOnly }: { item: Item<'permission'>; actions: ChatCardActions; view: ChatCardView; readOnly: boolean }) {
   if (item.resolution !== null) {
     return (
       <p className="card-resolved">
@@ -181,7 +182,7 @@ function PermissionCard({ item, actions, readOnly }: { item: Item<'permission'>;
       )}
       <div className="permission-actions">
         {PERMISSION_BUTTONS.filter(([choice]) => choice !== 'allow_session' || item.allowSession).map(([choice, label]) => (
-          <button key={choice} type="button" className="btn-ui equal" disabled={readOnly} onClick={() => actions.permission(item.id, choice)}>
+          <button key={choice} type="button" className="btn-ui equal" disabled={readOnly || view.answersHeld} onClick={() => actions.permission(item.id, choice)}>
             {label}
           </button>
         ))}
@@ -265,7 +266,7 @@ function QuestionCard({ item, actions, view, readOnly }: { item: Item<'question'
           <p className="question-text">{question.question}</p>
           <div className="answer-chips">
             {question.options.map((label) => (
-              <button key={label} type="button" className="answer-chip" disabled={readOnly} onClick={() => choose(index, label)}>
+              <button key={label} type="button" className="answer-chip" disabled={readOnly || view.answersHeld} onClick={() => choose(index, label)}>
                 Answer: &quot;{label}&quot;
               </button>
             ))}
@@ -280,7 +281,7 @@ function QuestionCard({ item, actions, view, readOnly }: { item: Item<'question'
           />
         </div>
       ))}
-      <button type="button" className="btn-ui equal" disabled={readOnly || !ready} onClick={() => actions.answer(item.id, drafts.map((draft) => draft.trim()))}>
+      <button type="button" className="btn-ui equal" disabled={readOnly || view.answersHeld || !ready} onClick={() => actions.answer(item.id, drafts.map((draft) => draft.trim()))}>
         Send answer
       </button>
     </section>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effortLevelsFor, isChatSend, MAX_CHAT_IMAGES, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView } from '../src/renderer/chat/chatView.ts';
+import { ANSWER_HOLD_MS, answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, idsSettled, startAnswerHold, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -323,4 +323,29 @@ test('the unanswered cards in view are those whose row is among the rows on scre
   assert.deepEqual(idsAwaitingOwnerInView(rows, null), new Set());
   const groupThenCard = chatRows([...['t1', 't2', 't3'].map((id): ChatItem => ({ kind: 'tool_call', id, tool: 'Read', summary: 'a.ts', input: 'a.ts', status: 'ok', durationMs: 1, output: '' })), openCard('p4')]);
   assert.deepEqual(idsAwaitingOwnerInView(groupThenCard, { startIndex: 0, endIndex: 1 }), new Set(['p4']));
+});
+
+test('a waiting card counts as settled once it is answered or withdrawn, by its id, not when it is only read again or a new item arrives', () => {
+  const question: ChatItem = { kind: 'question', id: 'q1', questions: [], resolution: null };
+  const before = [SAID, openCard('p1'), question];
+  assert.deepEqual(idsSettled(before, [SAID, P1_ANSWERED, question]), ['p1']);
+  assert.deepEqual(idsSettled(before, [SAID, openCard('p1'), { ...question, resolution: { kind: 'cancelled' } }]), ['q1']);
+  assert.deepEqual(idsSettled(before, [{ ...SAID }, openCard('p1'), { ...question }, openCard('p2')]), []);
+  assert.deepEqual(idsSettled([SAID, P1_ANSWERED], [SAID, { ...P1_ANSWERED }]), []);
+  assert.deepEqual(idsSettled([], [SAID, P1_ANSWERED]), []);
+});
+
+test('the hold on answers ends half a second after it starts, once, and a stopped hold never ends itself', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  let releases = 0;
+  startAnswerHold(() => releases++);
+  context.mock.timers.tick(499);
+  assert.equal(releases, 0);
+  context.mock.timers.tick(1);
+  assert.equal(releases, 1);
+  const stop = startAnswerHold(() => releases++);
+  stop();
+  context.mock.timers.tick(5000);
+  assert.equal(releases, 1);
+  assert.equal(ANSWER_HOLD_MS, 500);
 });

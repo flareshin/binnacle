@@ -141,5 +141,11 @@ test('a following list goes to its end when its items change and after a message
 });
 
 test('a change of items is read against the cards in view before the list is drawn, so a held list never goes to its end first', () => {
-  assert.ok(SOURCE.includes("  const [readItems, setReadItems] = useState(items);\n  if (items !== readItems) {\n    setReadItems(items);\n    setFollowing(followingAfterItems(following, readItems, items, idsAwaitingOwnerInView(chatRows(readItems), virtualizer.calculateRange())));\n  }"));
+  assert.ok(SOURCE.includes("  const [readItems, setReadItems] = useState(items);\n  if (items !== readItems) {\n    setReadItems(items);\n    setFollowing(followingAfterItems(following, readItems, items, idsAwaitingOwnerInView(chatRows(readItems), virtualizer.calculateRange())));\n    if (idsSettled(readItems, items).length > 0) setSettleCount(settleCount + 1);\n  }"));
+});
+
+test('each settled card starts the hold on answers anew, and no other change of the chat restarts or ends it', () => {
+  assert.ok(SOURCE.includes("  const [settleCount, setSettleCount] = useState(0);\n  const [releasedSettleCount, setReleasedSettleCount] = useState(0);\n  const answersHeld = settleCount !== releasedSettleCount;"));
+  assert.ok(SOURCE.includes("  useEffect(() => startAnswerHold(() => setReleasedSettleCount(settleCount)), [settleCount]);"));
+  assert.ok(SOURCE.includes("  const cardView: ChatCardView = {\n    answersHeld,"));
 });
