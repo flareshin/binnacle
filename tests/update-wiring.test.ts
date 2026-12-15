@@ -436,7 +436,7 @@ test('through the adapter, a signed release is fetched as streamed chunks, check
   const app = spawn('/bin/sleep', ['1'], { stdio: 'ignore' });
   const opened = path.join(root, 'opened.txt');
   const opener = path.join(root, 'opener.sh');
-  writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > "${opened}"\n`, { mode: 0o755 });
+  writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > "${opened}.part"\n/bin/mv "${opened}.part" "${opened}"\n`, { mode: 0o755 });
   const outcome = await installOnExit(true, {
     installRequested: () => true,
     writeFailure: async () => undefined,
