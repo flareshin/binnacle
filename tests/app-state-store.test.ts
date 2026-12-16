@@ -404,7 +404,7 @@ test('a delayed selection write that fails is reported, not thrown from the time
 test('the app logs a failed delayed write and flushes the waiting selection after sessions close at quit, before the update step', () => {
   const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   assert.match(index, /new AppStateStore\(dataDir, loggedDelayedSave\(log, path\.join\(dataDir, STATE_FILE\)\)\)/);
-  assert.match(index, /beforeExit: async \(sessionsClosed\) => \{\n\s+flushState\(\);\n\s+const outcome = await installOnExit\(/);
+  assert.match(index, /beforeExit: async \(sessionsClosed\) => \{\n\s+flushState\(\);\n\s+await started\.finishConfirmationSave\(\);\n\s+const outcome = await installOnExit\(/);
   assert.match(index, /flushState: \(\) => appState\.flush\(\)/);
 });
 

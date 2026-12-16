@@ -124,16 +124,21 @@ function session(id: string, state: SessionState): SessionView {
   return { id, worktreeId: 'w1', kind: 'chat', label: `Chat ${id}`, state };
 }
 
-test('needs you lists sessions that wait or failed and this worktree\'s queued approvals, and nothing else', () => {
-  const sessions = [session('1', { phase: 'working' }), session('2', { phase: 'waiting', estimated: false }), session('3', { phase: 'error', message: 'x' }), session('4', { phase: 'ended', exitCode: 0 })];
+test('Delivery keeps the Overview order, including approvals, without sessions from another worktree', () => {
+  const waiting = session('2', { phase: 'waiting', estimated: false });
+  const failed = session('3', { phase: 'error', message: 'x' });
   const queue = [
     { chainId: 'rv-here', repo: 'owner/app', worktreeIds: ['w1'] },
     { chainId: 'rv-elsewhere', repo: 'owner/api', worktreeIds: ['w2'] },
   ];
-  assert.deepEqual(needsYou('w1', sessions, queue), [
-    { kind: 'session', sessionId: '2', text: '● Chat 2 · waiting for input' },
-    { kind: 'session', sessionId: '3', text: '▲ Chat 3 · error' },
+  assert.deepEqual(needsYou('w1', [
+    { session: waiting, reason: 'decision' },
+    { session: failed, reason: 'unseen' },
+    { session: { ...waiting, worktreeId: 'w2' }, reason: 'unseen' },
+  ], queue), [
+    { kind: 'session', sessionId: '2', text: 'Chat 2 · needs your decision' },
     { kind: 'approval', chainId: 'rv-here', text: 'owner/app rv-here · approve in Terminal.app' },
+    { kind: 'session', sessionId: '3', text: 'Chat 3 · error, unseen' },
   ]);
 });
 

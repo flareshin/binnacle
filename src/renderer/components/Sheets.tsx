@@ -15,13 +15,14 @@ import { worktreeName } from '../../shared/worktreeName.ts';
 import { KvRow } from './KvRow.tsx';
 
 interface DataDirsSheetProps {
+  recheck?: boolean;
   loginShell: LoginShellView;
   dataDirs: DataDirUse[];
   onUse: () => void;
   onQuit: () => void;
 }
 
-export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsSheetProps) {
+export function DataDirsSheet({ recheck, loginShell, dataDirs, onUse, onQuit }: DataDirsSheetProps) {
   return (
     <Sheet title="Confirm the data directories" onDismiss={() => {}} dismissible={false}>
       <p className="sheet-text">
@@ -32,6 +33,10 @@ export function DataDirsSheet({ loginShell, dataDirs, onUse, onQuit }: DataDirsS
           {loginShell.error}
         </KvRow>
       )}
+      <p className="sheet-text">
+        {recheck && 'The paths changed or the previous confirmation could not be verified. '}
+        macOS may ask for Keychain access to remember this choice. If saving fails, confirm again next time.
+      </p>
       {dataDirs.map((use) => (
         <div className="kv-row kv-row-noted" key={use.name}>
           <span className="kv-k">

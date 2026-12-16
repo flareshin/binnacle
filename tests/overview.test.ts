@@ -260,7 +260,7 @@ test('only push-ready carries the star that says it is not merge readiness', () 
 test('one sheet at a time: the overview gives way to a confirmation or an app sheet, and holds Settings and keel Setup back', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /const keelSheetView =\n[\s\S]{0,120}!overviewOpen &&/);
-  assert.match(app, /anotherSheetOpen: pluginDirsSheetOpen \|\| credentialHelperSheetOpen \|\| Boolean\(keelSheetView\) \|\| overviewOpen \|\| sheet !== null,/);
+  assert.match(app, /anotherSheetOpen: pluginDirsSheetOpen \|\| credentialHelperSheetOpen \|\| Boolean\(keelSheetView\) \|\| overviewOpen \|\| taskSheetOpen \|\| sheet !== null,/);
   assert.deepEqual(paletteEntries([PROJECT], [], [], { ...NO_OVERLAYS, overview: true }), []);
 });
 

@@ -609,7 +609,7 @@ test('a failed Add project says which folder on one line, and an already added p
 
 test('main reads the chosen claude only after the confirmation key is in use, and hands it to the binary lookup', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-  assert.match(main, /log\('confirmations\.checked', \{ \.\.\.appState\.useConfirmationKey\(await confirmationKey\) \}\);\n  const runtime = await prepareRuntime\(log, appState\.state\(\)\.chosenClaudePath\);/);
+  assert.match(main, /const checked = appState\.useConfirmationKey\(await confirmationKey\);\n  log\('confirmations\.checked', \{ \.\.\.checked \}\);\n  const runtime = await prepareRuntime\(log, appState\.state\(\)\.chosenClaudePath\);/);
   assert.match(main, /const binaries = await resolveBinaries\(host\.home, isExecutable, chosenClaude\);/);
   assert.match(main, /return \{ host, binaries, chosenClaudeAtStart: chosenClaude, loginShell, spawnEnv \};/);
   assert.match(main, /properties: \['openFile', 'showHiddenFiles', 'noResolveAliases'\]/, 'an installed claude is a symlink to a file with another name, so the dialog must hand back the link');

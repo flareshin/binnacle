@@ -59,7 +59,7 @@ test('any modal dialog in the page counts as open, such as the full tool output 
 test('the window checks the open sheets and any modal dialog before any menu command, and names every sheet it draws with the condition it is drawn under', async () => {
   const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /runMenuCommand\.current = \(command, fromPalette = false\) => \{\n\s+if \(!tabCommandRuns\(command, \{ \.\.\.openOverlays, modalDialog: modalDialogOpen\(document\) \}, fromPalette\)\) return;/);
-  assert.match(app, /const openOverlays: Omit<OpenOverlays, 'modalDialog'> = \{\n\s+appSheet: sheet !== null,\n\s+palette: paletteOpen,\n\s+preferences: showPreferencesSheet,\n\s+keelSetup: Boolean\(keelSheetView\),\n\s+dataDirs: dataDirsSheetOpen,\n\s+pluginDirs: pluginDirsSheetOpen,\n\s+credentialHelper: credentialHelperSheetOpen,\n\s+overview: overviewOpen,\n\s+\};/);
+  assert.match(app, /const openOverlays: Omit<OpenOverlays, 'modalDialog'> = \{\n\s+appSheet: sheet !== null \|\| taskSheetOpen,\n\s+palette: paletteOpen,\n\s+preferences: showPreferencesSheet,\n\s+keelSetup: Boolean\(keelSheetView\),\n\s+dataDirs: dataDirsSheetOpen,\n\s+pluginDirs: pluginDirsSheetOpen,\n\s+credentialHelper: credentialHelperSheetOpen,\n\s+overview: overviewOpen,\n\s+\};/);
   assert.match(app, /const dataDirsShell = snapshot && snapshot\.loginShell\.status !== 'reading' && !snapshot\.firstLaunch\.dataDirsConfirmed \? snapshot\.loginShell : null;\n\s+const dataDirsSheetOpen = dataDirsShell !== null;/);
   assert.match(app, /\{snapshot && dataDirsShell && \(\n\s+<DataDirsSheet loginShell=\{dataDirsShell\} /);
 });

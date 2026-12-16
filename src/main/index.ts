@@ -176,7 +176,10 @@ async function main(): Promise<void> {
   else if (smoke) log('smoke.ignored', { packaged: app.isPackaged });
 }
 
+const CONFIRMATION_EXIT_GRACE_MS = 1500;
+
 interface Services extends StartedApp {
+  finishConfirmationSave(): Promise<void>;
   runtime: Runtime;
   controller: AppController;
   sessions: SessionManager;
@@ -203,12 +206,13 @@ async function startServices(
   const confirmationKey = SMOKE_PATH_ENABLED ? Promise.resolve(PROCESS_ONLY_CONFIRMATION_KEY) : openKeychainConfirmationKey(dataDir, log);
   await reapRecordedSessions({ list: () => appState.state().spawned, clear: () => appState.clearSpawns() }, psProcessLookup, killTree, log);
 
-  log('confirmations.checked', { ...appState.useConfirmationKey(await confirmationKey) });
+  const checked = appState.useConfirmationKey(await confirmationKey);
+  log('confirmations.checked', { ...checked });
   const runtime = await prepareRuntime(log, appState.state().chosenClaudePath);
   const restoresSessions = readsSessionConfigDir(runtime.host.home, process.env, runtime.spawnEnv);
   const loginShellValues = runtime.loginShell.status === 'read' ? runtime.loginShell.values : null;
   const dataDirChanges = appState.seeDataDirs(loginShellValues);
-  const firstLaunch = { dataDirsConfirmed: appState.dataDirsConfirmedFor(loginShellValues ?? {}), dataDirChanges };
+  const firstLaunch = { recheck: checked.dataDirs !== 'none', dataDirsConfirmed: appState.dataDirsConfirmedFor(loginShellValues ?? {}), dataDirChanges };
   log('first_launch.state', { ...firstLaunch, stateFile: appState.file });
 
   let gate: GateProvider | null = null;
@@ -302,6 +306,8 @@ async function startServices(
     },
   );
 
+  const storage = await confirmationKey;
+  void storage.pendingSave?.then(() => currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged));
   const git = gitRunnerFor(runtime.spawnEnv);
   const notifyChanged = () => {
     currentWindow()?.webContents.send(EVENT_CHANNELS.appChanged);
@@ -422,7 +428,7 @@ async function startServices(
   currentWindow()?.on('closed', () => painter.stop());
   const artifacts = new ArtifactReader(git, (worktreeId) => projects.worktreePath(worktreeId), undefined, { painter });
   const updates = await startUpdates(dataDir, log, currentWindow, () => appState.state().preferences.checkForUpdates);
-  return { runtime, controller, sessions, gate, diff, showDiffFileInFinder: showDiffFile, worktreeFiles, artifacts, progress, titles, smokeOutput, updates, flushState: () => appState.flush(), stopPainter: () => painter.stop() };
+  return { runtime, controller, sessions, gate, diff, showDiffFileInFinder: showDiffFile, worktreeFiles, artifacts, progress, titles, smokeOutput, updates, finishConfirmationSave: () => storage.finishBeforeExit(CONFIRMATION_EXIT_GRACE_MS), flushState: () => appState.flush(), stopPainter: () => painter.stop() };
 }
 
 async function startUpdates(dataDir: string, log: Logger, currentWindow: () => BrowserWindow | null, automatic: () => boolean): Promise<UpdateControls> {
@@ -682,6 +688,7 @@ function quitAfterClosingSessions(started: Services, currentWindow: () => Browse
     },
     beforeExit: async (sessionsClosed) => {
       flushState();
+      await started.finishConfirmationSave();
       const outcome = await installOnExit(sessionsClosed, {
         installRequested: () => updates.installRequested(),
         writeFailure: (reason) => writeInstallFailure(failureFile, reason, log),

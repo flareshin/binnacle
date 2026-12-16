@@ -161,6 +161,14 @@ export class AppStateStore {
     return { dataDirs: this.#status('data_dirs', dataDirs, dataDirsRecord), pluginDirs: this.#status('plugin_dirs', pluginDirs, pluginDirsRecord), claudePath: this.#status('claude_path', claudePath, claudePathRecord), credentialHelpers: counts };
   }
 
+  get confirmationStorage() {
+    return this.#key.storage;
+  }
+
+  get pendingConfirmationSave() {
+    return this.#key.pendingSave;
+  }
+
   state(): AppState {
     const { dataDirs, pluginDirs, claudePath, credentialHelpers } = this.#confirmations;
     return structuredClone({

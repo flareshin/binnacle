@@ -9,7 +9,18 @@ import { ARCHIVED_ROW_TEXT, isArchivedWorktree, NO_ARCHIVED_PATHS, ownedWorktree
 
 const MAX_LABEL_CHARS = 120;
 
+export const TASK_COMMANDS = {
+  progress: 'Show Progress',
+  handoff: 'Hand off · Add Progress Note',
+  resume: 'Resume Task',
+  review: 'Review Changes',
+  compare: 'Compare Reviews',
+} as const;
+
+export type TaskCommand = keyof typeof TASK_COMMANDS;
+
 export type PaletteAction =
+  | { kind: 'task'; command: TaskCommand; worktreeId: string }
   | { kind: 'menu'; command: MenuCommand }
   | { kind: 'add-project' }
   | { kind: 'new-worktree'; projectId: string }
@@ -51,7 +62,13 @@ function selectedWorktreeEntries(projects: readonly ProjectView[], sessions: rea
   const name = worktreeNameInProject(project, worktree);
   const tabCount = sessions.filter((session) => session.worktreeId === worktree.id).length;
   const actions = worktreeRowActions(worktree.path === project.root, worktree.unlisted === true, isArchivedWorktree(worktree, project.root, archivedPaths), tabCount);
-  const offered: PaletteEntry[] = [];
+  const available: TaskCommand[] = worktree.folderGone ? ['progress'] : Object.keys(TASK_COMMANDS) as TaskCommand[];
+  const offered = available.map((command): PaletteEntry => ({
+    ...textEntry(TASK_COMMANDS[command]),
+    id: 'task:' + command,
+    hint: '',
+    action: { kind: 'task', command, worktreeId: worktree.id },
+  }));
   if (actions.archive) offered.push({ ...textEntry(`Archive Worktree: ${name}`, worktree.path), id: `archive-worktree:${worktree.id}`, hint: '', action: { kind: 'archive-worktree', worktreeId: worktree.id, archived: true } });
   if (actions.unarchive) offered.push({ ...textEntry(`Unarchive Worktree: ${name}`, worktree.path), id: `unarchive-worktree:${worktree.id}`, hint: '', action: { kind: 'archive-worktree', worktreeId: worktree.id, archived: false } });
   return offered;

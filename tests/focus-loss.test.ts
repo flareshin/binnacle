@@ -112,7 +112,9 @@ test('Show Gate, Delivery or Artifacts moves focus to the shown tab from another
   assert.equal(shownTabTakesFocus('in-panel', ['rail', 'overlay-panel']), false);
   assert.equal(shownTabTakesFocus('shown-tab', ['rail', 'overlay-panel']), false);
 
-  assert.ok(app.includes('      setPanelTab(requestedPanelTab);\n      setGateExpanded(true);\n      setPanelShowSignal((count) => count + 1);\n'));
+  assert.ok(app.includes('    setPanelTab(requestedPanelTab);\n    setGateExpanded(true);\n    setPanelShowSignal((count) => count + 1);\n'));
+  assert.ok(app.includes("showPanel('progress')"));
+  assert.ok(app.includes("if (requestedPanelTab !== null) showPanel(requestedPanelTab)"));
   assert.equal(app.split('setPanelShowSignal(').length, 2);
   assert.ok(app.includes("    const place = panelFocusPlace(focused, panelTabId(panelTab));\n    if (!shownTabTakesFocus(place, gateRegionsDrawn(gateInColumn, gateExpanded))) return;\n    if (place === 'outside') overlayOpener.current = overlayOpenerAmong(focused instanceof HTMLElement ? focused : null, document.body, railToggle.current);\n    document.getElementById(panelTabId(panelTab))?.focus();\n"));
   assert.ok(app.includes('  useEffect(() => {\n    if (panelShowSignal > 0) focusShownTabOnCommand();\n  }, [panelShowSignal]);\n'));

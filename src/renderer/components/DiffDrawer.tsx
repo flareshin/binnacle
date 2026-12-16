@@ -6,6 +6,7 @@ import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { foldsOf, withFolds, withShownFolds, type SectionFolds, type WorktreeFolds } from '../state/diffFolds.ts';
 import { filterShown, noMatchText, shownFiles } from '../state/diffList.ts';
+import { newLineFile } from '../state/taskFlow.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
 import { leftWithFocus } from '../state/focusLoss.ts';
 import { focusAfterUnlisting, focusOnRowOrDrawer, openFileOnRefresh, rowAfterClose, stepOrigin, type DrawerFocus, type FileStep } from '../state/diffSections.ts';
@@ -20,6 +21,8 @@ import { describedTip, tip } from './Tooltip.tsx';
 export const DIFF_POLL_MS = 15_000;
 
 interface DiffDrawerProps {
+  readInventory: BinnacleApi['diffSummary'];
+  jump?: { path: string; line: number } | null;
   api: BinnacleApi;
   worktreeId: string | null;
   open: boolean;
@@ -71,8 +74,9 @@ export function steppedFile(files: readonly DiffFile[], current: ListedFile | nu
 
 const DRAWER_BODY = 'drawer-body';
 
-export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, storedHeight, onToggle, chatTakesNote, onAddToChat }: DiffDrawerProps) {
+export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderGone, refreshSignal, storedHeight, onToggle, chatTakesNote, onAddToChat }: DiffDrawerProps) {
   const [summary, setSummary] = useState<DiffSummary | null>(null);
+  const [target, setTarget] = useState<typeof jump>(null);
   const [expanded, setExpanded] = useState<ExpandedFile | null>(null);
   const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
   const [tallest, setTallest] = useState(false);
@@ -154,16 +158,30 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     if (focused) setFocusRequest(focusOnRowOrDrawer(read.kind === 'read' ? rowAfterClose(shownFiles(read.files, queryRef.current), closed.path) : null));
   }, []);
 
+  const handledJump = useRef<typeof jump>(null);
   const refresh = useCallback(async () => {
     if (worktreeId === null) return;
     const request = ++latestRequest.current;
-    const read = await api.diffSummary(worktreeId);
+    const read = await readInventory(worktreeId);
     if (latestRequest.current !== request) return;
     const previous = summaryRef.current;
     const focusedRow = previous?.kind === 'read' ? focusedRowOf(previous.files) : null;
     summaryWorktree.current = worktreeId;
     setSummary(read);
     setListedFilesBefore(listsFiles(read));
+    if (jump && jump !== handledJump.current) {
+      handledJump.current = jump;
+      const file = read.kind === 'read' && newLineFile(read.files, jump.path);
+      if (file) {
+        setAllFiles(false);
+        setQuery('');
+        setFinderNote(null);
+        setTarget(jump);
+        setExpanded({ path: file.path, change: file.change, full: true, diff: null });
+        await readFile(file, true, request);
+        return;
+      }
+    }
     const current = expandedRef.current;
     if (current === null) {
       const focus = focusAfterUnlisting(read.kind === 'read' ? shownFiles(read.files, queryRef.current) : [], focusedRow);
@@ -173,13 +191,14 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     const next = openFileOnRefresh({ key: listedFileKey(current), diff: current.diff }, previous, read);
     if (next === 'close') closeUnlisted(current, read);
     if (next === 'read') await readFile(current, current.full, request);
-  }, [api, worktreeId, readFile, closeUnlisted, focusedRowOf]);
+  }, [worktreeId, readFile, closeUnlisted, focusedRowOf, readInventory, jump]);
 
   useEffect(() => {
     latestRequest.current++;
     setSummary(null);
     setExpanded(null);
     setQuery('');
+    setTarget(null);
   }, [worktreeId]);
 
   const shown = useMemo(() => (summary?.kind === 'read' ? shownFiles(summary.files, query) : []), [summary, query]);
@@ -210,6 +229,34 @@ export function DiffDrawer({ api, worktreeId, open, folderGone, refreshSignal, s
     const timer = setInterval(() => void refresh(), DIFF_POLL_MS);
     return () => clearInterval(timer);
   }, [open, worktreeId, folderGone, refresh, refreshSignal]);
+
+  useEffect(() => {
+    if (open) return;
+    latestRequest.current++;
+    summaryWorktree.current = null;
+    setSummary(null);
+  }, [open]);
+
+  useEffect(() => {
+    if (!target) return;
+    if (!open || expanded?.path !== target.path) {
+      setTarget(null);
+      return;
+    }
+    if (!expanded.diff) return;
+    const line = drawerRef.current?.querySelector<HTMLElement>('.diff-line[data-new="' + target.line + '"]');
+    if (!line) {
+      setTarget(null);
+      setFinderNote({ path: target.path, error: 'Line ' + target.line + ' is outside the current diff.' });
+      setFocusRequest({ key: listedFileKey(expanded) });
+      return;
+    }
+    setFinderNote(null);
+    line.tabIndex = -1;
+    line.focus({ preventScroll: true });
+    line.scrollIntoView({ block: 'center' });
+    setTarget(null);
+  }, [target, expanded, open]);
 
   const isExpanded = (file: ListedFile) => expanded !== null && listedFileKey(expanded) === listedFileKey(file);
 

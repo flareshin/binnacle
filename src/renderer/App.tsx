@@ -20,6 +20,13 @@ import { GatePanel } from './components/GatePanel.tsx';
 import { panelTabAfterNotice, panelTabId, panelTabRequestedBy, SidePanel, type PanelTab } from './components/PanelTabs.tsx';
 import { withFetchedDelivery, withPushedDelivery, type DeliveriesBySession } from './state/deliveryView.ts';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
+import { WorktreeTasks, type TaskRequest } from './components/WorktreeTasks.tsx';
+import { Sheet } from './components/Sheet.tsx';
+import { FALLBACK_TERMINAL_SIZE } from './state/sessionList.ts';
+import { ChangeLinks } from './chat/ChangeLinks.tsx';
+import type { LineLink } from './state/taskFlow.ts';
+import { inventoryReader, type Inventory } from './state/taskFlow.ts';
+import type { TaskCommand } from './state/palette.ts';
 import { SessionArea } from './components/SessionArea.tsx';
 import { missingRequiredBinaries, SetupScreen } from './components/SetupScreen.tsx';
 import { InstallFailureBanner } from './components/InstallFailureBanner.tsx';
@@ -94,6 +101,11 @@ export function App({ api }: { api: BinnacleApi }) {
   const [focusSignal, setFocusSignal] = useState(0);
   const [sessionToFocus, setSessionToFocus] = useState<string | null>(null);
   const [closedFromContent, setClosedFromContent] = useState<string | null>(null);
+  const [task, setTask] = useState<TaskRequest | null>(null);
+  const [quote, setQuote] = useState<{ worktreeId: string; text: string } | null>(null);
+  const [inventory, setInventory] = useState<Inventory | null>(null);
+  const readInventory = useMemo(() => inventoryReader((id) => api.diffSummary(id), setInventory), [api]);
+  const [jump, setJump] = useState<(LineLink & { worktreeId: string }) | null>(null);
   const [draftNote, setDraftNote] = useState<DraftNote | null>(null);
   const [publishing, setPublishing] = useState<{ worktreeId: string; kind: 'branch' | 'pull-request' } | null>(null);
   const [pushed, setPushed] = useState<{ worktreeId: string; outcome: PushOutcome } | null>(null);
@@ -328,6 +340,11 @@ export function App({ api }: { api: BinnacleApi }) {
     setActiveSessionId(sessionId);
   };
 
+  const showPanel = (requestedPanelTab: PanelTab) => {
+    setPanelTab(requestedPanelTab);
+    setGateExpanded(true);
+    setPanelShowSignal((count) => count + 1);
+  };
   const runMenuCommand = useRef<(command: MenuCommand, fromPalette?: boolean) => void>(() => undefined);
   runMenuCommand.current = (command, fromPalette = false) => {
     if (!tabCommandRuns(command, { ...openOverlays, modalDialog: modalDialogOpen(document) }, fromPalette)) return;
@@ -343,11 +360,8 @@ export function App({ api }: { api: BinnacleApi }) {
       if (tab) selectTabByCommand(tab.id);
     } else if (command === 'toggle-diff') setDiffOpen((open) => !open);
     else if (command === 'toggle-gate-panel') setGateExpanded((expanded) => !expanded);
-    else if (requestedPanelTab !== null) {
-      setPanelTab(requestedPanelTab);
-      setGateExpanded(true);
-      setPanelShowSignal((count) => count + 1);
-    } else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
+    else if (requestedPanelTab !== null) showPanel(requestedPanelTab);
+    else if (command === 'new-session') setNewSessionSignal((count) => count + 1);
     else if (command === 'new-chat') setNewChatSignal((count) => count + 1);
     else if (command === 'new-shell') setNewShellSignal((count) => count + 1);
     else if (command === 'new-codex-chat') setNewCodexSignal((count) => count + 1);
@@ -387,10 +401,22 @@ export function App({ api }: { api: BinnacleApi }) {
     if (worktree) void setWorktreeArchivedFromRow(worktree, archived);
   };
 
+  const openTask = (command: TaskCommand, selection?: string) => {
+    if (selectedWorktreeId === null) return;
+    if (command === 'progress') {
+      showPanel('progress');
+      return;
+    }
+    if (goneFolderOf(projects, selectedWorktreeId)) return;
+    setTask({ command, worktreeId: selectedWorktreeId, selection });
+  };
+
   const runPaletteEntry = (entry: PaletteEntry) => {
     const action = entry.action;
     if (action.kind === 'menu') runMenuCommand.current(action.command, true);
-    else if (action.kind === 'add-project') void addProject();
+    else if (action.kind === 'task') {
+      if (action.worktreeId === selectedWorktreeId) openTask(action.command);
+    } else if (action.kind === 'add-project') void addProject();
     else if (action.kind === 'new-worktree') openNewWorktreeSheet(action.projectId);
     else if (action.kind === 'worktree') selectWorktree(action.worktreeId);
     else if (action.kind === 'session') showSessionForUse(action.worktreeId, action.sessionId);
@@ -408,10 +434,10 @@ export function App({ api }: { api: BinnacleApi }) {
   }, [readPendingConfirmations]);
 
   const noteChatId = chatForDiffNote(sessions, selectedWorktreeId, activeSessionId);
-  const addDiffNoteToChat = (text: string) => {
-    if (noteChatId === null) return;
-    setActiveSessionId(noteChatId);
-    setDraftNote((current) => ({ sessionId: noteChatId, text, sequence: (current?.sequence ?? 0) + 1 }));
+  const addDiffNoteToChat = (sessionId: string, text: string) => {
+    setQuote(null);
+    setActiveSessionId(sessionId);
+    setDraftNote((current) => ({ sessionId, text, sequence: (current?.sequence ?? 0) + 1 }));
   };
 
   const selectCreatedWorktree = useCallback(
@@ -452,7 +478,7 @@ export function App({ api }: { api: BinnacleApi }) {
     setPushed({ worktreeId, outcome });
   };
 
-  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize) => {
+  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize, text?: string) => {
     if (selectedWorktreeId === null) return;
     const refusedAtCap = capRefusal(runningSessions, sessionCap);
     if (refusedAtCap !== null) {
@@ -466,7 +492,10 @@ export function App({ api }: { api: BinnacleApi }) {
     }
     setStartError(null);
     if (result.session.state.phase === 'refused') readPendingConfirmations();
-    setSessions((current) => [...current, result.session]);
+    if (text && isLiveSession(result.session.state)) {
+      setDraftNote((current) => ({ sessionId: result.session.id, text, sequence: (current?.sequence ?? 0) + 1 }));
+    }
+    setSessions((current) => current.some((session) => session.id === result.session.id) ? current : [...current, result.session]);
     setActiveSessionId(result.session.id);
     setSessionToFocus(result.session.id);
   }, [api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap]);
@@ -601,13 +630,14 @@ export function App({ api }: { api: BinnacleApi }) {
       ? keelSetup
       : null;
   const preferences = snapshot?.preferences ?? DEFAULT_PREFERENCES;
+  const taskSheetOpen = task !== null || quote !== null;
   const showPreferencesSheet = preferencesSheetOpen({
     requested: preferencesRequested,
     dataDirsConfirmed: snapshot?.firstLaunch.dataDirsConfirmed ?? false,
-    anotherSheetOpen: pluginDirsSheetOpen || credentialHelperSheetOpen || Boolean(keelSheetView) || overviewOpen || sheet !== null,
+    anotherSheetOpen: pluginDirsSheetOpen || credentialHelperSheetOpen || Boolean(keelSheetView) || overviewOpen || taskSheetOpen || sheet !== null,
   });
   const openOverlays: Omit<OpenOverlays, 'modalDialog'> = {
-    appSheet: sheet !== null,
+    appSheet: sheet !== null || taskSheetOpen,
     palette: paletteOpen,
     preferences: showPreferencesSheet,
     keelSetup: Boolean(keelSheetView),
@@ -772,6 +802,17 @@ export function App({ api }: { api: BinnacleApi }) {
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
   const selectedWorktree = worktreeWithId(selectedWorktreeId);
   const goneFolder = goneFolderOf(projects, selectedWorktreeId);
+  useEffect(() => {
+    if (!diffOpen && selectedWorktreeId && !goneFolder) void readInventory(selectedWorktreeId);
+  }, [diffOpen, selectedWorktreeId, selectedWorktree?.head, goneFolder, diffRefresh, readInventory]);
+  const currentDiff = inventory?.worktreeId === selectedWorktreeId ? inventory.summary : null;
+  const workTabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
+  const taskOpen = task?.worktreeId === selectedWorktreeId && !goneFolder ? task : null;
+  useEffect(() => {
+    setTask(null);
+    setQuote(null);
+    setJump(null);
+  }, [selectedWorktreeId, selectedWorktree?.folderGone, selectedWorktree?.path]);
   const overview = overviewRows({ projects, sessions, chatItems, needing: needingYou, gates: gatesByWorktree, queue: gate.queue, archivedPaths, keelLessBadge });
   const titleBar = (
     <TitleBar
@@ -810,6 +851,7 @@ export function App({ api }: { api: BinnacleApi }) {
         />
       ) : panelTab === 'delivery' ? (
         <DeliveryPanel
+          needing={needingYou}
           worktreeId={selectedWorktreeId}
           worktreeName={selectedWorktree ? shownWorktreeName(selectedWorktree) : null}
           folderGone={goneFolder !== null}
@@ -854,8 +896,21 @@ export function App({ api }: { api: BinnacleApi }) {
     <div className="app-window">
       {titleBar}
       <TooltipLayer />
+      {quote && quote.worktreeId === selectedWorktreeId && (
+        <Sheet title="Add selection to a draft" onDismiss={() => setQuote(null)}>
+          <pre className="task-note" tabIndex={0}>{quote.text}</pre>
+          <div className="task-buttons">
+            {workTabs.filter((tab) => isTranscriptKind(tab.kind) && isLiveSession(tab.state)).map((tab) => (
+              <button key={tab.id} className={tab.id === noteChatId ? 'btn-ui primary' : 'btn-ui'} onClick={() => addDiffNoteToChat(tab.id, quote.text)}>
+                {tab.kind === 'codex' ? 'Codex' : 'Claude'} · {tab.label}
+              </button>
+            ))}
+            <button className="btn-ui" onClick={() => setQuote(null)}>Cancel</button>
+          </div>
+        </Sheet>
+      )}
       {snapshot && dataDirsShell && (
-        <DataDirsSheet loginShell={dataDirsShell} dataDirs={snapshot.dataDirs} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
+        <DataDirsSheet loginShell={dataDirsShell} recheck={snapshot.firstLaunch.recheck} dataDirs={snapshot.dataDirs} onUse={() => void api.confirmDataDirs()} onQuit={() => api.quit()} />
       )}
       {pluginDirsSheetOpen && pendingPluginDirs && (
         <PluginDirsSheet
@@ -974,6 +1029,12 @@ export function App({ api }: { api: BinnacleApi }) {
       )}
       {paletteOpen && <CommandPalette entries={paletteList()} needingYou={needingYouEntries(projects, needingYou, { ...openOverlays, modalDialog: false })} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
       <div ref={banners} className="banners" role="status" {...holdBannerFocus}>
+        {snapshot?.firstLaunch.dataDirsConfirmed && snapshot.firstLaunch.storage === 'saving' && (
+          <div className="global-banner">Saving confirmations · Check for a macOS Keychain request.</div>
+        )}
+        {snapshot?.firstLaunch.dataDirsConfirmed && snapshot.isPackaged && snapshot.firstLaunch.storage === 'temporary' && (
+          <div className="global-banner">Secure storage unavailable. Confirmations apply to this run only. Check Keychain access before restarting.</div>
+        )}
         {metrics !== null && metrics.level !== 'normal' && <div className="global-banner">{memoryBannerText(metrics)}</div>}
         {installFailure !== null && <InstallFailureBanner reason={installFailure} onDismiss={dismissInstallFailure} />}
         {readyUpdate && (
@@ -1078,7 +1139,37 @@ export function App({ api }: { api: BinnacleApi }) {
         )}
         {resizable.sidebar && splitter('sidebar')}
         <main className="center-pane" onFocus={closeOverlayUnderFocus}>
+          <ChangeLinks.Provider value={selectedWorktree && currentDiff?.kind === 'read' && !goneFolder ? {
+            root: selectedWorktree.path,
+            files: currentDiff.files,
+            jump: (link) => {
+              setDiffOpen(true);
+              setJump({ ...link, worktreeId: selectedWorktree.id });
+            },
+          } : null}>
           <SessionArea
+            tasks={selectedWorktree && !goneFolder && (
+              <WorktreeTasks
+                key={selectedWorktree.id}
+                api={api}
+                worktree={selectedWorktree}
+                summary={currentDiff}
+                readInventory={readInventory}
+                empty={workTabs.length === 0}
+                restored={workTabs.every((tab) => !isLiveSession(tab.state))}
+                activeItems={activeSessionId ? chatItems[activeSessionId] ?? [] : []}
+                transcripts={workTabs.map((tab) => chatItems[tab.id] ?? [])}
+                request={taskOpen}
+                onRequest={openTask}
+                onDismiss={() => setTask(null)}
+                refusal={capRefusal(runningSessions, sessionCap)?.text ?? null}
+                onDraft={(kind, text) => {
+                  setTask(null);
+                  void createSession(kind, FALLBACK_TERMINAL_SIZE, text);
+                }}
+              />
+            )}
+            onCaptureTests={(selection) => openTask('handoff', selection)}
             api={api}
             router={router}
             hasProjects={(snapshot?.projects.length ?? 0) > 0}
@@ -1119,7 +1210,10 @@ export function App({ api }: { api: BinnacleApi }) {
             onDismissError={() => setStartError(null)}
             onStartRefused={(note) => setStartError({ kind: 'cap', text: note })}
           />
+          </ChangeLinks.Provider>
           <DiffDrawer
+            readInventory={readInventory}
+            jump={jump?.worktreeId === selectedWorktreeId ? jump : null}
             api={api}
             worktreeId={selectedWorktreeId}
             open={diffOpen}
@@ -1128,7 +1222,7 @@ export function App({ api }: { api: BinnacleApi }) {
             storedHeight={snapshot?.diffDrawerHeight ?? null}
             onToggle={() => setDiffOpen((open) => !open)}
             chatTakesNote={noteChatId !== null}
-            onAddToChat={addDiffNoteToChat}
+            onAddToChat={(text) => selectedWorktreeId && setQuote({ worktreeId: selectedWorktreeId, text })}
           />
         </main>
         {resizable.gate && splitter('gate')}

@@ -133,7 +133,7 @@ export class AppController {
     const { isPackaged, runtime, projects, sessions, firstLaunch } = this.#deps;
     return {
       isPackaged,
-      firstLaunch: structuredClone(firstLaunch),
+      firstLaunch: { ...structuredClone(firstLaunch), storage: this.#deps.appState.confirmationStorage },
       pluginDirs: this.#pluginDirs(),
       credentialHelpers: this.#credentialHelpers(),
       loginShell: runtime.loginShell,
@@ -587,6 +587,7 @@ export class AppController {
     const { runtime, appState } = this.#deps;
     appState.confirmDataDirs(runtime.loginShell.status === 'read' ? runtime.loginShell.values : {});
     this.#deps.firstLaunch.dataDirsConfirmed = true;
+    void appState.pendingConfirmationSave?.then(() => this.#deps.notifyChanged());
     this.#deps.log('first_launch.data_dirs_confirmed', { file: appState.file });
     this.#deps.notifyChanged();
   }

@@ -16,6 +16,8 @@ import { SessionTabBar } from './SessionTabBar.tsx';
 
 
 interface SessionAreaProps {
+  tasks?: React.ReactNode;
+  onCaptureTests?: (text: string) => void;
   api: BinnacleApi;
   router: TerminalOutputRouter;
   hasProjects: boolean;
@@ -126,12 +128,13 @@ export function SessionArea(props: SessionAreaProps) {
           <FolderGoneStatement goneFolder={props.goneFolder} actionsClassName="folder-gone-actions" onRemoveWorktree={props.onRemoveWorktree} />
         </div>
       )}
+      {tabs.length > 0 && props.tasks}
       <div className="session-canvas">
         <div className="terminal-frame terminal-measure" aria-hidden="true">
           <div className="terminal-host" ref={measureRef} />
         </div>
         {(!worktreeSelected || tabs.length === 0) && (
-          <SessionEmptyState hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} canCreate={refusal === null} refusedReason={refusal ?? ''} pendingNote={pendingNote} goneFolder={props.goneFolder} onOpenConfirmation={props.onOpenConfirmation} onCreate={create} onAddProject={props.onAddProject} onRemoveWorktree={props.onRemoveWorktree} />
+          <SessionEmptyState tasks={props.tasks} hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} canCreate={refusal === null} refusedReason={refusal ?? ''} pendingNote={pendingNote} goneFolder={props.goneFolder} onOpenConfirmation={props.onOpenConfirmation} onCreate={create} onAddProject={props.onAddProject} onRemoveWorktree={props.onRemoveWorktree} />
         )}
         {sessions.map((session) => {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;
@@ -144,7 +147,7 @@ export function SessionArea(props: SessionAreaProps) {
           if (isTranscriptKind(session.kind)) {
             return <ChatView key={session.id} api={api} sessionId={session.id} agent={session.kind === 'codex' ? 'codex' : 'claude'} worktreeId={session.worktreeId} state={session.state} auth={session.auth} controls={session.controls} usage={session.usage} resumable={resumeOffered(session.resumable, props.goneFolder !== null)} resumeRefusal={refusal} onResume={() => resume(session)} items={props.chatItems[session.id] ?? []} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} draftNote={props.draftNote?.sessionId === session.id ? props.draftNote : null} panelId={panelId} tabId={tabId} />;
           }
-          return <TerminalView key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumeLabel={terminalResumeLabel(session, props.goneFolder !== null)} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
+          return <TerminalView onCaptureTests={visible ? props.onCaptureTests : undefined} key={session.id} api={api} router={router} sessionId={session.id} state={session.state} resumeLabel={terminalResumeLabel(session, props.goneFolder !== null)} onResume={() => resume(session)} preferences={props.preferences} visible={visible} focusSignal={props.focusSignal} findSignal={props.findSignal} panelId={panelId} tabId={tabId} />;
         })}
       </div>
     </div>

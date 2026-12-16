@@ -16,6 +16,7 @@ import { TerminalFindBar } from './TerminalFindBar.tsx';
 import { DARK_SCHEME_QUERY, terminalTheme } from './theme.ts';
 
 interface TerminalViewProps {
+  onCaptureTests?: (text: string) => void;
   api: BinnacleApi;
   router: TerminalOutputRouter;
   sessionId: string;
@@ -31,7 +32,8 @@ interface TerminalViewProps {
 }
 
 
-export function TerminalView({ api, router, sessionId, state, resumeLabel, onResume, preferences, visible, focusSignal, findSignal, panelId, tabId }: TerminalViewProps) {
+export function TerminalView({ onCaptureTests, api, router, sessionId, state, resumeLabel, onResume, preferences, visible, focusSignal, findSignal, panelId, tabId }: TerminalViewProps) {
+  const [selected, setSelected] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<(() => void) | null>(null);
@@ -63,6 +65,7 @@ export function TerminalView({ api, router, sessionId, state, resumeLabel, onRes
       fit.fit();
       wiring.afterFit(terminal.cols, terminal.rows);
     };
+    const selection = terminal.onSelectionChange(() => setSelected(terminal.hasSelection()));
     terminalRef.current = terminal;
     fitRef.current = fitAndSync;
     searchRef.current = search;
@@ -85,6 +88,7 @@ export function TerminalView({ api, router, sessionId, state, resumeLabel, onRes
     return () => {
       observer.disconnect();
       wiring.dispose();
+      selection.dispose();
       input.dispose();
       results.dispose();
       darkScheme.removeEventListener('change', onScheme);
@@ -159,6 +163,12 @@ export function TerminalView({ api, router, sessionId, state, resumeLabel, onRes
       <div className="terminal-frame">
         <div className="terminal-host" ref={hostRef} />
       </div>
+      {selected && onCaptureTests && (
+          <button className="btn-ui capture-tests" onMouseDown={(event) => event.preventDefault()} onClick={() => {
+            const output = terminalRef.current?.getSelection();
+            if (output) onCaptureTests(output);
+          }}>Hand off selected results</button>
+      )}
       {state.phase === 'ended' && (
         <div className="terminal-footer">
           <span>Session ended (exit {state.exitCode})</span>

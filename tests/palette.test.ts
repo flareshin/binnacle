@@ -49,10 +49,10 @@ test('the palette lists menu commands with the menu shortcut, Add Project, every
   assert.deepEqual(paletteEntries([{ ...PROJECTS[0]!, problem: 'Not a git repository' }], []).filter((entry) => entry.action.kind === 'new-worktree'), []);
 });
 
-test('no palette entry approves, pushes, merges, removes or closes anything: every action is a listed menu command, Add Project, the new worktree sheet, archiving or unarchiving the selected worktree, or a jump', () => {
+test('no palette entry approves, pushes, merges, removes or closes anything: every action is a listed menu command, Add Project, task previews, the new worktree sheet, archiving or unarchiving the selected worktree, or a jump', () => {
   const entries = [...paletteEntries(PROJECTS, SESSIONS, [], undefined, undefined, 'w2'), ...paletteEntries(PROJECTS, SESSIONS, ['/repos/web-app-detached'], undefined, undefined, 'w2')];
   for (const entry of entries) assert.doesNotMatch(entry.label, /approve|push|merge|remove|delete|close/i);
-  assert.deepEqual([...new Set(entries.map((entry) => entry.action.kind))].sort(), ['add-project', 'archive-worktree', 'menu', 'new-worktree', 'session', 'worktree']);
+  assert.deepEqual([...new Set(entries.map((entry) => entry.action.kind))].sort(), ['add-project', 'archive-worktree', 'menu', 'new-worktree', 'session', 'task', 'worktree']);
   const menuCommands = paletteEntries(PROJECTS, SESSIONS).flatMap((entry) => (entry.action.kind === 'menu' ? [entry.action.command] : []));
   assert.deepEqual(menuCommands, ['new-session', 'new-chat', 'new-shell', 'new-codex-chat', 'find-in-chat', 'toggle-diff', 'toggle-gate-panel', 'show-gate', 'show-delivery', 'show-artifacts', 'focus-terminal', 'previous-tab', 'next-tab', 'previous-worktree', 'next-worktree', 'next-session-needing-you', 'show-overview', 'open-preferences', 'open-keel-setup']);
 });
@@ -261,4 +261,17 @@ test('the sidebar Search & commands button runs the Command Palette menu command
   const sidebar = fs.readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes("onOpenPalette={() => runMenuCommand.current('command-palette')}"));
   assert.ok(sidebar.includes('className="palette-launch" aria-haspopup="dialog" aria-keyshortcuts={ariaKeyShortcuts(paletteShortcut)} onClick={props.onOpenPalette}'));
+});
+
+test('a selected worktree exposes Progress, handoff and resume from the palette', () => {
+  const entries = paletteEntries(PROJECTS, SESSIONS, [], undefined, [], 'w1');
+  for (const query of ['show progress', 'add progress note', 'hand off', 'resume task', 'compare reviews']) {
+    assert.equal(matchingEntries(entries, query).length, 1, query);
+  }
+});
+
+test('a missing folder offers only the Progress panel with its missing folder notice', () => {
+  const missing = { ...PROJECTS[0]!, worktrees: [{ ...PROJECTS[0]!.worktrees[0]!, folderGone: true as const }] };
+  const entries = paletteEntries([missing], [], [], undefined, [], 'w1');
+  assert.deepEqual(entries.filter((entry) => entry.action.kind === 'task').map((entry) => entry.id), ['task:progress']);
 });

@@ -1,4 +1,4 @@
-import type { SessionView } from '../../shared/ipc.ts';
+import { isTranscriptKind, type SessionView } from '../../shared/ipc.ts';
 import { isLiveSession } from './viewModel.ts';
 
 export const DIFF_NOTE_MAX_LINES = 60;
@@ -69,7 +69,7 @@ export function draftWithNote(draft: string, note: string): string {
 
 export function chatForDiffNote(sessions: readonly SessionView[], worktreeId: string | null, activeSessionId: string | null): string | null {
   if (worktreeId === null) return null;
-  const liveChats = sessions.filter((session) => session.kind === 'chat' && session.worktreeId === worktreeId && isLiveSession(session.state));
+  const liveChats = sessions.filter((session) => isTranscriptKind(session.kind) && session.worktreeId === worktreeId && isLiveSession(session.state));
   return (liveChats.find((session) => session.id === activeSessionId) ?? liveChats.at(-1))?.id ?? null;
 }
 

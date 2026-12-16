@@ -17,6 +17,7 @@ import {
   type StageStrip,
 } from '../state/deliveryView.ts';
 import { CHECKING_TEXT, MERGE_READINESS_TOOLTIP, UNGATED_NOTE } from '../state/gateText.ts';
+import type { SessionNeedingYou } from '../state/attention.ts';
 import { AgentCrab } from './AgentCrab.tsx';
 import { describedTip } from './Tooltip.tsx';
 import { sessionTabMark } from '../state/viewModel.ts';
@@ -26,6 +27,7 @@ const TESTS_ARE_REPO_LEVEL = 'Tests are repo-level: keel evidence show lists tes
 const CHAT_ONLY_NOTE = 'Plan and agents are read from chat sessions only.';
 
 interface DeliveryPanelProps {
+  needing: SessionNeedingYou[];
   worktreeId: string | null;
   worktreeName: string | null;
   folderGone?: boolean;
@@ -50,7 +52,7 @@ export function DeliveryPanel(props: DeliveryPanelProps) {
       ) : (
         <>
           {props.folderGone ? <div className="placeholder-note">{FOLDER_GONE_TEXT}</div> : <Stages strip={deliveryStages(props.view)} />}
-          <NeedsYou rows={needsYou(worktreeId, sessions, props.queue)} onJumpToSession={props.onJumpToSession} onOpenApproval={props.onOpenApproval} />
+          <NeedsYou rows={needsYou(worktreeId, props.needing, props.queue)} onJumpToSession={props.onJumpToSession} onOpenApproval={props.onOpenApproval} />
           <Sessions sessions={sessions} deliveries={deliveries} onJumpToSession={props.onJumpToSession} />
           {activeSession !== null && <SessionWork session={activeSession} delivery={deliveries[activeSession.id] ?? EMPTY_DELIVERY} />}
         </>

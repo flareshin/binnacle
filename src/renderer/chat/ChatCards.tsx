@@ -5,6 +5,7 @@ import { imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, messageAuthorText, questionL
 import type { FileEdit } from '../../shared/fileEdit.ts';
 import { plainShownText, type ShownText } from '../../shared/shownText.ts';
 import { editHoldsUnseen, fileEditPreview, fileEditText, hiddenRowsText, SHOW_RAW_INPUT_TEXT, UNSEEN_CHARS_NOTE, type FileEditRowKind } from './fileEditView.ts';
+import { ReviewLinks } from './ChangeLinks.tsx';
 import { MarkdownView } from './MarkdownView.tsx';
 
 type Item<Kind extends ChatItem['kind']> = Extract<ChatItem, { kind: Kind }>;
@@ -58,7 +59,10 @@ function MessageBlock({ item, actions, readOnly }: { item: Item<'message'>; acti
           {item.text}
         </p>
       ) : (
-        <MarkdownView source={item.text} />
+        <>
+          <MarkdownView source={item.text} />
+          <ReviewLinks text={item.text} />
+        </>
       )}
       {item.imageCount !== undefined && <p className="chat-image-count">{imageCountText(item.imageCount)}</p>}
       {delivery !== undefined && (

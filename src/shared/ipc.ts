@@ -237,6 +237,8 @@ export interface DataDirChange {
 }
 
 export interface FirstLaunchView {
+  storage?: 'saving' | 'temporary' | 'ready';
+  recheck?: boolean;
   dataDirsConfirmed: boolean;
   dataDirChanges: DataDirChange[];
 }

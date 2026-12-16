@@ -1,7 +1,6 @@
 import { isLiveAgent, type AgentRun, type AgentStatus, type PlanStep, type PlanStepStatus, type SessionDelivery } from '../../shared/delivery.ts';
 import { awaitsApproval, type GateView, type QueueEntry } from '../../shared/gate.ts';
-import type { SessionView } from '../../shared/ipc.ts';
-import { isFailedSession, sessionTabMark } from './viewModel.ts';
+import { needText, type SessionNeedingYou } from './attention.ts';
 
 export type DeliveriesBySession = Readonly<Record<string, SessionDelivery>>;
 
@@ -148,15 +147,13 @@ export function elapsed(ms: number): string {
 
 export type NeedsRow = { kind: 'session'; sessionId: string; text: string } | { kind: 'approval'; chainId: string; text: string };
 
-export function needsYou(worktreeId: string, sessions: readonly SessionView[], queue: readonly QueueEntry[]): NeedsRow[] {
-  const sessionRows = sessions
-    .filter((session) => session.state.phase === 'waiting' || isFailedSession(session.state))
-    .map((session): NeedsRow => {
-      const { mark, label } = sessionTabMark(session.state);
-      return { kind: 'session', sessionId: session.id, text: `${mark} ${session.label} · ${label}` };
-    });
+export function needsYou(worktreeId: string, needing: readonly SessionNeedingYou[], queue: readonly QueueEntry[]): NeedsRow[] {
+  const sessionRows = needing
+    .filter(({ session }) => session.worktreeId === worktreeId)
+    .map((need): NeedsRow => ({ kind: 'session', sessionId: need.session.id, text: need.session.label + ' · ' + needText(need) }));
   const approvalRows = queue
     .filter((entry) => entry.worktreeIds.includes(worktreeId))
     .map((entry): NeedsRow => ({ kind: 'approval', chainId: entry.chainId, text: `${entry.repo} ${entry.chainId} · approve in Terminal.app` }));
-  return [...sessionRows, ...approvalRows];
+  const decisions = needing.filter((need) => need.session.worktreeId === worktreeId && need.reason === 'decision').length;
+  return [...sessionRows.slice(0, decisions), ...approvalRows, ...sessionRows.slice(decisions)];
 }

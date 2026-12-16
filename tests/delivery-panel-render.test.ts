@@ -39,6 +39,7 @@ const PROPS = {
   worktreeName: 'feat-login',
   view: GATE,
   sessions: [CHAT, TERMINAL],
+  needing: [],
   activeSessionId: 'c1',
   deliveries: { c1: DELIVERY },
   queue: [{ chainId: 'rv-20261207T101712Z-f58ac8', repo: 'owner/web-app', worktreeIds: ['w1'] }],
@@ -98,7 +99,6 @@ test('the delivery panel has no approve control: its only buttons jump to a sess
   const html = render();
   const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => match[1]);
   assert.deepEqual(buttons, [
-    '● Agent terminal 1 · waiting for input (estimated)',
     'owner/web-app rv-20261207T101712Z-f58ac8 · approve in Terminal.app',
     '◌ Chat 1 · working',
     '● Agent terminal 1 · waiting for input (estimated)',
@@ -155,11 +155,17 @@ test('Show Gate, Show Delivery and Show Artifacts each name their tab, open the 
   assert.deepEqual([...PANEL_TABS], ['gate', 'delivery', 'artifacts', 'progress']);
   assert.deepEqual(picked.map((command) => panelTabRequestedBy(command)), ['gate', 'delivery', 'artifacts']);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes('    else if (requestedPanelTab !== null) {\n      setPanelTab(requestedPanelTab);\n      setGateExpanded(true);\n      setPanelShowSignal((count) => count + 1);\n    } else if'));
+  assert.ok(app.includes('else if (requestedPanelTab !== null) showPanel(requestedPanelTab);'));
+  assert.ok(app.includes('setPanelTab(requestedPanelTab);'));
 });
 
 test('the stages of an ungated repo are one line saying the repo is not in the registry, shown for no other repo', () => {
   const note = /<div class="gp-detail">ungated: this repo is not in keel&#x27;s registry<\/div>/;
   assert.match(render({ view: { ...GATE, check: { kind: 'read', ok: true, gated: false, risk: null, rootRunId: null, reasons: [] } } }), note);
   assert.doesNotMatch(render(), note);
+});
+
+test('a read waiting chat remains in Sessions without asking twice for attention', () => {
+  const html = render({ sessions: [{ ...TERMINAL, kind: 'codex', label: 'Codex 1' }], needing: [], queue: [] });
+  assert.equal(html.split('Codex 1').length - 1, 1);
 });

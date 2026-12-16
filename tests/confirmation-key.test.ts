@@ -349,6 +349,7 @@ test('a missing key file touches nothing at start; the first confirmation makes 
   await settled();
   assert.deepEqual(mac.vault.calls, ['available', 'encrypt']);
   assert.equal(mac.file.writes, 1);
+  assert.equal(key.storage, 'ready');
   assert.deepEqual(mac.logged, [MISSING_KEY_LINE]);
 
   const failing = machine();
@@ -438,7 +439,7 @@ test('the key file reads as absent when missing and is written whole with owner-
 test('main opens the Keychain key while the state loads, only in a release build (never in a development or smoke build), and attaches it before it asks whether the data directories are confirmed', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   const opened = main.indexOf('const confirmationKey = SMOKE_PATH_ENABLED ? Promise.resolve(PROCESS_ONLY_CONFIRMATION_KEY) : openKeychainConfirmationKey(dataDir, log);');
-  const attached = main.indexOf("log('confirmations.checked', { ...appState.useConfirmationKey(await confirmationKey) });");
+  const attached = main.indexOf("const checked = appState.useConfirmationKey(await confirmationKey);");
   assert.ok(main.indexOf('loadAppState(appState, applyTheme, log);') < opened);
   assert.ok(opened < attached && attached < main.indexOf('appState.dataDirsConfirmedFor('));
   assert.equal(main.match(/safeStorage/g), null);
@@ -468,4 +469,63 @@ test('a chosen claude path, or a clear, that cannot be written is reported as no
   assert.equal(store.state().chosenClaudePath, '/Users/owner/.nvm/bin/claude', 'a clear that was not written leaves the choice in place');
   assert.equal(store.clearClaudeChoice(), true);
   assert.equal(store.state().chosenClaudePath, null);
+});
+
+test('a timed out first seal cannot overwrite a later launch key', async () => {
+  const mac = machine();
+  let finish!: (value: Buffer) => void;
+  mac.vault.encrypt = () => new Promise((resolve) => { finish = resolve; });
+  const key = await mac.open(5);
+  key.sign('data_dirs', {});
+  assert.equal(key.storage, 'saving');
+  await key.finishBeforeExit(100);
+  assert.equal(key.storage, 'temporary');
+  finish(Buffer.from('late'));
+  await settled();
+  assert.equal(mac.file.writes, 0);
+  assert.deepEqual(mac.logged.at(-1), ['confirmation_key.not_saved', { cause: 'timed_out' }]);
+});
+
+test('quit waits for a quick first save and suppresses writes after the exit grace expires', async () => {
+  const fast = machine();
+  const first = await fast.open();
+  first.sign('data_dirs', {});
+  await first.finishBeforeExit(500);
+  assert.equal(fast.file.writes, 1);
+
+  const slow = machine();
+  let resolveSeal!: (value: Buffer) => void;
+  slow.vault.encrypt = () => new Promise((resolve) => { resolveSeal = resolve; });
+  const key = await slow.open();
+  key.sign('data_dirs', {});
+  await key.finishBeforeExit(5);
+  resolveSeal(Buffer.from('old'));
+  await key.pendingSave;
+  assert.equal(slow.file.writes, 0);
+});
+
+test('storage distinguishes a fresh key, a process-only key and an unavailable vault', async () => {
+  const mac = machine();
+  const fresh = await mac.open();
+  assert.equal(fresh.storage, 'ready');
+  assert.equal(new ConfirmationKey(Buffer.alloc(32), null, false).storage, 'temporary');
+  fresh.sign('data_dirs', {});
+  await fresh.pendingSave;
+  assert.equal(fresh.storage, 'ready');
+  mac.vault.isAvailable = false;
+  assert.equal((await mac.open()).storage, 'temporary');
+});
+
+test('a failed re-encryption leaves the original persistent key usable', async () => {
+  const mac = machine();
+  const original = await mac.open();
+  const signature = original.sign('data_dirs', {});
+  await original.pendingSave;
+  mac.vault.shouldReEncrypt = true;
+  mac.vault.encrypt = async () => { throw new Error('Vault busy'); };
+  const reopened = await mac.open();
+  await reopened.pendingSave;
+  assert.equal(reopened.storage, 'ready');
+  assert.equal(reopened.verifies('data_dirs', {}, signature), true);
+  assert.equal(mac.file.writes, 1);
 });

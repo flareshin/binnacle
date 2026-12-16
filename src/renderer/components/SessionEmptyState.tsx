@@ -17,6 +17,7 @@ const SESSION_KIND_NOTES: Record<SessionKind, string> = {
 };
 
 interface SessionEmptyStateProps {
+  tasks?: React.ReactNode;
   hasProjects: boolean;
   worktreeSelected: boolean;
   canCreate: boolean;
@@ -29,7 +30,7 @@ interface SessionEmptyStateProps {
   onRemoveWorktree?: () => void;
 }
 
-export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, refusedReason, pendingNote = null, goneFolder = null, onOpenConfirmation, onCreate, onAddProject, onRemoveWorktree }: SessionEmptyStateProps) {
+export function SessionEmptyState({ tasks, hasProjects, worktreeSelected, canCreate, refusedReason, pendingNote = null, goneFolder = null, onOpenConfirmation, onCreate, onAddProject, onRemoveWorktree }: SessionEmptyStateProps) {
   if (worktreeSelected && goneFolder !== null) {
     return (
       <div className="empty-state">
@@ -40,6 +41,7 @@ export function SessionEmptyState({ hasProjects, worktreeSelected, canCreate, re
   if (worktreeSelected) {
     return (
       <div className="empty-state session-start">
+        {tasks}
         <h2 className="session-start-text" tabIndex={-1}>
           Start a session
         </h2>

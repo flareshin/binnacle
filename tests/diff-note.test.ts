@@ -107,3 +107,8 @@ test('a selection outside the diff drawer, a collapsed one and one touching no f
   const none = drawnSelection([drawnFile('src/a.ts', [], false)]);
   assert.equal(hasSelectedDiffLines(none.selection, none.drawer), false);
 });
+
+test('a visible Codex receives the selection instead of a background Claude', () => {
+  const chats = [session('x', 'codex', 'w1', 'waiting'), session('c', 'chat', 'w1', 'waiting')];
+  assert.equal(chatForDiffNote(chats, 'w1', 'x'), 'x');
+});

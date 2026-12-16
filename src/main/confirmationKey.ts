@@ -35,22 +35,47 @@ const REPLACEABLE: ReadonlySet<UnusableCause> = new Set(['missing', 'undecryptab
 
 export class ConfirmationKey {
   #secret: Buffer | null;
-  #createSecret: (() => Buffer) | null;
-
+  #sealOnFirstUse: ConfirmationKeyDeps | null;
+  #pending: Promise<void> | null = null;
+  #saveFailed = false;
+  #exiting = false;
   readonly keptAcrossRuns: boolean;
 
-  constructor(secret: Buffer | null, createSecret: (() => Buffer) | null, keptAcrossRuns = true) {
+  constructor(secret: Buffer | null, seal: ConfirmationKeyDeps | null, keptAcrossRuns = true) {
     this.#secret = secret;
-    this.#createSecret = createSecret;
+    this.#sealOnFirstUse = seal;
     this.keptAcrossRuns = keptAcrossRuns;
+    if (secret && seal) this.#seal(seal, secret, true);
+  }
+
+  get storage(): 'saving' | 'temporary' | 'ready' {
+    if (this.#pending) return 'saving';
+    return this.#saveFailed || !this.keptAcrossRuns || (!this.#secret && !this.#sealOnFirstUse) ? 'temporary' : 'ready';
+  }
+
+  get pendingSave(): Promise<void> | null {
+    return this.#pending;
+  }
+
+  async finishBeforeExit(waitMs: number): Promise<void> {
+    if (this.#pending) await withinWait(this.#pending, waitMs);
+    this.#exiting = true;
   }
 
   sign(kind: ConfirmationKind, record: unknown): string | null {
-    if (this.#secret === null && this.#createSecret !== null) {
-      this.#secret = this.#createSecret();
-      this.#createSecret = null;
+    if (this.#secret === null && this.#sealOnFirstUse !== null) {
+      this.#secret = randomBytes(SECRET_BYTES);
+      this.#seal(this.#sealOnFirstUse, this.#secret, false);
     }
     return this.#secret === null ? null : macOf(this.#secret, kind, record);
+  }
+
+  #seal(deps: ConfirmationKeyDeps, secret: Buffer, replacing: boolean): void {
+    this.#sealOnFirstUse = null;
+    this.#pending = saveSecret(deps, secret, () => this.#exiting).then((saved) => {
+      this.#saveFailed = !saved && !replacing;
+      this.#pending = null;
+    });
   }
 
   verifies(kind: ConfirmationKind, record: unknown, mac: string | null): boolean {
@@ -66,22 +91,15 @@ export function isMacText(value: unknown): value is string {
 }
 
 export async function openConfirmationKey(deps: ConfirmationKeyDeps): Promise<ConfirmationKey> {
-  const createSecret = () => {
-    const secret = randomBytes(SECRET_BYTES);
-    void saveSecret(deps, secret);
-    return secret;
-  };
   let stored: Buffer | null;
   try {
     stored = deps.file.read();
   } catch {
-    return unusable(deps, 'unreadable', null);
+    return unusable(deps, 'unreadable');
   }
-  if (stored === null) return unusable(deps, 'missing', createSecret);
-  const opened = await withinWait(decryptedSecret(deps.vault, stored), deps.waitMs);
-  if (typeof opened === 'string') return unusable(deps, opened, REPLACEABLE.has(opened) ? createSecret : null);
-  if (opened.shouldReEncrypt) void saveSecret(deps, opened.secret);
-  return new ConfirmationKey(opened.secret, null);
+  const opened = stored === null ? 'missing' : await withinWait(decryptedSecret(deps.vault, stored), deps.waitMs);
+  if (typeof opened === 'string') return unusable(deps, opened);
+  return new ConfirmationKey(opened.secret, opened.shouldReEncrypt ? deps : null);
 }
 
 export function keyFileAt(file: string): KeyFile {
@@ -107,9 +125,10 @@ function macOf(secret: Buffer, kind: ConfirmationKind, record: unknown): string 
   return createHmac('sha256', secret).update(canonicalJson({ format: CONFIRMATION_FORMAT, kind, record }), 'utf8').digest('hex');
 }
 
-function unusable(deps: ConfirmationKeyDeps, cause: UnusableCause, createSecret: (() => Buffer) | null): ConfirmationKey {
-  deps.log('confirmation_key.unusable', { cause, replacedAtNextConfirmation: createSecret !== null });
-  return new ConfirmationKey(null, createSecret);
+function unusable(deps: ConfirmationKeyDeps, cause: UnusableCause): ConfirmationKey {
+  const replace = REPLACEABLE.has(cause);
+  deps.log('confirmation_key.unusable', { cause, replacedAtNextConfirmation: replace });
+  return new ConfirmationKey(null, replace ? deps : null);
 }
 
 async function decryptedSecret(vault: SecretVault, stored: Buffer): Promise<UnusableCause | { secret: Buffer; shouldReEncrypt: boolean }> {
@@ -128,22 +147,28 @@ async function decryptedSecret(vault: SecretVault, stored: Buffer): Promise<Unus
   return { secret: Buffer.from(opened.plainText, 'hex'), shouldReEncrypt: opened.shouldReEncrypt === true };
 }
 
-async function saveSecret(deps: ConfirmationKeyDeps, secret: Buffer): Promise<void> {
-  let encrypted: Buffer;
-  try {
-    if (!(await deps.vault.available())) {
-      deps.log('confirmation_key.not_saved', { cause: 'unavailable' });
-      return;
-    }
-    encrypted = await deps.vault.encrypt(secret.toString('hex'));
-  } catch {
-    deps.log('confirmation_key.not_saved', { cause: 'encrypt_failed' });
-    return;
+async function saveSecret(deps: ConfirmationKeyDeps, secret: Buffer, exiting: () => boolean): Promise<boolean> {
+  const encrypted = await withinWait(encryptSecret(deps.vault, secret), deps.waitMs);
+  if (exiting()) return false;
+  if (typeof encrypted === 'string') {
+    deps.log('confirmation_key.not_saved', { cause: encrypted });
+    return false;
   }
   try {
     deps.file.write(encrypted);
+    return true;
   } catch {
     deps.log('confirmation_key.not_saved', { cause: 'write_failed' });
+    return false;
+  }
+}
+
+async function encryptSecret(vault: SecretVault, secret: Buffer): Promise<Buffer | 'unavailable' | 'encrypt_failed'> {
+  try {
+    if (!(await vault.available())) return 'unavailable';
+    return await vault.encrypt(secret.toString('hex'));
+  } catch {
+    return 'encrypt_failed';
   }
 }
 
