@@ -171,7 +171,8 @@ Rows use words for state, never `✓` or green, as on the Gate tab.
 ### 6a. Overview (sheet over the window)
 `⇧⌘O`, View → Show Overview, the palette entry or the title bar button opens it. It answers one question across projects: what comes next for each worktree, as keel reads it.
 
-- Five counts, then the same five groups in this order, empty groups left out:
+- Search by project or displayed worktree name. The six filters count matching worktrees. Choose **All worktrees** to show every match or select a group to narrow the list. Searching and filtering leave the title bar count alone.
+- The five groups appear in this order, with empty groups left out.
   - **Needs you**: a session from the list behind Next Session Needing You, or a chain in the approval queue. Rows with an open card come first, then approvals, then unseen sessions, then refused or stopped ones.
   - **Sent back by review**: the gate badge reads `NEEDS_FIXES`.
   - **Not through the gate yet**: gated, and `keel evidence check` does not say ready, or it has not answered yet.

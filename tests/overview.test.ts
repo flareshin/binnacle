@@ -7,7 +7,7 @@ import type { ChatItem } from '../src/shared/chat.ts';
 import { approvalQueue, type GateView } from '../src/shared/gate.ts';
 import type { ProjectView, SessionView } from '../src/shared/ipc.ts';
 import { sessionsNeedingYou } from '../src/renderer/state/attention.ts';
-import { APPROVE_TEXT, gateSteps, overviewCounts, overviewRows, type OverviewInput } from '../src/renderer/state/overview.ts';
+import { APPROVE_TEXT, gateSteps, overviewCounts, overviewResults, overviewRows, type OverviewInput } from '../src/renderer/state/overview.ts';
 import { paletteEntries } from '../src/renderer/state/palette.ts';
 import { NO_OVERLAYS } from '../src/renderer/state/tabCommands.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -93,6 +93,17 @@ function rowOf(worktreeId: string, change: Partial<OverviewInput> = {}) {
   return overviewRows(input(change)).find((row) => row.worktreeId === worktreeId)!;
 }
 
+test('overview search narrows the counts by project or branch and preserves the owner priority within a filter', () => {
+  const rows = overviewRows(input());
+  const web = overviewResults(rows, ' WEB-App ', 'needs-you');
+  assert.equal(web.matches.length, 7);
+  assert.deepEqual(web.visible.map((row) => row.name), ['decide', 'approve', 'seen-late']);
+  assert.deepEqual(overviewResults(rows, 'AIN', 'all').visible.map((row) => row.name), ['main']);
+  assert.equal(overviewResults(rows, 'main', 'needs-you').visible.length, 0);
+  assert.deepEqual(overviewResults(rows, '  ', 'all').visible, rows);
+  assert.deepEqual(overviewResults(rows, 'no such branch', 'unchecked').matches, []);
+});
+
 test('worktrees are grouped by what comes next, and those that need the owner are ordered open cards, approvals, then unseen sessions', () => {
   assert.deepEqual(overviewRows(input()).map((row) => [row.worktreeId, row.group]), [
     ['decide', 'needs-you'],
@@ -116,7 +127,7 @@ test('a worktree with a session that needs the owner and a chain to approve keep
 });
 
 test('an open card shows what it asks about on one line, with marks and invisible characters written as code points', () => {
-  assert.deepEqual(rowOf('decide').needs, [{ kind: 'session', sessionId: 's-decide', reason: 'decision', text: 'Chat 2: needs your decision', asks: 'Bash rm -rf [U+25CF] [U+202E]build' }]);
+  assert.deepEqual(rowOf('decide').needs, [{ kind: 'session', sessionId: 's-decide', sessionKind: 'chat', reason: 'decision', text: 'Chat 2: needs your decision', asks: 'Bash rm -rf [U+25CF] [U+202E]build' }]);
   const question: ChatItem = { kind: 'question', id: 'q', questions: [{ header: 'h', question: 'x'.repeat(200), options: [] }], resolution: null };
   const [need] = rowOf('decide', { chatItems: { 's-decide': [question] } }).needs;
   assert.ok(need?.kind === 'session');
@@ -125,7 +136,7 @@ test('an open card shows what it asks about on one line, with marks and invisibl
 
 test('a chat whose open card is not in the items yet still needs the owner, with nothing said about what it asks', () => {
   const [need] = rowOf('decide', { chatItems: {}, needing: input().needing }).needs;
-  assert.deepEqual(need, { kind: 'session', sessionId: 's-decide', reason: 'decision', text: 'Chat 2: needs your decision', asks: null });
+  assert.deepEqual(need, { kind: 'session', sessionId: 's-decide', sessionKind: 'chat', reason: 'decision', text: 'Chat 2: needs your decision', asks: null });
 });
 
 test('an archived worktree is listed only while something in it needs the owner', () => {
@@ -179,8 +190,8 @@ function render(props: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(createElement(OverviewSheet, { ...PROPS, ...props }));
 }
 
-test('the overview only leads to a place: every button is a worktree, something that needs the owner, or Close', () => {
-  const buttons = [...render().matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, '|'));
+test('outside the local filters, every button opens a worktree or an owner request, or closes the sheet', () => {
+  const buttons = [...render().matchAll(/<button(?![^>]*class="ov-option")[^>]*>(.*?)<\/button>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, '|'));
   assert.deepEqual(buttons, [
     'decide',
     '|Chat 2: needs your decision||Bash rm -rf [U+25CF] [U+202E]build|',
@@ -209,6 +220,21 @@ test('the first row takes focus, each row and need takes arrow keys, and the cur
   assert.match(render({ rows: [] }), /No worktrees yet\..*<button[^>]*data-initial-focus=""[^>]*>Close</);
 });
 
+test('unseen sessions identify the kind of tab each request opens', () => {
+  const sessions: SessionView[] = (['chat', 'terminal', 'shell', 'codex'] as const).map((kind) => ({
+    id: kind, kind, label: kind, worktreeId: 'quiet', state: { phase: 'ended', exitCode: 0 },
+  }));
+  const needing = sessionsNeedingYou([PROJECT], sessions, {}, new Set(sessions.map((session) => session.id)));
+  const html = render({ rows: overviewRows(input({ sessions, needing })) });
+  for (const kind of ['chat', 'terminal', 'shell', 'codex']) {
+    assert.match(html, new RegExp(`data-session-kind="${kind}" data-focus-key="session:${kind}"`));
+  }
+});
+
+test('a remounted search result leaves focus in the search field and only the sheet sets initial focus', () => {
+  assert.doesNotMatch(render(), /<button[^>]*data-focus-key="worktree:[^"]+"[^>]*autofocus/);
+});
+
 function rowHtml(name: string, html = render()): string {
   return html.split('<li class="ov-row">').find((row) => row.includes(`>${name}</button>`))!;
 }
@@ -226,8 +252,8 @@ test('the gate column draws done, failed and waiting steps apart, and one word w
 test('only push-ready carries the star that says it is not merge readiness', () => {
   assert.equal(rowHtml('ready').match(/<sup class="star"/g)?.length, 1);
   assert.doesNotMatch(rowHtml('approve'), /class="star"/);
-  assert.match(render(), /Ready to push, says keel<sup class="star"[^>]*>\*<\/sup><\/li>/);
-  assert.match(render(), /Ready to push, says keel<sup class="star"[^>]*>\*<\/sup><\/h2>/);
+  assert.match(render(), /Ready to push<sup class="star"[^>]*>\*<\/sup><\/span>/);
+  assert.match(render(), /Ready to push, says keel<sup class="star"[^>]*>\*<\/sup><\/span>/);
   assert.equal(render().match(/<sup class="star"/g)?.length, 3);
 });
 
@@ -246,7 +272,16 @@ test('the last column is empty for a row with no reason and no deny, and holds t
 
 test('the first count stands out only while something needs the owner, and a group with no worktree is left out', () => {
   assert.equal(render().match(/ov-count-you/g)?.length, 1);
-  assert.match(render(), /<li class="ov-count ov-count-you"><span class="ov-number">3<\/span> Needs you<\/li><li class="ov-count">/);
+  const filters = [...render().matchAll(/class="ov-option"[^>]*aria-pressed="(true|false)"[^>]*>.*?<span>([^<]+).*?<span class="ov-total[^"]*">(\d+)<\/span><\/button>/g)];
+  assert.deepEqual(filters.map((match) => match.slice(1)), [
+    ['true', 'All worktrees', '10'],
+    ['false', 'Needs you', '3'],
+    ['false', 'Sent back', '1'],
+    ['false', 'Gate pending', '2'],
+    ['false', 'Ready to push', '1'],
+    ['false', 'Unchecked', '3'],
+  ]);
+  assert.match(render(), /type="search"[^>]*aria-label="Search projects or worktrees"/);
   const html = render({ rows: PROPS.rows.filter((row) => row.group === 'push-ready') });
   assert.doesNotMatch(html, /ov-count-you|No worktrees yet|role="alert"/);
   assert.deepEqual([...html.matchAll(/<section aria-labelledby="([^"]+)"/g)].map((match) => match[1]), ['ov-push-ready']);

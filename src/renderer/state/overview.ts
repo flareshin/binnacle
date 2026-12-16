@@ -23,7 +23,7 @@ export const OVERVIEW_GROUP_TITLES: Record<OverviewGroup, string> = {
 };
 
 export type OverviewNeed =
-  | { kind: 'session'; sessionId: string; reason: NeedReason; text: string; asks: string | null }
+  | { kind: 'session'; sessionId: string; sessionKind: SessionView['kind']; reason: NeedReason; text: string; asks: string | null }
   | { kind: 'approval'; chainId: string; text: string };
 
 export interface OverviewRow {
@@ -92,7 +92,7 @@ function gateGroup(badge: GateBadge | null, view: GateView | null, folderGone: b
 function needsIn(worktreeId: string, { needing, queue, chatItems }: OverviewInput): OverviewNeed[] {
   const sessionNeeds = needing
     .filter((need) => need.session.worktreeId === worktreeId)
-    .map((need): OverviewNeed => ({ kind: 'session', sessionId: need.session.id, reason: need.reason, text: `${need.session.label}: ${needText(need)}`, asks: need.reason === 'decision' ? openAsk(chatItems[need.session.id] ?? []) : null }));
+    .map((need): OverviewNeed => ({ kind: 'session', sessionId: need.session.id, sessionKind: need.session.kind, reason: need.reason, text: `${need.session.label}: ${needText(need)}`, asks: need.reason === 'decision' ? openAsk(chatItems[need.session.id] ?? []) : null }));
   const approvals = queue.filter((entry) => entry.worktreeIds.includes(worktreeId)).map((entry): OverviewNeed => ({ kind: 'approval', chainId: entry.chainId, text: APPROVE_TEXT }));
   return [...sessionNeeds, ...approvals].sort((first, second) => needRank(first) - needRank(second));
 }
@@ -135,6 +135,15 @@ function deniesText(view: GateView | null): string | null {
   if (latest === undefined) return null;
   const count = view.denies.rows.length;
   return `${count} recent ${count === 1 ? 'deny' : 'denies'} · ${count === 1 ? '' : 'latest '}${latest.ruleId}`;
+}
+
+export type OverviewFilter = 'all' | OverviewGroup;
+
+export function overviewResults(rows: readonly OverviewRow[], query: string, filter: OverviewFilter) {
+  const term = query.trim().toLowerCase();
+  const matches = rows.filter((row) => row.projectName.toLowerCase().includes(term) || row.name.toLowerCase().includes(term));
+  const visible = filter === 'all' ? matches : matches.filter((row) => row.group === filter);
+  return { matches, visible };
 }
 
 export function overviewCounts(rows: readonly OverviewRow[]): Array<{ group: OverviewGroup; title: string; count: number }> {
