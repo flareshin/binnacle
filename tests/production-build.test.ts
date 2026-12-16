@@ -112,13 +112,15 @@ test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privi
   });
 });
 
-test('the dmg window shows the two install steps on a background drawn for its size at 1x and 2x, with the app left of the Applications link', () => {
+test('the dmg window centers both instructions and the arrow, leaving Finder names clear at 1x and 2x', () => {
   interface DmgEntry { x: number; y: number; type: string; path?: string }
   const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { dmg: { background: string; window: { width: number; height: number }; iconSize: number; contents: DmgEntry[] } };
   const { background, window, iconSize, contents } = builder.dmg;
   const info = execFileSync('/usr/bin/tiffutil', ['-info', path.join(REPO, background)], { encoding: 'utf8' });
   const sizes = [...info.matchAll(/Image Width: (\d+) Image Length: (\d+)/g)].map((found) => [Number(found[1]), Number(found[2])]);
   assert.deepEqual(sizes, [[window.width, window.height], [window.width * 2, window.height * 2]]);
+  const resolutions = [...info.matchAll(/Resolution: (\d+), (\d+)/g)].map((found) => [Number(found[1]), Number(found[2])]);
+  assert.deepEqual(resolutions, [[72, 72], [144, 144]]);
   const [appIcon, applicationsLink] = contents;
   assert.equal(contents.length, 2);
   assert.equal(appIcon!.type, 'file');
@@ -130,36 +132,72 @@ test('the dmg window shows the two install steps on a background drawn for its s
   }
   const drawing = readFileSync(path.join(REPO, 'build-resources', 'dmg-background.svg'), 'utf8');
   assert.match(drawing, new RegExp(`width="${window.width}" height="${window.height}"`));
-  const nameBands = [...drawing.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="\d+" rx/g)].map((found) => ({ centre: Number(found[1]) + Number(found[3]) / 2, top: Number(found[2]) }));
-  assert.deepEqual(nameBands.map((band) => band.centre), contents.map((icon) => icon.x));
-  for (const band of nameBands) assert.ok(band.top >= appIcon!.y + iconSize / 2);
-  const bandFill = /<g fill="#([0-9A-Fa-f]{6})">\s*<rect x="\d+" y="\d+" width="\d+" height="(\d+)" rx/.exec(drawing)!;
+  const center = window.width / 2;
+  assert.equal(appIcon!.x + applicationsLink!.x, window.width);
+  assert.equal(appIcon!.y, applicationsLink!.y);
+  assert.match(drawing, new RegExp(`<text x="${center}" [^>]*>Install binnacle</text>`));
+  assert.match(drawing, new RegExp(`<text x="${center}" [^>]*>Drag binnacle to Applications</text>`));
+
   const probeDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-dmg-background-'));
   try {
-    const bitmapFile = path.join(probeDir, 'background.bmp');
-    execFileSync('/usr/bin/sips', ['-s', 'format', 'bmp', path.join(REPO, background), '--out', bitmapFile]);
-    const bitmap = readFileSync(bitmapFile);
-    const [pixelsAt, bitmapWidth, bitmapHeight, bytesPerPixel] = [bitmap.readUInt32LE(10), bitmap.readInt32LE(18), bitmap.readInt32LE(22), bitmap.readUInt16LE(28) / 8];
-    const rowBytes = Math.ceil((bitmapWidth * bytesPerPixel) / 4) * 4;
-    const colourAt = (x: number, y: number): string => {
-      const row = bitmapHeight < 0 ? y : bitmapHeight - 1 - y;
-      const at = pixelsAt + row * rowBytes + x * bytesPerPixel;
-      return [bitmap[at + 2]!, bitmap[at + 1]!, bitmap[at]!].map((channel) => channel.toString(16).padStart(2, '0')).join('');
-    };
-    for (const band of nameBands) {
-      assert.equal(colourAt(band.centre, band.top + Number(bandFill[2]) / 2), bandFill[1]!.toLowerCase(), 'the picture in the dmg has the name bands where the drawing puts them');
+    for (const scale of [1, 2]) {
+      const layer = path.join(probeDir, `layer-${scale}.tiff`);
+      const bitmapFile = path.join(probeDir, `background-${scale}.bmp`);
+      execFileSync('/usr/bin/tiffutil', ['-extract', String(scale - 1), path.join(REPO, background), '-out', layer]);
+      execFileSync('/usr/bin/sips', ['-s', 'format', 'bmp', layer, '--out', bitmapFile]);
+      const bitmap = readFileSync(bitmapFile);
+      const pixelsAt = bitmap.readUInt32LE(10);
+      const width = bitmap.readInt32LE(18);
+      const height = bitmap.readInt32LE(22);
+      assert.deepEqual([width, Math.abs(height)], [window.width * scale, window.height * scale]);
+      const bytesPerPixel = bitmap.readUInt16LE(28) / 8;
+      const rowBytes = Math.ceil((width * bytesPerPixel) / 4) * 4;
+      const rgb = (x: number, y: number) => {
+        const row = height < 0 ? y * scale : height - 1 - y * scale;
+        const at = pixelsAt + row * rowBytes + x * scale * bytesPerPixel;
+        return [bitmap[at + 2]!, bitmap[at + 1]!, bitmap[at]!] as const;
+      };
+      for (const icon of contents) {
+        const bottom = icon.y + iconSize / 2;
+        for (let y = bottom + 2; y <= bottom + 30; y++) {
+          for (let x = icon.x - 68; x <= icon.x + 68; x++) {
+            assert.ok(Math.min(...rgb(x, y)) >= 230, `Finder needs a clear name area at ${x},${y} in the ${scale}x background`);
+          }
+        }
+      }
+      const inkBounds = (top: number, bottom: number) => {
+        const points: [number, number][] = [];
+        for (let y = top; y <= bottom; y++) {
+          for (let x = 0; x < window.width; x++) {
+            const [red, green] = rgb(x, y);
+            if (red < 150 && green < 160) points.push([x, y]);
+          }
+        }
+        assert.ok(points.length, `expected artwork between ${top} and ${bottom} at ${scale}x`);
+        const xs = points.map(([x]) => x);
+        const ys = points.map(([, y]) => y);
+        return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+      };
+      const heading = inkBounds(10, 53);
+      const instruction = inkBounds(54, 84);
+      const arrow = inkBounds(appIcon!.y - 24, appIcon!.y + 24);
+      for (const item of [heading, instruction, arrow]) {
+        assert.ok(Math.abs(item.x - center) <= 1.5, `off-center artwork at ${item.x},${item.y} in the ${scale}x background`);
+      }
+      assert.ok(Math.abs(arrow.y - appIcon!.y) <= 1, 'arrow and icons share a centerline');
+      const tip = center + 30;
+      for (const offset of [-10, 10]) {
+        const [red, , blue] = rgb(tip - 9, appIcon!.y + offset);
+        assert.ok(blue - red > 80, 'the arrow points right toward Applications');
+      }
     }
-    assert.notEqual(colourAt(window.width / 2, nameBands[0]!.top + Number(bandFill[2]) / 2), bandFill[1]!.toLowerCase());
   } finally {
     rmSync(probeDir, { recursive: true, force: true });
   }
   const FINDER_BARS = 80;
   const lowestText = Math.max(...[...drawing.matchAll(/<text x="[\d.]+" y="([\d.]+)"/g)].map((found) => Number(found[1])));
   assert.ok(lowestText <= window.height - FINDER_BARS, 'the title bar, path bar and status bar take window height, so the last line of text stays above them');
-  assert.match(drawing, />Install binnacle</);
-  assert.match(drawing, />Drag binnacle to Applications</);
-  assert.match(drawing, /Privacy &amp; Security/);
-  assert.match(drawing, /choose Open Anyway/);
+  assert.match(drawing, /close the alert[\s\S]+System Settings[\s\S]+Privacy &amp; Security[\s\S]+Open Anyway/);
 });
 
 test('the keel install and update scripts ship outside the asar next to the library they source, with the third-party notices as the only other extra resource', () => {
