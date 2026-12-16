@@ -6,81 +6,89 @@ import type { BinnacleApi, WorktreeView } from '../../shared/ipc.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
 import { ChangeLinks } from '../chat/ChangeLinks.tsx';
-import { changeStamp, comparedLines, draftReview, handoffChanged, handoffNote, handoffState, noteSummary, resumeDraft, reviewPairs, selectedChanges, type ReviewPair } from '../state/taskFlow.ts';
+import { attributedSummary, changeStamp, comparedLines, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, noteSummary, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, selectedChanges, type ReviewPair } from '../state/taskFlow.ts';
 import { TASK_COMMANDS, type TaskCommand } from '../state/palette.ts';
 import { Sheet } from './Sheet.tsx';
+import { describedTip } from './Tooltip.tsx';
 
-export type TaskRequest = { command: Exclude<TaskCommand, 'progress'>; worktreeId: string; selection?: string };
-type OpenDraft = (kind: 'codex' | 'chat', text: string) => void;
+type SheetCommand = Exclude<TaskCommand, 'progress'>;
+export type TaskRequest = { command: SheetCommand; worktreeId: string; selection?: string };
+type DraftKind = 'codex' | 'chat';
 
-interface TaskProps {
-  api: BinnacleApi;
-  readInventory: BinnacleApi['diffSummary'];
-  worktree: WorktreeView;
-  summary: DiffSummary | null;
-  request: TaskRequest | null;
-  transcripts: ChatItem[][];
-  activeItems: ChatItem[];
-  restored: boolean;
-  empty: boolean;
-  refusal: string | null;
-  onRequest: (command: TaskCommand, selection?: string) => void;
-  onDraft: OpenDraft;
-  onDismiss: () => void;
-}
-
-export function WorktreeTasks(props: TaskProps) {
-  const { worktree, api, request, onRequest, summary, empty } = props;
+function useProgress(api: BinnacleApi, worktreeId: string): ProgressList | null {
   const [progress, setProgress] = useState<ProgressList | null>(null);
   useEffect(() => {
     let revision = 0;
     const load = async () => {
       const ticket = ++revision;
-      const progressList = await api.progressList(worktree.id).catch(() => ({ kind: 'failed' as const, error: 'Could not read Progress.' }));
+      const progressList = await api.progressList(worktreeId).catch(() => ({ kind: 'failed' as const, error: 'Could not read Progress.' }));
       if (ticket === revision) setProgress(progressList);
     };
     const stop = api.onProgressChanged((id) => {
-      if (id === worktree.id) void load();
+      if (id === worktreeId) void load();
     });
     void load();
     return () => {
       revision++;
       stop();
     };
-  }, [api, worktree.id]);
+  }, [api, worktreeId]);
+  return progress;
+}
 
-  const notes = progress?.kind === 'read' ? progress.notes : [];
-  const latest = notes.at(-1);
-  const showRecap = props.restored && latest && !empty;
+interface ActionsProps {
+  api: BinnacleApi;
+  worktree: WorktreeView;
+  summary: DiffSummary | null;
+  restored: boolean;
+  empty: boolean;
+  onRequest: (command: SheetCommand) => void;
+}
+
+export function WorktreeActions({ api, worktree, summary, restored, empty, onRequest }: ActionsProps) {
+  const progress = useProgress(api, worktree.id);
+  const note = progress?.kind === 'read' ? noteToContinue(progress.notes) : undefined;
   const count = summary?.kind === 'read' ? summary.files.length : 0;
+  if (empty && !note && count === 0) return null;
+
+  const reviewOffReason = summary?.kind === 'failed' ? 'Could not read the changes' : summary === null ? 'Reading changes…' : 'No changes to review';
   const review = count ? 'Review ' + count + (count === 1 ? ' file' : ' files') : 'Review changes';
   return (
-    <>
-      <section className={'work-actions' + (empty ? ' start-actions' : '')} aria-label="Worktree actions">
-        {empty && (
-          <div className="work-lead">
-            <span>{withUnseenEscaped(worktree.branch ?? worktree.path)}</span>
-            <h2>{latest ? 'Pick up where you left off' : count ? 'What changed?' : 'What would you like to do?'}</h2>
-            <p>{latest ? withUnseenEscaped(noteSummary(latest.text)) : 'Select files and preview a review with Codex or Claude.'}</p>
-          </div>
-        )}
-        {showRecap && <span className="work-recap">{withUnseenEscaped(noteSummary(latest.text))}</span>}
-        {latest && <button className="btn-ui primary" onClick={() => onRequest('resume')}>Resume task</button>}
-        <button className={empty && !latest ? 'btn-ui primary' : 'btn-ui'} onClick={() => onRequest('review')}>{review}</button>
-        <button onClick={() => onRequest('handoff')}>Hand off</button>
-        <button onClick={() => onRequest('compare')}>Compare</button>
-        <button onClick={() => onRequest('progress')}>Progress</button>
-      </section>
-      {request && <TaskSheet key={request.command} {...props} request={request} notes={notes} latest={latest} progress={progress} />}
-    </>
+    <section className={'work-actions' + (empty ? ' start-actions' : '')} aria-label="Worktree actions">
+      {empty && (
+        <div className="work-lead">
+          <span>{withUnseenEscaped(worktree.branch ?? worktree.path)}</span>
+          <h2>{note ? 'Pick up where you left off' : 'What changed?'}</h2>
+          <p>{note ? withUnseenEscaped(attributedSummary(note)) : 'Select files and preview a review with Codex or Claude.'}</p>
+        </div>
+      )}
+      {!empty && restored && note && <span className="work-recap">{withUnseenEscaped(attributedSummary(note))}</span>}
+      {note && <button type="button" className={empty ? 'btn-ui primary' : 'btn-ui'} onClick={() => onRequest('resume')}>Continue from note…</button>}
+      <button type="button" className={empty && !note ? 'btn-ui primary' : 'btn-ui'} disabled={count === 0} {...(count === 0 && describedTip(reviewOffReason))} onClick={() => onRequest('review')}>{review}</button>
+      <button type="button" onClick={() => onRequest('handoff')}>Hand off</button>
+      <button type="button" onClick={() => onRequest('compare')}>Compare</button>
+    </section>
   );
 }
 
-type SheetProps = TaskProps & { request: TaskRequest; latest?: ProgressNote; notes: ProgressNote[]; progress: ProgressList | null };
+interface TaskSheetProps {
+  api: BinnacleApi;
+  readInventory: BinnacleApi['diffSummary'];
+  worktree: WorktreeView;
+  request: TaskRequest;
+  transcripts: ChatItem[][];
+  activeItems: ChatItem[];
+  refusal: string | null;
+  onRequest: (command: SheetCommand, selection?: string) => void;
+  onDraft: (kind: DraftKind, text: string) => Promise<string | null>;
+  onDismiss: () => void;
+}
 
-function TaskSheet(props: SheetProps) {
-  const { request, worktree, api, readInventory, onDismiss, onDraft, refusal } = props;
+export function TaskSheet(props: TaskSheetProps) {
+  const { request, worktree, api, readInventory, onDismiss, refusal } = props;
+  const progress = useProgress(api, worktree.id);
   const [capture, setCapture] = useState<{ summary: DiffSummary; stamp: string | null } | null>(null);
+  const [chosen, setChosen] = useState<string[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [prompt, setPrompt] = useState('');
@@ -91,10 +99,12 @@ function TaskSheet(props: SheetProps) {
     let closed = false;
     void readInventory(worktree.id).then(async (summary) => {
       const stamp = await changeStamp(summary, captureHead);
-      if (!closed) setCapture({ summary, stamp });
+      if (closed) return;
+      if (command === 'review' && summary.kind === 'read') setChosen((keys) => keys ?? preselectedKeys(summary.files));
+      setCapture({ summary, stamp });
     }).catch(() => setError('Could not read current changes. Close and try again.'));
     return () => { closed = true; };
-  }, [readInventory, worktree.id, captureHead]);
+  }, [readInventory, worktree.id, captureHead, command]);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -120,20 +130,25 @@ function TaskSheet(props: SheetProps) {
     if (!saved.ok) throw new Error(saved.error);
     props.onRequest('resume', text);
   };
+  const openDraft = (kind: DraftKind, text: string) => void run(async () => {
+    const startError = await props.onDraft(kind, text);
+    if (startError !== null) throw new Error(startError);
+  });
+  const draft = { busy, refusal, onDraft: openDraft };
 
   return (
     <Sheet title={TASK_COMMANDS[command]} onDismiss={onDismiss} dismissible={!busy}>
       <div className="task-sheet">
         <div className="task-branch">{withUnseenEscaped(worktree.branch ?? worktree.path)}</div>
         {prompt ? (
-          <DraftPreview text={prompt} onDraft={onDraft} refusal={refusal} />
+          <DraftPreview {...draft} text={prompt} />
         ) : command === 'compare' ? (
           <CompareReviews onDismiss={onDismiss} pairs={reviewPairs(props.transcripts)} onPreview={setPrompt} onReview={() => props.onRequest('review')} />
         ) : capture ? (
           <>
             {capture.summary.kind === 'failed' && <p role="alert">{capture.summary.error}</p>}
             {command === 'resume' ? (
-              <ResumeTask saved={request.selection} notes={props.notes} latest={props.latest} progress={props.progress} stamp={capture.stamp} onDraft={onDraft} refusal={refusal} />
+              <ResumeTask {...draft} saved={request.selection} progress={progress} stamp={capture.stamp} />
             ) : (
               <SelectChanges
                 files={capture.summary.kind === 'read' ? capture.summary.files : []}
@@ -142,20 +157,30 @@ function TaskSheet(props: SheetProps) {
                 items={props.activeItems}
                 stamp={capture.stamp}
                 busy={busy}
+                chosen={chosen ?? []}
+                onChoose={setChosen}
                 onSave={(text) => void run(() => save(text))}
                 onPrepare={(files) => void run(() => prepare(files))}
               />
             )}
           </>
         ) : !error && <p role="status">Reading changes…</p>}
-        {error && <p className="inline-error" role="alert">{error}</p>}
+        {error && <p ref={focusOnMount} tabIndex={-1} className="inline-error" role="alert">{error}</p>}
         <div className="task-back">
-          {prompt && <button className="link-btn" onClick={() => setPrompt('')}>Back</button>}
-          <button className="btn-ui" onClick={onDismiss} disabled={busy}>Close</button>
+          {prompt && <button type="button" className="link-btn" disabled={busy} onClick={() => setPrompt('')}>Back</button>}
+          <button type="button" className="btn-ui" onClick={onDismiss} disabled={busy}>Close</button>
         </div>
       </div>
     </Sheet>
   );
+}
+
+function focusOnMount(node: HTMLElement | null) {
+  node?.focus();
+}
+
+function focusFirstField(fields: HTMLElement | null) {
+  fields?.querySelector<HTMLElement>('input:enabled, textarea:enabled')?.focus();
 }
 
 interface SelectionProps {
@@ -165,12 +190,13 @@ interface SelectionProps {
   items: ChatItem[];
   stamp: string | null;
   busy: boolean;
+  chosen: string[];
+  onChoose: (keys: string[]) => void;
   onSave: (text: string) => void;
   onPrepare: (files: DiffFile[]) => void;
 }
 
-function SelectChanges({ files, review, selection, items, stamp, busy, onSave, onPrepare }: SelectionProps) {
-  const [chosen, setChosen] = useState<string[]>([]);
+function SelectChanges({ files, review, selection, items, stamp, busy, chosen, onChoose, onSave, onPrepare }: SelectionProps) {
   const [summary, setSummary] = useState('');
   const [tests, setTests] = useState(selection ?? '');
   const [next, setNext] = useState('');
@@ -179,13 +205,14 @@ function SelectChanges({ files, review, selection, items, stamp, busy, onSave, o
   const labels = selected.map((file) => file.deletion ? file.path + ' (deleted)' : file.path);
   const text = handoffNote(stamp, summary, labels, tests, next);
   const tooLong = text.length > MAX_PROGRESS_NOTE_CHARS;
+  const replySummary = reply?.kind === 'message' ? fittedReply(reply.text, stamp, labels, tests, next) : '';
   return (
-    <fieldset disabled={busy} className="task-fields">
+    <fieldset ref={focusFirstField} disabled={busy} className="task-fields">
       <legend>{review ? 'Choose patches to include' : 'Share with sessions in this worktree'}</legend>
       {!review && (
         <>
           <label>What changed?<textarea rows={2} value={summary} onChange={(event) => setSummary(event.target.value)} /></label>
-          {reply?.kind === 'message' && !summary && <button className="link-btn" onClick={() => setSummary(reply.text)}>Use latest {reply.author} reply</button>}
+          {reply?.kind === 'message' && !summary && replySummary && <button type="button" className="link-btn" onClick={() => setSummary(replySummary)}>Use latest {reply.author} reply</button>}
         </>
       )}
       {files.length ? (
@@ -195,7 +222,7 @@ function SelectChanges({ files, review, selection, items, stamp, busy, onSave, o
             return (
               <label key={key}>
                 <input type="checkbox" disabled={review && file.binary} checked={chosen.includes(key)}
-                  onChange={(event) => setChosen(event.target.checked ? [...chosen, key] : chosen.filter((entry) => entry !== key))} />
+                  onChange={(event) => onChoose(event.target.checked ? [...chosen, key] : chosen.filter((entry) => entry !== key))} />
                 <span>{withUnseenEscaped(file.path)}</span>
                 <small>{file.deletion ? 'deleted' : file.binary ? 'binary' : file.stage === 'untracked' ? 'new' : '+' + file.added + ' −' + file.deleted}</small>
               </label>
@@ -214,7 +241,7 @@ function SelectChanges({ files, review, selection, items, stamp, busy, onSave, o
           <small>Progress saves this note and selected file names locally. Remove sensitive text. Test results are your report, separate from gate evidence.</small>
           <p className="task-note">{withUnseenEscaped(noteSummary(text))}</p>
           <div className="task-save-bar">
-            <small role="status">{text.length} / {MAX_PROGRESS_NOTE_CHARS} characters · {stamp ? 'Change metadata captured' : 'Change metadata unavailable'}</small>
+            <small role="status">{text.length} / {MAX_PROGRESS_NOTE_CHARS} characters{tooLong && ' · Shorten the note to save it'} · {stamp ? 'Change metadata captured' : 'Change metadata unavailable'}</small>
             <button className="btn-ui primary task-save" disabled={tooLong || !(summary.trim() || next.trim() || tests.trim())} onClick={() => onSave(text)}>
               {busy ? 'Saving…' : 'Save handoff & continue'}
             </button>
@@ -226,26 +253,28 @@ function SelectChanges({ files, review, selection, items, stamp, busy, onSave, o
 }
 
 interface DraftProps {
+  busy: boolean;
   refusal: string | null;
-  onDraft: OpenDraft;
+  onDraft: (kind: DraftKind, text: string) => void;
 }
 
-function ResumeTask({ notes, latest, progress, stamp, saved, ...draft }: DraftProps & Pick<SheetProps, 'notes' | 'latest' | 'progress'> & { stamp: string | null; saved?: string }) {
+function ResumeTask({ progress, stamp, saved, ...draft }: DraftProps & { progress: ProgressList | null; stamp: string | null; saved?: string }) {
   const [selected, setSelected] = useState<ProgressNote>();
   if (progress === null) return <p>Reading Progress…</p>;
   if (progress.kind === 'failed') return <p role="alert">{progress.error}</p>;
+  const { notes } = progress;
   const justSaved = saved ? notes.findLast((entry) => entry.who === OWNER_AUTHOR && entry.text === saved) : undefined;
   if (saved && !justSaved) return <p role="status">Saved. Waiting for the note in Progress. If it is missing, close this window and reopen Progress.</p>;
-  const note = selected ?? justSaved ?? latest;
+  const note = selected ?? justSaved ?? noteToContinue(notes);
   if (!note) return <p>No saved work yet. Choose Hand off to leave a note.</p>;
   return (
     <>
       <label>Worktree note
         <select value={notes.findIndex((item) => item.at === note.at && item.text === note.text)} onChange={(event) => setSelected(notes[Number(event.target.value)])}>
-          {notes.map((entry, i) => <option key={i} value={i}>{new Date(entry.at).toLocaleString()} · {entry.who} · {withUnseenEscaped(noteSummary(entry.text).slice(0, 72))}</option>).reverse()}
+          {notes.map((entry, i) => <option key={i} value={i}>{new Date(entry.at).toLocaleString()} · {withUnseenEscaped(entry.who)} · {withUnseenEscaped(noteSummary(entry.text).slice(0, 72))}</option>).reverse()}
         </select>
       </label>
-      <DraftPreview {...draft} text={resumeDraft(note.text, handoffState(note.text, stamp))} />
+      <DraftPreview {...draft} text={resumeDraft(note, handoffState(note, stamp))} />
     </>
   );
 }
@@ -254,15 +283,16 @@ function previewText(text: string): string {
   return text.split('\n').map(withUnseenEscaped).join('\n');
 }
 
-function DraftPreview({ text, onDraft, refusal }: DraftProps & { text: string }) {
+function DraftPreview({ text, busy, onDraft, refusal }: DraftProps & { text: string }) {
+  const blocked = busy || refusal !== null;
   return (
     <>
       <p>Preview · A new chat opens with an editable draft. Check for secrets before sending. Each provider may charge for use and has its own workspace permissions.</p>
-      <pre className="task-note" tabIndex={0}>{previewText(text)}</pre>
+      <pre ref={focusOnMount} className="task-note" tabIndex={0}>{previewText(text)}</pre>
       {refusal && <p role="alert">{refusal}</p>}
       <div className="task-buttons">
-        <button className="btn-ui primary" disabled={!!refusal} onClick={() => onDraft('codex', text)}>Draft in Codex</button>
-        <button className="btn-ui" disabled={!!refusal} onClick={() => onDraft('chat', text)}>Draft in Claude</button>
+        <button type="button" className="btn-ui primary" disabled={blocked} onClick={() => onDraft('codex', text)}>Draft in Codex</button>
+        <button type="button" className="btn-ui" disabled={blocked} onClick={() => onDraft('chat', text)}>Draft in Claude</button>
       </div>
     </>
   );
@@ -282,7 +312,7 @@ function CompareReviews({ pairs, onPreview, onReview, onDismiss }: { onDismiss: 
     <>
       <p>Matching requests from open chats. Each column shows a reply to the same patch. Shared line references do not imply agreement or approval.</p>
       <select aria-label="Review request" value={pairs.indexOf(pair)} onChange={(event) => setSelected(pairs[Number(event.target.value)]!.prompt)}>
-        {pairs.map((entry, i) => <option key={i} value={i}>{i + 1} · {entry.prompt.split('\n')[2]?.slice(6, 100)}</option>)}
+        {pairs.map((entry, i) => <option key={i} value={i}>{i + 1} · {withUnseenEscaped(entry.prompt.split('\n')[2]?.slice(6, 100) ?? '')}</option>)}
       </select>
       {changes && (
         <div className="task-buttons" aria-label="Lines cited in the replies">

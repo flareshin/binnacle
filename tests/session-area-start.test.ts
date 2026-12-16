@@ -26,6 +26,12 @@ const tabBar = (props: Record<string, unknown>) =>
 const emptyState = (props: Record<string, unknown>) =>
   renderToStaticMarkup(createElement(SessionEmptyState, { hasProjects: true, worktreeSelected: true, canCreate: true, refusedReason: '', onCreate: ignore, onAddProject: ignore, ...props }));
 
+test('worktree actions come after the start buttons, so a short session strip keeps the buttons in view', () => {
+  const html = emptyState({ tasks: createElement('section', { className: 'work-actions' }), canCreate: false, refusedReason: '8/8 running' });
+  assert.ok(html.indexOf('session-start-text') < html.indexOf('empty-actions'));
+  assert.ok(html.indexOf('8/8 running</p>') < html.indexOf('work-actions'));
+});
+
 test('the empty state, and the New session menu list Agent Terminal first, then Chat, then Shell, then Codex Chat', () => {
   const empty = emptyState({});
   assert.deepEqual([...empty.matchAll(/<button type="button" class="btn-ui"[^>]*>([^<]*)<kbd/g)].map((match) => match[1]), ['New Agent Terminal', 'New Chat', 'New Shell', 'New Codex Chat']);
@@ -96,13 +102,13 @@ test('the cap refusal line goes once a tab closes and a start is possible again,
   assert.match(app, /createError=\{shownStartError\(startError, runningSessions, sessionCap\)\}/);
   assert.match(app, /const sessionCap = snapshot\?\.sessionCap \?\? 0;\n  useEffect\(\(\) => setStartError\(\(current\) => withoutStaleCapRefusal\(current, runningSessions, sessionCap\)\), \[runningSessions, sessionCap\]\);/);
   assert.match(app, /const runningSessions = sessions\.filter\(\(session\) => isLiveSession\(session\.state\)\)\.length;/);
-  assert.match(app, /if \(!result\.ok\) \{\n      setStartError\(failedStart\(result\.error\)\);\n      return;\n    \}\n    setStartError\(null\);/);
+  assert.match(app, /if \(!result\.ok\) \{\n      setStartError\(failedStart\(result\.error\)\);\n      return result\.error;\n    \}\n    setStartError\(null\);/);
   assert.match(app, /const first = await startFirstChat\(api, created\.id, firstMessage\);\n      setStartError\(failedStart\(first\.error\)\);/);
   assert.match(app, /const result = await api\.resumeSession\(sessionId, size\.cols, size\.rows\);\n      setStartError\(failedStart\(result\.ok \? null : result\.error\)\);/);
   assert.match(app, /async \(sessionId: string, size: TerminalSize\) => \{\n      const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n      if \(refusedAtCap !== null\) \{\n        setStartError\(refusedAtCap\);\n        return;\n      \}\n      const result = await api\.resumeSession/);
   assert.match(app, /\[api, readPendingConfirmations, runningSessions, sessionCap\],/);
-  assert.match(app, /if \(selectedWorktreeId === null\) return;\n    const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n    if \(refusedAtCap !== null\) \{\n      setStartError\(refusedAtCap\);\n      return;\n    \}\n    const result = await startSessionOfKind\(api, selectedWorktreeId, kind, size\);/);
-  assert.match(app, /setSessionToFocus\(result\.session\.id\);\n  \}, \[api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap\]\);/);
+  assert.match(app, /const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n    if \(refusedAtCap !== null\) \{\n      setStartError\(refusedAtCap\);\n      return refusedAtCap\.text;\n    \}\n    const result = await startSessionOfKind\(api, selectedWorktreeId, kind, size\);/);
+  assert.match(app, /setSessionToFocus\(result\.session\.id\);\n    return isLiveSession\(result\.session\.state\) \? null : [^\n]*\n  \}, \[api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap\]\);/);
   assert.deepEqual(refusalAtCap(8, 8), { kind: 'cap', text: '8 sessions are running, the most binnacle starts. Close a tab to start another.' });
   assert.equal(refusalAtCap(7, 8), null);
   assert.equal(shownStartError(refusalAtCap(8, 8), 7, 8), null);

@@ -12,7 +12,7 @@ const MAX_LABEL_CHARS = 120;
 export const TASK_COMMANDS = {
   progress: 'Show Progress',
   handoff: 'Hand off · Add Progress Note',
-  resume: 'Resume Task',
+  resume: 'Continue from Note',
   review: 'Review Changes',
   compare: 'Compare Reviews',
 } as const;

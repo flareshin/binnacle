@@ -41,7 +41,6 @@ export function SessionEmptyState({ tasks, hasProjects, worktreeSelected, canCre
   if (worktreeSelected) {
     return (
       <div className="empty-state session-start">
-        {tasks}
         <h2 className="session-start-text" tabIndex={-1}>
           Start a session
         </h2>
@@ -81,6 +80,7 @@ export function SessionEmptyState({ tasks, hasProjects, worktreeSelected, canCre
           })}
         </div>
         {!canCreate && <p className="placeholder-note">{refusedReason}</p>}
+        {tasks}
       </div>
     );
   }

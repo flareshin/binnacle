@@ -20,7 +20,7 @@ import { GatePanel } from './components/GatePanel.tsx';
 import { panelTabAfterNotice, panelTabId, panelTabRequestedBy, SidePanel, type PanelTab } from './components/PanelTabs.tsx';
 import { withFetchedDelivery, withPushedDelivery, type DeliveriesBySession } from './state/deliveryView.ts';
 import { GateRail, SidebarRail } from './components/Rails.tsx';
-import { WorktreeTasks, type TaskRequest } from './components/WorktreeTasks.tsx';
+import { TaskSheet, WorktreeActions, type TaskRequest } from './components/WorktreeTasks.tsx';
 import { Sheet } from './components/Sheet.tsx';
 import { FALLBACK_TERMINAL_SIZE } from './state/sessionList.ts';
 import { ChangeLinks } from './chat/ChangeLinks.tsx';
@@ -478,17 +478,17 @@ export function App({ api }: { api: BinnacleApi }) {
     setPushed({ worktreeId, outcome });
   };
 
-  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize, text?: string) => {
-    if (selectedWorktreeId === null) return;
+  const createSession = useCallback(async (kind: SessionKind, size: TerminalSize, text?: string): Promise<string | null> => {
+    if (selectedWorktreeId === null) return 'Select a worktree first.';
     const refusedAtCap = capRefusal(runningSessions, sessionCap);
     if (refusedAtCap !== null) {
       setStartError(refusedAtCap);
-      return;
+      return refusedAtCap.text;
     }
     const result = await startSessionOfKind(api, selectedWorktreeId, kind, size);
     if (!result.ok) {
       setStartError(failedStart(result.error));
-      return;
+      return result.error;
     }
     setStartError(null);
     if (result.session.state.phase === 'refused') readPendingConfirmations();
@@ -498,6 +498,7 @@ export function App({ api }: { api: BinnacleApi }) {
     setSessions((current) => current.some((session) => session.id === result.session.id) ? current : [...current, result.session]);
     setActiveSessionId(result.session.id);
     setSessionToFocus(result.session.id);
+    return isLiveSession(result.session.state) ? null : 'The chat did not start. Its tab says why.';
   }, [api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap]);
 
   useEffect(() => {
@@ -630,7 +631,10 @@ export function App({ api }: { api: BinnacleApi }) {
       ? keelSetup
       : null;
   const preferences = snapshot?.preferences ?? DEFAULT_PREFERENCES;
-  const taskSheetOpen = task !== null || quote !== null;
+  const selectedWorktree = worktreeWithId(selectedWorktreeId);
+  const goneFolder = goneFolderOf(projects, selectedWorktreeId);
+  const taskOpen = task?.worktreeId === selectedWorktreeId && !goneFolder ? task : null;
+  const taskSheetOpen = taskOpen !== null || quote !== null;
   const showPreferencesSheet = preferencesSheetOpen({
     requested: preferencesRequested,
     dataDirsConfirmed: snapshot?.firstLaunch.dataDirsConfirmed ?? false,
@@ -800,14 +804,12 @@ export function App({ api }: { api: BinnacleApi }) {
     setSheet(null);
   };
   const selectedGate = selectedWorktreeId === null ? null : (gatesByWorktree.get(selectedWorktreeId) ?? null);
-  const selectedWorktree = worktreeWithId(selectedWorktreeId);
-  const goneFolder = goneFolderOf(projects, selectedWorktreeId);
   useEffect(() => {
     if (!diffOpen && selectedWorktreeId && !goneFolder) void readInventory(selectedWorktreeId);
   }, [diffOpen, selectedWorktreeId, selectedWorktree?.head, goneFolder, diffRefresh, readInventory]);
   const currentDiff = inventory?.worktreeId === selectedWorktreeId ? inventory.summary : null;
   const workTabs = sessions.filter((session) => session.worktreeId === selectedWorktreeId);
-  const taskOpen = task?.worktreeId === selectedWorktreeId && !goneFolder ? task : null;
+  const replaceOpenTask = (next: TaskRequest | null) => setTask((current) => (current === taskOpen ? next : current));
   useEffect(() => {
     setTask(null);
     setQuote(null);
@@ -1149,24 +1151,14 @@ export function App({ api }: { api: BinnacleApi }) {
           } : null}>
           <SessionArea
             tasks={selectedWorktree && !goneFolder && (
-              <WorktreeTasks
+              <WorktreeActions
                 key={selectedWorktree.id}
                 api={api}
                 worktree={selectedWorktree}
                 summary={currentDiff}
-                readInventory={readInventory}
                 empty={workTabs.length === 0}
                 restored={workTabs.every((tab) => !isLiveSession(tab.state))}
-                activeItems={activeSessionId ? chatItems[activeSessionId] ?? [] : []}
-                transcripts={workTabs.map((tab) => chatItems[tab.id] ?? [])}
-                request={taskOpen}
                 onRequest={openTask}
-                onDismiss={() => setTask(null)}
-                refusal={capRefusal(runningSessions, sessionCap)?.text ?? null}
-                onDraft={(kind, text) => {
-                  setTask(null);
-                  void createSession(kind, FALLBACK_TERMINAL_SIZE, text);
-                }}
               />
             )}
             onCaptureTests={(selection) => openTask('handoff', selection)}
@@ -1210,6 +1202,25 @@ export function App({ api }: { api: BinnacleApi }) {
             onDismissError={() => setStartError(null)}
             onStartRefused={(note) => setStartError({ kind: 'cap', text: note })}
           />
+          {taskOpen && selectedWorktree && (
+            <TaskSheet
+              key={selectedWorktree.id + ':' + taskOpen.command}
+              api={api}
+              worktree={selectedWorktree}
+              readInventory={readInventory}
+              request={taskOpen}
+              activeItems={activeSessionId ? chatItems[activeSessionId] ?? [] : []}
+              transcripts={workTabs.map((tab) => chatItems[tab.id] ?? [])}
+              refusal={capRefusal(runningSessions, sessionCap)?.text ?? null}
+              onRequest={(command, selection) => replaceOpenTask({ command, worktreeId: selectedWorktree.id, selection })}
+              onDraft={async (kind, text) => {
+                const startError = await createSession(kind, FALLBACK_TERMINAL_SIZE, text);
+                if (startError === null) replaceOpenTask(null);
+                return startError;
+              }}
+              onDismiss={() => setTask(null)}
+            />
+          )}
           </ChangeLinks.Provider>
           <DiffDrawer
             readInventory={readInventory}

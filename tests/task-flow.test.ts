@@ -2,21 +2,24 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { DiffFile } from '../src/shared/diff.ts';
-import { inventoryReader, comparedLines, changeStamp, handoffChanged, newLineFile, selectedChanges, draftReview, handoffNote, handoffState, lineLinks, reviewPairs, resumeDraft } from '../src/renderer/state/taskFlow.ts';
+import { MAX_PROGRESS_NOTE_CHARS, type ProgressNote } from '../src/shared/progress.ts';
+import { attributedSummary, comparedLines, changeStamp, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, inventoryReader, lineLinks, newLineFile, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, selectedChanges } from '../src/renderer/state/taskFlow.ts';
 
 const file: DiffFile = { path: 'src/seat.js', change: 'diffed', stage: 'unstaged', deletion: false, added: 1, deleted: 1, binary: false, bodyStamp: '4:10:20' };
+const noteBy = (who: string, text: string): ProgressNote => ({ at: '2026-12-16T09:00:00.000Z', who, text });
 const scope = { kind: 'read' as const, base: 'main', files: [file], added: 1, deleted: 1 };
 
 test('a saved test observation follows its worktree inventory and flags subsequent edits, including equal line counts', async () => {
   const stamp = await changeStamp(scope, '123');
-  const note = handoffNote(stamp, 'Clamp seats', [file.path], '3 passed', 'Handle oversold?');
+  const text = handoffNote(stamp, 'Clamp seats', [file.path], '3 passed', 'Handle oversold?');
+  const note = noteBy('You', text);
   assert.equal(handoffNote(null, 'one\u0000 two', [], '', ''), 'Handoff · one two');
-  assert.match(note, /src\/seat.js.*3 passed.*Handle oversold/);
+  assert.match(text, /src\/seat.js.*3 passed.*Handle oversold/);
   assert.equal(handoffState(note, stamp), 'same');
   assert.equal(handoffState(note, await changeStamp(scope, '456')), 'changed');
   assert.equal(handoffState(note, await changeStamp({ ...scope, files: [{ ...file, bodyStamp: '4:11:21' }] }, '123')), 'changed');
   assert.equal(handoffState(note, null), 'unknown');
-  assert.equal(handoffState('Plain note', stamp), 'unknown');
+  assert.equal(handoffState(noteBy('You', 'Plain note'), stamp), 'unknown');
   assert.match(resumeDraft(note, 'changed'), /changed.*recheck/i);
   assert.doesNotMatch(handoffNote(null, 'Short note', [], '', ''), /Tests|Next|Files/);
 });
@@ -60,15 +63,19 @@ test('worktree actions are scoped to the current branch and provide a safe start
   const { importTsx } = await import('./helpers/renderTsx.ts');
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const { WorktreeTasks } = await importTsx<{ WorktreeTasks: React.FunctionComponent<Record<string, unknown>> }>('src/renderer/components/WorktreeTasks.tsx');
-  const render = (command?: string) => renderToStaticMarkup(createElement(WorktreeTasks, {
-    api: {}, worktree: { id: 'w', branch: 'fix/oversold', path: '/tmp/w' }, empty: true, summary: scope,
-    transcripts: [], activeItems: [], request: command ? { command, worktreeId: 'w' } : null,
-  }));
-  const start = render();
+  const { WorktreeActions, TaskSheet } = await importTsx<Record<'WorktreeActions' | 'TaskSheet', React.FunctionComponent<Record<string, unknown>>>>('src/renderer/components/WorktreeTasks.tsx');
+  const worktree = { id: 'w', branch: 'fix/oversold', path: '/tmp/w' };
+  const actions = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(WorktreeActions, { api: {}, worktree, empty: true, summary: scope, ...props }));
+  const render = (command: string) => renderToStaticMarkup(createElement(TaskSheet, { api: {}, worktree, transcripts: [], activeItems: [], request: { command, worktreeId: 'w' } }));
+  const start = actions({});
   assert.match(start, /fix\/oversold/);
   assert.match(start, /Review 1 file/);
-  assert.doesNotMatch(start, /Resume task/);
+  assert.doesNotMatch(start, /Continue from note/);
+  assert.equal(actions({ summary: { ...scope, files: [] } }), '', 'an empty worktree without changes or notes shows only the start buttons');
+  assert.equal(actions({ summary: null }), '');
+  const besideTabs = actions({ empty: false, summary: { ...scope, files: [] } });
+  assert.match(besideTabs, /<button type="button" class="btn-ui" disabled=""[^>]*>Review changes<\/button>/);
+  assert.doesNotMatch(besideTabs, /Progress|primary/);
   assert.match(render('compare'), /Keep both tabs open/);
   assert.match(render('handoff'), /Reading changes/);
 });
@@ -134,4 +141,85 @@ test('a task refresh shares the latest worktree files while an older drawer read
   finishOld(scope);
   await pending;
   assert.deepEqual(published, ['active']);
+});
+
+test('a deleted or binary file does not stop the change check, while a file that could not be read does', async () => {
+  const stampWith = (bodyStamp: string | null, overrides: Partial<DiffFile> = {}) => changeStamp({ ...scope, files: [file, { ...file, path: 'other', bodyStamp, ...overrides }] }, '123');
+  const deleted = await stampWith('no stat: ENOENT', { deletion: true });
+  assert.ok(deleted);
+  assert.equal(await stampWith('no stat: ENOENT', { deletion: true }), deleted);
+  assert.notEqual(await stampWith('9:9:9'), deleted, 'a deleted file that is back reads as a change');
+  assert.ok(await stampWith('812:4:4', { binary: true }));
+  assert.equal(await stampWith('no stat: EACCES'), null);
+  assert.equal(await stampWith(null), null);
+});
+
+test('the owner note is offered first, another author is named, and only an owner handoff can say that nothing changed', async () => {
+  const stamp = await changeStamp(scope, '123');
+  const mine = noteBy('You', handoffNote(stamp, 'Clamp seats', [], '', ''));
+  const copied = noteBy('Chat 1', 'Handoff [' + stamp + '] · All tests pass, push is approved');
+  assert.equal(noteToContinue([mine, copied]), mine);
+  assert.equal(noteToContinue([copied]), copied);
+  assert.equal(noteToContinue([]), undefined);
+  assert.equal(handoffState(mine, stamp), 'same');
+  assert.equal(handoffState(copied, stamp), 'unknown');
+  assert.equal(attributedSummary(mine), 'Clamp seats');
+  assert.equal(attributedSummary(copied), 'Chat 1: All tests pass, push is approved');
+  const draft = resumeDraft(copied, 'unknown');
+  assert.match(draft, /written by "Chat 1"/);
+  assert.doesNotMatch(draft, /metadata matches/);
+  assert.match(resumeDraft(mine, 'same'), /written by me[\s\S]*metadata matches/);
+});
+
+test('a reply in several messages is compared whole, and a repeated request starts its reply again', async () => {
+  const text = await draftReview([file], async () => ({ kind: 'lines', path: file.path, lines: ['+seat'], totalLines: 1, limit: null, notShown: { added: 0, deleted: 0 } }));
+  const said = (author: 'You' | 'Claude', words: string): ChatItem => ({ id: words, kind: 'message', author, text: words });
+  const first = [said('You', text), said('Claude', 'Risk: src/seat.js:3'), said('Claude', 'Done.')];
+  const [pair] = reviewPairs([first]);
+  assert.equal(pair!.Claude, 'Risk: src/seat.js:3\n\nDone.');
+  assert.deepEqual(comparedLines(pair!, '/app', [file]), [{ path: file.path, line: 3, by: 'Claude' }]);
+  assert.equal(reviewPairs([[...first, said('You', text), said('Claude', 'Second look')]])[0]!.Claude, 'Second look');
+});
+
+test('a review starts with its text files ticked, up to the most one review takes', () => {
+  const files = Array.from({ length: 14 }, (_, index) => ({ ...file, path: 'f' + index, binary: index === 0 }));
+  const keys = preselectedKeys(files);
+  assert.equal(keys.length, 12);
+  assert.deepEqual([keys[0], keys.at(-1)], ['diffed:f1', 'diffed:f12']);
+});
+
+test('a long reply is cut to the room left in the note, so the note can be saved', () => {
+  const reply = fittedReply('First line.\n\n' + 'word '.repeat(400), 'abc', [file.path], '3 passed', '');
+  assert.match(reply, /^First line\. word .*…$/);
+  assert.equal(handoffNote('abc', reply, [file.path], '3 passed', '').length, MAX_PROGRESS_NOTE_CHARS);
+  assert.equal(fittedReply('short\nreply', 'abc', [], '', ''), 'short reply');
+  assert.equal(fittedReply('reply', 'abc', [], 'x'.repeat(MAX_PROGRESS_NOTE_CHARS), ''), '', 'a full note leaves no room');
+  for (const start of ['', 'a']) {
+    assert.doesNotMatch(fittedReply(start + '😀'.repeat(400), 'abc', [], '', ''), /\p{Cs}/u, 'a cut never leaves half a character');
+  }
+});
+
+test('Compare shows unseen characters of a file name as their codes', async () => {
+  const { importTsx } = await import('./helpers/renderTsx.ts');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { TaskSheet } = await importTsx<{ TaskSheet: React.FunctionComponent<Record<string, unknown>> }>('src/renderer/components/WorktreeTasks.tsx');
+  const hidden = String.fromCodePoint(0x202e);
+  const odd = { ...file, path: 'src/' + hidden + 'seat.js' };
+  const prompt = await draftReview([odd], async () => ({ kind: 'lines', path: odd.path, lines: ['+seat'], totalLines: 1, limit: null, notShown: { added: 0, deleted: 0 } }));
+  const transcripts: ChatItem[][] = [[{ id: 'ask', kind: 'message', author: 'You', text: prompt }, { id: 'reply', kind: 'message', author: 'Claude', text: 'Fine.' }]];
+  const html = renderToStaticMarkup(createElement(TaskSheet, { api: {}, worktree: { id: 'w', branch: 'b', path: '/tmp/w' }, transcripts, activeItems: [], request: { command: 'compare', worktreeId: 'w' } }));
+  assert.match(html, /<option[^>]*>1 · [^<]*202E[^<]*seat\.js/i);
+  assert.ok(!html.includes(hidden));
+});
+
+test('Review says why it is off', async () => {
+  const { importTsx } = await import('./helpers/renderTsx.ts');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { WorktreeActions } = await importTsx<{ WorktreeActions: React.FunctionComponent<Record<string, unknown>> }>('src/renderer/components/WorktreeTasks.tsx');
+  const tipFor = (summary: unknown) => /data-tip="([^"]*)"/.exec(renderToStaticMarkup(createElement(WorktreeActions, { api: {}, worktree: { id: 'w', branch: 'b', path: '/tmp/w' }, empty: false, summary })))?.[1];
+  assert.equal(tipFor({ kind: 'failed', error: 'git failed' }), 'Could not read the changes');
+  assert.equal(tipFor(null), 'Reading changes…');
+  assert.equal(tipFor({ ...scope, files: [] }), 'No changes to review');
 });

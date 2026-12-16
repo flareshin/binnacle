@@ -280,7 +280,7 @@ export async function withBodyStamp(worktreePath: string, entry: ListedEntry): P
   try {
     const stats = await lstat(join(worktreePath, entry.path), { bigint: true });
     const link = entry.change === 'untracked' && stats.isSymbolicLink();
-    return { ...entry, ...(link && { mode: 'symlink' }), bodyStamp: entry.binary ? null : `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}` };
+    return { ...entry, ...(link && { mode: 'symlink' }), bodyStamp: `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}` };
   } catch (error) {
     if (error instanceof Error && 'code' in error) return { ...entry, bodyStamp: `no stat: ${String(error.code)}` };
     throw error;

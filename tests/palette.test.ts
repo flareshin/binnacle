@@ -263,9 +263,9 @@ test('the sidebar Search & commands button runs the Command Palette menu command
   assert.ok(sidebar.includes('className="palette-launch" aria-haspopup="dialog" aria-keyshortcuts={ariaKeyShortcuts(paletteShortcut)} onClick={props.onOpenPalette}'));
 });
 
-test('a selected worktree exposes Progress, handoff and resume from the palette', () => {
+test('a selected worktree exposes Progress, handoff and continuing from a note from the palette', () => {
   const entries = paletteEntries(PROJECTS, SESSIONS, [], undefined, [], 'w1');
-  for (const query of ['show progress', 'add progress note', 'hand off', 'resume task', 'compare reviews']) {
+  for (const query of ['show progress', 'add progress note', 'hand off', 'continue from note', 'compare reviews']) {
     assert.equal(matchingEntries(entries, query).length, 1, query);
   }
 });

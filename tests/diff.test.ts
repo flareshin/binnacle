@@ -36,8 +36,7 @@ const STAT_STAMP = /^\d+:\d+:\d+$/;
 function withoutStamps(summary: DiffSummary): unknown {
   if (summary.kind !== 'read') return summary;
   for (const file of summary.files) {
-    if (!file.binary) assert.match(file.bodyStamp ?? '', STAT_STAMP, `${file.path} carries a stat stamp`);
-    else assert.equal(file.bodyStamp, null, `${file.path} has no body to stamp`);
+    assert.match(file.bodyStamp ?? '', STAT_STAMP, `${file.path} carries a stat stamp`);
   }
   return { ...summary, files: summary.files.map(({ bodyStamp: _stamp, ...file }) => file) };
 }
@@ -108,7 +107,7 @@ test('a staged binary file is listed as binary and its diff is the binary line, 
   const reader = readerFor(box, repo);
   const summary = await reader.summary('w1');
   assert.ok(summary.kind === 'read');
-  assert.deepEqual(summary.files, [{ path: 'logo.bin', change: 'diffed', stage: 'staged', deletion: false, added: 0, deleted: 0, binary: true, bodyStamp: null }]);
+  assert.deepEqual(withoutStamps(summary), { ...summary, files: [{ path: 'logo.bin', change: 'diffed', stage: 'staged', deletion: false, added: 0, deleted: 0, binary: true }] });
   assert.deepEqual(await reader.file('w1', 'logo.bin', 'diffed', false), { kind: 'binary', path: 'logo.bin' });
 });
 
@@ -369,7 +368,7 @@ test('a deleted tracked file is listed with its deletions and a fixed stamp, so 
   assert.equal(openFileOnRefresh(fullyShown, first, second), 'keep');
 });
 
-test('a file main found missing on disk reads as missing whether it is text or binary, and a binary file on disk keeps no stamp', async (t) => {
+test('a file main found missing on disk reads as missing whether it is text or binary, and a binary file on disk carries a stat stamp', async (t) => {
   const box = gitSandbox();
   t.after(box.cleanup);
   const repo = box.initRepo('missing');
@@ -380,7 +379,7 @@ test('a file main found missing on disk reads as missing whether it is text or b
   const binaryOnDisk = await withBodyStamp(repo, entry('README.md', true));
   assert.equal(goneBinary.bodyStamp, 'no stat: ENOENT');
   assert.equal(underAFile.bodyStamp, 'no stat: ENOTDIR');
-  assert.equal(binaryOnDisk.bodyStamp, null);
+  assert.match(binaryOnDisk.bodyStamp ?? '', STAT_STAMP);
   assert.deepEqual([goneText, goneBinary, underAFile, binaryOnDisk].map(isMissingOnDisk), [true, true, true, false]);
 });
 
