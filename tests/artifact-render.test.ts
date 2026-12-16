@@ -348,9 +348,9 @@ test('stop while the file is still being read ends that render without opening a
   assert.equal(fake.surfaces.length, 0);
 });
 
-test('the render measurements were taken on Electron 45.6.1; a different Electron must be measured again before this test changes', () => {
+test('the render measurements were taken on Electron 45.7.0; a different Electron must be measured again before this test changes', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { devDependencies: Record<string, string> };
   const installed = JSON.parse(readFileSync(new URL('../node_modules/electron/package.json', import.meta.url), 'utf8')) as { version: string };
-  assert.equal(manifest.devDependencies.electron, '45.6.1');
-  assert.equal(installed.version, '45.6.1');
+  assert.equal(manifest.devDependencies.electron, '45.7.0');
+  assert.equal(installed.version, '45.7.0');
 });
