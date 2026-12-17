@@ -86,6 +86,19 @@ async function checkTasks({ window, evaluate, waitFor, load }) {
   console.log('Back keeps the chosen files');
 
   await previewReview();
+  const preview = await evaluate(`(() => {
+    const pre = document.querySelector('.task-sheet pre');
+    const probe = document.body.appendChild(document.createElement('div'));
+    const colour = name => { probe.style.background = 'var(' + name + ')'; return getComputedStyle(probe).backgroundColor; };
+    const signs = kind => [...new Set([...pre.querySelectorAll('.line-' + kind)].map(line => line.textContent[0]))];
+    const band = kind => getComputedStyle(pre.querySelector('.line-' + kind)).backgroundColor;
+    const bar = kind => getComputedStyle(pre.querySelector('.line-' + kind)).borderLeftColor;
+    const seen = { signs: [signs('added'), signs('deleted')], bands: [band('added') === colour('--diff-added-bg'), band('deleted') === colour('--diff-deleted-bg')], bars: [bar('added') === colour('--diff-added-bar'), bar('deleted') === colour('--crimson')], gaps: /\\n\\nFile: /.test(pre.textContent) };
+    probe.remove();
+    return seen;
+  })()`);
+  assert.deepEqual(preview, { signs: [['+'], ['-']], bands: [true, true], bars: [true, true], gaps: true });
+  console.log('The preview colours added and deleted lines');
   await press('.task-sheet', 'Draft in Codex');
   await waitFor("document.activeElement.matches('.task-sheet .inline-error') && document.activeElement.textContent === 'codex not found'");
   await evaluate('window.codexResult = window.refusedStart');
@@ -133,5 +146,5 @@ await showcaseTest(
   import.meta.filename,
   fixture,
   checkTasks,
-  /Start buttons stay in view[\s\S]*Back keeps the chosen files[\s\S]*A failed start keeps the draft[\s\S]*stay in place when the card arrives[\s\S]*shows as its code[\s\S]*A late save leaves the menu commands working/,
+  /Start buttons stay in view[\s\S]*Back keeps the chosen files[\s\S]*The preview colours added and deleted lines[\s\S]*A failed start keeps the draft[\s\S]*stay in place when the card arrives[\s\S]*shows as its code[\s\S]*A late save leaves the menu commands working/,
 );

@@ -2141,6 +2141,12 @@ dialog.sheet .ignored-files .inline-error {
   border-left: 4px solid transparent;
 }
 
+.draft-line {
+  display: block;
+  padding: 0 12px 0 8px;
+  border-left: 4px solid transparent;
+}
+
 .unseen-char {
   margin: 0 1px;
   padding: 0 2px;
@@ -5257,6 +5263,10 @@ dialog.sheet:has(.task-compare) {
   font-size: 12px;
   line-height: 1.6;
   font-family: var(--font-mono);
+}
+
+.draft-preview {
+  padding-inline: 0;
 }
 
 .task-compare {

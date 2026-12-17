@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { DiffFile } from '../src/shared/diff.ts';
 import { MAX_PROGRESS_NOTE_CHARS, type ProgressNote } from '../src/shared/progress.ts';
-import { attributedSummary, comparedLines, changeStamp, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, inventoryReader, lineLinks, newLineFile, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, selectedChanges } from '../src/renderer/state/taskFlow.ts';
+import { attributedSummary, comparedLines, changeStamp, draftLines, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, inventoryReader, lineLinks, newLineFile, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, selectedChanges } from '../src/renderer/state/taskFlow.ts';
 
 const file: DiffFile = { path: 'src/seat.js', change: 'diffed', stage: 'unstaged', deletion: false, added: 1, deleted: 1, binary: false, bodyStamp: '4:10:20' };
 const noteBy = (who: string, text: string): ProgressNote => ({ at: '2026-12-16T09:00:00.000Z', who, text });
@@ -95,6 +95,22 @@ test('a new HEAD or inventory invalidates a pending handoff even without usable 
   assert.equal(handoffChanged(original, 'A', original, 'B'), true);
   assert.equal(handoffChanged(original, 'A', { ...original, files: [] }, 'A'), true);
   assert.equal(handoffChanged(original, 'A', structuredClone(original), 'A'), false);
+});
+
+test('a review preview marks patch lines in every file and leaves the request, file headers and notes unmarked', async () => {
+  const patches: Record<string, string[]> = {
+    'a.js': ['diff --git a/a.js b/a.js', '--- a/a.js', '+++ b/a.js', '@@ -1,2 +1,2 @@', ' kept', '-old', '+new', '\\ No newline at end of file'],
+    'b.sql': ['diff --git a/b.sql b/b.sql', '--- a/b.sql', '+++ b/b.sql', '@@ -1 +0,0 @@', '--- dropped comment'],
+  };
+  const files = Object.keys(patches).map((path) => ({ ...file, path }));
+  const prompt = await draftReview(files, async ({ path }) => ({ kind: 'lines', path, lines: patches[path]!, totalLines: patches[path]!.length, limit: null, notShown: { added: 0, deleted: 0 } }));
+  const lines = draftLines(prompt);
+  const marked = (kind: string) => lines.filter((line) => line.kind === kind).map((line) => line.text);
+  assert.equal(lines.map((line) => line.text).join('\n'), prompt);
+  assert.deepEqual(marked('added'), ['+new']);
+  assert.deepEqual(marked('deleted'), ['-old', '--- dropped comment']);
+  assert.deepEqual(marked('hunk'), ['@@ -1,2 +1,2 @@', '@@ -1 +0,0 @@']);
+  assert.deepEqual(draftLines('Continue from the note\n@@ -1 +1 @@\n- first step\n+ second step').map((line) => line.kind), ['context', 'context', 'context', 'context']);
 });
 
 test('pending, held, unsent and withdrawn messages cannot displace the submitted review', async () => {

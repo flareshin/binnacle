@@ -1,12 +1,12 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { MAX_PROGRESS_NOTE_CHARS, OWNER_AUTHOR, type ProgressList, type ProgressNote } from '../../shared/progress.ts';
 import type { ChatItem } from '../../shared/chat.ts';
-import { listedFileKey, type DiffFile, type DiffSummary } from '../../shared/diff.ts';
+import { listedFileKey, type DiffFile, type DiffSummary, type PatchLineKind } from '../../shared/diff.ts';
 import type { BinnacleApi, WorktreeView } from '../../shared/ipc.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
 import { ChangeLinks } from '../chat/ChangeLinks.tsx';
-import { attributedSummary, changeStamp, comparedLines, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, noteSummary, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, selectedChanges, type ReviewPair } from '../state/taskFlow.ts';
+import { attributedSummary, changeStamp, comparedLines, draftLines, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, noteSummary, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, selectedChanges, type ReviewPair } from '../state/taskFlow.ts';
 import { TASK_COMMANDS, type TaskCommand } from '../state/palette.ts';
 import { Sheet } from './Sheet.tsx';
 import { describedTip } from './Tooltip.tsx';
@@ -283,12 +283,19 @@ function previewText(text: string): string {
   return text.split('\n').map(withUnseenEscaped).join('\n');
 }
 
+const PREVIEW_LINE_CLASS: Partial<Record<PatchLineKind, string>> = { added: ' line-added', deleted: ' line-deleted', hunk: ' line-hunk' };
+
 function DraftPreview({ text, busy, onDraft, refusal }: DraftProps & { text: string }) {
   const blocked = busy || refusal !== null;
+  const lines = useMemo(() => draftLines(text), [text]);
   return (
     <>
       <p>Preview · A new chat opens with an editable draft. Check for secrets before sending. Each provider may charge for use and has its own workspace permissions.</p>
-      <pre ref={focusOnMount} className="task-note" tabIndex={0}>{previewText(text)}</pre>
+      <pre ref={focusOnMount} className="task-note draft-preview" tabIndex={0}>
+        {lines.map((line, index) => (
+          <span key={index} className={'draft-line' + (PREVIEW_LINE_CLASS[line.kind] ?? '')}>{withUnseenEscaped(line.text) + '\n'}</span>
+        ))}
+      </pre>
       {refusal && <p role="alert">{refusal}</p>}
       <div className="task-buttons">
         <button type="button" className="btn-ui primary" disabled={blocked} onClick={() => onDraft('codex', text)}>Draft in Codex</button>
