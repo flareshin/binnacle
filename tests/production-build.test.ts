@@ -151,7 +151,7 @@ test('the dmg window centers both instructions and the arrow, leaving Finder nam
   assert.equal(appIcon!.x + applicationsLink!.x, window.width);
   assert.equal(appIcon!.y, applicationsLink!.y);
   assert.match(drawing, new RegExp(`<text x="${center}" [^>]*>Install binnacle</text>`));
-  assert.match(drawing, new RegExp(`<text x="${center}" [^>]*>Drag binnacle to Applications</text>`));
+  assert.match(drawing, new RegExp(`<text x="${center}" [^>]*>Drag binnacle to Applications, then open it from there</text>`));
 
   const probeDir = mkdtempSync(path.join(os.tmpdir(), 'binnacle-dmg-background-'));
   try {
@@ -191,10 +191,11 @@ test('the dmg window centers both instructions and the arrow, leaving Finder nam
         assert.ok(points.length, `expected artwork between ${top} and ${bottom} at ${scale}x`);
         const xs = points.map(([x]) => x);
         const ys = points.map(([, y]) => y);
-        return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+        return { width: Math.max(...xs) - Math.min(...xs), x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
       };
       const heading = inkBounds(10, 53);
       const instruction = inkBounds(54, 84);
+      assert.ok(instruction.width > window.width / 2, `the ${scale}x background draws the whole instruction, opening from Applications included`);
       const arrow = inkBounds(appIcon!.y - 24, appIcon!.y + 24);
       for (const item of [heading, instruction, arrow]) {
         assert.ok(Math.abs(item.x - center) <= 1.5, `off-center artwork at ${item.x},${item.y} in the ${scale}x background`);

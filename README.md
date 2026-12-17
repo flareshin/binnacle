@@ -173,7 +173,7 @@ With keel, a branch goes through these steps. The Delivery tab's Stages rows (Te
 This build is ad-hoc signed and has not been notarized by Apple. Only install it if you trust the source.
 
 1. Open `binnacle-0.1.0-arm64.dmg` and drag **binnacle** to **Applications**.
-2. Open **binnacle** from Applications. If macOS says it cannot verify the app, close the alert.
+2. Open **binnacle** from Applications. If macOS says it cannot verify the app, close the alert. macOS shows no message when the copy is done; if you open the copy in the disk image instead, binnacle asks you to move it to Applications first.
 3. If you trust the download, go to **System Settings → Privacy & Security**, find the message about binnacle and choose **Open Anyway**.
 
 On first run binnacle asks you to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). The keel setup sheet follows only when keel is missing or one of its checks failed; with a healthy keel it stays in the app menu. A packaged app asks once and remembers the answer; a build from source (`npm run dev`) asks at every launch, because it keeps no confirmation key. If the `env` block of a user settings file (`settings.json` in `~/.claude`, and in the folder `CLAUDE_CONFIG_DIR` names when it is set to an absolute path) sets `CLAUDE_CODE_PLUGIN_DIRS`, a second sheet asks about it, and no Chat or Agent Terminal starts until you confirm. binnacle does not read this value from your login shell, which it asks only for the three data directories, and a project or local settings file that sets it makes the session refuse to start. Then add a project: any folder that is a git repository.
@@ -218,7 +218,7 @@ Once active, it works as follows. Electron's own updater needs an Apple-signed a
 
 Settings (`⌘,`) has a **Check for updates automatically** switch, on by default, and the app menu has **Check for Updates…**. With the switch on, binnacle checks 15 seconds after launch and every 6 hours.
 
-binnacle does not update itself when it runs from the disk image, from a translocated copy, or from a folder you cannot write to; Settings then says to move it to Applications. It never asks for sudo. A development build (`npm run dev`) never checks, and Settings says "A development build does not update itself."
+binnacle does not update itself when it runs from the disk image, from a translocated copy, or from a folder you cannot write to; Settings then says to move it to Applications. Opened from the disk image or a translocated copy, it also says so at every start, before anything else, with **Quit** and **Continue Anyway**. It never asks for sudo. A development build (`npm run dev`) never checks, and Settings says "A development build does not update itself."
 
 ## Keyboard shortcuts
 

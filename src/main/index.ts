@@ -77,7 +77,8 @@ import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
 import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
-import { installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updaterDeps, type UpdateRequestOptions } from './update/electronUpdater.ts';
+import { canWrite, installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updatePlace, updaterDeps, type UpdateRequestOptions } from './update/electronUpdater.ts';
+import { startsFromHere } from './moveFirst.ts';
 import { reloadMainWindow } from './windowReload.ts';
 import { clearInstallFailure, INSTALL_FAILURE_FILE, readInstallFailure, writeInstallFailure } from './update/installHelper.ts';
 import { updateOverrides } from './update/releaseKeys.ts';
@@ -111,6 +112,11 @@ async function main(): Promise<void> {
   const log = createFileLogger(path.join(app.getPath('logs'), MAIN_LOG_NAME));
   const dataDir = app.getPath('userData');
   log('app.start', { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, pid: process.pid, dataDir });
+  const place = updatePlace(app.isPackaged, process.execPath, canWrite);
+  if (!(await startsFromHere(place, { ask: async (prompt) => (await dialog.showMessageBox(prompt)).response, log }))) {
+    app.quit();
+    return;
+  }
 
   denyEveryPermission(electronSession.defaultSession, log);
   app.setAboutPanelOptions(aboutPanelOptions(app.getName(), app.getVersion(), readPackageJson(log)));
