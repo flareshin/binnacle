@@ -95,13 +95,13 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
       </p>
       <div className="sheet-actions">
         {view.update.kind === 'available' && (
-          <button type="button" className="btn-ui primary" disabled={!view.updateScriptAvailable} onClick={() => void update()}>
+          <button type="button" className={view.missing ? 'btn-ui' : 'btn-ui primary'} disabled={!view.updateScriptAvailable} onClick={() => void update()}>
             Update keel
           </button>
         )}
         {!everyCheckPassed && (
           <>
-            <button type="button" className="btn-ui primary" {...initialFocus(view.missing && view.installAvailable)} disabled={!view.installAvailable} onClick={() => void install()}>
+            <button type="button" className="btn-ui" disabled={!view.installAvailable} onClick={() => void install()}>
               Install keel
             </button>
             <button type="button" className="btn-ui" onClick={() => void copy()}>
@@ -112,7 +112,7 @@ export function KeelSetupSheet({ view, onInstall, onUpdate, onCopy, onCheckAgain
         <button type="button" className="btn-ui" onClick={() => void checkAgain()}>
           Check again
         </button>
-        <button type="button" className="btn-ui" {...initialFocus(!view.missing || !view.installAvailable)} onClick={onDismiss}>
+        <button type="button" className={view.missing ? 'btn-ui primary' : 'btn-ui'} {...initialFocus()} onClick={onDismiss}>
           {view.missing ? 'Continue without keel' : 'Close'}
         </button>
       </div>

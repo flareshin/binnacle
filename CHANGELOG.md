@@ -94,6 +94,7 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ### Changed
 
+- While keel is missing, the keel sheet starts on `Continue without keel` and highlights only that button. Before, the packaged app started on `Install keel`, so pressing Return as the app opened ran the install, which adds a plugin and hooks to every Claude Code session on the Mac.
 - binnacle runs on Electron 45.7.0 instead of 45.6.1. The rendered view of HTML and SVG was measured again on it with the same hostile pages: no request left the app.
 - The Claude Agent SDK that chat runs on moves from 0.3.337 to 0.3.346, the release paired with Claude Code 2.1.346. The SDK's release notes name four changes chat can show, none of them seen in binnacle yet: the slash command menu lists the most used commands such as `/compact` first; a reply cut off by a lost connection keeps the text that had arrived; tool calls written after a question in the same reply wait for the answer; and a model change made as a turn starts now takes effect in that turn. No binnacle code changed.
 

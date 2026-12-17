@@ -82,12 +82,20 @@ test('the sheet lists every check with a worded pass or missing state, in order,
   assert.doesNotMatch(html, /✓|✔|☑/);
 });
 
-test('the buttons come in the brief order with Install first, focused while keel is missing', () => {
+test('the buttons come in the brief order with Install first', () => {
   const html = renderSheet(readView());
   const buttons = [...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, text]) => text);
   assert.deepEqual(buttons, ['Install keel', 'Copy commands', 'Check again', 'Continue without keel']);
-  assert.match(html, /<button[^>]*data-initial-focus=""[^>]*>Install keel</);
   assert.match(html, /role="status"/);
+});
+
+test('while keel is missing only Continue without keel is highlighted, also with an update waiting; with keel running only Update keel can be', () => {
+  const highlighted = (html: string) => [...html.matchAll(/<button[^>]*class="btn-ui primary"[^>]*>([^<]+)</g)].map(([, text]) => text);
+  const update = { kind: 'available', head: HEAD, latest: LATEST } as const;
+  assert.deepEqual(highlighted(renderSheet(readView())), ['Continue without keel']);
+  assert.deepEqual(highlighted(renderSheet(readView({ status: 'link_drift', update }))), ['Continue without keel']);
+  assert.deepEqual(highlighted(renderSheet(readView({ ...INSTALLED, update }))), ['Update keel']);
+  assert.deepEqual(highlighted(renderSheet(readView(INSTALLED))), []);
 });
 
 test('the sheet shows the UTC time main sent as the local clock time of the checks', () => {
@@ -206,11 +214,13 @@ test('the sheet opens unasked while keel is missing, and on a first run only whe
   assert.equal(keelSheetOpensUnasked(null), false);
 });
 
-test('the sheet starts on Install only when keel is missing and Install can run; otherwise it starts on the button that closes it', () => {
+test('the sheet always starts on the button that closes it, so Return never installs or updates keel', () => {
   const startsOn = (html: string) => [...html.matchAll(/<button[^>]*data-initial-focus=""[^>]*>([^<]+)</g)].map(([, text]) => text);
   const oneCheckFailed = INSTALLED.checks.map((check) => (check.id === 'jq' ? { ...check, ok: false } : check));
 
-  assert.deepEqual(startsOn(renderSheet(readView())), ['Install keel']);
+  assert.deepEqual(startsOn(renderSheet(readView())), ['Continue without keel']);
+  assert.deepEqual(startsOn(renderSheet(readView({ status: 'link_drift' }))), ['Continue without keel']);
   assert.deepEqual(startsOn(renderSheet(readView({ installAvailable: false }))), ['Continue without keel']);
   assert.deepEqual(startsOn(renderSheet(readView({ ...INSTALLED, checks: oneCheckFailed }))), ['Close']);
+  assert.deepEqual(startsOn(renderSheet(readView({ ...INSTALLED, update: { kind: 'available', head: HEAD, latest: LATEST } }))), ['Close']);
 });
