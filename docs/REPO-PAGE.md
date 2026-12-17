@@ -1,6 +1,6 @@
 # Repository page settings
 
-Settings for the GitHub repository page, to be applied by hand by the owner. None of this has been applied. Everything here is a proposal; nothing in the app depends on it except the release steps at the end.
+Suggested page settings for [flareshin/binnacle](https://github.com/flareshin/binnacle).
 
 ## Description
 
@@ -23,20 +23,22 @@ Leave the "About" website field empty. There is no project website.
 | Feature | Setting | Why |
 |---|---|---|
 | Issues | On | The bug and feature forms in `.github/ISSUE_TEMPLATE` need it; blank issues are off. |
-| Private vulnerability reporting | On | [SECURITY.md](../SECURITY.md) tells reporters to use it. Check that GitHub offers it for the repository's visibility; DESIGN §7 still lists the repository as private. |
+| Private vulnerability reporting | On | [SECURITY.md](../SECURITY.md) tells reporters to use it. |
 | Discussions | Off | Unless you want a place for questions outside issues. |
 | Wiki | Off | The documentation lives in the repository. |
 | Releases | Shown | The in-app updater reads them (below). |
 
 Social preview image: none is prepared. `docs/images/hero-workspace.png` is 2880 x 1800, not the 2:1 ratio GitHub uses for previews.
 
-## First release checklist
+## Manual downloads
 
-Before step 1, decide where downloads live, because steps 7 to 9 only work when anyone can fetch the files without signing in. binnacle sends no GitHub login with an update check, so a release in a private repository gives every user a "not found". Either make this repository public, or publish from another public repository and change `RELEASE_FEED` in `src/main/update/releaseKeys.ts` and the addresses in the README first. Making this repository public also publishes its whole history: read it for names, paths and anything else you do not want seen, since a later commit does not remove them.
+Version 0.1.0 ships as a standalone Apple silicon DMG. Attach `binnacle-0.1.0-arm64.dmg` to the `v0.1.0` release and check the README download link while signed out. Compare the downloaded file's SHA-256 with the local DMG. Keep the version in the README button and text link in sync with each release.
 
-The updater looks for `update.json` and `update.json.sig` at `https://github.com/flareshin/binnacle/releases/latest/download/` and downloads the zip from `https://github.com/flareshin/binnacle/releases/download/v<version>/`. DESIGN calls that feed provisional until you decide where public downloads live. A build only checks for updates when it was built with a release key, so users of a build without one must download the next version by hand.
+## Future releases with in-app updates
 
-1. Set the release version with `npm version <version> --no-git-tag-version`, which changes `package.json` and `package-lock.json`, and give the Unreleased section of `CHANGELOG.md` that version and the date.
+The updater looks for `update.json` and `update.json.sig` at `https://github.com/flareshin/binnacle/releases/latest/download/` and downloads the zip from `https://github.com/flareshin/binnacle/releases/download/v<version>/`. A build only checks for updates when it was built with a release key, so users of a build without one must download the next version by hand.
+
+1. Set the release version with `npm version <version> --no-git-tag-version`, which changes `package.json` and `package-lock.json`, and add a section for that version and its date to `CHANGELOG.md`.
 2. Make the release key once: `node scripts/release/make-key.ts`. It writes the private key outside the repository (by default under `~/.config/binnacle-release/`, mode 600) and prints the public key. Back the private key up; never commit it.
 3. Put the printed public key in `RELEASE_KEYS` in `src/main/update/releaseKeys.ts`, and commit it with the version. Build only from that commit: a build made before it has no key and never checks for updates.
 4. Build: `npm run dist`. It writes the dmg and `binnacle-<version>-arm64-mac.zip` to `out/dist/`.
@@ -45,4 +47,4 @@ The updater looks for `update.json` and `update.json.sig` at `https://github.com
 7. Create a GitHub release tagged `v<version>` and upload four files: the zip, the dmg, `update.json` and `update.json.sig`.
 8. Check that GitHub's "latest" release link points at this release, since the updater asks for `latest/download/update.json`. Signed out, `curl -fsSIL https://github.com/flareshin/binnacle/releases/latest/download/update.json` must end in a 200.
 9. Install the dmg on a Mac by the README steps and confirm Settings no longer says "This build has no release key".
-10. Then update the places that say nothing is released: the opening of `SECURITY.md` and of `CHANGELOG.md`, and the README: its introduction, the download section (it can name the Releases page as available), the status note under "Updating" (updates are active from this version), the Updates row under "Limits and non-goals" and the Status paragraph. Search all three files for "release" to find any line left.
+10. Then update the README: the download links, the status note under "Updating" (updates are active from this version), the Updates row under "Limits and non-goals" and the Status paragraph.

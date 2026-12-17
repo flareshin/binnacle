@@ -3,11 +3,15 @@
   binnacle
 </h1>
 
-<h3 align="center">Run Claude Code sessions in parallel, with the gate in view.</h3>
+<h3 align="center">Run Claude Code and Codex side by side in separate Git worktrees.</h3>
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-Apache--2.0-38BDF8?style=flat" alt="License: Apache 2.0" />
-  <img src="https://img.shields.io/badge/macOS-Apple%20silicon-A9B4C2?style=flat&logo=apple&logoColor=white" alt="Platform: macOS on Apple silicon" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/flareshin/binnacle/releases/download/v0.1.0/binnacle-0.1.0-arm64.dmg"><img src="https://img.shields.io/badge/Download_for_macOS-Apple_silicon-235BCD?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download binnacle for macOS on Apple silicon (DMG)" /></a><br />
+  <sub>v0.1.0 · Apple silicon only · <a href="#first-launch">First launch</a> · <a href="https://github.com/flareshin/binnacle/releases/latest">Release notes</a></sub>
 </p>
 
 <p align="center">
@@ -28,7 +32,7 @@
 - **Each worktree's diff sits under its sessions.**
 - **keel is optional.** Without it the three points above work the same and each repository reads `ungated (keel not installed)` (one exception: a repository that keel's registry lists gets no session while keel is missing). With it, a branch of a repository keel gates also shows its review and your approval.
 
-How this differs from terminal tabs: [Compared with `claude` in terminal tabs](#compared-with-claude-in-terminal-tabs). What the dots and badges in the screenshots mean: [Reading the marks](#reading-the-marks). No release is published yet; to try binnacle today you [build it from source](#build-from-source).
+How this differs from terminal tabs: [Compared with `claude` in terminal tabs](#compared-with-claude-in-terminal-tabs). What the dots and badges in the screenshots mean: [Reading the marks](#reading-the-marks).
 
 ## Contents
 
@@ -162,21 +166,15 @@ With keel, a branch goes through these steps. The Delivery tab's Stages rows (Te
 
 ### Download
 
-binnacle is a direct download: an ad-hoc signed `binnacle-<version>-arm64.dmg`. No release has been published yet and where downloads will be hosted is not decided; until then, [build from source](#build-from-source) and use the dmg that `npm run dist` writes to `out/dist/`.
+[Download binnacle 0.1.0 for Apple silicon](https://github.com/flareshin/binnacle/releases/download/v0.1.0/binnacle-0.1.0-arm64.dmg) or [build from source](#build-from-source). For future versions, visit [GitHub Releases](https://github.com/flareshin/binnacle/releases/latest). This version does not check for updates automatically.
 
 ### First launch
 
-binnacle is ad-hoc signed and not notarized (there is no Apple Developer account behind it), so macOS asks before the first launch.
+This build is ad-hoc signed and has not been notarized by Apple. Only install it if you trust the source.
 
-1. Open `binnacle-<version>-arm64.dmg` and drag binnacle to Applications. The dmg window shows this step and the next two.
-2. Open binnacle once. macOS says it cannot check the app; close that message.
-3. Open System Settings, Privacy & Security, scroll to the message about binnacle and choose **Open Anyway**. This is needed once.
-
-In place of steps 2 and 3 you can clear the download mark yourself:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/binnacle.app
-```
+1. Open `binnacle-0.1.0-arm64.dmg` and drag **binnacle** to **Applications**.
+2. Open **binnacle** from Applications. If macOS says it cannot verify the app, close the alert.
+3. If you trust the download, go to **System Settings → Privacy & Security**, find the message about binnacle and choose **Open Anyway**.
 
 On first run binnacle asks you to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). The keel setup sheet follows only when keel is missing or one of its checks failed; with a healthy keel it stays in the app menu. A packaged app asks once and remembers the answer; a build from source (`npm run dev`) asks at every launch, because it keeps no confirmation key. If the `env` block of a user settings file (`settings.json` in `~/.claude`, and in the folder `CLAUDE_CONFIG_DIR` names when it is set to an absolute path) sets `CLAUDE_CODE_PLUGIN_DIRS`, a second sheet asks about it, and no Chat or Agent Terminal starts until you confirm. binnacle does not read this value from your login shell, which it asks only for the three data directories, and a project or local settings file that sets it makes the session refuse to start. Then add a project: any folder that is a git repository.
 
@@ -307,7 +305,7 @@ What binnacle does not do, by design:
 
 ### Status
 
-Pre-release, version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude inside a packaged smoke build: menus, an `@file` turn, compaction, restore and resume, permission cards and Stop. A scripted hands-on pass also drove a packaged build ([docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md)); that pass made no tool call. The production download was built, opened from its dmg and started; no chat was driven in it. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
+Version 0.1.0. Terminal sessions, the gate panel, the approval queue and the diff drawer ran in packaged smoke tests. Chat ran live turns against claude inside a packaged smoke build: menus, an `@file` turn, compaction, restore and resume, permission cards and Stop. A scripted hands-on pass also drove a packaged build ([docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md)); that pass made no tool call. The production download was built, opened from its dmg and started; no chat was driven in it. Stage by stage: [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
 ## Build from source
 
@@ -349,7 +347,7 @@ How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md). Further reading:
 - [docs/UI-DESIGN.md](docs/UI-DESIGN.md): visual rules, tokens and card grammar
 - [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md): build stages, tests and reviews
 - [docs/HANDS-ON-TESTING.md](docs/HANDS-ON-TESTING.md): driving the packaged app from a script, and what that cannot test
-- [CHANGELOG.md](CHANGELOG.md): changes not yet released
+- [CHANGELOG.md](CHANGELOG.md): release history
 
 ## FAQ
 
@@ -357,7 +355,7 @@ How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md). Further reading:
 No. The package is built for arm64 only.
 
 **Why does macOS warn me when I open it?**
-binnacle is ad-hoc signed and not notarized; there is no Apple Developer account behind it. macOS cannot check who made it, so it asks once. Use Open Anyway in Privacy & Security, or clear the quarantine mark as shown in [First launch](#first-launch).
+binnacle is ad-hoc signed and not notarized; there is no Apple Developer account behind it. macOS cannot check who made it, so it asks once. Use Open Anyway in Privacy & Security, as shown in [First launch](#first-launch).
 
 **Does binnacle send my code anywhere?**
 binnacle itself does not. Its only own request is the update check, which carries no identifier. Your sessions run `claude`, which sends what claude always sends to Anthropic or your configured provider. See [What binnacle sends](#what-binnacle-sends).

@@ -112,6 +112,21 @@ test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privi
   });
 });
 
+test('the public download button points to the versioned Apple silicon dmg', () => {
+  const { version } = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+  const readme = readFileSync(path.join(REPO, 'README.md'), 'utf8');
+  const asset = `https://github.com/flareshin/binnacle/releases/download/v${version}/binnacle-${version}-arm64.dmg`;
+  assert.ok(readme.includes(`<a href="${asset}">`), 'link the button to this version of the dmg');
+  assert.ok(readme.includes(`](${asset})`), 'offer the same download as a text link');
+});
+
+test('every address of the binnacle repository names its public owner', () => {
+  const ADDRESS = String.raw`(github\.com[/:](repos/)?|githubusercontent\.com/|\[)[A-Za-z0-9_.-]+/binnacle`;
+  const found = execFileSync('/usr/bin/git', ['grep', '-I', '-i', '-o', '-E', ADDRESS], { cwd: REPO, encoding: 'utf8' }).trim().split('\n');
+  assert.ok(found.length > 10, 'find the addresses in the app and its documents');
+  assert.deepEqual(found.filter((address) => !/[/:[]flareshin\/binnacle$/.test(address)), []);
+});
+
 test('the dmg window centers both instructions and the arrow, leaving Finder names clear at 1x and 2x', () => {
   interface DmgEntry { x: number; y: number; type: string; path?: string }
   const builder = JSON.parse(readFileSync(path.join(REPO, 'electron-builder.json'), 'utf8')) as { dmg: { background: string; window: { width: number; height: number }; iconSize: number; contents: DmgEntry[] } };

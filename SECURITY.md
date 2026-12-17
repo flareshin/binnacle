@@ -9,7 +9,7 @@ binnacle runs coding agents on your machine and shows what keel says they may sh
 | Latest published release | Yes |
 | Any older release | No. Update to the latest release first. |
 
-No release has been published yet.
+Get the [latest release](https://github.com/flareshin/binnacle/releases/latest) directly from this repository.
 
 ## Reporting a vulnerability
 
@@ -80,7 +80,6 @@ Accepted in [docs/DESIGN.md](docs/DESIGN.md) and not fixed today.
 
 - A replayed manifest of an older but still higher version is accepted (no signed sequence or expiry yet).
 - A rotated-out key keeps its power until a build without it is installed.
-- The release feed location is provisional until the owner decides where public downloads live.
 - Redirect hops are checked for HTTPS, loops and count, not for host. The host GitHub redirects release assets to, and how many hops it takes, have not been seen from a real release yet. An https-to-http hop has been refused in unit tests, but in the real runtime only an http hop to a host outside the smoke override was tested.
 
 ### Git

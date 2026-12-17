@@ -588,6 +588,7 @@ test('the install failure the helper left is read at every start until it is cle
 });
 
 test('outside a smoke build the feed, keys, opener and http rule are fixed whatever the environment says', () => {
+  assert.equal(RELEASE_FEED, 'https://github.com/flareshin/binnacle/releases');
   const hostile = {
     BINNACLE_SMOKE_UPDATE_FEED: 'http://127.0.0.1:8765/releases',
     BINNACLE_SMOKE_UPDATE_KEY: 'A'.repeat(43) + '=',

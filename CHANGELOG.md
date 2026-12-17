@@ -2,9 +2,9 @@
 
 All notable changes to binnacle are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-No version has been released yet. `package.json` reads 0.1.0, a pre-release version. The section below covers the most recent work; the stages before it (sessions, worktrees, the gate panel, the approval queue, the diff drawer, chat, keel setup and keel updates) are summarised in [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
+For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
-## [Unreleased]
+## [0.1.0](https://github.com/flareshin/binnacle/releases/tag/v0.1.0)
 
 ### Added
 
