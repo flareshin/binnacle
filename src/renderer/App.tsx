@@ -1033,6 +1033,7 @@ export function App({ api }: { api: BinnacleApi }) {
       )}
       {overviewOpen && (
         <OverviewSheet
+          api={api}
           rows={overview}
           keelLessBadge={keelLessBadge}
           approvalError={approvalError}

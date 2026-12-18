@@ -207,9 +207,11 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
             void create();
           }}
         >
-          <FirstMessageField value={firstMessage} refusal={chatRefusal} focused onChange={setFirstMessage} onSubmitShortcut={(form) => form?.requestSubmit()} />
-          <BaseBranchField bases={bases} value={base} onChange={setBase} />
-          <BranchNameField value={branch} onChange={editBranch} />
+          <fieldset className="sheet-form worktree-fields" disabled={busy}>
+            <FirstMessageField value={firstMessage} refusal={chatRefusal} focused onChange={setFirstMessage} onSubmitShortcut={(form) => form?.requestSubmit()} />
+            <BaseBranchField bases={bases} value={base} onChange={setBase} />
+            <BranchNameField value={branch} onChange={editBranch} />
+          </fieldset>
           <div className="field">
             <span>Folder</span>
             <code className="folder-preview">{worktreeFolderPreview(project.root, branchName)}</code>

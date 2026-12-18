@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { BinnacleApi } from '../../shared/ipc.ts';
+import { OverlapReport } from './OverlapReport.tsx';
 import type { GateBadge } from '../../shared/types.ts';
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { stageWord, type DeliveryStage, type StageStrip } from '../state/deliveryView.ts';
@@ -10,6 +12,7 @@ import { initialFocus, Sheet } from './Sheet.tsx';
 import { describedTip } from './Tooltip.tsx';
 
 interface OverviewSheetProps {
+  api: BinnacleApi;
   rows: readonly OverviewRow[];
   keelLessBadge: GateBadge | null;
   approvalError: string | null;
@@ -20,7 +23,7 @@ interface OverviewSheetProps {
   onDismiss: () => void;
 }
 
-export function OverviewSheet({ rows, keelLessBadge, approvalError, onOpenSession, onOpenWorktree, onOpenApproval, onOpenKeelSetup, onDismiss }: OverviewSheetProps) {
+export function OverviewSheet({ api, rows, keelLessBadge, approvalError, onOpenSession, onOpenWorktree, onOpenApproval, onOpenKeelSetup, onDismiss }: OverviewSheetProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<OverviewFilter>('all');
   const overviewListRef = useRef<HTMLDivElement>(null);
@@ -74,6 +77,7 @@ export function OverviewSheet({ rows, keelLessBadge, approvalError, onOpenSessio
             if (moveRowFocus(overviewListRef.current, event)) event.preventDefault();
           }}
         >
+          <OverlapReport api={api} rows={rows} onOpen={onOpenWorktree} />
           {keelLessBadge !== null && (
             <div className="ov-keel-less" role="note">
               <span>{keelLessBadge}: nothing checks pushes and merges on this Mac.</span>

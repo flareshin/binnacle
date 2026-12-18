@@ -9,14 +9,28 @@ const MAX_SUGGESTED_WORDS = 6;
 const MAX_SUGGESTED_CHARS = 40;
 
 export function taskBranchName(message: string): string {
-  const words = message.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const words = message.normalize('NFC').toLowerCase().match(/[a-z0-9]+|[가-힣]+/g) ?? [];
   let name = '';
-  for (const word of words.slice(0, MAX_SUGGESTED_WORDS)) {
+  for (const token of words.slice(0, MAX_SUGGESTED_WORDS)) {
+    const word = token.slice(0, MAX_SUGGESTED_CHARS).replace(/[가-힣]/g, romanizeSyllable).slice(0, MAX_SUGGESTED_CHARS);
     const longer = name === '' ? word : `${name}-${word}`;
     if (longer.length > MAX_SUGGESTED_CHARS) break;
     name = longer;
   }
-  return name === '' ? (words[0] ?? '').slice(0, MAX_SUGGESTED_CHARS) : name;
+  return /[a-z]/.test(name) ? name : '';
+}
+
+const INITIALS = 'g kk n d tt r m b pp s ss - j jj ch k t p h'.split(' ');
+const VOWELS = 'a ae ya yae eo e yeo ye o wa wae oe yo u wo we wi yu eu ui i'.split(' ');
+const FINALS = '- k k k n n n t l k m p l l p l m p p t t ng t t k t p t'.split(' ');
+
+function romanizeSyllable(syllable: string): string {
+  const index = syllable.charCodeAt(0) - '가'.charCodeAt(0);
+  const syllableStem = Math.floor(index / FINALS.length);
+  const initial = INITIALS[Math.floor(syllableStem / VOWELS.length)];
+  const vowel = VOWELS[syllableStem % VOWELS.length];
+  const final = FINALS[index % FINALS.length];
+  return [initial, vowel, final].filter((part) => part !== '-').join('');
 }
 
 export function newWorktreeBlocked(branchName: string, base: string, chatRefusal: string | null): boolean {

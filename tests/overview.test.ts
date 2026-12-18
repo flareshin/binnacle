@@ -190,9 +190,10 @@ function render(props: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(createElement(OverviewSheet, { ...PROPS, ...props }));
 }
 
-test('outside the local filters, every button opens a worktree or an owner request, or closes the sheet', () => {
+test('outside the local filters and overlap refresh, every button opens a worktree or an owner request, or closes the sheet', () => {
   const buttons = [...render().matchAll(/<button(?![^>]*class="ov-option")[^>]*>(.*?)<\/button>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, '|'));
   assert.deepEqual(buttons, [
+    'Refresh',
     'decide',
     '|Chat 2: needs your decision||Bash rm -rf [U+25CF] [U+202E]build|',
     'approve',

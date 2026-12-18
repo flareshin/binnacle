@@ -23,6 +23,7 @@ export interface FindHit {
 }
 
 export interface ChatCardView {
+  reviewPrompts?: ReadonlyMap<string, string>;
   answersHeld: boolean;
   openCalls: ReadonlySet<string>;
   toggleCall(callId: string): void;
@@ -34,7 +35,7 @@ export interface ChatCardView {
 export function ChatCard({ item, actions, view, readOnly }: { item: ChatItem; actions: ChatCardActions; view: ChatCardView; readOnly: boolean }) {
   switch (item.kind) {
     case 'message':
-      return <MessageBlock item={item} actions={actions} readOnly={readOnly} />;
+      return <MessageBlock reviewPrompt={view.reviewPrompts?.get(item.id)} item={item} actions={actions} readOnly={readOnly} />;
     case 'tool_call':
       return <ToolCallCard item={item} actions={actions} view={view} />;
     case 'permission':
@@ -48,7 +49,7 @@ export function ChatCard({ item, actions, view, readOnly }: { item: ChatItem; ac
   }
 }
 
-function MessageBlock({ item, actions, readOnly }: { item: Item<'message'>; actions: ChatCardActions; readOnly: boolean }) {
+function MessageBlock({ item, actions, readOnly, reviewPrompt }: { reviewPrompt?: string; item: Item<'message'>; actions: ChatCardActions; readOnly: boolean }) {
   const delivery = item.delivery === 'withdrawn' ? undefined : item.delivery;
   const textId = `chat-message-${item.id}`;
   return (
@@ -61,7 +62,7 @@ function MessageBlock({ item, actions, readOnly }: { item: Item<'message'>; acti
       ) : (
         <>
           <MarkdownView source={item.text} />
-          <ReviewLinks text={item.text} />
+          <ReviewLinks text={item.text} reviewPrompt={reviewPrompt} />
         </>
       )}
       {item.imageCount !== undefined && <p className="chat-image-count">{imageCountText(item.imageCount)}</p>}

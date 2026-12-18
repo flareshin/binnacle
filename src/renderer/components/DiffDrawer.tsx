@@ -6,7 +6,7 @@ import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { foldsOf, withFolds, withShownFolds, type SectionFolds, type WorktreeFolds } from '../state/diffFolds.ts';
 import { filterShown, noMatchText, shownFiles } from '../state/diffList.ts';
-import { newLineFile } from '../state/taskFlow.ts';
+import { newLineFile, reviewMatchesFile, type LineLink } from '../state/taskFlow.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
 import { leftWithFocus } from '../state/focusLoss.ts';
 import { focusAfterUnlisting, focusOnRowOrDrawer, openFileOnRefresh, rowAfterClose, stepOrigin, type DrawerFocus, type FileStep } from '../state/diffSections.ts';
@@ -22,7 +22,7 @@ export const DIFF_POLL_MS = 15_000;
 
 interface DiffDrawerProps {
   readInventory: BinnacleApi['diffSummary'];
-  jump?: { path: string; line: number } | null;
+  jump?: LineLink | null;
   api: BinnacleApi;
   worktreeId: string | null;
   open: boolean;
@@ -76,6 +76,7 @@ const DRAWER_BODY = 'drawer-body';
 
 export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderGone, refreshSignal, storedHeight, onToggle, chatTakesNote, onAddToChat }: DiffDrawerProps) {
   const [summary, setSummary] = useState<DiffSummary | null>(null);
+  const [staleReview, setStaleReview] = useState(false);
   const [target, setTarget] = useState<typeof jump>(null);
   const [expanded, setExpanded] = useState<ExpandedFile | null>(null);
   const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
@@ -171,6 +172,7 @@ export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderG
     setListedFilesBefore(listsFiles(read));
     if (jump && jump !== handledJump.current) {
       handledJump.current = jump;
+      setStaleReview(false);
       const file = read.kind === 'read' && newLineFile(read.files, jump.path);
       if (file) {
         setAllFiles(false);
@@ -181,6 +183,7 @@ export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderG
         await readFile(file, true, request);
         return;
       }
+      if (jump.reviewPrompt) setStaleReview(true);
     }
     const current = expandedRef.current;
     if (current === null) {
@@ -199,6 +202,7 @@ export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderG
     setExpanded(null);
     setQuery('');
     setTarget(null);
+    setStaleReview(false);
   }, [worktreeId]);
 
   const shown = useMemo(() => (summary?.kind === 'read' ? shownFiles(summary.files, query) : []), [summary, query]);
@@ -239,11 +243,17 @@ export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderG
 
   useEffect(() => {
     if (!target) return;
-    if (!open || expanded?.path !== target.path) {
+    if (!open || allFiles || expanded?.path !== target.path) {
       setTarget(null);
       return;
     }
     if (!expanded.diff) return;
+    if (target.reviewPrompt && !reviewMatchesFile(target.reviewPrompt, expanded.diff)) {
+      setTarget(null);
+      setStaleReview(true);
+      setFocusRequest({ key: listedFileKey(expanded) });
+      return;
+    }
     const line = drawerRef.current?.querySelector<HTMLElement>('.diff-line[data-new="' + target.line + '"]');
     if (!line) {
       setTarget(null);
@@ -256,7 +266,7 @@ export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderG
     line.focus({ preventScroll: true });
     line.scrollIntoView({ block: 'center' });
     setTarget(null);
-  }, [target, expanded, open]);
+  }, [target, expanded, open, allFiles]);
 
   const isExpanded = (file: ListedFile) => expanded !== null && listedFileKey(expanded) === listedFileKey(file);
 
@@ -407,6 +417,12 @@ export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderG
           </div>
         )}
       </div>
+      {open && staleReview && (
+        <div className="review-warning" role="alert">
+          Review is out of date or the patch cannot be verified. Review current changes before using this line.
+          <button className="link-btn" onClick={() => setStaleReview(false)}>Dismiss</button>
+        </div>
+      )}
       {filterVisible && <DiffFileFilter query={query} shown={shown.length} listed={listedCount} onQuery={setQuery} />}
       {bodyShown && (
         <DiffBody

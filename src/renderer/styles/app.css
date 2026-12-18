@@ -2590,6 +2590,15 @@ dialog.sheet .ignored-files .inline-error {
   padding: 10px 12px;
 }
 
+.review-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  color: var(--amber);
+}
+
 .diff-drawer {
   position: relative;
   flex-shrink: 0;
@@ -3356,6 +3365,13 @@ dialog.sheet::backdrop {
   color: var(--text-primary);
   border-top: 1px solid var(--border);
   padding-top: 12px;
+}
+
+.worktree-fields {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
 }
 
 .sheet-form {
@@ -4812,6 +4828,53 @@ dialog.sheet .overview > .inline-error {
   overflow: auto;
   scroll-padding: 16px;
   container-type: inline-size;
+}
+
+.overlap-report {
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-card);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  display: flow-root;
+}
+
+.overlap-refresh {
+  float: right;
+  margin-left: 8px;
+}
+
+.overlap-report summary {
+  line-height: 30px;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.overlap-report strong {
+  color: var(--amber);
+}
+
+.overlap-report summary strong {
+  margin-left: 14px;
+}
+
+.overlap-file {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+}
+
+.overlap-file code {
+  color: var(--text-primary);
+}
+
+.overlap-file .link-btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .ov-keel-less {

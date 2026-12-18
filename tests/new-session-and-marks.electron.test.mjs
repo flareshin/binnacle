@@ -25,6 +25,7 @@ const fixture = `
   api.onNoticeFocus = () => () => {};
   api.createWorktree = async (projectId, base, branch) => {
     window.calls.push(['createWorktree', base, branch]);
+    await window.creating.promise;
     project.worktrees.push({ id: 'w-new', path: project.root + '.worktrees/' + branch, branch, head: '0000000' });
     return { ok: true, path: project.root + '.worktrees/' + branch };
   };
@@ -78,9 +79,13 @@ async function check({ window, evaluate, waitFor }) {
   window.webContents.insertText('로그인 리다이렉트 고치기');
   await waitFor("document.querySelector('.sheet-form textarea').value === '로그인 리다이렉트 고치기'");
   const koreanBranch = await evaluate("document.querySelector('.sheet-form input:not([type])').value");
-  assert.match(koreanBranch, /^task-\d{4}-\d{4}$/);
+  await evaluate('void (window.creating = Promise.withResolvers())');
   await shot('new-worktree-korean');
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return', modifiers: ['meta'] });
+  await waitFor("window.calls.length === 1");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.sheet-form textarea, .sheet-form select, .sheet-form input')].map(el => el.matches(':disabled'))"), [true, true, true]);
+  await evaluate('window.creating.resolve()');
+  assert.equal(koreanBranch, 'rogeuin-ridairekteu-gochigi');
   await waitFor("window.calls.some(call => call[0] === 'chatSend')");
   const calls = await evaluate('window.calls');
   assert.deepEqual(calls.map(call => call[0]), ['createWorktree', 'createChat', 'chatSend']);
@@ -142,12 +147,12 @@ async function check({ window, evaluate, waitFor }) {
   await evaluate('window.calls = []; window.archiveHold = Promise.withResolvers(); true');
   await evaluate(`${button('.bulk-bar', 'Archive')}.click()`);
   await waitFor("window.calls.some(call => call[0] === 'setWorktreeArchived') && document.querySelector('.bulk-bar') !== null");
-  await evaluate("document.querySelector('[aria-label^=\"task-\"]').click()");
-  await waitFor("document.querySelector('[aria-label^=\"task-\"]').getAttribute('aria-current') === 'true'");
+  await evaluate("document.querySelector('[aria-label^=\"rogeuin-ridairekteu-gochigi\"]').click()");
+  await waitFor("document.querySelector('[aria-label^=\"rogeuin-ridairekteu-gochigi\"]').getAttribute('aria-current') === 'true'");
   await evaluate('window.archiveHold.resolve(); true');
   await waitFor("document.querySelector('.bulk-note')?.textContent === 'Archived 1 worktree.'");
   await evaluate('new Promise(resolve => setTimeout(resolve, 200))');
-  assert.equal(await evaluate("document.querySelector('[aria-label^=\"task-\"]').getAttribute('aria-current')"), 'true');
+  assert.equal(await evaluate("document.querySelector('[aria-label^=\"rogeuin-ridairekteu-gochigi\"]').getAttribute('aria-current')"), 'true');
   console.log('A row picked while the archive runs stays selected');
 }
 

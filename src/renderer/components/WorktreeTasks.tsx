@@ -326,7 +326,7 @@ function CompareReviews({ pairs, onPreview, onReview, onDismiss }: { onDismiss: 
           {comparedLines(pair, changes.root, changes.files).map(({ path, line, by }) => (
             <button key={path + ':' + line} className="link-btn" onClick={() => {
               onDismiss();
-              changes.jump({ path, line });
+              changes.jump({ path, line, reviewPrompt: pair.prompt });
             }}>{by} · {withUnseenEscaped(path)}:{line}</button>
           ))}
         </div>

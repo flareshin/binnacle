@@ -21,6 +21,16 @@ const fixture = `
     { id: 'question', kind: 'message', author: 'You', text },
     { id: 'reply', kind: 'message', author: 'Codex', text: 'Check ' + login.path + ':14' },
   ];
+  api.diffFile = async (_, path, change, full) => {
+    const file = fileDiff(path);
+    if (window.pending && full && path === login.path) {
+      window.reading = true;
+      await window.pending.promise;
+      return file;
+    }
+    if (!window.stale || path !== login.path) return file;
+    return { ...file, lines: file.lines.map(line => line.replace('rateLimit.check', 'unrelated')) };
+  };
   api.diffSummary = async () => window.loginChanged ? DIFF_SUMMARY : { ...DIFF_SUMMARY, files: DIFF_SUMMARY.files.slice(1) };
   createRoot(document.getElementById('root')).render(<App api={api} />);
 `;
@@ -34,6 +44,19 @@ async function checkJump({ evaluate, waitFor }) {
   await evaluate("document.querySelector('" + link + "').click()");
   await waitFor("document.activeElement.dataset.new === '14' && document.activeElement.closest('.diff-lines').dataset.path === 'src/auth/login.ts'");
   console.log('Focused login.ts:14');
+  await evaluate("window.stale = true; [...document.querySelectorAll('.work-actions button')].find(button => button.textContent === 'Compare').click()");
+  await waitFor("!!document.querySelector('" + link + "')");
+  await evaluate("document.querySelector('" + link + "').click()");
+  await waitFor("document.querySelector('.diff-lines')?.textContent.includes('unrelated')");
+  await waitFor("document.body.innerText.includes('Review is out of date')");
+  assert.equal(await evaluate("document.body.innerText.includes('Review is out of date')"), true);
+  assert.notEqual(await evaluate("document.activeElement.dataset.new"), '14');
+  await evaluate("window.pending = Promise.withResolvers(); document.querySelector('.chat-message .task-buttons button').click()");
+  await waitFor("window.reading === true");
+  await evaluate("[...document.querySelectorAll('.diff-control')].find(b => b.textContent === 'All files').click()");
+  await waitFor("document.querySelector('.diff-section .diff-lines')?.textContent.includes('unrelated')");
+  await evaluate("window.pending.resolve(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 120))))");
+  assert.notEqual(await evaluate("document.activeElement.dataset.new"), '14', 'a delayed jump cannot focus the independent All files preview');
 }
 
-await showcaseTest('Compare opens a newly changed file before the open drawer polls again', import.meta.filename, fixture, checkJump, /Focused login\.ts:14/);
+await showcaseTest('Review links focus only the verified patch and cancel on switching to All files', import.meta.filename, fixture, checkJump, /Focused login\.ts:14/);

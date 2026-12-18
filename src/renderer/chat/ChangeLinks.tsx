@@ -11,14 +11,14 @@ interface Changes {
 
 export const ChangeLinks = createContext<Changes | null>(null);
 
-export function ReviewLinks({ text }: { text: string }) {
+export function ReviewLinks({ text, reviewPrompt }: { text: string; reviewPrompt?: string }) {
   const changes = useContext(ChangeLinks);
   const links = useMemo(() => changes ? lineLinks(text, changes.root, changes.files) : [], [text, changes?.root, changes?.files]);
   if (!changes || !links.length) return null;
   return (
     <div className="task-buttons" aria-label="Open in diff">
       {links.map((link) => (
-        <button className="link-btn" key={link.path + ':' + link.line} onClick={() => changes.jump(link)}>
+        <button className="link-btn" key={link.path + ':' + link.line} onClick={() => changes.jump({ ...link, reviewPrompt })}>
           ↳ {withUnseenEscaped(link.path)}:{link.line}
         </button>
       ))}

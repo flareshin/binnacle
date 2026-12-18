@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { DiffFile } from '../src/shared/diff.ts';
 import { MAX_PROGRESS_NOTE_CHARS, type ProgressNote } from '../src/shared/progress.ts';
-import { attributedSummary, comparedLines, changeStamp, draftLines, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, inventoryReader, lineLinks, newLineFile, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, selectedChanges } from '../src/renderer/state/taskFlow.ts';
+import { attributedSummary, comparedLines, changeStamp, draftLines, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, inventoryReader, lineLinks, newLineFile, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, reviewMatchesFile, reviewPromptsByReply, selectedChanges } from '../src/renderer/state/taskFlow.ts';
 
 const file: DiffFile = { path: 'src/seat.js', change: 'diffed', stage: 'unstaged', deletion: false, added: 1, deleted: 1, binary: false, bodyStamp: '4:10:20' };
 const noteBy = (who: string, text: string): ProgressNote => ({ at: '2026-12-16T09:00:00.000Z', who, text });
@@ -238,4 +238,19 @@ test('Review says why it is off', async () => {
   assert.equal(tipFor({ kind: 'failed', error: 'git failed' }), 'Could not read the changes');
   assert.equal(tipFor(null), 'Reading changes…');
   assert.equal(tipFor({ ...scope, files: [] }), 'No changes to review');
+});
+
+test('review links check the captured file, including replies in chat, until the next delivered request', async () => {
+  const odd = { ...file, path: 'src/seat "2".js' };
+  const patch = { kind: 'lines' as const, path: odd.path, lines: ['+seat'], totalLines: 1, limit: null, notShown: { added: 0, deleted: 0 } };
+  const prompt = await draftReview([file, odd], async ({ path }) => ({ ...patch, path }));
+  assert.equal(reviewMatchesFile(prompt, patch), true);
+  assert.equal(reviewMatchesFile(prompt, { ...patch, lines: ['+else'] }), false);
+  assert.equal(reviewMatchesFile(prompt, { ...patch, limit: 'ceiling' }), false);
+  assert.equal(reviewMatchesFile(prompt, { ...patch, path: 'another' }), false);
+  assert.equal(reviewMatchesFile(prompt, { kind: 'binary', path: odd.path }), false);
+  const sent = { kind: 'message' as const, id: '1', author: 'You' as const, text: prompt };
+  const reply = { ...sent, id: '3', author: 'Codex' as const, text: 'seat.js:3' };
+  const prompts = reviewPromptsByReply([sent, { ...sent, id: '2', delivery: 'queued' }, reply, { ...sent, id: '4', text: 'Other' }, { ...reply, id: '5' }]);
+  assert.deepEqual([...prompts], [['3', prompt]]);
 });

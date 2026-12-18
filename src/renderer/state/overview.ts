@@ -27,6 +27,7 @@ export type OverviewNeed =
   | { kind: 'approval'; chainId: string; text: string };
 
 export interface OverviewRow {
+  projectId: string;
   worktreeId: string;
   projectName: string;
   name: string;
@@ -71,6 +72,7 @@ function overviewRow(project: ProjectView, worktree: WorktreeView, input: Overvi
   const needs = needsIn(worktree.id, input);
   return {
     worktreeId: worktree.id,
+    projectId: project.id,
     projectName: project.name,
     name: shownWorktreeName(worktree),
     folderGone,

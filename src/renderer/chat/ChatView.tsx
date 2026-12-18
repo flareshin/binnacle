@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PROGRESS_FILE_ENV } from '../../shared/progress.ts';
+import { reviewPromptsByReply } from '../state/taskFlow.ts';
 import { draftWithNote, type DraftNote } from '../state/diffNote.ts';
 import type { ChatAuth } from '../../shared/auth.ts';
 import { NEW_CONVERSATION_REFUSED, startsNewConversation, USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
@@ -283,6 +284,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
 
   const cardView: ChatCardView = {
     answersHeld,
+    reviewPrompts: useMemo(() => reviewPromptsByReply(items), [items]),
     openCalls,
     toggleCall: (callId) => setOpenCalls((current) => toggledId(current, callId)),
     findHit,

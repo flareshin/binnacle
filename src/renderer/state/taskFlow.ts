@@ -170,7 +170,26 @@ export function comparedLines(pair: ReviewPair, root: string, files: DiffFile[])
   }));
 }
 
+export function reviewMatchesFile(prompt: string, diff: FileDiff): boolean {
+  if (diff.kind !== 'lines' || diff.limit !== null || !diff.lines.length) return false;
+  const header = JSON.stringify(diff.path) + '\n';
+  const matches = prompt.split('\n\nFile: ').slice(1).filter((part) => part.startsWith(header));
+  return matches.length === 1 && matches[0] === header + diff.lines.join('\n');
+}
+
+export function reviewPromptsByReply(items: readonly ChatItem[]): Map<string, string> {
+  const prompts = new Map<string, string>();
+  let prompt: string | undefined;
+  for (const item of items) {
+    if (item.kind !== 'message' || item.delivery) continue;
+    if (item.author === 'You') prompt = isReviewRequest(item.text) ? item.text : undefined;
+    else if (prompt) prompts.set(item.id, prompt);
+  }
+  return prompts;
+}
+
 export interface LineLink {
+  reviewPrompt?: string;
   path: string;
   line: number;
 }

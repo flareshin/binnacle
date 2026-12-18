@@ -11,8 +11,11 @@ import { importTsx } from './helpers/renderTsx.ts';
 test('a branch name is suggested from the first words of the message, and is always a name the sheet accepts or nothing', () => {
   assert.equal(taskBranchName('Fix the login redirect after session expiry'), 'fix-the-login-redirect-after-session');
   assert.equal(taskBranchName('  Add   rate-limiting (v2)!  '), 'add-rate-limiting-v2');
-  assert.equal(taskBranchName('로그인 리다이렉트 고치기'), '');
-  assert.equal(taskBranchName('로그인 fix 404'), 'fix-404');
+  assert.equal(taskBranchName('로그인 리다이렉트 고치기'), 'rogeuin-ridairekteu-gochigi');
+  assert.equal(taskBranchName('결제 실패 500 수정'), 'gyeolje-silpae-500-sujeong');
+  assert.equal(taskBranchName('500'), '');
+  assert.equal(taskBranchName('결제'.normalize('NFD')), 'gyeolje');
+  assert.equal(taskBranchName('로그인 fix 404'), 'rogeuin-fix-404');
   assert.equal(taskBranchName(''), '');
   assert.equal(taskBranchName('x'.repeat(300)).length, 40);
   for (const text of ['Fix the login redirect', '.. / ~ ^ : ? * [ \\', '-leading dash', 'ends with.lock', 'a..b @{ c', 'HEAD']) {
@@ -21,13 +24,13 @@ test('a branch name is suggested from the first words of the message, and is alw
   }
 });
 
-test('the sheet always has a branch name: from the message when it has latin words, else task-MMDD-HHMM from when the sheet opened, made free of taken names', async () => {
+test('the sheet always has a branch name: from the message when it has Latin or Korean words, else task-MMDD-HHMM from when the sheet opened, made free of taken names', async () => {
   const { newWorktreeBranchName, datedBranchName, freeBranchName, takenBranchNames } = await import('../src/renderer/state/newTask.ts');
   const opened = new Date(2026, 11, 7, 9, 5);
   const none = new Set<string>();
   assert.equal(datedBranchName(opened), 'task-1207-0905');
   assert.equal(newWorktreeBranchName('', opened, none), 'task-1207-0905');
-  assert.equal(newWorktreeBranchName('로그인 리다이렉트 고치기', opened, none), 'task-1207-0905');
+  assert.equal(newWorktreeBranchName('로그인 리다이렉트 고치기', opened, none), 'rogeuin-ridairekteu-gochigi');
   assert.equal(newWorktreeBranchName('Fix the login redirect', opened, none), 'fix-the-login-redirect');
   assert.equal(newWorktreeBranchName('Fix the login redirect', opened, new Set(['fix-the-login-redirect', 'fix-the-login-redirect-2'])), 'fix-the-login-redirect-3');
   assert.equal(freeBranchName('task-1207-0905', new Set(['task-1207-0905'])), 'task-1207-0905-2');
