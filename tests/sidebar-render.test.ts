@@ -520,7 +520,7 @@ test('a project with nothing archived draws no archived line, and a stored path 
 test('shown archived rows come after the live ones, muted with the word archived in the label, and offer Unarchive and Remove but not Archive', () => {
   const html = renderArchive({ archivedShownProjectIds: ['p1'] });
   assert.ok(html.indexOf('aria-label="live') < html.indexOf('aria-label="old'));
-  assert.match(html, /<div class="worktree-line  archived" data-focus-row="worktree:w2">/);
+  assert.match(html, /<div class="worktree-line  archived " data-focus-row="worktree:w2">/);
   assert.match(html, /aria-label="old, [^"]*archived[^"]*"/);
   assert.match(html, /<span class="wt-unlisted" data-tip="[^"]*approval queue are untouched\." aria-hidden="true">archived<\/span>/);
   assert.match(html, /<button type="button" class="link-btn wt-unarchive" data-tip="[^"]*" aria-label="Unarchive worktree old">Unarchive<\/button>/);
@@ -774,7 +774,8 @@ test('a focus request for a row its collapsed project does not draw goes to that
 test('the sidebar finds the focus target by the key its buttons carry, as the rail does, and App asks for it only after a successful archive or unarchive', async () => {
   const sidebar = readFileSync(new URL('../src/renderer/components/Sidebar.tsx', import.meta.url), 'utf8');
   assert.ok(sidebar.includes('    const keys = sidebarFocusKeys(focusRequest, projects, archivedPaths);\n    if (keys === null) return;\n    focusFirstKeyed(sidebarRef.current, keys);\n    onFocused();\n'));
-  assert.ok(sidebar.includes('<aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur} onKeyDown={(event) => moveRowFocus(sidebarRef.current, event) && event.preventDefault()}>'));
+  assert.ok(sidebar.includes('<aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur} onKeyDown={(event) => {'));
+  assert.ok(sidebar.includes('        if (moveRowFocus(sidebarRef.current, event)) event.preventDefault();\n'));
   const drawn = renderArchive({ archivedPaths: ['/repo-old'] });
   assert.match(drawn, /aria-label="Show archived worktrees of binnacle" data-focus-key="archived-toggle:p1"/);
   assert.match(drawn, /aria-description="\/repo-live" data-focus-key="worktree:w3"/);

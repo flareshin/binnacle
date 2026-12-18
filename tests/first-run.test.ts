@@ -318,8 +318,8 @@ test('while a worktree is being created or removed its sheet cannot be dismissed
   assert.ok(source.includes('    <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone} dismissible={!busy}>\n'));
   assert.ok(source.includes('    <Sheet title={`New worktree · ${project.name}`} onDismiss={onDone} dismissible={!busy}>\n'));
   assert.ok(source.includes('            <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>\n              Cancel\n'));
-  assert.ok(source.includes('            <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, !nameIsValid || !base || chatRefusal !== null)}>\n'));
-  assert.ok(source.includes('  const create = async () => {\n    if (busy) return;\n    setBusy(true);\n'));
+  assert.ok(source.includes('            <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, blocked)}>\n'));
+  assert.ok(source.includes('  const create = async () => {\n    if (busy || blocked) return;\n    setBusy(true);\n'));
   assert.ok(source.includes("const NOT_FINISHED = { ok: false, error: 'binnacle could not finish this. Close the sheet and try again.' } as const;\n"));
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.ok(css.includes(".btn-ui:disabled,\n.btn-ui[aria-disabled='true'] {\n  color: var(--text-muted);\n  border-color: var(--border);\n}\n\n.btn-ui[aria-disabled='true'] {\n  pointer-events: none;\n}\n"));
@@ -495,7 +495,7 @@ test('the base branch field draws an invisible character in a name as its code p
 
   const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.match(sheets, /<BaseBranchField bases=\{bases\} value=\{base\} onChange=\{setBase\} \/>/);
-  assert.match(sheets, /\{\.\.\.submitHeldWhile\(busy, !nameIsValid \|\| !base \|\| chatRefusal !== null\)\}/);
+  assert.match(sheets, /\{\.\.\.submitHeldWhile\(busy, blocked\)\}/);
 });
 
 test('the folder preview is the folder the worktree will get, and a dash until the branch name is one git takes', async () => {
@@ -508,7 +508,8 @@ test('the new worktree sheet hands the trimmed branch name to onCreated on succe
   const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(sheets, /const branchName = branch\.trim\(\);/);
-  assert.match(sheets, /const editBranch = \(value: string\) => \{\n    setBranch\(value\);\n    setError\(null\);\n    setBranchTyped\(true\);\n  \};/);
+  assert.match(sheets, /const branch = typedBranch \?\? newWorktreeBranchName\(firstMessage, openedAt, taken\);/);
+  assert.match(sheets, /const editBranch = \(value: string\) => \{\n    setTypedBranch\(value\);\n    setError\(null\);\n  \};/);
   assert.match(sheets, /const result = await api\.createWorktree\(project\.id, base, branchName\)\.catch\(\(\) => NOT_FINISHED\);\n    setBusy\(false\);\n    if \(result\.ok\) onCreated\(branchName, firstMessage\);\n    else setError\(result\.error\);/);
   assert.match(sheets, /<BranchNameField value=\{branch\} onChange=\{editBranch\} \/>/);
   assert.match(sheets, /<code className="folder-preview">\{worktreeFolderPreview\(project\.root, branchName\)\}<\/code>/);

@@ -13,6 +13,14 @@ import { activityClass } from './Rails.tsx';
 import { ownedWorktree, worktreeRowActions, archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, focusFirstKeyed, moveRowFocus, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusKeys, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { UnseenMark } from './UnseenMark.tsx';
+import { bulkArchivePlan, checkboxMarkPress, escapeClearsMarks, markableWorktreeIds, markedCountText, NO_MARKS, type MarkPress } from '../state/worktreeMarks.ts';
+
+export function rowMarkPress(click: { metaKey: boolean; shiftKey: boolean }, markable: boolean): MarkPress | null {
+  if (!markable) return null;
+  if (click.metaKey) return 'toggle';
+  if (click.shiftKey) return 'range';
+  return null;
+}
 
 const AUTO_MERGE_TOOLTIP = "the auto_merge flag comes from the registry, which an agent can edit, until keel's show reports it";
 
@@ -48,10 +56,19 @@ interface SidebarProps {
   onArchiveWorktree: (worktree: WorktreeView, archived: boolean) => void;
   onToggleArchivedShown: (project: ProjectView) => void;
   onRemoveProject: (project: ProjectView) => void;
+  markedWorktreeIds?: readonly string[];
+  bulkNote?: string | null;
+  onMarkWorktree?: (worktreeId: string, press: MarkPress) => void;
+  onArchiveMarked?: (archived: boolean) => void;
+  onClearMarks?: () => void;
 }
+
+const ignoreMarks = () => {};
 
 export function Sidebar(props: SidebarProps) {
   const { projects, sessions, unseen = NO_UNSEEN_IDS, selectedWorktreeId, addProjectError, archivedPaths = NO_ARCHIVED_PATHS, archivedShownProjectIds = [], archiveError = null, focusRequest = null, onFocused = () => {}, onAddProject } = props;
+  const { markedWorktreeIds = NO_MARKS, bulkNote = null, onMarkWorktree = ignoreMarks, onArchiveMarked = ignoreMarks, onClearMarks = ignoreMarks } = props;
+  const markable = markableWorktreeIds(projects);
   const sidebarRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const keys = sidebarFocusKeys(focusRequest, projects, archivedPaths);
@@ -60,7 +77,14 @@ export function Sidebar(props: SidebarProps) {
     onFocused();
   }, [focusRequest, projects, archivedPaths, onFocused]);
   return (
-    <aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur} onKeyDown={(event) => moveRowFocus(sidebarRef.current, event) && event.preventDefault()}>
+    <aside ref={sidebarRef} className="sidebar" aria-label="Projects" onFocus={props.onFocus} onBlur={props.onBlur} onKeyDown={(event) => {
+        if (escapeClearsMarks(event.key, markedWorktreeIds.length)) {
+          event.preventDefault();
+          onClearMarks();
+          return;
+        }
+        if (moveRowFocus(sidebarRef.current, event)) event.preventDefault();
+      }}>
       <button type="button" className="palette-launch" aria-haspopup="dialog" aria-keyshortcuts={ariaKeyShortcuts(paletteShortcut)} onClick={props.onOpenPalette}>
         <span>Search &amp; commands</span>
         <kbd>{shortcutText(paletteShortcut)}</kbd>
@@ -81,7 +105,13 @@ export function Sidebar(props: SidebarProps) {
           {archiveError}
         </div>
       )}
-      <div className="project-tree">
+      {markedWorktreeIds.length > 0 && <BulkBar projects={projects} sessions={sessions} archivedPaths={archivedPaths} marks={markedWorktreeIds} onArchive={onArchiveMarked} onClear={onClearMarks} />}
+      {bulkNote !== null && (
+        <div className="bulk-note" role="status">
+          {bulkNote}
+        </div>
+      )}
+      <div className={`project-tree ${markedWorktreeIds.length > 0 ? 'marking' : ''}`}>
         {projects.length === 0 ? (
           <div className="empty-state">
             <span>No projects</span>
@@ -103,6 +133,9 @@ export function Sidebar(props: SidebarProps) {
               showArchived={archivedShownProjectIds.includes(project.id)}
               onToggleArchivedShown={() => props.onToggleArchivedShown(project)}
               onArchiveWorktree={props.onArchiveWorktree}
+              markable={markable}
+              markedIds={markedWorktreeIds}
+              onMarkWorktree={onMarkWorktree}
               onToggle={() => props.onToggleProject(project, !props.collapsedRoots.includes(project.root))}
               onSelectWorktree={props.onSelectWorktree}
               onNewWorktree={() => props.onNewWorktree(project)}
@@ -114,6 +147,36 @@ export function Sidebar(props: SidebarProps) {
       </div>
       <ApprovalQueue queue={props.queue} branchesOf={(entry) => queueBranches(projects, entry)} unread={props.showUnread.map((entry) => queueUnreadText(entry, nameOf(projects, entry.worktreeId)))} error={props.approvalError} onOpen={props.onOpenApproval} />
     </aside>
+  );
+}
+
+interface BulkBarProps {
+  projects: ProjectView[];
+  sessions: SessionView[];
+  archivedPaths: readonly string[];
+  marks: readonly string[];
+  onArchive: (archived: boolean) => void;
+  onClear: () => void;
+}
+
+function BulkBar({ projects, sessions, archivedPaths, marks, onArchive, onClear }: BulkBarProps) {
+  const toArchive = bulkArchivePlan(projects, sessions, archivedPaths, marks, true);
+  const toUnarchive = bulkArchivePlan(projects, sessions, archivedPaths, marks, false);
+  return (
+    <div className="bulk-bar" role="toolbar" aria-label="Marked worktrees">
+      <span className="bulk-count">{markedCountText(marks.length)}</span>
+      <button type="button" className="btn-ui" disabled={toArchive.targets.length === 0} {...tip('Archive the marked worktrees that have no open tabs')} onClick={() => onArchive(true)}>
+        Archive {toArchive.targets.length}
+      </button>
+      {toUnarchive.targets.length > 0 && (
+        <button type="button" className="btn-ui" onClick={() => onArchive(false)}>
+          Unarchive {toUnarchive.targets.length}
+        </button>
+      )}
+      <button type="button" className="link-btn" {...tip('Clear the marks (Escape)')} onClick={onClear}>
+        Clear
+      </button>
+    </div>
   );
 }
 
@@ -185,6 +248,9 @@ interface ProjectGroupProps {
   showArchived: boolean;
   onToggleArchivedShown: () => void;
   onArchiveWorktree: (worktree: WorktreeView, archived: boolean) => void;
+  markable: ReadonlySet<string>;
+  markedIds: readonly string[];
+  onMarkWorktree: (worktreeId: string, press: MarkPress) => void;
   onToggle: () => void;
   onSelectWorktree: (worktreeId: string) => void;
   onNewWorktree: () => void;
@@ -193,7 +259,7 @@ interface ProjectGroupProps {
 }
 
 
-function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gates, keelLessBadge, selectedWorktreeId, collapsed, archivedPaths, showArchived, onToggleArchivedShown, onArchiveWorktree, onToggle, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
+function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gates, keelLessBadge, selectedWorktreeId, collapsed, archivedPaths, showArchived, onToggleArchivedShown, onArchiveWorktree, markable, markedIds, onMarkWorktree, onToggle, onSelectWorktree, onNewWorktree, onRemoveWorktree, onRemoveProject }: ProjectGroupProps) {
   const linkedWorktrees = project.worktrees.filter((worktree) => worktree.path !== project.root);
   const archivedCount = archivedWorktreeCount(project, archivedPaths);
   const badges = project.worktrees.filter(rowShowsGate).map((worktree) => worktreeBadge(gates.get(worktree.id) ?? null, keelLessBadge));
@@ -279,6 +345,9 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
           onSelect={() => onSelectWorktree(worktree.id)}
           onRemove={() => onRemoveWorktree(worktree)}
           onArchive={(archived) => onArchiveWorktree(worktree, archived)}
+          markable={markable.has(worktree.id)}
+          marked={markedIds.includes(worktree.id)}
+          onMark={(press) => onMarkWorktree(worktree.id, press)}
         />
       ))}
       {!collapsed && archivedCount > 0 && (
@@ -318,9 +387,12 @@ interface WorktreeRowProps {
   onSelect: () => void;
   onRemove: () => void;
   onArchive: (archived: boolean) => void;
+  markable: boolean;
+  marked: boolean;
+  onMark: (press: MarkPress) => void;
 }
 
-function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, sessionTitle, sessions, unseen, gate, keelLessBadge, projectBadge, badgesSettled, selected, onSelect, onRemove, onArchive }: WorktreeRowProps) {
+function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, sessionTitle, sessions, unseen, gate, keelLessBadge, projectBadge, badgesSettled, selected, onSelect, onRemove, onArchive, markable, marked, onMark }: WorktreeRowProps) {
   const actions = worktreeRowActions(isMain, worktree.unlisted === true, archived, sessions.length);
   const activity = worktreeActivityMark(sessions.map((session) => session.state));
   const hasUnseen = anyUnseen(sessions, unseen);
@@ -329,7 +401,7 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
   const badge = worktreeBadge(gate, keelLessBadge);
   const parts = badgeParts(badge);
   return (
-    <div className={`worktree-line ${selected ? 'selected' : ''} ${archived ? 'archived' : ''}`} data-focus-row={focusKey}>
+    <div className={`worktree-line ${selected ? 'selected' : ''} ${archived ? 'archived' : ''} ${marked ? 'marked' : ''}`} data-focus-row={focusKey}>
       <button
         type="button"
         className={`worktree-row ${selected ? 'selected' : ''}`}
@@ -338,7 +410,11 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
         {...tip(worktreeRowTip(name, worktree.path))}
         aria-description={worktree.path}
         data-focus-key={focusKey}
-        onClick={onSelect}
+        onClick={(event) => {
+          const press = rowMarkPress(event, markable);
+          if (press === null) onSelect();
+          else onMark(press);
+        }}
       >
         <span className="wt-name">⎇ {name}</span>
         {isMain && (
@@ -391,6 +467,16 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
           </span>
         )}
       </button>
+      {markable && (
+        <input
+          type="checkbox"
+          className="wt-mark"
+          checked={marked}
+          aria-label={`Mark worktree ${actionName}`}
+          {...tip('Mark to archive with others (Command-click or Shift-click a row)')}
+          onChange={(event) => onMark(checkboxMarkPress(event.nativeEvent))}
+        />
+      )}
       {actions.archive && (
         <button type="button" className="icon-btn wt-remove" {...tip('Archive worktree')} aria-label={`Archive worktree ${actionName}`} onClick={() => onArchive(true)}>
           ↓

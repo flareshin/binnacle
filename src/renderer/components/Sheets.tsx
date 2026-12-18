@@ -7,7 +7,7 @@ import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { includePlanText, unlistedIncludedText, type IncludePlan } from '../../shared/worktreeInclude.ts';
 import { IGNORED_CHANGED_ERROR, REMOVE_AWAITS_BOX, addedIgnoredPaths, changedFilesMessage, ignoredAcceptLabel, ignoredFilesText, ignoredListChanged, ignoredToConfirm, removalNameShown, seenIgnoredToken, unlistedChangedFilesText, unlistedIgnoredText, worktreeFolderPreview } from '../../shared/worktreeFolder.ts';
 import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
-import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, taskBranchName } from '../state/newTask.ts';
+import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, newWorktreeBlocked, newWorktreeBranchName, takenBranchNames } from '../state/newTask.ts';
 import { readShellHolds, rereadShellHold } from '../state/shellHoldReread.ts';
 import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, type CloseTabReason, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, stoppingSessionText, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
 import { focusInitial, initialFocus, Sheet } from './Sheet.tsx';
@@ -154,9 +154,9 @@ interface NewWorktreeSheetProps {
 export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated, onDone }: NewWorktreeSheetProps) {
   const [bases, setBases] = useState<BaseBranchList | null>(null);
   const [base, setBase] = useState('');
-  const [branch, setBranch] = useState('');
-  const [branchTyped, setBranchTyped] = useState(false);
+  const [typedBranch, setTypedBranch] = useState<string | null>(null);
   const [firstMessage, setFirstMessage] = useState('');
+  const [openedAt] = useState(() => new Date());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -172,21 +172,18 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
     };
   }, [api, project.id]);
 
+  const taken = takenBranchNames(project.worktrees.map((worktree) => worktree.branch), bases?.ok ? bases.bases : []);
+  const branch = typedBranch ?? newWorktreeBranchName(firstMessage, openedAt, taken);
   const branchName = branch.trim();
-  const nameIsValid = isBranchName(branchName);
   const editBranch = (value: string) => {
-    setBranch(value);
+    setTypedBranch(value);
     setError(null);
-    setBranchTyped(true);
-  };
-  const editFirstMessage = (value: string) => {
-    setFirstMessage(value);
-    if (!branchTyped) setBranch(taskBranchName(value));
   };
   const chatRefusal = firstMessageRefusal(firstMessage);
+  const blocked = newWorktreeBlocked(branchName, base, chatRefusal);
 
   const create = async () => {
-    if (busy) return;
+    if (busy || blocked) return;
     setBusy(true);
     const result = await api.createWorktree(project.id, base, branchName).catch(() => NOT_FINISHED);
     setBusy(false);
@@ -210,6 +207,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
             void create();
           }}
         >
+          <FirstMessageField value={firstMessage} refusal={chatRefusal} focused onChange={setFirstMessage} onSubmitShortcut={(form) => form?.requestSubmit()} />
           <BaseBranchField bases={bases} value={base} onChange={setBase} />
           <BranchNameField value={branch} onChange={editBranch} />
           <div className="field">
@@ -217,7 +215,6 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
             <code className="folder-preview">{worktreeFolderPreview(project.root, branchName)}</code>
           </div>
           <IncludedFilesNote plan={bases.included} />
-          <FirstMessageField value={firstMessage} refusal={chatRefusal} onChange={editFirstMessage} />
           {error && (
             <p className="inline-error" role="alert">
               {error}
@@ -227,7 +224,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
             <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>
               Cancel
             </button>
-            <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, !nameIsValid || !base || chatRefusal !== null)}>
+            <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, blocked)}>
               {worktreeActionLabel('create', busy)}
             </button>
           </div>
@@ -244,11 +241,30 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
   );
 }
 
-export function FirstMessageField({ value, refusal, onChange }: { value: string; refusal: string | null; onChange: (value: string) => void }) {
+interface FirstMessageFieldProps {
+  value: string;
+  refusal: string | null;
+  focused?: boolean;
+  onChange: (value: string) => void;
+  onSubmitShortcut?: (form: HTMLFormElement | null) => void;
+}
+
+export function FirstMessageField({ value, refusal, focused = false, onChange, onSubmitShortcut }: FirstMessageFieldProps) {
   return (
     <label className="field">
       <span>{FIRST_MESSAGE_LABEL}</span>
-      <textarea value={value} rows={3} maxLength={MAX_CHAT_MESSAGE_CHARS} onChange={(event) => onChange(event.target.value)} />
+      <textarea
+        value={value}
+        rows={3}
+        maxLength={MAX_CHAT_MESSAGE_CHARS}
+        {...initialFocus(focused)}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (!isSubmitShortcut(event) || onSubmitShortcut === undefined) return;
+          event.preventDefault();
+          onSubmitShortcut(event.currentTarget.form);
+        }}
+      />
       <span className="field-note">{FIRST_MESSAGE_NOTE}</span>
       {refusal !== null && (
         <p className="inline-error" role="alert">
@@ -265,10 +281,14 @@ export function BranchNameField({ value, onChange }: { value: string; onChange: 
   return (
     <label className="field">
       <span>New branch name</span>
-      <input value={value} {...initialFocus()} spellCheck={false} aria-invalid={breaksRule} onChange={(event) => onChange(event.target.value)} />
+      <input value={value} spellCheck={false} aria-invalid={breaksRule} onChange={(event) => onChange(event.target.value)} />
       {breaksRule && <span className="inline-error">{BRANCH_NAME_RULE}</span>}
     </label>
   );
+}
+
+export function isSubmitShortcut(press: { key: string; metaKey: boolean; nativeEvent: { isComposing: boolean } }): boolean {
+  return press.key === 'Enter' && press.metaKey && !press.nativeEvent.isComposing;
 }
 
 const keepShownPlan = () => undefined;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -18,6 +19,39 @@ test('a branch name is suggested from the first words of the message, and is alw
     const name = taskBranchName(text);
     assert.ok(name === '' || isBranchName(name), `${text} -> ${name}`);
   }
+});
+
+test('the sheet always has a branch name: from the message when it has latin words, else task-MMDD-HHMM from when the sheet opened, made free of taken names', async () => {
+  const { newWorktreeBranchName, datedBranchName, freeBranchName, takenBranchNames } = await import('../src/renderer/state/newTask.ts');
+  const opened = new Date(2026, 11, 7, 9, 5);
+  const none = new Set<string>();
+  assert.equal(datedBranchName(opened), 'task-1207-0905');
+  assert.equal(newWorktreeBranchName('', opened, none), 'task-1207-0905');
+  assert.equal(newWorktreeBranchName('로그인 리다이렉트 고치기', opened, none), 'task-1207-0905');
+  assert.equal(newWorktreeBranchName('Fix the login redirect', opened, none), 'fix-the-login-redirect');
+  assert.equal(newWorktreeBranchName('Fix the login redirect', opened, new Set(['fix-the-login-redirect', 'fix-the-login-redirect-2'])), 'fix-the-login-redirect-3');
+  assert.equal(freeBranchName('task-1207-0905', new Set(['task-1207-0905'])), 'task-1207-0905-2');
+  assert.ok(isBranchName(newWorktreeBranchName('', opened, none)));
+  assert.deepEqual([...takenBranchNames(['main', null, 'feat/x'], ['origin/main', 'origin/release/1'])].sort(), ['feat/x', 'main', 'origin/main', 'origin/release/1', 'release/1']);
+});
+
+test('a new worktree is blocked while the branch name is not one git takes, no base is chosen or the first message is refused', async () => {
+  const { newWorktreeBlocked } = await import('../src/renderer/state/newTask.ts');
+  assert.equal(newWorktreeBlocked('task-1207-0905', 'origin/main', null), false);
+  assert.equal(newWorktreeBlocked('', 'origin/main', null), true);
+  assert.equal(newWorktreeBlocked('bad..name', 'origin/main', null), true);
+  assert.equal(newWorktreeBlocked('task-1207-0905', '', null), true);
+  assert.equal(newWorktreeBlocked('task-1207-0905', 'origin/main', '8/8 running'), true);
+  const sheets = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
+  assert.match(sheets, /const create = async \(\) => \{\n    if \(busy \|\| blocked\) return;/);
+});
+
+test('Command-Return in the first message creates the worktree; plain Return, and Return that ends an IME composition, do not', async () => {
+  const { isSubmitShortcut } = await importTsx<{ isSubmitShortcut: (press: { key: string; metaKey: boolean; nativeEvent: { isComposing: boolean } }) => boolean }>('src/renderer/components/Sheets.tsx');
+  assert.equal(isSubmitShortcut({ key: 'Enter', metaKey: true, nativeEvent: { isComposing: false } }), true);
+  assert.equal(isSubmitShortcut({ key: 'Enter', metaKey: false, nativeEvent: { isComposing: false } }), false);
+  assert.equal(isSubmitShortcut({ key: 'Enter', metaKey: true, nativeEvent: { isComposing: true } }), false);
+  assert.equal(isSubmitShortcut({ key: 'a', metaKey: true, nativeEvent: { isComposing: false } }), false);
 });
 
 test('a first message is refused before any worktree is made when a chat could not start: the session cap or an unconfirmed setting; without a message nothing is refused', () => {
@@ -57,7 +91,7 @@ test('the first message field is optional, says what it does, and shows a refusa
   const { FirstMessageField } = await importTsx<{ FirstMessageField: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
   const field = (refusal: string | null) => renderToStaticMarkup(createElement(FirstMessageField, { value: 'fix it', refusal, onChange: () => {} }));
   assert.match(field(null), /<label class="field"><span>First message for claude \(optional\)<\/span><textarea rows="3" maxLength="65536">fix it<\/textarea>/);
-  assert.match(field(null), /Opens a chat in the new worktree and sends this\. Leave empty for a worktree only\./);
+  assert.match(field(null), /<span class="field-note">Opens a chat in the new worktree and sends this\. Leave empty for a worktree only\. Command-Return creates it\.<\/span>/);
   assert.doesNotMatch(field(null), /role="alert"/);
   assert.match(field('Session cap reached'), /<p class="inline-error" role="alert">Session cap reached<\/p>/);
 });

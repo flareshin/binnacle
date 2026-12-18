@@ -55,6 +55,7 @@ import { filterOf, withFilter, type ArtifactFilters } from './state/artifactsVie
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
 import { closeTabTarget, modalDialogOpen, tabCommandRuns, type OpenOverlays } from './state/tabCommands.ts';
 import { closedTabFocus, sessionReadyForFocus, tabCommandCarriesFocusIntoContent, selectedTabAfter, sessionPanelId, tabShownOnReturn, withoutSession, type TerminalSize } from './state/sessionList.ts';
+import { archivesSelected, bulkArchivePlan, markableWorktreeIds, runBulkArchive, marksAfterPress, marksStillListed, NO_MARKS, type MarkPress } from './state/worktreeMarks.ts';
 import { ownedWorktree, projectIdOfFocusedRow, removalSheetFor, selectedWorktreeNote, archiveRefusal, archivedWorktreeCount, capRefusal, carriedFocusRequest, heldSidebarKey, movedSelectionFocusRequest, drawnWorktreeIds, failedStart, goneFolderOf, isLiveSession, latestChatAuth, NO_ARCHIVED_PATHS, ADD_PROJECT_FOCUS, ownFolderIdBesideProject, selectionFocusRequest, ownFolderIdOfProjectWith, shownArchiveError, shownStartError, withoutStaleArchiveError, withoutStaleCapRefusal, withToggledId, worktreeOnBranch, type ArchiveError, type SidebarFocusRequest, type StartError } from './state/viewModel.ts';
 import { firstMessageRefusal, startFirstChat, startSessionOfKind, worktreeNotListedError } from './state/newTask.ts';
 import { pullRequestOutcome, pushOutcome, type PushOutcome } from './state/pushText.ts';
@@ -89,6 +90,9 @@ export function App({ api }: { api: BinnacleApi }) {
   const [selectionRestored, setSelectionRestored] = useState(false);
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
   const [archiveError, setArchiveError] = useState<ArchiveError | null>(null);
+  const [markedWorktreeIds, setMarkedWorktreeIds] = useState<readonly string[]>(NO_MARKS);
+  const [bulkNote, setBulkNote] = useState<string | null>(null);
+  const markAnchorId = useRef<string | null>(null);
   const [archivedShownProjectIds, setArchivedShownProjectIds] = useState<string[]>([]);
   const [sidebarFocusRequest, setSidebarFocusRequest] = useState<SidebarFocusRequest | null>(null);
   const [startError, setStartError] = useState<StartError | null>(null);
@@ -791,6 +795,25 @@ export function App({ api }: { api: BinnacleApi }) {
   const archivedPaths = snapshot?.archivedWorktrees ?? NO_ARCHIVED_PATHS;
   const toggleArchivedShown = (project: ProjectView) =>
     setArchivedShownProjectIds((shown) => withToggledId(shown, project.id));
+  useEffect(() => setMarkedWorktreeIds((marks) => marksStillListed(marks, projects)), [projects]);
+  const markWorktree = (worktreeId: string, press: MarkPress) => {
+    const drawnIds = drawnWorktreeIds(projects, archivedPaths, archivedShownProjectIds, selectedWorktreeId);
+    setMarkedWorktreeIds((marks) => marksAfterPress(marks, press, worktreeId, markAnchorId.current ?? selectedWorktreeId, drawnIds, markableWorktreeIds(projects)));
+    markAnchorId.current = worktreeId;
+    setBulkNote(null);
+  };
+  const clearMarks = () => {
+    setMarkedWorktreeIds(NO_MARKS);
+    markAnchorId.current = null;
+  };
+  const archiveMarked = async (archived: boolean) => {
+    const plan = bulkArchivePlan(projects, sessions, archivedPaths, markedWorktreeIds, archived);
+    const note = await runBulkArchive(plan, archived, api.setWorktreeArchived);
+    clearMarks();
+    setArchiveError(null);
+    setBulkNote(note);
+    setSelectedWorktreeId((current) => (current !== null && archivesSelected(plan, archived, current) ? ownFolderIdOfProjectWith(projects, current) : current));
+  };
   const setWorktreeArchivedFromRow = async (worktree: WorktreeView, archived: boolean) => {
     const result = await api.setWorktreeArchived(worktree.id, archived);
     setArchiveError(result.ok ? null : archiveRefusal(worktree.id, result.error, sessions));
@@ -1137,6 +1160,11 @@ export function App({ api }: { api: BinnacleApi }) {
             onArchiveWorktree={(worktree, archived) => void setWorktreeArchivedFromRow(worktree, archived)}
             onToggleArchivedShown={toggleArchivedShown}
             onRemoveProject={(project) => setSheet({ kind: 'removeProject', project })}
+            markedWorktreeIds={markedWorktreeIds}
+            bulkNote={bulkNote}
+            onMarkWorktree={markWorktree}
+            onArchiveMarked={(archived) => void archiveMarked(archived)}
+            onClearMarks={clearMarks}
           />
         )}
         {resizable.sidebar && splitter('sidebar')}

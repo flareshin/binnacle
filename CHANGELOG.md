@@ -8,6 +8,8 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ### Added
 
+- New worktree sheet: the first message comes first, `Command-Return` creates, and the branch name is always filled in, from the message or `task-MMDD-HHMM` when it has no ASCII words (Korean text, say) or is empty, with `-2` added when the name is taken. Create no longer waits for a typed name; the chat still opens and the message is sent once the worktree exists.
+- Mark several worktrees in the sidebar (their checkbox, `Command-click` or `Shift-click`) and archive or unarchive them at once from the bar that appears; rows with open tabs are left and named.
 - Worktree actions: a row above the session, and a card in an empty one, with four steps for the work in a worktree. `Review N files` drafts a review request from the files you tick and colours added and deleted lines in its preview; `Compare` shows Claude's and Codex's replies to the same request side by side; `Hand off` saves what changed, your test results and the next step as a Progress note; `Continue from note…` opens a note as a draft, names who wrote it and, for your own handoff, says whether the files changed since. Every draft opens unsent in a new chat and stays in the sheet when the chat does not start. The command palette lists the same steps.
 - A changed `path:line` in a chat reply is a link that opens that line in the diff drawer, and `Hand off selected results` on a terminal tab puts the selected output into a handoff.
 - A banner says when confirmations are still being saved (macOS may be asking about the Keychain) and when they hold for this run only. Quitting waits at most 1.5 seconds for a pending save.

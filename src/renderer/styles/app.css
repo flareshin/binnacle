@@ -795,6 +795,45 @@ dialog.sheet .ignored-files .inline-error {
   gap: 2px;
 }
 
+.wt-mark {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0 4px;
+  clip-path: inset(50%);
+}
+
+.worktree-line:hover .wt-mark,
+.worktree-line:focus-within .wt-mark,
+.project-tree.marking .wt-mark {
+  clip-path: none;
+}
+
+.worktree-line.marked .worktree-row {
+  background: var(--bg-hover);
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.bulk-count {
+  flex: 1;
+  color: var(--text-muted);
+}
+
+.bulk-note {
+  padding: 4px 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .worktree-line.archived .worktree-row {
   color: var(--text-muted);
 }

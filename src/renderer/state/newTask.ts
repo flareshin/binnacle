@@ -1,8 +1,9 @@
 import type { BinnacleApi, CreateSessionResult, SessionKind, SessionView } from '../../shared/ipc.ts';
+import { isBranchName } from '../../shared/refName.ts';
 import { newSessionRefusal, pendingConfirmationNote, type PendingConfirmations } from './viewModel.ts';
 
 export const FIRST_MESSAGE_LABEL = 'First message for claude (optional)';
-export const FIRST_MESSAGE_NOTE = 'Opens a chat in the new worktree and sends this. Leave empty for a worktree only.';
+export const FIRST_MESSAGE_NOTE = 'Opens a chat in the new worktree and sends this. Leave empty for a worktree only. Command-Return creates it.';
 
 const MAX_SUGGESTED_WORDS = 6;
 const MAX_SUGGESTED_CHARS = 40;
@@ -16,6 +17,37 @@ export function taskBranchName(message: string): string {
     name = longer;
   }
   return name === '' ? (words[0] ?? '').slice(0, MAX_SUGGESTED_CHARS) : name;
+}
+
+export function newWorktreeBlocked(branchName: string, base: string, chatRefusal: string | null): boolean {
+  return !isBranchName(branchName) || base === '' || chatRefusal !== null;
+}
+
+export function newWorktreeBranchName(message: string, openedAt: Date, taken: ReadonlySet<string>): string {
+  const fromMessage = taskBranchName(message);
+  return freeBranchName(fromMessage === '' ? datedBranchName(openedAt) : fromMessage, taken);
+}
+
+export function datedBranchName(openedAt: Date): string {
+  const twoDigits = (value: number) => String(value).padStart(2, '0');
+  return `task-${twoDigits(openedAt.getMonth() + 1)}${twoDigits(openedAt.getDate())}-${twoDigits(openedAt.getHours())}${twoDigits(openedAt.getMinutes())}`;
+}
+
+export function freeBranchName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) return name;
+  let suffix = 2;
+  while (taken.has(`${name}-${suffix}`)) suffix += 1;
+  return `${name}-${suffix}`;
+}
+
+export function takenBranchNames(worktreeBranches: readonly (string | null)[], bases: readonly string[]): Set<string> {
+  const taken = new Set<string>();
+  for (const branch of worktreeBranches) if (branch !== null) taken.add(branch);
+  for (const base of bases) {
+    taken.add(base);
+    taken.add(base.slice(base.indexOf('/') + 1));
+  }
+  return taken;
 }
 
 export function firstMessageRefusal(message: string, runningSessions: number, sessionCap: number, pending: PendingConfirmations): string | null {
