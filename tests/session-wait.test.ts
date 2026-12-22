@@ -133,6 +133,17 @@ test('wait_for_session waits while the tab is working and returns its reply once
   await client.close();
 });
 
+test('a wait says how many older items its read leaves out', async () => {
+  const { world, caller, client } = await chatWithAnsweringCodex();
+  world.turns[0]!.handlers.line(CODEX_REPLY);
+  world.turns[0]!.handlers.done({ exitCode: 0, stderrTail: '' });
+  const waited = await caller.query.request.sessions!.wait('Codex 1', 1, 5);
+  assert.ok(waited.ok);
+  assert.equal(waited.olderCount, 1);
+  assert.equal(sessionWaitResult(waited, 5).text, `"Codex 1" was not answering.\n\n${HEADING}\n1 older item is not in this read; read_session takes up to 100 items.\n\nCodex: The tests pass.`);
+  await client.close();
+});
+
 test('wait_for_session ends after the given seconds on the injected clock and says the tab is still answering', async () => {
   const { world, wait, client } = await chatWithAnsweringCodex();
   const result = await wait({ tab: 'Codex 1', seconds: 2 });
@@ -164,6 +175,57 @@ test('a tab whose process ended while waiting counts as closed too', () => {
   let index = 0;
   const abort = new AbortController();
   return waitForTurnEnd({ phaseOf: () => phases[Math.min(index++, phases.length - 1)]!, seconds: 60, now: () => 0, sleep: async () => undefined, signal: abort.signal }).then((end) => assert.equal(end, 'closed'));
+});
+
+test('a chat that failed or was stopped, before or during the wait, is reported as no longer running, not as finished', async () => {
+  for (const phases of [['working', 'error'], ['working', 'stopped'], ['error'], ['stopped']] as const) {
+    let index = 0;
+    const end = await waitForTurnEnd({ phaseOf: () => phases[Math.min(index++, phases.length - 1)]!, seconds: 60, now: () => 0, sleep: async () => undefined, signal: new AbortController().signal });
+    assert.equal(end, 'failed', phases.join(' then '));
+  }
+  const result = sessionWaitResult({ ok: true, tab: 'Chat 2', end: 'failed', items: [] }, 120);
+  assert.equal(result.text.split('\n')[0], '"Chat 2" is no longer running, and its last turn may not have finished; the transcript shows how far it got.');
+  assert.equal(result.isError, true);
+});
+
+test('a claude chat whose process fails while another chat waits, or just before, is an error result with the transcript', async () => {
+  const world = waitingWorld();
+  world.open.chat('w1');
+  const targetId = world.open.chat('w1');
+  await flush();
+  const client = await connectedClient(world.chats.started[0]!.query.request);
+  assert.equal(world.manager.chat(targetId)!.send('go'), true);
+  world.clock.onSleep = async (count) => {
+    if (count !== 2) return;
+    world.chats.started[1]!.query.fail(new Error('Claude Code process exited with code 1'));
+    await flush();
+  };
+  const expected = [{ type: 'text', text: `"Chat 2" is no longer running, and its last turn may not have finished; the transcript shows how far it got.\n\n${transcriptHeading('Chat 2')}\n\nYou: go` }];
+  for (const sleeps of [2, 2]) {
+    const result = await client.callTool({ name: WAIT_FOR_SESSION_TOOL, arguments: { tab: 'Chat 2' } });
+    assert.equal(result.isError, true);
+    assert.deepEqual(result.content, expected);
+    assert.equal(world.clock.sleeps.length, sleeps);
+  }
+  await client.close();
+});
+
+test('a claude chat that answered and failed later is not said to have been cut off', async () => {
+  const world = waitingWorld();
+  world.open.chat('w1');
+  const targetId = world.open.chat('w1');
+  await flush();
+  const client = await connectedClient(world.chats.started[0]!.query.request);
+  assert.equal(world.manager.chat(targetId)!.send('go'), true);
+  const { query } = world.chats.started[1]!;
+  query.emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'All done.' }] } });
+  query.emit({ type: 'result', subtype: 'success', is_error: false });
+  await flush();
+  query.fail(new Error('Claude Code process exited with code 1'));
+  await flush();
+  const result = await client.callTool({ name: WAIT_FOR_SESSION_TOOL, arguments: { tab: 'Chat 2' } });
+  assert.deepEqual(result.content, [{ type: 'text', text: `"Chat 2" is no longer running, and its last turn may not have finished; the transcript shows how far it got.\n\n${transcriptHeading('Chat 2')}\n\nYou: go\n\nClaude: All done.` }]);
+  await client.close();
 });
 
 test('a tab that is already gone when the wait starts counts as closed without a poll', async () => {

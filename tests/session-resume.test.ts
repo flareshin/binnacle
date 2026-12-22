@@ -6,7 +6,7 @@ import test from 'node:test';
 import { AppStateStore, STATE_FILE, type OpenSessionRecord } from '../src/main/appStateStore.ts';
 import { historyItems, NO_SAVED_RESULT } from '../src/main/chat/chatHistory.ts';
 import { chatQueryOptions } from '../src/main/chat/chatQuery.ts';
-import { contextUseFrom, usageFrom } from '../src/main/chat/chatItems.ts';
+import { contextUseFrom, tokensByBillingClass, usageFrom } from '../src/main/chat/chatItems.ts';
 import { ChatSession } from '../src/main/chat/chatSession.ts';
 import { openWorktreeCommand } from '../src/main/openWorktree.ts';
 import { NOT_RESUMABLE_ERROR, SESSION_CAP, SessionManager, type OpenTab } from '../src/main/sessionManager.ts';
@@ -212,6 +212,7 @@ test('usage sums every model and counts cached input; a result without readable 
     'claude-b': { inputTokens: 1176, outputTokens: 12 },
   };
   assert.deepEqual(usageFrom(0.6989636, modelUsage), { costUsd: 0.6989636, inputTokens: 44592, outputTokens: 157 });
+  assert.deepEqual(tokensByBillingClass(modelUsage), { uncachedInputTokens: 1178, cacheReadTokens: 100, cacheWriteTokens: 43314, outputTokens: 157 });
   assert.equal(usageFrom(undefined, modelUsage), null);
   assert.equal(usageFrom(-1, modelUsage), null);
   assert.equal(usageFrom(0.1, null), null);
@@ -271,12 +272,16 @@ test('context use is read from the totals claude reports, and unreadable or impo
 test('after a turn the chat asks claude how full its context is and reports it with the usage; a failed read keeps the usage and is logged', async () => {
   const usages: ChatUsage[] = [];
   const logged: string[] = [];
+  const usageLogs: unknown[] = [];
   let query: FakeQuery | null = null;
   const session = new ChatSession(
     {
       startQuery: (prompt, request) => (query = new FakeQuery(prompt, request)),
       now: () => 0,
-      log: (event) => logged.push(event),
+      log: (event, fields) => {
+        logged.push(event);
+        if (event === 'chat.usage') usageLogs.push(fields);
+      },
       readDenies: () => Promise.resolve([]),
       permissionPromptsDeniedIn: () => null,
     },
@@ -298,6 +303,11 @@ test('after a turn the chat asks claude how full its context is and reports it w
   await flush();
   assert.deepEqual(usages.slice(2), [{ costUsd: 0.5, inputTokens: 10, outputTokens: 4, context: { usedTokens: 84_000, maxTokens: 200_000 } }]);
   assert.deepEqual(logged.filter((event) => event === 'chat.context_unread'), ['chat.context_unread']);
+  const tokensSoFar = { uncachedInputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 4 };
+  assert.deepEqual(usageLogs, [
+    { sessionId: RESTORED_ID, turn: 1, costUsdSoFar: 0.25, tokensSoFar },
+    { sessionId: RESTORED_ID, turn: 2, costUsdSoFar: 0.5, tokensSoFar },
+  ]);
 
   query!.emit({ type: 'result', subtype: 'success', is_error: false });
   await flush();

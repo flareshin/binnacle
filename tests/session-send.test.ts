@@ -8,7 +8,7 @@ import type { CreateSessionResult } from '../src/shared/ipc.ts';
 import { chatQueryOptions, type ChatQueryRequest } from '../src/main/chat/chatQuery.ts';
 import { sessionAllowKey } from '../src/main/chat/chatItems.ts';
 import { readTarget, sessionTranscriptReport, transcriptHeading, type ReadTarget } from '../src/main/chat/sessionReport.ts';
-import { startOutcome, unreachableTarget, type SendOutcome, type SendTarget, type SessionCoordination, type StartableKind, type StartOutcome } from '../src/main/chat/sessionSend.ts';
+import { sentResultText, startOutcome, unreachableTarget, type SendOutcome, type SendTarget, type SessionCoordination, type StartableKind, type StartOutcome } from '../src/main/chat/sessionSend.ts';
 import { OWNER_CONFIRMED_TOOLS, SEND_TO_SESSION_TOOL, SHELL_TOOL_SERVER, START_SESSION_TOOL } from '../src/main/chat/shellTool.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
 import type { CodexTurnEnd, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
@@ -25,7 +25,7 @@ const SEND_DETAIL = 'claude wants to send this message to Codex 1. binnacle puts
 const SEND_NOT_ALLOWED_TEXT = 'The owner did not allow this message in binnacle, so nothing was sent.';
 const START_NOT_ALLOWED_TEXT = 'The owner did not allow this in binnacle, so no tab was started.';
 const SENT_TEXT = 'Sent the message to "Codex 1".';
-const SLASH_TEXT = 'Not sent: a message whose first character is / is refused for every tab, because a claude chat would run it as a command. Start the message with something else.';
+const SLASH_TEXT = 'Not sent: a message that starts with /, also after spaces or line breaks, is refused for every tab, because a claude chat would run it as a command. Start the message with something else.';
 const RESULT_SUCCESS = { type: 'result', subtype: 'success' };
 
 function fakeSessions() {
@@ -121,7 +121,7 @@ test('a chat with coordination gets seven binnacle tools; start_session and send
   );
   assert.deepEqual(coordinationTools.map((listedTool) => listedTool.description), [
     'Start a new tab in this worktree: a claude chat (kind claude) or a read-only Codex chat (kind codex), and get its tab name. binnacle first shows the owner a card and starts the tab only if the owner allows it. A chat started this way cannot start tabs or send messages itself.',
-    "Send a message to another claude chat or Codex chat tab in this worktree, named exactly as list_sessions shows it. binnacle first shows the owner a card with the whole input and sends only if the owner allows it, so the input as JSON must fit in 2,000 characters. The tab gets the message after one line saying this chat sent it with the owner's approval. A message whose first character is / is refused, and so is a Codex chat that is still answering.",
+    "Send a message to another claude chat or Codex chat tab in this worktree, named exactly as list_sessions shows it. binnacle first shows the owner a card with the whole input and sends only if the owner allows it, so the input as JSON must fit in 2,000 characters. The tab gets the message after one line saying this chat sent it with the owner's approval; for a claude chat that is still answering it waits in that chat's queue. A message that starts with /, also after spaces or line breaks, is refused, and so is a Codex chat that is still answering. wait_for_session then gets the reply in one call.",
   ]);
   for (const outOfRange of [{ kind: 'shell' }, {}, { tab: 'Codex 1' }, { tab: '', message: 'hi' }, { tab: 'Codex 1', message: '' }, { tab: 'x'.repeat(81), message: 'hi' }, { tab: 'Codex 1', message: 'x'.repeat(4001) }]) {
     const name = 'kind' in outOfRange || Object.keys(outOfRange).length === 0 ? START_SESSION_TOOL : SEND_TO_SESSION_TOOL;
@@ -193,6 +193,18 @@ test('after the owner allows the canUseTool card, the handler sends without a se
   assert.equal(textOf(result), SENT_TEXT);
   assert.equal(chat.cards().length, 1);
   assert.deepEqual(chat.calls.sent, [[CODEX_TARGET, 'Run the tests.']]);
+  await chat.client.close();
+});
+
+test('a send to a claude chat answers with the text that says the message may still wait', async () => {
+  const chat = await coordinatingChat();
+  chat.answers.target = { ok: true, target: { id: 'c2', label: 'Chat 2', kind: 'chat' } };
+  const sending = chat.call(SEND_TO_SESSION_TOOL, { tab: 'Chat 2', message: 'status?' });
+  await flush();
+  assert.equal(chat.session.answerPermission(chat.openCards()[0]!.id, 'allow_once'), true);
+  const result = await sending;
+  assert.equal(result.isError, undefined);
+  assert.match(textOf(result), /^Handed the message to "Chat 2"\. If that chat is still answering, the message waits/);
   await chat.client.close();
 });
 
@@ -835,4 +847,12 @@ test('depth 1: only a chat the owner started fresh can start or message tabs; a 
   const noStarter = coordinatingManager({ tabStarter: false });
   noStarter.open.chat('w1');
   assert.equal(noStarter.chats.started[0]!.request.coordination, undefined);
+});
+
+test('the result of a send to a claude chat says the message may still wait, and a Codex chat gets it at once', () => {
+  assert.equal(sentResultText({ id: 'c1', label: 'Codex 1', kind: 'codex' }), SENT_TEXT);
+  assert.equal(
+    sentResultText({ id: 'c2', label: 'Chat 2', kind: 'chat' }),
+    'Handed the message to "Chat 2". If that chat is still answering, the message waits in its queue, and it may never be sent if the owner withdraws it, that turn is stopped or that chat ends.',
+  );
 });

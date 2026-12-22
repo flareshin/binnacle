@@ -269,7 +269,7 @@ Nothing in the window opens a link: a URL in a chat or in the Gate tab is text y
 - `~/Library/Application Support/binnacle`: the project list, preferences, pane widths, window place, the data-directory values you confirmed, spawn records, and the open tabs (session id, worktree path, kind and label). A confirmed credential helper is kept only as its SHA-256, never its value. No conversation text, token or environment is stored.
 - `~/Library/Application Support/binnacle/progress`: the progress notes, one text file per worktree (at most 500 one-line notes each), readable only by your user.
 - `~/Library/Application Support/binnacle/updates`: the last update zip that passed its checks (at most 400 MB) and a small record of its version and hash, removed once that version is installed; and `update-install-failed.txt`, one word saying why the last install did not finish, removed when you dismiss it.
-- `~/Library/Logs/binnacle/main.log`: app events. It keeps no tool target and no raw stderr: a tool is logged by name with the kind and length of its target, and claude's stderr by its length and a first line with credential shapes hidden. Your account e-mail is never logged.
+- `~/Library/Logs/binnacle/main.log`: app events. It keeps no tool target and no raw stderr: a tool is logged by name with the kind and length of its target, and claude's stderr by its length and a first line with credential shapes hidden. After each claude chat turn it notes claude's cost estimate and token counts for that conversation. Your account e-mail is never logged.
 
 ### Trust model
 

@@ -1,6 +1,7 @@
 export const SHELL_OUTPUT_MAX_CHARS = 200_000;
 export const DEFAULT_SHELL_LINES = 200;
 export const MAX_SHELL_LINES = 2000;
+export const SHELL_CUT_MARK = '[older output was left out]';
 
 export interface ShellTabReading {
   label: string;
@@ -40,14 +41,23 @@ function withoutTypedOver(line: string): string {
 
 export class ShellOutput {
   #raw = '';
+  #startDropped = false;
 
   append(data: string): void {
     const all = this.#raw + data;
-    this.#raw = all.length <= SHELL_OUTPUT_MAX_CHARS ? all : fromFirstWholeLine(all.slice(-SHELL_OUTPUT_MAX_CHARS));
+    if (all.length <= SHELL_OUTPUT_MAX_CHARS) {
+      this.#raw = all;
+      return;
+    }
+    this.#raw = fromFirstWholeLine(all.slice(-SHELL_OUTPUT_MAX_CHARS));
+    this.#startDropped = true;
   }
 
   lastLines(count: number): string {
-    return plainTerminalText(this.#raw).trimEnd().split('\n').slice(-count).join('\n');
+    const lines = plainTerminalText(this.#raw).trimEnd().split('\n');
+    const newest = lines.slice(-count);
+    const cut = this.#startDropped || newest.length < lines.length;
+    return (cut ? [SHELL_CUT_MARK, ...newest] : newest).join('\n');
   }
 }
 

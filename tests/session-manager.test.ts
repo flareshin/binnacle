@@ -432,7 +432,7 @@ test('the shell tabs of one worktree are read with their output and exit code; a
   ptys[0]!.emit('$ echo hi\r\nhi\r\n');
   ptys[1]!.emit('other worktree\r\n');
   assert.deepEqual(manager.shellTabs('w1', 10), [{ label: 'Shell 1', exitCode: null, text: '$ echo hi\nhi' }]);
-  assert.deepEqual(manager.shellTabs('w1', 1), [{ label: 'Shell 1', exitCode: null, text: 'hi' }]);
+  assert.deepEqual(manager.shellTabs('w1', 1), [{ label: 'Shell 1', exitCode: null, text: '[older output was left out]\nhi' }]);
   ptys[0]!.exit(3);
   assert.deepEqual(manager.shellTabs('w1', 10), [{ label: 'Shell 1', exitCode: 3, text: '$ echo hi\nhi' }]);
   assert.deepEqual(manager.shellTabs('w3', 10), []);

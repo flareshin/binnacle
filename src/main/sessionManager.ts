@@ -388,7 +388,7 @@ export class SessionManager {
   #readSession(worktreeId: string, callerId: string, tab: string, items: number): SessionRead {
     const chosen = this.#readTargetIn(worktreeId, callerId, tab);
     if (!chosen.ok) return chosen;
-    return { ok: true, tab, items: readableItems(this.chatItems(chosen.target.id), items) };
+    return { ok: true, tab, ...readableItems(this.chatItems(chosen.target.id), items) };
   }
 
   #readTargetIn(worktreeId: string, callerId: string, tab: string) {
@@ -407,7 +407,7 @@ export class SessionManager {
       sleep: this.#deps.sleep ?? ((ms) => sleepFor(ms)),
       signal,
     });
-    return { ok: true, tab, end, items: readableItems(this.chatItems(targetId), items) };
+    return { ok: true, tab, end, ...readableItems(this.chatItems(targetId), items) };
   }
 
   #coordinationOf(caller: Session, ownerStartedFresh: boolean): { coordination?: SessionCoordination } {
