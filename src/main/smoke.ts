@@ -413,7 +413,7 @@ async function questionCardScenario(repo: string, context: SmokeContext): Promis
   await cancelledQuestion(first, context);
   const second = await openChat(context);
   await oneCardForTwoAsks(second, worktree.path, context);
-  await planModeRoundTrip(second, context);
+  await planModeRefused(second, context);
   log(`smoke.${QUESTIONS_STEP}_done`, { usage: sessionView(sessions, second)?.usage ?? null });
 }
 
@@ -546,14 +546,13 @@ async function permissionRound(sessionId: string, prompt: string, choice: string
   };
 }
 
-async function planModeRoundTrip(sessionId: string, context: SmokeContext): Promise<void> {
+async function planModeRefused(sessionId: string, context: SmokeContext): Promise<void> {
   const { log } = context;
   try {
-    const entered = await planTurn(sessionId, 'If you have a tool named EnterPlanMode, call it now and do nothing else. If you do not have it, reply with the single word NOPLAN.', 'EnterPlanMode', context);
-    log(`smoke.${QUESTIONS_STEP}_plan_enter`, entered);
-    if (!entered.called) return;
-    const exited = await planTurn(sessionId, 'Call the ExitPlanMode tool now with the plan: make no changes. Use no other tool.', 'ExitPlanMode', context);
-    log(`smoke.${QUESTIONS_STEP}_plan_exit`, exited);
+    const asked = await planTurn(sessionId, 'If you have a tool named EnterPlanMode, call it now and do nothing else. If you do not have it, reply with the single word NOPLAN.', 'EnterPlanMode', context);
+    log(`smoke.${QUESTIONS_STEP}_plan_enter`, asked);
+    const after = await planTurn(sessionId, 'Reply with the single word OPEN and use no tool.', 'EnterPlanMode', context);
+    log(`smoke.${QUESTIONS_STEP}_plan_after`, after);
   } catch (error) {
     log(`smoke.${QUESTIONS_STEP}_plan_unfinished`, { message: error instanceof Error ? error.message : String(error) });
   }
@@ -574,8 +573,8 @@ async function planTurn(sessionId: string, prompt: string, tool: string, context
   await waitFor(notWorking, CHAT_TURN_TIMEOUT_MS);
   await sleep(1000);
   const added = sessions.chatItems(sessionId).slice(itemsBefore);
-  const called = added.some((item) => (item.kind === 'permission' || item.kind === 'tool_call') && item.tool === tool);
-  return { tool, called, permission, question, phase: sessionView(sessions, sessionId)?.state ?? null, notices: noticeTexts(added), tail: await chatTail(window) };
+  const ran = added.some((item) => item.kind === 'tool_call' && item.tool === tool && item.status === 'ok');
+  return { tool, ran, permission, question, phase: sessionView(sessions, sessionId)?.state ?? null, notices: noticeTexts(added), tail: await chatTail(window) };
 }
 
 function logAndRequire(log: Logger, name: string, facts: Record<string, unknown>, required: Record<string, boolean>): void {

@@ -239,7 +239,7 @@ test('the budget is checked before every step of the lexer, in blocks and inside
   assert.notEqual(markdownTree(source, () => (atTheDeadline++ === 0 ? 0 : MARKDOWN_BUDGET_MS)), null);
 });
 
-test('every tokenizer step refuses to start once the budget is spent, except the three marked compares with its own, which it must find untouched', async () => {
+test('every tokenizer step refuses to start once the budget is spent, except the five marked compares with its own, which it must find untouched', async () => {
   const names = Object.getOwnPropertyNames(Tokenizer.prototype).filter((name) => name !== 'constructor');
   assert.ok(names.length >= 23, `${names.length} steps`);
   let now = 0;
@@ -262,11 +262,11 @@ test('a paragraph followed by a line marked takes for a table and then rejects s
   }
 });
 
-test('the measurements behind the guard were taken on marked 18.4.0; a different version has to be measured again before this number changes', async () => {
+test('the measurements behind the guard were taken on marked 18.4.2; a different version has to be measured again before this number changes', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as Record<'dependencies' | 'devDependencies', Record<string, string> | undefined>;
-  assert.equal(manifest.dependencies?.marked ?? manifest.devDependencies?.marked, '18.4.0');
+  assert.equal(manifest.dependencies?.marked ?? manifest.devDependencies?.marked, '18.4.2');
   const installed = JSON.parse(await readFile(new URL('../node_modules/marked/package.json', import.meta.url), 'utf8')) as { version: string };
-  assert.equal(installed.version, '18.4.0');
+  assert.equal(installed.version, '18.4.2');
 });
 
 test('a chat message the guard refuses is shown as plain text, not drawn', () => {

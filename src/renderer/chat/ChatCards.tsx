@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { BLOCKED_HEADER, QUESTION_HEADER, awaitsOwnerChoice, DELIVERY_TEXTS, QUEUED_CHOICE_LABELS, QUEUED_CHOICES, type ChatItem, type PermissionChoice, type QueuedChoice } from '../../shared/chat.ts';
 import { isOnlyInFullOutput } from './chatSearch.ts';
-import { imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, messageAuthorText, questionLine, outputPreview, permissionLine, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type ToolCallItem } from './chatView.ts';
+import { answerLengthProblem, answerText, imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, messageAuthorText, questionLine, outputPreview, permissionLine, PICK_SEVERAL_TEXT, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type AnswerPicks, type ToolCallItem } from './chatView.ts';
 import type { FileEdit } from '../../shared/fileEdit.ts';
 import { plainShownText, type ShownText } from '../../shared/shownText.ts';
 import { editHoldsUnseen, fileEditPreview, fileEditText, hiddenRowsText, SHOW_RAW_INPUT_TEXT, UNSEEN_CHARS_NOTE, type FileEditRowKind } from './fileEditView.ts';
@@ -30,6 +30,8 @@ export interface ChatCardView {
   findHit: FindHit | null;
   answerDrafts: AnswerDrafts;
   setAnswerDraft(itemId: string, index: number, value: string): void;
+  answerPicks: AnswerPicks;
+  toggleAnswerPick(itemId: string, index: number, label: string): void;
 }
 
 export function ChatCard({ item, actions, view, readOnly }: { item: ChatItem; actions: ChatCardActions; view: ChatCardView; readOnly: boolean }) {
@@ -254,39 +256,77 @@ function RawInput({ input, preClassName, open }: { input: string; preClassName: 
 }
 
 function QuestionCard({ item, actions, view, readOnly }: { item: Item<'question'>; actions: ChatCardActions; view: ChatCardView; readOnly: boolean }) {
+  const cardId = useId();
   if (item.resolution !== null) return <p className="card-resolved">{questionLine(item.resolution)}</p>;
-  const saved = view.answerDrafts.get(item.id);
-  const drafts = item.questions.map((_, index) => saved?.[index] ?? '');
-  const single = item.questions.length === 1;
-  const ready = drafts.every((draft) => draft.trim() !== '');
+  const drafts = view.answerDrafts.get(item.id) ?? [];
+  const picks = view.answerPicks.get(item.id) ?? [];
+  const answers = item.questions.map((question, index) => answerText(question, picks[index] ?? [], drafts[index] ?? ''));
+  const ready = answers.every((answer) => answer !== '' && answerLengthProblem(answer) === null);
   const setDraft = (index: number, value: string) => view.setAnswerDraft(item.id, index, value);
-  const choose = (index: number, label: string) => (single ? actions.answer(item.id, [label]) : setDraft(index, label));
+  const choose = (index: number, label: string) => {
+    if (item.questions[index]?.multiSelect) view.toggleAnswerPick(item.id, index, label);
+    else if (item.questions.length === 1) actions.answer(item.id, [label]);
+    else setDraft(index, label);
+  };
 
   return (
     <section className="question-card" aria-label={QUESTION_HEADER}>
       <header className="question-header">{QUESTION_HEADER}</header>
-      {item.questions.map((question, index) => (
-        <div key={index} className="question-block">
-          {question.header && <div className="question-topic">{question.header}</div>}
-          <p className="question-text">{question.question}</p>
-          <div className="answer-chips">
-            {question.options.map((label) => (
-              <button key={label} type="button" className="answer-chip" disabled={readOnly || view.answersHeld} onClick={() => choose(index, label)}>
-                Answer: &quot;{label}&quot;
-              </button>
-            ))}
+      {item.questions.map((question, index) => {
+        const lengthProblem = answerLengthProblem(answers[index] ?? '');
+        const problemId = `${cardId}-problem-${index}`;
+        return (
+          <div key={index} className="question-block">
+            {question.header && <div className="question-topic">{question.header}</div>}
+            <p className="question-text">{question.question}</p>
+            {question.multiSelect && <p className="question-note">{PICK_SEVERAL_TEXT}</p>}
+            <div className="answer-chips">
+              {question.options.map((label, position) => {
+                const description = question.descriptions?.[position] ?? '';
+                const descriptionId = `${cardId}-option-${index}-${position}`;
+                const chip = (
+                  <button
+                    key={label}
+                    type="button"
+                    className="answer-chip"
+                    aria-pressed={question.multiSelect && (picks[index] ?? []).includes(label)}
+                    aria-describedby={description === '' ? undefined : descriptionId}
+                    disabled={readOnly || view.answersHeld}
+                    onClick={() => choose(index, label)}
+                  >
+                    Answer: &quot;{label}&quot;
+                  </button>
+                );
+                if (description === '') return chip;
+                return (
+                  <div key={label} className="answer-option">
+                    {chip}
+                    <span className="answer-description" id={descriptionId}>
+                      {description}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <input
+              className="answer-input"
+              aria-label={`Your answer to: ${question.question}`}
+              aria-invalid={lengthProblem === null ? undefined : true}
+              aria-describedby={lengthProblem === null ? undefined : problemId}
+              placeholder={question.multiSelect ? 'Or add an answer of your own' : 'Or type an answer'}
+              value={drafts[index] ?? ''}
+              disabled={readOnly}
+              onChange={(event) => setDraft(index, event.target.value)}
+            />
+            {lengthProblem !== null && (
+              <p className="inline-error" id={problemId}>
+                {lengthProblem}
+              </p>
+            )}
           </div>
-          <input
-            className="answer-input"
-            aria-label={`Your answer to: ${question.question}`}
-            placeholder="Or type an answer"
-            value={drafts[index] ?? ''}
-            disabled={readOnly}
-            onChange={(event) => setDraft(index, event.target.value)}
-          />
-        </div>
-      ))}
-      <button type="button" className="btn-ui equal" disabled={readOnly || view.answersHeld || !ready} onClick={() => actions.answer(item.id, drafts.map((draft) => draft.trim()))}>
+        );
+      })}
+      <button type="button" className="btn-ui equal" disabled={readOnly || view.answersHeld || !ready} onClick={() => actions.answer(item.id, answers)}>
         Send answer
       </button>
     </section>

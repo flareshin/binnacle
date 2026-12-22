@@ -280,6 +280,69 @@ test('a round already running skips the next tick instead of overlapping', async
   assert.deepEqual(logged.filter((line) => line.event === 'gate.round_skipped').map((line) => line.fields), [{ reason: 'second' }]);
 });
 
+function heldKeel() {
+  const checked: string[] = [];
+  const answers = new Map<string, string>();
+  const held = new Map<string, () => void>();
+  const runKeel: KeelRunner = async (_keelPath, args) => {
+    const worktreePath = args.at(-1)!;
+    checked.push(worktreePath);
+    const text = answers.get(worktreePath) ?? 'before';
+    if (checked.length === 1) await new Promise<void>((resolve) => held.set(worktreePath, resolve));
+    return { exitCode: 1, stdout: checkJson({ gated: false, ok: false, reasons: [{ rule_id: 'K3', text }] }), stderr: '' };
+  };
+  return { runKeel, checked, answers, release: (worktreePath: string) => held.get(worktreePath)!() };
+}
+
+function reasonIn(provider: GateProvider, worktreeId: string): string | undefined {
+  const check = provider.snapshot().gates.find((gate) => gate.worktreeId === worktreeId)?.check;
+  return check?.kind === 'read' ? check.reasons[0]?.text : undefined;
+}
+
+async function until(holds: () => boolean, what: string): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (holds()) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail(`never: ${what}`);
+}
+
+test('a refresh that meets a check of its own worktree still running is followed by one more read', async (t) => {
+  const keel = heldKeel();
+  const { provider, logged } = harness(t, { runKeel: keel.runKeel });
+  const round = provider.refreshAll('poll');
+  await until(() => keel.checked.length === 1, 'the check of w1 started');
+  keel.answers.set(WORKTREE.path, 'after');
+  await provider.refresh('w1', 'turn_end');
+  await provider.refresh('w1', 'focus');
+  keel.release(WORKTREE.path);
+  await round;
+  await until(() => reasonIn(provider, 'w1') === 'after', 'w1 shows the answer given after the turn ended');
+  assert.deepEqual(keel.checked, [WORKTREE.path, WORKTREE.path]);
+  assert.equal(provider.snapshot().gates[0]!.checking, false);
+  assert.deepEqual(logged.filter((line) => line.event === 'gate.read').map((line) => line.fields.reason), ['poll', 'focus']);
+});
+
+test('a refresh of a worktree the round has not reached reads it at once, and the round does not put older log lines back', async (t) => {
+  const other = { id: 'w2', path: '/repos/web-app-fix', projectRoot: '/repos/web-app' };
+  const keel = heldKeel();
+  let fires: string[] = [];
+  const { provider } = harness(t, { runKeel: keel.runKeel, worktrees: () => [WORKTREE, other], readLogTail: async () => ({ kind: 'read', lines: fires }) });
+  const round = provider.refreshAll('poll');
+  await until(() => keel.checked.length === 1, 'the check of w1 started');
+  fires = [JSON.stringify({ ts: '2026-12-07T10:42:00Z', rule_id: 'F-force-push', hook: 'git-guard', outcome: 'deny', session: SESSION_MINE })];
+  keel.answers.set(other.path, 'after');
+  await Promise.race([provider.refresh('w2', 'focus'), new Promise((resolve) => setTimeout(resolve, 500))]);
+  assert.equal(reasonIn(provider, 'w2'), 'after');
+  assert.equal(reasonIn(provider, 'w1'), undefined);
+  keel.release(WORKTREE.path);
+  await round;
+  assert.equal(reasonIn(provider, 'w1'), 'before');
+  const denies = provider.snapshot().gates[1]!.denies;
+  assert.equal(denies.kind === 'read' ? denies.rows.length : null, 1);
+  assert.deepEqual(provider.snapshot().gates.map((gate) => gate.checking), [false, false]);
+});
+
 test('stop aborts a keel call that is still running and the reading names the abort', async (t) => {
   const { keel, provider, view } = harness(t);
   keel.replyToCheck({ exit: 0, stdout: checkJson({ gated: false }) }).holdCheckOpen(30);

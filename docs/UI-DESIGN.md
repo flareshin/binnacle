@@ -69,7 +69,7 @@ None of the three tiers may look like proof, since the renderer is untrusted. No
 
 ## 3. Two-Mark Worktree System (Sidebar)
 
-Branch names wrap to at most two lines in the expanded sidebar. The tooltip retains the full name and folder. Each worktree row keeps **session activity** (right of the name) separate from **gate state** (badge under the name). "Waiting for input" and "needs approval" never share a word, color or shape.
+Branch names wrap to at most two lines in the expanded sidebar and have the whole row width while no row is marked and the row's buttons are hidden; hover or focus draws the buttons over the row without moving it. The tooltip retains the full name and folder. Each worktree row keeps **session activity** (right of the name) separate from **gate state** (badge under the name). "Waiting for input" and "needs approval" never share a word, color or shape.
 
 Between the name and the badge, a row shows the **title of the latest Claude Code session** run in that worktree folder: its custom title, else its generated summary, else its first prompt. The title is read from Claude's own session files, which an agent can write, so it is untrusted text and gets the unverified look (`12px`, `text-muted` italic, one line, ellipsis; the tooltip repeats the shown text). binnacle strips control, invisible and direction-override characters, removes the five state marks (signed, waiting, failed, working, unseen), and cuts the title at 80 characters. A worktree with no session shows no title line. Counted are the sessions Claude Code's `/resume` list shows, plus the Chat tabs binnacle itself opened in that worktree since it started, once a prompt was sent in them; the newer one gives the title. Other sessions started through the SDK or by a script are not counted, so a reviewer agent's prompt never becomes the title. No title is read when binnacle and its sessions use different Claude config dirs.
 
@@ -154,7 +154,7 @@ When the `ungated` rows of a project share one `ungated` badge (plain, keel not 
   It must stay distinct from a permission card in grayscale: heavy versus light border, shield versus lock-open, a striped versus a plain header, and no buttons versus three.
 - **Question card:**
   - indigo `1px` border and the header `Question from Claude`;
-  - options are answer chips (`Answer: "<text>"`), not primary buttons, plus a free-text reply;
+  - options are answer chips (`Answer: "<text>"`), not primary buttons, plus a free-text reply; claude's explanation of an option is muted plain text beside its chip, and where several may be picked a picked chip has a solid border instead of a dashed one;
   - a half-typed reply is kept while the card scrolls out of the list and back, for as long as the chat is open, in renderer memory only; it is dropped once the question is answered or cancelled;
   - after a choice it becomes a read-only line, `Answered: <text>`.
   - when the turn is stopped before a choice it becomes the read-only line `Cancelled: the turn stopped`, offers no answers, and no longer counts as waiting on the owner (Dock badge, Close Tab).
@@ -227,7 +227,7 @@ The panel has four tabs, `Gate`, `Delivery`, `Artifacts` and `Progress`, in one 
 
 - **Title** `PROGRESS · <worktree>` with `Close`, like the other tabs. No menu command or palette entry opens it; it is reached from the tab list.
 - **Notes**, oldest first: `09:05 · Chat 1` in muted 11px (the time today, the date before today), then the text in 12px. Text is drawn as plain text and can be selected; markup and markdown stay characters. With none: `No progress notes yet. A note you add here, or one a claude chat in this worktree adds, shows here for every session to see.`
-- **Add.** A one-line field `Add a note for the other sessions` and an `Add` button, off while the field is empty or a note is being saved; Enter adds. A refused note (over 500 characters) shows the reason under the field.
+- **Add.** A one-line field `Add a note for the other sessions` and an `Add` button, off while the field is empty or a note is being saved; Enter adds. A refused note (over 500 characters) shows the reason under the field. A half-typed note is kept for its worktree while another tab or worktree is shown, until it is added or binnacle quits.
 - **File.** Under a rule: `A Codex chat can read these notes at $BINNACLE_PROGRESS_FILE, which is this file:` and the path in mono, selectable.
 - **Refresh.** When the tab is shown, when the selected worktree changes, and after any note is saved in that worktree.
 

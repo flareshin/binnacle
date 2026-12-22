@@ -1,4 +1,7 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 import type { BaseBranches, RemoveWorktreeResult } from '../shared/ipc.ts';
+import { withUnseenEscaped } from '../shared/shownText.ts';
 import { changedFilesMessage, worktreeFolder } from '../shared/worktreeFolder.ts';
 import { BASE_SOURCE_PREFIXES, isBaseRefName, isBranchName, type BaseSource } from '../shared/refName.ts';
 import { isFolderGone, isWorktreeFolder, type FolderPresence, type GitResult, type GitRunner } from './git.ts';
@@ -155,6 +158,47 @@ export async function lockRefusal(git: GitRunner, root: string, worktreePath: st
   return locked ? { ok: false, error: LOCKED_WORKTREE_ERROR } : null;
 }
 
+const GITLINK_ENTRY = '160000 ';
+
+export async function submoduleRefusal(git: GitRunner, root: string, worktreePath: string): Promise<Extract<RemoveWorktreeResult, { ok: false }> | null> {
+  const checkedOut = hasModulesFolder(worktreePath) || (await hasNestedRepository(git, worktreePath));
+  return checkedOut ? { ok: false, error: checkedOutSubmoduleError(root, worktreePath) } : null;
+}
+
+function hasModulesFolder(worktreePath: string): boolean {
+  const gitDir = linkedGitDir(worktreePath);
+  return gitDir !== null && existsSync(path.join(gitDir, 'modules'));
+}
+
+function linkedGitDir(worktreePath: string): string | null {
+  const file = path.join(worktreePath, '.git');
+  let gitFile: string;
+  try {
+    if (!statSync(file).isFile()) return null;
+    gitFile = readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+  const named = /^gitdir: (.+)$/m.exec(gitFile)?.[1];
+  return named === undefined ? null : path.resolve(worktreePath, named);
+}
+
+async function hasNestedRepository(git: GitRunner, worktreePath: string): Promise<boolean> {
+  const tracked = await git('trackedModes', worktreePath);
+  if (!tracked.ok) return false;
+  const gitlinks = tracked.stdout.split('\0').filter((entry) => entry.startsWith(GITLINK_ENTRY));
+  return gitlinks.some((entry) => existsSync(path.join(worktreePath, entry.slice(GITLINK_ENTRY.length), '.git')));
+}
+
+function checkedOutSubmoduleError(root: string, worktreePath: string): string {
+  const command = `git -C ${shellQuoted(root)} worktree remove --force ${shellQuoted(worktreePath)}`;
+  return `A submodule or nested repository is checked out in this worktree, and git removes such a worktree only by force, which binnacle never uses. Removing it also deletes uncommitted files and submodule commits you have not pushed. To do that anyway, run this in a terminal: ${withUnseenEscaped(command)}`;
+}
+
+function shellQuoted(text: string): string {
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
 export function removalRefusal(folder: WorktreeFolderReading): Extract<RemoveWorktreeResult, { ok: false }> | null {
   if (folder.kind === 'unreadable') return { ok: false, error: UNREADABLE_STATUS_ERROR };
   if (folder.kind === 'read' && folder.changed.length > 0) return { ok: false, error: changedFilesMessage(folder.changed.length), changedFiles: folder.changed.length };
@@ -186,6 +230,7 @@ export function gitFailureText(prefix: string, result: Extract<GitResult, { ok: 
 }
 
 export function gitFailureLine(result: Extract<GitResult, { ok: false }>): string {
+  if (result.stoppedAfterMs !== undefined) return `git was stopped after ${result.stoppedAfterMs / 1000} s`;
   const lines = result.stderr.split('\n').map((candidate) => candidate.trim()).filter((candidate) => candidate.length > 0);
   const line = lines.find((candidate) => candidate.startsWith('fatal:')) ?? lines[0];
   return line ?? `exit ${String(result.code)}`;

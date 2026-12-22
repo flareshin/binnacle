@@ -13,7 +13,7 @@ const { GatePanel } = await importTsx<{ GatePanel: FunctionComponent<Record<stri
 const { DeliveryPanel } = await importTsx<{ DeliveryPanel: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/DeliveryPanel.tsx');
 const { ArtifactsView } = await importTsx<{ ArtifactsView: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/ArtifactsPanel.tsx');
 const { ProgressNotesView } = await importTsx<{ ProgressNotesView: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/ProgressPanel.tsx');
-const { capReachedText, capRefusal: refusalAtCap, failedStart, goneFolderOf, newSessionRefusal, shortcutRefusalNote, shownStartError, withoutStaleCapRefusal } = await import('../src/renderer/state/viewModel.ts');
+const { capReachedText, capRefusal: refusalAtCap, failedStart, goneFolderOf, newSessionRefusal, shortcutRefusalNote, shownStartError, withoutStaleCapRefusal, withoutStaleCapRefusals, withStartError } = await import('../src/renderer/state/viewModel.ts');
 const { focusAfterTabsChanged } = await import('../src/renderer/state/tabFocus.ts');
 
 const ignore = () => {};
@@ -83,7 +83,7 @@ test('a start command at the session cap says why through the session error line
   assert.match(html, /<span class="cap-tag">8\/8 running<\/span>/);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /sessionCap=\{snapshot\?\.sessionCap \?\? 0\}/);
-  assert.match(app, /onStartRefused=\{\(note\) => setStartError\(\{ kind: 'cap', text: note \}\)\}/);
+  assert.match(app, /onStartRefused=\{\(note\) => setStartError\(selectedWorktreeId, \{ kind: 'cap', text: note \}\)\}/);
 });
 
 test('the cap refusal line goes once a tab closes and a start is possible again, while any other start error stays', () => {
@@ -99,20 +99,31 @@ test('the cap refusal line goes once a tab closes and a start is possible again,
   const failed = failedStart('Worktree folder is gone');
   assert.equal(withoutStaleCapRefusal(failed, 7, 8), failed);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /createError=\{shownStartError\(startError, runningSessions, sessionCap\)\}/);
-  assert.match(app, /const sessionCap = snapshot\?\.sessionCap \?\? 0;\n  useEffect\(\(\) => setStartError\(\(current\) => withoutStaleCapRefusal\(current, runningSessions, sessionCap\)\), \[runningSessions, sessionCap\]\);/);
+  assert.match(app, /createError=\{shownStartError\(startErrors\.get\(selectedWorktreeId\) \?\? null, runningSessions, sessionCap\)\}/);
+  assert.match(app, /const sessionCap = snapshot\?\.sessionCap \?\? 0;\n  useEffect\(\(\) => setStartErrors\(\(current\) => withoutStaleCapRefusals\(current, runningSessions, sessionCap\)\), \[runningSessions, sessionCap\]\);/);
   assert.match(app, /const runningSessions = sessions\.filter\(\(session\) => isLiveSession\(session\.state\)\)\.length;/);
-  assert.match(app, /if \(!result\.ok\) \{\n      setStartError\(failedStart\(result\.error\)\);\n      return result\.error;\n    \}\n    setStartError\(null\);/);
-  assert.match(app, /const first = await startFirstChat\(api, created\.id, firstMessage\);\n      setStartError\(failedStart\(first\.error\)\);/);
-  assert.match(app, /const result = await api\.resumeSession\(sessionId, size\.cols, size\.rows\);\n      setStartError\(failedStart\(result\.ok \? null : result\.error\)\);/);
-  assert.match(app, /async \(sessionId: string, size: TerminalSize\) => \{\n      const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n      if \(refusedAtCap !== null\) \{\n        setStartError\(refusedAtCap\);\n        return;\n      \}\n      const result = await api\.resumeSession/);
-  assert.match(app, /\[api, readPendingConfirmations, runningSessions, sessionCap\],/);
-  assert.match(app, /const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n    if \(refusedAtCap !== null\) \{\n      setStartError\(refusedAtCap\);\n      return refusedAtCap\.text;\n    \}\n    const result = await startSessionOfKind\(api, selectedWorktreeId, kind, size\);/);
-  assert.match(app, /setSessionToFocus\(result\.session\.id\);\n    return isLiveSession\(result\.session\.state\) \? null : [^\n]*\n  \}, \[api, selectedWorktreeId, readPendingConfirmations, runningSessions, sessionCap\]\);/);
+  assert.match(app, /if \(!result\.ok\) \{\n      setStartError\(selectedWorktreeId, failedStart\(result\.error\)\);\n      return result\.error;\n    \}\n    setStartError\(selectedWorktreeId, null\);/);
+  assert.match(app, /const first = await startFirstChat\(api, created\.id, firstMessage\);\n      setStartError\(created\.id, failedStart\(first\.error\)\);/);
+  assert.match(app, /const result = await api\.resumeSession\(sessionId, size\.cols, size\.rows\);\n      setStartError\(selectedWorktreeId, failedStart\(result\.ok \? null : result\.error\)\);/);
+  assert.match(app, /async \(sessionId: string, size: TerminalSize\) => \{\n      const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n      if \(refusedAtCap !== null\) \{\n        setStartError\(selectedWorktreeId, refusedAtCap\);\n        return;\n      \}\n      const result = await api\.resumeSession/);
+  assert.match(app, /\[api, selectedWorktreeId, showStartedTab, setStartError, readPendingConfirmations, runningSessions, sessionCap\],/);
+  assert.match(app, /const refusedAtCap = capRefusal\(runningSessions, sessionCap\);\n    if \(refusedAtCap !== null\) \{\n      setStartError\(selectedWorktreeId, refusedAtCap\);\n      return refusedAtCap\.text;\n    \}\n    const result = await startSessionOfKind\(api, selectedWorktreeId, kind, size\);/);
+  assert.match(app, /showStartedTab\(selectedWorktreeId, result\.session\.id, true\);\n    return isLiveSession\(result\.session\.state\) \? null : [^\n]*\n  \}, \[api, selectedWorktreeId, showStartedTab, setStartError, readPendingConfirmations, runningSessions, sessionCap\]\);/);
   assert.deepEqual(refusalAtCap(8, 8), { kind: 'cap', text: '8 sessions are running, the most binnacle starts. Close a tab to start another.' });
   assert.equal(refusalAtCap(7, 8), null);
   assert.equal(shownStartError(refusalAtCap(8, 8), 7, 8), null);
-  assert.match(app, /const result = await api\.openWorktree\(selectedWorktreeId, opener\);\n      setStartError\(failedStart\(result\.ok \? null : result\.error\)\);/);
+  assert.match(app, /const result = await api\.openWorktree\(selectedWorktreeId, opener\);\n      setStartError\(selectedWorktreeId, failedStart\(result\.ok \? null : result\.error\)\);/);
+});
+
+test('each worktree keeps its own start error, and a stale cap refusal leaves the others alone', () => {
+  const capRefusal = { kind: 'cap', text: capReachedText(8) } as const;
+  const failed = failedStart('claude not found');
+  const both = withStartError(withStartError(new Map(), 'w1', failed), 'w2', capRefusal);
+  assert.deepEqual([...both.keys()], ['w1', 'w2']);
+  assert.equal(withoutStaleCapRefusals(both, 8, 8), both);
+  assert.deepEqual([...withoutStaleCapRefusals(both, 7, 8)], [['w1', failed]]);
+  assert.deepEqual([...withStartError(both, 'w1', null).keys()], ['w2']);
+  assert.equal(withStartError(both, 'w3', null), both);
 });
 
 test('when the last tab closes, focus goes to the empty state\'s opening line, which starts nothing on Enter, and not to a button that starts a session', () => {
@@ -185,7 +196,7 @@ test('an ended Shell offers Start shell again, an agent terminal with a saved co
   assert.match(view, /\{state\.phase === 'ended' && \(\n\s+<div className="terminal-footer">\n\s+<span>Session ended \(exit \{state\.exitCode\}\)<\/span>\n\s+\{resumeLabel !== null && \(/, 'the button is drawn only in an ended session’s footer');
   assert.match(view, /\{resumeLabel !== null && \(\n\s+<button type="button" className="btn-ui" onClick=\{onResume\}>\n\s+\{resumeLabel\}/);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /await api\.resumeSession\(sessionId, size\.cols, size\.rows\);[\s\S]{0,700}setActiveSessionId\(result\.session\.id\);\n      setSessionToFocus\(result\.session\.id\);/, 'the button leaves the page when the session starts, so focus goes into the session');
+  assert.match(app, /await api\.resumeSession\(sessionId, size\.cols, size\.rows\);[\s\S]{0,700}showStartedTab\(result\.session\.worktreeId, result\.session\.id, true\);/, 'the button leaves the page when the session starts, so focus goes into the session');
   const area = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
   assert.match(area, /const resume = \(session: SessionView\) => \{\n    const measured = !isTranscriptKind\(session\.kind\) && measureRef\.current/);
 });

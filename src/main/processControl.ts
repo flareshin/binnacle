@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parsePsMemoryRows, type PsMemoryRow } from './memory.ts';
-import { isNoSuchProcess, parsePsRows, sessionTree, type ProcessControl, type ProcessRow } from './processTree.ts';
+import { isNoSuchProcess, isNotPermitted, parsePsRows, sessionTree, type ProcessControl, type ProcessRow } from './processTree.ts';
 
 const PS_BINARY = '/bin/ps';
 const PS_FOREGROUND_TIMEOUT_MS = 1000;
@@ -128,6 +128,7 @@ export const osProcessControl: ProcessControl = {
       return true;
     } catch (error) {
       if (isNoSuchProcess(error)) return false;
+      if (isNotPermitted(error)) return true;
       throw error;
     }
   },

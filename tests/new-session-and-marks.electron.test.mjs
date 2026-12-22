@@ -23,9 +23,13 @@ const fixture = `
   api.snapshot = async () => current();
   api.onAppChanged = listener => { changed = listener; return () => {}; };
   api.onNoticeFocus = () => () => {};
+  const listBases = api.listBases;
+  window.listing = null;
+  api.listBases = async projectId => { await window.listing?.promise; return window.listed ?? listBases(projectId); };
   api.createWorktree = async (projectId, base, branch) => {
     window.calls.push(['createWorktree', base, branch]);
-    await window.creating.promise;
+    const refused = await window.creating.promise;
+    if (refused) return { ok: false, error: refused };
     project.worktrees.push({ id: 'w-new', path: project.root + '.worktrees/' + branch, branch, head: '0000000' });
     return { ok: true, path: project.root + '.worktrees/' + branch };
   };
@@ -69,6 +73,36 @@ async function check({ window, evaluate, waitFor }) {
   await waitFor("!document.querySelector('.sheet-form')");
   await evaluate('window.capped = false; window.reread()');
   console.log('Command-Return makes nothing while the message is refused');
+  await evaluate("window.listing = Promise.withResolvers(); document.querySelector('[aria-label=\"New worktree in web-app\"]').click()");
+  await waitFor("document.querySelector('.sheet')?.textContent.includes('Fetching branches…')");
+  await waitFor("document.activeElement?.matches('.sheet-form textarea')");
+  await window.webContents.insertText('slow remote');
+  await waitFor("document.querySelector('.sheet-form input:not([type])').value === 'slow-remote'");
+  assert.equal(await evaluate(`${button('.sheet-form', 'Create')}.disabled`), true);
+  await shot('new-worktree-fetching');
+  await evaluate('window.listing.resolve(); true');
+  await waitFor("!!document.querySelector('.sheet-form select')");
+  assert.equal(await evaluate("document.activeElement.matches('.sheet-form textarea') && document.activeElement.value"), 'slow remote');
+  console.log('The message can be typed while the branches are fetched');
+  await evaluate('window.creating = Promise.withResolvers(); setTimeout(() => window.creating.resolve("Branch exists"), 150); true');
+  window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return', modifiers: ['meta'] });
+  await waitFor("document.querySelector('.sheet-form [role=alert]')?.textContent === 'Branch exists'");
+  await waitFor("document.activeElement.matches('.sheet-form textarea')");
+  console.log('A refused branch gives focus back to the message');
+  await evaluate(`${button('.sheet-form', 'Cancel')}.click()`);
+  await waitFor("!document.querySelector('.sheet-form')");
+  await evaluate('window.listing = Promise.withResolvers(); window.calls = []; true');
+  await evaluate("document.querySelector('[aria-label=\"New worktree in web-app\"]').click()");
+  await waitFor("document.activeElement?.matches('.sheet-form textarea')");
+  await window.webContents.insertText('keep this');
+  await evaluate('window.listed = { ok: false, error: "The folder is not there" }; window.listing.resolve(); true');
+  await waitFor("document.querySelector('.sheet [role=alert]')?.textContent.trim() === 'The folder is not there'");
+  assert.equal(await evaluate("document.activeElement.matches('.sheet-form textarea') && document.activeElement.value"), 'keep this');
+  assert.equal(await evaluate(`${button('.sheet-form', 'Create')}.disabled`), true);
+  await evaluate('window.listed = window.listing = null; true');
+  await evaluate(`${button('.sheet-form', 'Cancel')}.click()`);
+  await waitFor("!document.querySelector('.sheet-form')");
+  console.log('A failed branch list keeps the typed message');
   await evaluate("document.querySelector('[aria-label=\"New worktree in web-app\"]').click()");
   await waitFor("document.activeElement?.matches('.sheet-form textarea')");
   await waitFor("/^task-\\d{4}-\\d{4}$/.test(document.querySelector('.sheet-form input:not([type])')?.value ?? '')");
@@ -156,4 +190,4 @@ async function check({ window, evaluate, waitFor }) {
   console.log('A row picked while the archive runs stays selected');
 }
 
-showcaseTest('a new worktree gets a branch name without typing and sends its first message; marked rows archive together', import.meta.filename, fixture, check, /makes nothing while the message is refused[\s\S]*dated branch name[\s\S]*sent the message[\s\S]*Escape clears the marks[\s\S]*selection moved to the project folder[\s\S]*archived together[\s\S]*left and named[\s\S]*picked while the archive runs stays selected/);
+showcaseTest('a new worktree gets a branch name without typing and sends its first message; marked rows archive together', import.meta.filename, fixture, check, /makes nothing while the message is refused[\s\S]*while the branches are fetched[\s\S]*focus back to the message[\s\S]*keeps the typed message[\s\S]*dated branch name[\s\S]*sent the message[\s\S]*Escape clears the marks[\s\S]*selection moved to the project folder[\s\S]*archived together[\s\S]*left and named[\s\S]*picked while the archive runs stays selected/);

@@ -98,8 +98,10 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 ### Changed
 
 - While keel is missing, the keel sheet starts on `Continue without keel` and highlights only that button. Before, the packaged app started on `Install keel`, so pressing Return as the app opened ran the install, which adds a plugin and hooks to every Claude Code session on the Mac.
-- binnacle runs on Electron 45.7.0 instead of 45.6.1. The rendered view of HTML and SVG was measured again on it with the same hostile pages: no request left the app.
-- The Claude Agent SDK that chat runs on moves from 0.3.337 to 0.3.346, the release paired with Claude Code 2.1.346. The SDK's release notes name four changes chat can show, none of them seen in binnacle yet: the slash command menu lists the most used commands such as `/compact` first; a reply cut off by a lost connection keeps the text that had arrived; tool calls written after a question in the same reply wait for the answer; and a model change made as a turn starts now takes effect in that turn. No binnacle code changed.
+- binnacle runs on Electron 45.8.2 instead of 45.6.1. The rendered view of HTML and SVG was measured again on it with the same hostile pages: no request left the app.
+- The Claude Agent SDK that chat runs on moves from 0.3.337 to 0.3.354, the release paired with Claude Code 2.1.354. The SDK's release notes name five changes chat can show, none of them seen in binnacle yet: the slash command menu lists the most used commands such as `/compact` first; a reply cut off by a lost connection keeps the text that had arrived; tool calls written after a question in the same reply wait for the answer; a model change made as a turn starts now takes effect in that turn; and a saved chat read back no longer leaves out the turns after a question or permission prompt that was never answered. No binnacle code changed.
+- Markdown in chat and Artifacts is parsed by `marked` 18.4.2 instead of 18.4.0. The slow and oversized inputs behind the drawing limits were measured again on both, and the limits stay as they are. Lines inside a paragraph no longer keep their leading spaces.
+- The chat list runs on `@tanstack/react-virtual` 3.15.4 instead of 3.14.32. In a test page built like the chat list, a message that changed height while out of view no longer moves the text by that change when you scroll back up to it.
 
 - A command palette entry that names a tab (`Go to tab: …`, and a session that needs you) puts keyboard focus inside that tab, its terminal or its message box, so the next key goes to the session. This holds for a tab in another worktree and for the tab already shown. Before, focus went to the tab's button, or to the worktree's row when the tab was in another worktree.
 - The Artifacts tab of the right panel reads as one piece with the Gate and Delivery tabs: its filter row sits under a rule, `Refresh` and `Back` are buttons of the filter box's height instead of underlined links, the empty list says `No result files yet` on its own line over the muted explanation, rows show the folders of a path muted so the file name stands out, and the standing explanation moved under the list so the first file sits right below the filter.
@@ -188,9 +190,39 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ### Fixed
 
+- Closing a Shell tab, or quitting, keeps the shell's command history and no longer takes a second and a half. Before, everything typed in the tab was missing from later shells.
+- Closing a Shell tab ends the shell and its other commands also when one of them runs as root, such as `sudo`. The root process itself may stay, because binnacle may not end it.
+- binnacle can be quit, and sessions start, when its log folder was removed or the log cannot be written.
+- The Gate panel reads a worktree again right after a turn or a push that lands during a check, instead of up to 30 seconds later, and no longer waits for every other worktree.
+- When the window's page process dies, binnacle loads the window again and the sessions keep running. Before, the window stayed blank until you quit. Text you had not sent is lost.
+- A chat opened in a new worktree no longer loses its tab. In a project with about ten or more worktrees it could keep running with no tab to see, answer or close it.
+- Remove worktree refuses a worktree with a checked-out submodule or a committed nested repository before it stops any session, and gives the terminal command that removes it. Before, the sessions were stopped and git then refused.
+- The diff of a worktree can be read after the branch it was started from is deleted: it is then read against the default branch.
+- A failed push says why: origin has commits this worktree does not have, the last lines the pre-push hook printed, or the 60 s limit. Before, it said only `failed to push some refs`.
+- Open pull request… works right after Push… in a clone made with `--single-branch` or `--depth 1`. Before, it kept asking for the push.
+- Push… and Open pull request… take branch names in any script and names with `#`, `@` or `+`; any other name is refused in plain words before you are asked to confirm.
+- A new worktree gets ten minutes for its checkout instead of one, and a stopped checkout, fetch, diff or push says that it hit its time limit.
+- A turn claude starts by itself, for example when a background command ends, shows as working: it can be stopped, queues what you type and gives the usual notice when it ends.
+- A chat no longer closes on your next message after claude tried to enter plan mode. claude is not offered plan mode in a chat.
+- A question from claude shows what claude wrote about each option, and lets you pick several when claude allows it.
+- A chat opened again from history no longer shows claude's own task notifications as messages from You.
+- A tool call that was running when a Codex turn is stopped or a chat ends no longer says `running…` for good. It reads as failed.
+- A Codex reply that holds a U+2028 or U+2029 line separator is no longer lost.
+- A message over 65,536 characters or an answer over 4,096 says its length and the limit instead of being refused without a reason.
+- Find in chat finds Korean file names that macOS stores in decomposed form.
+- Withdraw on a queued message puts its text back in the message box.
 - A chat no longer moves a waiting card away from the pointer. With the list at its end, a second permission card used to scroll in with its `Allow once` on the spot where the first card's was, so a press meant for one command could allow another. While a permission card or a question waits on screen, new items below it now leave the list where it is and the pill above the message box points at them; once no card waits, the list follows its end again.
 - A double click on a card's button no longer answers the next card. An answered card folds to one line and the next one takes its place, so the second click of a double click could press `Allow once` for a command not read yet. For half a second after a card is answered or withdrawn, the answer buttons of every other card in that chat are disabled.
 - The chat list keeps its end in view when its height changes: with the list following its end, reopening or growing the diff drawer left it short of the end with no `Jump to latest`, because only a scroll event updated where the list thought it was. The list now goes back to its end when its height changes, and it stops following only when a scroll moves it up and away from the end, so a scroll event that arrives while a new row is still being measured no longer stops it.
+- Shift-click in the sidebar marks every worktree between the two rows, and no longer marks rows inside a collapsed project that you cannot see.
+- After Archive, Unarchive or Clear in the bar for marked worktrees, keyboard focus stays in the sidebar, and the result line goes when you select another worktree.
+- A session that finishes starting after you moved to another worktree no longer changes the tab you are using there, and its error shows only in its own worktree.
+- Text added below a captured patch no longer makes the diff drawer warn that the patch is different.
+- A changed file named in a reply gets its link also when its path has spaces, brackets or parentheses, or is written in bold.
+- A half-typed progress note is kept when you look at another tab or worktree.
+- New worktree takes the first message and the branch name while the base branches are still being fetched, and a refused create puts the cursor back in the field you were in.
+- Branch names in the sidebar use the whole row while no row is marked. Before, hidden buttons took up to a third of it and branches with the same beginning looked alike.
+- `Quit binnacle` on the setup screen is a normal button and no longer fills the window's width.
 - The Gate panel's git rows are read at once when the window gains focus. While the window is not focused the 30-second poll reads no git, so on the way back from an editor the changes line could be up to one poll old.
 - A `send_to_session` message that starts with `/` is refused with a sentence that is true for a Codex tab too; it used to say the message would run as a command in a claude chat whatever the target was.
 - A permission card or a question that waits for you outside the part of a chat on screen is pointed at: the pill above the message box reads `Show the request waiting for your answer` and a press brings the card into view. Before, with the chat scrolled away from its end, a new card further down was not drawn and the pill said only `Jump to latest`, while the tab said the chat waited for input; seen once in a live chat, where a card stayed out of sight for over two minutes.

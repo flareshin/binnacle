@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -22,6 +22,8 @@ const FAKE_CLAUDE = [
 function realManager() {
   const output: string[] = [];
   const rootPids: number[] = [];
+  const hangUps: boolean[] = [];
+  const logged: Array<{ event: string; fields: Record<string, unknown> }> = [];
   const manager = new SessionManager(
     {
       spawnPty: (file, args, options) => {
@@ -29,14 +31,17 @@ function realManager() {
         rootPids.push(pty.pid);
         return pty;
       },
-      killTree: (pid) => killSessionTree(pid, osProcessControl),
+      killTree: (pid, options) => {
+        hangUps.push(options.hangUpFirst);
+        return killSessionTree(pid, osProcessControl, options);
+      },
       now: () => performance.now(),
       newSessionId: randomUUID,
-      log: () => {},
+      log: (event, fields) => logged.push({ event, fields }),
     },
     { data: (_id, data) => output.push(data), state: () => {} },
   );
-  return { manager, output, rootPids };
+  return { manager, output, rootPids, hangUps, logged };
 }
 
 async function liveTree(rootPid: number, count: number): Promise<number[]> {
@@ -59,7 +64,7 @@ test('closing a real PTY session and quitting leave no child of the fake claude 
   writeFileSync(claude, FAKE_CLAUDE);
   chmodSync(claude, 0o755);
   const env = buildSpawnEnv({ home: os.homedir(), user: os.userInfo().username, shell: '/bin/zsh', tmpdir: os.tmpdir() }, {}, []);
-  const { manager, output, rootPids } = realManager();
+  const { manager, output, rootPids, hangUps } = realManager();
   t.after(() => manager.closeAll());
   const request = { worktreeId: 'w1', cwd: dir, claudePath: claude, env, cols: 80, rows: 24 };
 
@@ -80,6 +85,7 @@ test('closing a real PTY session and quitting leave no child of the fake claude 
   await manager.closeAll();
   assert.deepEqual(await survivors(everyPid), []);
   assert.match(output.join(''), /fake claude --session-id [0-9a-f-]{36}/);
+  assert.deepEqual(hangUps, [false, false, false], 'only a Shell tab is hung up first');
 });
 
 test('a fake claude that exits on its own leaves no HUP-ignoring child alive', async (t) => {
@@ -111,3 +117,41 @@ test('a fake claude that exits on its own leaves no HUP-ignoring child alive', a
   for (let attempt = 0; attempt < 150 && (await survivors([child])).length > 0; attempt++) await sleep(20);
   assert.deepEqual(await survivors([child]), []);
 });
+
+for (const ending of ['closing its tab', 'quitting'] as const) {
+  test(`a real zsh keeps its history and a nohup child is gone after ${ending}`, async (t) => {
+    const home = mkdtempSync(path.join(os.tmpdir(), 'binnacle-shell-history-'));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    const historyFile = path.join(home, 'history');
+    writeFileSync(path.join(home, '.zshrc'), `HISTFILE=${historyFile}\nHISTSIZE=100\nSAVEHIST=100\nunsetopt share_history inc_append_history\nPROMPT="at-prompt "\n`);
+    const env = buildSpawnEnv({ home, user: os.userInfo().username, shell: '/bin/zsh', tmpdir: os.tmpdir() }, {}, []);
+    const { manager, output, rootPids, logged } = realManager();
+    t.after(() => manager.closeAll());
+    const created = manager.createShell({ worktreeId: 'w1', cwd: home, shellPath: '/bin/zsh', env, cols: 80, rows: 24 });
+    assert.ok(created.ok);
+    await printed(output, /at-prompt/);
+    manager.write(created.session.id, 'nohup sleep 300 >/dev/null 2>&1 & echo child=$!\r');
+    const child = Number((await printed(output, /child=(\d+)/))[1]);
+    t.after(() => {
+      try {
+        process.kill(child, 'SIGKILL');
+      } catch {}
+    });
+
+    if (ending === 'quitting') await manager.closeAll();
+    else await manager.close(created.session.id);
+
+    assert.match(readFileSync(historyFile, 'utf8'), /nohup sleep 300/);
+    assert.deepEqual(await survivors([rootPids[0]!, child]), []);
+    assert.equal(logged.find(({ event }) => event === 'session.killed')?.fields.escalated, false);
+  });
+}
+
+async function printed(output: readonly string[], pattern: RegExp): Promise<RegExpExecArray> {
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const match = pattern.exec(output.join(''));
+    if (match) return match;
+    await sleep(20);
+  }
+  throw new Error(`${pattern} never appeared in the session output`);
+}

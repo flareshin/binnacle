@@ -8,7 +8,7 @@ import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { hideSecrets } from '../ownerConfirm.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
-import { chatCommands, shownParts, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolResults, toolTarget, contextUseFrom, usageFrom } from './chatItems.ts';
+import { chatCommands, shownParts, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolCallsCutOff, toolResults, toolTarget, contextUseFrom, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuery.ts';
 import { DeliveryTracker } from './deliveryTracker.ts';
@@ -427,6 +427,8 @@ export class ChatSession {
       this.close();
       return;
     }
+    this.#turnRunning = true;
+    this.#refreshState();
     if (typeof model === 'string' && model !== '') {
       this.#setControls({ ...this.#controls, runningModel: model });
       void this.#afterPendingControlChange(() => this.#dropUnlistedEffort());
@@ -755,6 +757,7 @@ export class ChatSession {
     this.#markQueuedUnsent();
     this.#ownerApprovals.clear();
     this.#cancelPending();
+    for (const call of toolCallsCutOff(this.items())) this.#upsert(call);
     if (this.#delivery.stopLiveAgents()) this.#events.delivery(this.#delivery.view());
     if (error !== null && !this.#closed) {
       this.#deps.log('chat.failed', { sessionId: this.#request.sessionId, message: loggedErrorText(error), ...this.#stderrLogFields() });

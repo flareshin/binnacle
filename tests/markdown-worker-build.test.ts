@@ -7,7 +7,7 @@ import test from 'node:test';
 import { appAssetHeaders, resolveAppAsset, WORKER_SCRIPT_CSP, WORKER_SCRIPT_DIRECTORY } from '../src/main/appProtocol.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..');
-const MARKED_MARKERS = ['emStrongLDelim', 'inlineQueue', 'marked v18.4.0'];
+const MARKED_MARKERS = ['emStrongLDelim', 'inlineQueue', 'marked v18.4.2'];
 const ROOT = '/app/dist/renderer';
 
 test('the production build puts the markdown worker in its own file under the worker directory, and the window entry carries no marked code', (t) => {

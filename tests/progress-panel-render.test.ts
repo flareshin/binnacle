@@ -3,14 +3,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ProgressAddResult, ProgressList } from '../src/shared/progress.ts';
+import type { ProgressList } from '../src/shared/progress.ts';
 import { importTsx } from './helpers/renderTsx.ts';
 
 type Component = FunctionComponent<Record<string, unknown>>;
-const { ProgressNotesView, noteAddable, draftAfterAdd } = await importTsx<{
+const { ProgressNotesView, noteAddable } = await importTsx<{
   ProgressNotesView: Component;
   noteAddable: (worktreeId: string | null, text: string, adding: boolean) => boolean;
-  draftAfterAdd: (text: string, added: ProgressAddResult) => { text: string; refusal: string | null };
 }>('src/renderer/components/ProgressPanel.tsx');
 
 const NOW = new Date(2026, 11, 13, 15, 30);
@@ -111,7 +110,7 @@ test('the panel reads the notes of the shown worktree on mount and on a change t
   assert.match(panel, /const added = await api\.progressAdd\(worktreeId, text\);/);
   assert.doesNotMatch(panel, /dangerouslySetInnerHTML|MarkdownTree|marked/);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes("      ) : (\n        <ProgressPanel api={api} worktreeId={selectedWorktreeId} worktreeName={selectedWorktree ? shownWorktreeName(selectedWorktree) : null} folderGone={goneFolder !== null} onClose={closePanel} />\n      )}\n    </SidePanel>"));
+  assert.ok(app.includes("      ) : (\n        <ProgressPanel\n          api={api}\n          worktreeId={selectedWorktreeId}\n          worktreeName={selectedWorktree ? shownWorktreeName(selectedWorktree) : null}\n          folderGone={goneFolder !== null}\n          text={worktreeText(progressDrafts, selectedWorktreeId)}\n          onText={(text) => setProgressDrafts((drafts) => withWorktreeText(drafts, selectedWorktreeId, text))}\n          onClose={closePanel}\n        />\n      )}\n    </SidePanel>"));
 });
 
 test('main wires one progress service: notes under the data folder, worktrees by id, a change event for the window, and the same service for chats and Codex', () => {
@@ -132,22 +131,17 @@ test('pressing Add puts focus in the note field before the button turns off, so 
   assert.match(panel, /<input\n\s+ref=\{noteField\}\n\s+type="text"/);
 });
 
-test('a saved note empties the field and clears the refusal; a refused one keeps the text and shows the reason', () => {
-  assert.deepEqual(draftAfterAdd('pushed nothing', { ok: true }), { text: '', refusal: null });
-  assert.deepEqual(draftAfterAdd('x', { ok: false, error: 'A progress note needs some text.' }), { text: 'x', refusal: 'A progress note needs some text.' });
-});
-
 test('the panel reads the notes of the shown worktree only, starts clean on another worktree, and one add runs at a time', () => {
   const panel = readFileSync(new URL('../src/renderer/components/ProgressPanel.tsx', import.meta.url), 'utf8');
   assert.match(panel, /useLayoutEffect\(\(\) => \{\n\s+shownWorktree\.current = worktreeId;\n\s+\}, \[worktreeId\]\);/);
   assert.match(panel, /if \(worktreeId === null\) return;\n\s+const read = await api\.progressList\(worktreeId\);\n\s+if \(shownWorktree\.current === worktreeId\) setList\(read\);/);
-  assert.match(panel, /useEffect\(\(\) => \{\n\s+setList\(null\);\n\s+setText\(''\);\n\s+setRefusal\(null\);\n\s+void load\(\);\n\s+\}, \[load\]\);/);
+  assert.match(panel, /useEffect\(\(\) => \{\n\s+setList\(null\);\n\s+setRefusal\(null\);\n\s+void load\(\);\n\s+\}, \[load\]\);/);
   assert.match(
     panel,
-    /if \(worktreeId === null \|\| !noteAddable\(worktreeId, text, adding\)\) return;\n\s+setAdding\(true\);\n\s+const added = await api\.progressAdd\(worktreeId, text\);\n\s+setAdding\(false\);\n\s+if \(shownWorktree\.current !== worktreeId\) return;\n\s+const draft = draftAfterAdd\(text, added\);\n\s+setText\(draft\.text\);\n\s+setRefusal\(draft\.refusal\);/,
+    /if \(worktreeId === null \|\| !noteAddable\(worktreeId, text, adding\)\) return;\n\s+setAdding\(true\);\n\s+const added = await api\.progressAdd\(worktreeId, text\);\n\s+setAdding\(false\);\n\s+if \(added\.ok\) onText\(''\);\n\s+if \(shownWorktree\.current === worktreeId\) setRefusal\(added\.ok \? null : added\.error\);/,
   );
   assert.match(panel, /return \(\n\s+<ProgressNotesView\n\s+worktreeId=\{worktreeId\}/);
   assert.match(panel, /addable=\{noteAddable\(worktreeId, text, adding\)\}/);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /\) : panelTab === 'artifacts' \? \(\n\s+<ArtifactsPanel\n[\s\S]*?\n\s+\) : \(\n\s+<ProgressPanel api=\{api\} /);
+  assert.match(app, /\) : panelTab === 'artifacts' \? \(\n\s+<ArtifactsPanel\n[\s\S]*?\n\s+\) : \(\n\s+<ProgressPanel\n\s+api=\{api\}/);
 });

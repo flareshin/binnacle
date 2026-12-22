@@ -146,7 +146,7 @@ test('a session made from the empty state gets focus once it is the selected, re
   assert.equal(area.split('onCreate={create}').length - 1, 2, 'the tab bar menu and the empty session area both start a session that takes focus');
   assert.ok(area.includes('    props.onCreateSession(kind, spawnSize(measured));\n'));
   assert.ok(area.includes('        {(!worktreeSelected || tabs.length === 0) && (\n          <SessionEmptyState '), 'the empty session area is drawn only with no worktree or no tab');
-  assert.ok(app.includes('    setActiveSessionId(result.session.id);\n    setSessionToFocus(result.session.id);\n'));
+  assert.ok(app.includes('    showStartedTab(selectedWorktreeId, result.session.id, true);\n'));
 });
 
 test('the working clock ticks on an interval and its stop clears exactly that interval', () => {

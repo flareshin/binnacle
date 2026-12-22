@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -8,6 +9,18 @@ import { longestBaseName, notListedBasesText } from '../src/shared/refName.ts';
 import { worktreeFolder } from '../src/shared/worktreeFolder.ts';
 import { readOriginKey } from '../src/main/gatedRegistry.ts';
 import { gitSandbox } from './helpers/gitFixture.ts';
+
+test('a .git that is a named pipe does not hold up the submodule check', (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  execFileSync('/usr/bin/mkfifo', [path.join(box.dir, '.git')]);
+  const worktreeOps = path.join(import.meta.dirname, '../src/main/worktreeOps.ts');
+  const script = `import { submoduleRefusal } from ${JSON.stringify(worktreeOps)};
+const git = async () => ({ ok: false, code: 128, stderr: '' });
+console.log(JSON.stringify(await submoduleRefusal(git, '/repo', ${JSON.stringify(box.dir)})));`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { timeout: 10_000, encoding: 'utf8' });
+  assert.deepEqual([run.signal, run.stdout], [null, 'null\n'], run.stderr);
+});
 
 test('a repo without a remote offers its local branches as bases', async (t) => {
   const box = gitSandbox();

@@ -71,3 +71,15 @@ test('the count reads as a position, or says there is nothing', () => {
   assert.equal(hitCountText(0, 3), '1 of 3');
   assert.equal(hitCountText(2, 3), '3 of 3');
 });
+
+test('a Korean file name stored decomposed is found by the same name typed composed, and the other way round', () => {
+  const name = '보고서.md';
+  const rowsOf = (output: string) => chatRows([call('t1', 'Bash', 'ls', output)]);
+  assert.deepEqual(matchingRowIndexes(rowsOf(name.normalize('NFD')), '보고서'), [0]);
+  assert.deepEqual(matchingRowIndexes(rowsOf(name), '보고서'.normalize('NFD')), [0]);
+});
+
+test('find reads what a question says about its options', () => {
+  const rows = chatRows([{ kind: 'question', id: 'q1', questions: [{ header: '', question: 'How?', options: ['Sweep'], descriptions: ['A job deletes old rows.'] }], resolution: null }]);
+  assert.deepEqual(matchingRowIndexes(rows, 'deletes old'), [0]);
+});

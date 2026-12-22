@@ -80,6 +80,16 @@ export function toolCallItem(part: Extract<AssistantPart, { kind: 'tool_use' }>)
   };
 }
 
+export const TURN_ENDED_FIRST = 'No result: the turn ended first.';
+
+export function toolCallsCutOff(items: readonly ChatItem[]): ChatItem[] {
+  return items.filter((item) => item.kind === 'tool_call' && item.status === 'running').map((item) => withoutResult(item, TURN_ENDED_FIRST));
+}
+
+export function withoutResult(item: ChatItem, reason: string): ChatItem {
+  return item.kind === 'tool_call' && item.status === 'running' ? { ...item, status: 'error', output: item.output ?? reason } : item;
+}
+
 const WRITE_WHOLE_FILE_NOTE = 'Writes the whole file: every line below is new content, and the current file, if any, is not in the input.';
 const OLD_CELL_SOURCE_NOTE = 'The old source of the cell is not in the input.';
 
@@ -195,9 +205,23 @@ export function questionsFrom(input: Record<string, unknown>): ChatQuestion[] {
   const questions = Array.isArray(input.questions) ? input.questions : [];
   return questions.flatMap((entry): ChatQuestion[] => {
     if (!isRecord(entry) || typeof entry.question !== 'string') return [];
-    const options = Array.isArray(entry.options) ? entry.options.flatMap((option) => (isRecord(option) && typeof option.label === 'string' ? [option.label] : [])) : [];
-    return [{ header: typeof entry.header === 'string' ? entry.header : '', question: entry.question, options }];
+    const options = Array.isArray(entry.options) ? entry.options.flatMap(questionOption) : [];
+    const descriptions = options.map((option) => option.description);
+    return [
+      {
+        header: typeof entry.header === 'string' ? entry.header : '',
+        question: entry.question,
+        options: options.map((option) => option.label),
+        ...(descriptions.some((description) => description !== '') && { descriptions }),
+        ...(entry.multiSelect === true && { multiSelect: true }),
+      },
+    ];
   });
+}
+
+function questionOption(option: unknown): { label: string; description: string }[] {
+  if (!isRecord(option) || typeof option.label !== 'string') return [];
+  return [{ label: option.label, description: typeof option.description === 'string' ? option.description.trim() : '' }];
 }
 
 const INPUT_TOKEN_FIELDS = ['inputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens'] as const;

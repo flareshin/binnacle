@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileException } from 'node:child_process';
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { isBaseRefName, isBranchName } from '../shared/refName.ts';
+import { isBaseRefName, isBranchName, isPublishableBranchName } from '../shared/refName.ts';
 import { FOLDER_GONE_TEXT } from '../shared/worktreeFolder.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 
@@ -39,6 +39,7 @@ export const GIT_COMMAND_TABLE = {
   remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
   localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
   branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
+  baseExists: ['rev-parse', '--verify', '--quiet', '<base>^{commit}'],
   changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
   worktreeAdd: ['worktree', 'add', '--no-track', '-b', '<branch>', '--', '<path>', '<base>'],
   worktreeRemove: ['worktree', 'remove', '--', '<path>'],
@@ -56,12 +57,13 @@ export const GIT_COMMAND_TABLE = {
   branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
   recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
   trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
+  trackedModes: ['ls-files', '-z', '--format=%(objectmode) %(path)'],
   untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
   ignoredFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
   includedFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-from=.worktreeinclude'],
   originPushUrl: ['remote', 'get-url', '--push', '--all', 'origin'],
-  pushCommit: ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<branch>'],
-  originBranchTip: ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/<branch>^{commit}'],
+  pushCommit: ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<publishedBranch>'],
+  originBranchTip: ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/<publishedBranch>^{commit}'],
   branchCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '200', '-z', '--format=%s', '--end-of-options', '<base>..<commit>'],
   pushConfigKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', PUSH_CONFIG_KEYS],
   repoCommandKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', REPO_COMMAND_KEYS],
@@ -80,6 +82,7 @@ export const GIT_COMMAND_CONFIG = {
   changedFiles: ['--no-optional-locks'],
   branchStatus: ['--no-optional-locks'],
   trackedFiles: ['--no-optional-locks'],
+  trackedModes: ['--no-optional-locks'],
   untrackedFiles: ['--no-optional-locks'],
   ignoredFiles: ['--no-optional-locks'],
   includedFiles: ['--no-optional-locks'],
@@ -101,6 +104,7 @@ export function missingRequiredFlags(argv: readonly string[]): string[] {
 
 export interface GitParams {
   branch?: string;
+  publishedBranch?: string;
   path?: string;
   base?: string;
   file?: string;
@@ -109,7 +113,7 @@ export interface GitParams {
 
 type ParamName = keyof GitParams;
 
-const PLACEHOLDER = /<(branch|path|base|file|commit)>/g;
+const PLACEHOLDER = /<(branch|publishedBranch|path|base|file|commit)>/g;
 const MAX_FILE_PATH_LENGTH = 4096;
 
 export function gitArgv(name: GitCommandName, params: GitParams = {}): string[] {
@@ -131,6 +135,7 @@ function checkedParam(name: ParamName, value: string | undefined): string {
 
 const PARAM_CHECKS: Record<ParamName, (value: string) => boolean> = {
   branch: (value) => isBranchName(value),
+  publishedBranch: (value) => isPublishableBranchName(value),
   path: (value) => isWorktreeFolder(value),
   base: (value) => isBaseRefName(value),
   file: (value) => isRepoFilePath(value),
@@ -153,7 +158,7 @@ export function isWorktreeFolder(value: string): boolean {
 
 export const GIT_OUTPUT_LIMIT_CODE = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
 
-export type GitResult = { ok: true; stdout: string } | { ok: false; code: number | string | null; stderr: string; stdoutSoFar?: string };
+export type GitResult = { ok: true; stdout: string } | { ok: false; code: number | string | null; stderr: string; stdoutSoFar?: string; stoppedAfterMs?: number };
 
 export type GitRunner = (name: GitCommandName, cwd: string, params?: GitParams) => Promise<GitResult>;
 
@@ -167,6 +172,7 @@ const FILTER_COMMAND_KEY = /^filter\.(.*)\.(?:clean|smudge|process)$/s;
 const UPLOAD_PACK_KEY = /^remote\..*\.uploadpack$/s;
 const FILTER_DRIVER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const CONFIG_NO_MATCH_EXIT = 1;
+export const NO_SUCH_REF_EXIT = 1;
 const ODD_FILTER_NAME = 'git refused: the repo config names a filter driver whose name binnacle cannot override safely';
 const UPLOAD_PACK_SET = 'git refused: the repo config sets remote.<name>.uploadpack, a command git would run to fetch';
 
@@ -267,13 +273,25 @@ async function runInFolder(name: GitCommandName, cwd: string, env: SpawnEnv, par
   const overrides: RepoOverrides = listsRepoConfig ? await readRepoOverrides(name, configListingFolder(name, cwd, params), env) : { ok: true, args: [] };
   if (!overrides.ok) return overrides.failure;
   if (name === 'pushCommit') return execGit([...PUSH_HARDENING_CONFIG, ...argv], cwd, { ...env, ...PUSH_ENV });
-  return execGit(hardenedGitArgv(argv, overrides.args), cwd, env, LAZY_FETCHERS.has(name) ? LAZY_FETCH_ALLOWED : {});
+  return execGit(hardenedGitArgv(argv, overrides.args), cwd, env, LAZY_FETCHERS.has(name) ? LAZY_FETCH_ALLOWED : {}, gitTimeLimitMs(name));
 }
 
-function execGit(argv: readonly string[], cwd: string, env: SpawnEnv, allowed: Partial<typeof GIT_ENV_OVERRIDES> | typeof LAZY_FETCH_ALLOWED = {}): Promise<GitResult> {
+const GIT_TIME_LIMIT_MS = 60_000;
+const CHECKOUT_TIME_LIMIT_MS = 10 * 60_000;
+
+export function gitTimeLimitMs(name: GitCommandName): number {
+  return name === 'worktreeAdd' ? CHECKOUT_TIME_LIMIT_MS : GIT_TIME_LIMIT_MS;
+}
+
+export function gitFailure(error: ExecFileException, stdout: string, stderr: string, timeLimitMs: number): GitResult {
+  const stoppedByTimeLimit = error.killed === true && error.code !== GIT_OUTPUT_LIMIT_CODE;
+  return { ok: false, code: error.code ?? null, stderr, stdoutSoFar: stdout, ...(stoppedByTimeLimit && { stoppedAfterMs: timeLimitMs }) };
+}
+
+function execGit(argv: readonly string[], cwd: string, env: SpawnEnv, allowed: Partial<typeof GIT_ENV_OVERRIDES> | typeof LAZY_FETCH_ALLOWED = {}, timeLimitMs = GIT_TIME_LIMIT_MS): Promise<GitResult> {
   return new Promise((resolve) => {
-    execFile(GIT_BINARY, argv, { cwd, env: { ...env, ...GIT_ENV_OVERRIDES, ...allowed }, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error) resolve({ ok: false, code: error.code ?? null, stderr: String(stderr), stdoutSoFar: String(stdout) });
+    execFile(GIT_BINARY, argv, { cwd, env: { ...env, ...GIT_ENV_OVERRIDES, ...allowed }, timeout: timeLimitMs, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) resolve(gitFailure(error, String(stdout), String(stderr), timeLimitMs));
       else resolve({ ok: true, stdout: String(stdout) });
     });
   });

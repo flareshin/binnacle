@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { ARTIFACT_REFUSALS } from '../src/main/artifactFile.ts';
@@ -22,6 +22,7 @@ import {
   withoutFileHeader,
   type DiffSummary,
 } from '../src/shared/diff.ts';
+import { createWorktree } from '../src/main/worktreeOps.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 import { stageMarkText } from '../src/renderer/state/diffList.ts';
 import { openFileOnRefresh } from '../src/renderer/state/diffSections.ts';
@@ -286,6 +287,46 @@ test('a worktree with a recorded base diffs against that base, not the default b
     added: 1,
     deleted: 0,
   });
+});
+
+test('real git: once the branch a worktree was started from is deleted, its diff is read against the default branch, and against the recorded base again when that branch is back', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const upstream = box.initRepo('upstream');
+  box.fixtureGit(upstream, 'checkout', '-q', '-b', 'feature-a');
+  box.commitFile(upstream, 'a.txt', 'one\n');
+  box.fixtureGit(upstream, 'checkout', '-q', 'main');
+  const clone = path.join(box.dir, 'clone');
+  box.fixtureGit(box.dir, 'clone', '-q', upstream, clone);
+  const created = await createWorktree(box.git, existsSync, { root: clone, base: 'origin/feature-a', branch: 'stacked' });
+  assert.ok(created.ok);
+  box.commitFile(created.path, 'b.txt', 'two\n');
+  const reader = new DiffReader(box.git, () => ({ worktreePath: created.path, projectRoot: clone, mainBranch: 'main', recordedBase: created.baseRef }));
+  const read = async () => {
+    const summary = await reader.summary('w1');
+    return summary.kind === 'read' ? { base: summary.base, files: summary.files.map((file) => file.path) } : summary;
+  };
+  const started = { base: 'refs/remotes/origin/feature-a', files: ['b.txt'] };
+  assert.deepEqual(await read(), started);
+
+  box.fixtureGit(upstream, 'branch', '-q', '-D', 'feature-a');
+  box.fixtureGit(clone, 'fetch', '-q', '--prune', 'origin');
+  assert.deepEqual(await read(), { base: 'refs/remotes/origin/main', files: ['a.txt', 'b.txt'] });
+  assert.equal((await reader.file('w1', 'a.txt', 'diffed', false)).kind, 'lines');
+
+  box.fixtureGit(clone, 'update-ref', 'refs/remotes/origin/feature-a', 'stacked~1');
+  assert.deepEqual(await read(), started);
+});
+
+test('a recorded base git could not look up for another reason is not replaced by the default branch', async () => {
+  const asked: string[] = [];
+  const git: GitRunner = async (command) => {
+    asked.push(command);
+    return { ok: false, code: 128, stderr: 'fatal: broken repository\n' };
+  };
+  const reader = new DiffReader(git, () => ({ worktreePath: '/work/tree', projectRoot: '/work/tree', mainBranch: 'main', recordedBase: 'refs/remotes/origin/feature-a' }));
+  assert.deepEqual(await reader.summary('w1'), { kind: 'failed', base: 'refs/remotes/origin/feature-a', error: 'git diff failed: fatal: broken repository' });
+  assert.deepEqual(asked, ['baseExists', 'diffNumstat']);
 });
 
 test('the full file diff stops at a hard ceiling of 20000 lines and says so', async (t) => {

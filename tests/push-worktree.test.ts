@@ -7,7 +7,7 @@ import { repoScopedKeys, type GitCommandName, type GitParams, type GitResult } f
 import type { KeelRun } from '../src/main/gateCheck.ts';
 import { PUSH_BUTTONS, pushWorktree, type PushDeps, type PushTarget } from '../src/main/pushWorktree.ts';
 import { ownerWindowText } from '../src/main/ownerWindowPage.ts';
-import { gitSandbox } from './helpers/gitFixture.ts';
+import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 
 const HEAD = 'a'.repeat(40);
 const CHAIN = 'rv-20261209T000000Z-abc123';
@@ -80,7 +80,7 @@ function world(overrides: Partial<World> = {}) {
 test('an approved worktree is pushed: the commit read before the check goes to its own branch on origin, after the owner confirms in a window that names repo, branch, commit, push URL and chain', async () => {
   const { deps, shown, pushes, keelCalls } = world();
   assert.deepEqual(await pushWorktree(deps, 'w2'), { ok: true, branch: 'feat/login', commit: HEAD });
-  assert.deepEqual(pushes(), [['pushCommit', '/repos/web-app-feat', { commit: HEAD, branch: 'feat/login' }]]);
+  assert.deepEqual(pushes(), [['pushCommit', '/repos/web-app-feat', { commit: HEAD, publishedBranch: 'feat/login' }]]);
   assert.equal(shown.length, 1);
   assert.equal(shown[0]!.message, 'Push feat/login to origin?');
   assert.deepEqual([shown[0]!.buttons, shown[0]!.defaultId, shown[0]!.cancelId], [[...PUSH_BUTTONS], 0, 0]);
@@ -250,16 +250,16 @@ test('real git: the push entry sends exactly the named commit to the named branc
   writeFileSync(path.join(repo, '.git/hooks/pre-push'), `#!/bin/sh\ntouch '${hookRan}'\n`);
   chmodSync(path.join(repo, '.git/hooks/pre-push'), 0o755);
 
-  const pushed = await box.git('pushCommit', repo, { commit: first, branch: 'feat/login' });
+  const pushed = await box.git('pushCommit', repo, { commit: first, publishedBranch: 'feat/login' });
   assert.deepEqual(pushed.ok, true, JSON.stringify(pushed));
   const remoteTip = () => execFileSync('/usr/bin/git', ['rev-parse', 'refs/heads/feat/login'], { cwd: origin, encoding: 'utf8' }).trim();
   assert.equal(remoteTip(), first);
-  assert.deepEqual(await box.git('originBranchTip', repo, { branch: 'feat/login' }), { ok: true, stdout: `${first}\n` });
+  assert.deepEqual(await box.git('originBranchTip', repo, { publishedBranch: 'feat/login' }), { ok: true, stdout: `${first}\n` });
   assert.equal(existsSync(hookRan), true);
   assert.equal(execFileSync('/usr/bin/git', ['for-each-ref', '--format=%(refname)'], { cwd: origin, encoding: 'utf8' }).trim(), 'refs/heads/feat/login');
 
-  assert.equal((await box.git('pushCommit', repo, { commit: second, branch: 'feat/login' })).ok, true);
-  const back = await box.git('pushCommit', repo, { commit: first, branch: 'feat/login' });
+  assert.equal((await box.git('pushCommit', repo, { commit: second, publishedBranch: 'feat/login' })).ok, true);
+  const back = await box.git('pushCommit', repo, { commit: first, publishedBranch: 'feat/login' });
   assert.equal(back.ok, false);
   assert.equal(remoteTip(), second);
   const pushUrl = await box.git('originPushUrl', repo);
@@ -309,4 +309,125 @@ test('real git, whole flow: an approved worktree on a branch with a slash is pus
   assert.deepEqual(await pushWorktree(deps, 'w1'), { ok: true, branch: 'feat/login', commit: head });
   assert.equal(execFileSync('/usr/bin/git', ['rev-parse', 'refs/heads/feat/login'], { cwd: origin, encoding: 'utf8' }).trim(), head);
   assert.equal(readFileSync(optionCount, 'utf8'), '0');
+});
+
+const GENERIC_PUSH_ERROR = "error: failed to push some refs to 'https://github.com/owner/web-app.git'\n";
+
+test('a failed push names its cause: the time limit, what origin refused, or the last lines a pre-push hook printed', async () => {
+  const cases: Array<[Extract<GitResult, { ok: false }>, string]> = [
+    [{ ok: false, code: null, stderr: '', stdoutSoFar: 'running tests\n', stoppedAfterMs: 60_000 }, 'stopped after 60 s; the pre-push hook or the network took too long'],
+    [
+      { ok: false, code: 1, stderr: `${GENERIC_PUSH_ERROR}hint: Updates were rejected\n`, stdoutSoFar: `To https://github.com/owner/web-app.git\n!\t${HEAD}:refs/heads/feat/login\t[rejected] (fetch first)\nDone\n` },
+      "origin's feat/login has commits this worktree does not have (fetch first)",
+    ],
+    [
+      { ok: false, code: 1, stderr: GENERIC_PUSH_ERROR, stdoutSoFar: `To https://github.com/owner/web-app.git\n!\t${HEAD}:refs/heads/feat/login\t[rejected] (non-fast-forward)\nDone\n` },
+      "origin's feat/login has commits this worktree does not have (non-fast-forward)",
+    ],
+    [
+      { ok: false, code: 1, stderr: GENERIC_PUSH_ERROR, stdoutSoFar: `To https://github.com/owner/web-app.git\n!\t${HEAD}:refs/heads/feat/login\t[remote rejected] (pre-receive hook declined)\nDone\n` },
+      'origin answered [remote rejected] (pre-receive hook declined)',
+    ],
+    [
+      { ok: false, code: 1, stderr: `remote: \nremote: error: GH013: Repository rule violations found\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: `!\t${HEAD}:refs/heads/feat/login\t[remote rejected] (push declined due to repository rule violations)\nDone\n` },
+      'origin answered [remote rejected] (push declined due to repository rule violations): remote: error: GH013: Repository rule violations found',
+    ],
+    [
+      { ok: false, code: 1, stderr: `All 12 tests passed\nremote: \nremote: policy: commit needs a ticket number\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: `!\t${HEAD}:refs/heads/feat/login\t[remote rejected] (pre-receive hook declined)\nDone\n` },
+      'origin answered [remote rejected] (pre-receive hook declined): remote: policy: commit needs a ticket number',
+    ],
+    [
+      { ok: false, code: 1, stderr: `All 12 tests passed\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: `!\t${HEAD}:refs/heads/feat/login\t[remote rejected] (pre-receive hook declined)\nDone\n` },
+      'origin answered [remote rejected] (pre-receive hook declined)',
+    ],
+    [
+      { ok: false, code: 1, stderr: GENERIC_PUSH_ERROR, stdoutSoFar: 'npm test\n\nok 1\n\x1b[31mFAIL\x1b[0m tests/login.test.ts\nexpected 200\n1 failed\n' },
+      'the pre-push hook printed: FAIL tests/login.test.ts / expected 200 / 1 failed',
+    ],
+    [{ ok: false, code: 1, stderr: `lint: 2 problems\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: 'checked 12 files\n' }, 'lint: 2 problems'],
+    [{ ok: false, code: 1, stderr: GENERIC_PUSH_ERROR, stdoutSoFar: '' }, GENERIC_PUSH_ERROR.trim()],
+  ];
+  for (const [pushResult, detail] of cases) {
+    const { deps, logged } = world({ pushResult });
+    assert.deepEqual(await pushWorktree(deps, 'w2'), { ok: false, error: `Push failed: ${detail}` });
+    assert.deepEqual(logged.at(-1), ['push.failed', { worktreeId: 'w2', branch: 'feat/login', commit: HEAD, detail }]);
+  }
+});
+
+test('what a hook or origin printed is shown with passwords hidden and cut to a readable length', async () => {
+  const secret = 'https://owner:hunter2secret@example.com/web-app.git';
+  const hook = world({ pushResult: { ok: false, code: 1, stderr: GENERIC_PUSH_ERROR, stdoutSoFar: `cannot reach ${secret}\n${'x'.repeat(5000)}\n` } });
+  const failed = await pushWorktree(hook.deps, 'w2');
+  assert.ok(!failed.ok);
+  assert.match(failed.error, /^Push failed: the pre-push hook printed: cannot reach https:\/\/owner:/);
+  assert.ok(failed.error.length < 700, String(failed.error.length));
+  const refused = world({ pushResult: { ok: false, code: 1, stderr: `remote: denied for ${secret}\n`, stdoutSoFar: `!\t${HEAD}:refs/heads/feat/login\t[remote rejected] (no ${secret})\n` } });
+  const answered = await pushWorktree(refused.deps, 'w2');
+  assert.doesNotMatch(JSON.stringify([failed, hook.logged, answered, refused.logged]), /hunter2secret/);
+});
+
+test('a branch whose name binnacle does not publish is refused in plain words before keel or the owner is asked', async () => {
+  for (const branch of ['release,1', 'a\u{202e}b', 'fix login', 'refs/heads/x']) {
+    const { deps, shown, keelCalls, pushes } = world({ checkedOut: branch });
+    const result = await pushWorktree({ ...deps, locate: () => ({ ...TARGET, branch }) }, 'w2');
+    assert.deepEqual(result, {
+      ok: false,
+      error: 'Not pushed: binnacle publishes only a branch whose name is made of letters, digits, ".", "_", "-", "/", "#", "@" and "+", with no part between slashes starting with "." or "-", 200 characters at most; push this one from Terminal',
+    });
+    assert.deepEqual([shown.length, keelCalls.length, pushes().length], [0, 0, 0]);
+  }
+});
+
+function approvedRepo(box: GitSandbox, branch: string): { deps: PushDeps; origin: string; repo: string; asked: string[] } {
+  const origin = path.join(box.dir, 'origin.git');
+  mkdirSync(origin);
+  box.fixtureGit(origin, 'init', '-q', '--bare');
+  const repo = box.initRepo('web-app');
+  box.fixtureGit(repo, 'remote', 'add', 'origin', origin);
+  box.fixtureGit(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  box.fixtureGit(repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  box.fixtureGit(repo, 'checkout', '-q', '-b', branch);
+  box.commitFile(repo, 'a.txt', 'one\n');
+  const asked: string[] = [];
+  const deps: PushDeps = {
+    ...world().deps,
+    locate: () => ({ path: repo, projectRoot: repo, branch, folderGone: false, unlisted: false }),
+    git: box.git,
+    askOwner: async (options) => {
+      asked.push(options.message);
+      return 1;
+    },
+  };
+  return { deps, origin, repo, asked };
+}
+
+test('real git: branches named in Korean or with # @ + are pushed to the same name on origin', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const { deps, origin, repo, asked } = approvedRepo(box, '기능/로그인');
+  const head = box.fixtureGit(repo, 'rev-parse', 'HEAD').trim();
+  for (const branch of ['기능/로그인', 'fix/#123', 'user@fix', 'feat+x']) {
+    if (branch !== '기능/로그인') box.fixtureGit(repo, 'checkout', '-q', '-b', branch);
+    const locate = () => ({ path: repo, projectRoot: repo, branch, folderGone: false, unlisted: false });
+    assert.deepEqual(await pushWorktree({ ...deps, locate }, 'w1'), { ok: true, branch, commit: head });
+    assert.equal(asked.at(-1), `Push ${branch} to origin?`);
+    assert.equal(box.fixtureGit(origin, 'rev-parse', `refs/heads/${branch}`).trim(), head);
+  }
+});
+
+test('real git: a push origin refuses because it has other commits, and one the pre-push hook stops, say so', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const { deps, origin, repo } = approvedRepo(box, 'feat/login');
+  assert.equal((await pushWorktree(deps, 'w1')).ok, true);
+  const other = path.join(box.dir, 'other');
+  box.fixtureGit(box.dir, 'clone', '-q', '--branch', 'feat/login', origin, other);
+  box.commitFile(other, 'other.txt', 'theirs\n');
+  box.fixtureGit(other, 'push', '-q', 'origin', 'feat/login');
+  box.commitFile(repo, 'b.txt', 'two\n');
+  assert.deepEqual(await pushWorktree(deps, 'w1'), { ok: false, error: "Push failed: origin's feat/login has commits this worktree does not have (fetch first)" });
+
+  writeFileSync(path.join(repo, '.git/hooks/pre-push'), "#!/bin/sh\necho 'FAIL tests/login.test.ts'\nexit 1\n");
+  chmodSync(path.join(repo, '.git/hooks/pre-push'), 0o755);
+  assert.deepEqual(await pushWorktree(deps, 'w1'), { ok: false, error: 'Push failed: the pre-push hook printed: FAIL tests/login.test.ts' });
 });

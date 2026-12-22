@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFile, type ExecFileException } from 'node:child_process';
 import test from 'node:test';
 import {
   ALLOWED_GIT_SUBCOMMANDS,
@@ -6,12 +7,16 @@ import {
   GIT_COMMAND_CONFIG,
   GIT_COMMAND_TABLE,
   GIT_HARDENING_CONFIG,
+  GIT_OUTPUT_LIMIT_CODE,
   PUSH_ENV,
   PUSH_HARDENING_CONFIG,
   gitArgv,
+  gitFailure,
+  gitTimeLimitMs,
   missingRequiredFlags,
   type GitCommandName,
 } from '../src/main/git.ts';
+import { gitFailureLine } from '../src/main/worktreeOps.ts';
 
 test('the allowed subcommands are pinned', () => {
   assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files', 'config', 'push']);
@@ -28,6 +33,7 @@ test('the command table is pinned', () => {
     remoteBranches: ['rev-parse', '--symbolic-full-name', '--remotes'],
     localBranches: ['rev-parse', '--symbolic-full-name', '--branches'],
     branchExists: ['rev-parse', '--verify', '--quiet', 'refs/heads/<branch>'],
+    baseExists: ['rev-parse', '--verify', '--quiet', '<base>^{commit}'],
     changedFiles: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
     worktreeAdd: ['worktree', 'add', '--no-track', '-b', '<branch>', '--', '<path>', '<base>'],
     worktreeRemove: ['worktree', 'remove', '--', '<path>'],
@@ -45,12 +51,13 @@ test('the command table is pinned', () => {
     branchStatus: ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty'],
     recentCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '5', '-z', '--format=%h%x1f%s%x1f%cI'],
     trackedFiles: ['ls-files', '-z', '--cached', '--deduplicate'],
+    trackedModes: ['ls-files', '-z', '--format=%(objectmode) %(path)'],
     untrackedFiles: ['ls-files', '-z', '--others', '--exclude-standard'],
     ignoredFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
     includedFiles: ['ls-files', '-z', '--others', '--ignored', '--exclude-from=.worktreeinclude'],
     originPushUrl: ['remote', 'get-url', '--push', '--all', 'origin'],
-    pushCommit: ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<branch>'],
-    originBranchTip: ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/<branch>^{commit}'],
+    pushCommit: ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<publishedBranch>'],
+    originBranchTip: ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/<publishedBranch>^{commit}'],
     branchCommits: ['log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '200', '-z', '--format=%s', '--end-of-options', '<base>..<commit>'],
     pushConfigKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', '^(credential\\..*|http\\..*proxy.*|remote\\..*\\.proxy|core\\.gitproxy)$'],
     repoCommandKeys: ['config', '--show-scope', '--name-only', '-z', '--get-regexp', '^(filter\\..*\\.(clean|smudge|process)|remote\\..*\\.uploadpack)$'],
@@ -95,7 +102,7 @@ test('the only worktree writes are add and remove, and neither forces; the remov
   }
 });
 
-const PARAMS = { branch: 'feat/login', path: '/repos/web-app-feat-login', base: 'origin/main', file: 'src/app.ts', commit: 'f'.repeat(40) };
+const PARAMS = { branch: 'feat/login', publishedBranch: 'feat/login', path: '/repos/web-app-feat-login', base: 'origin/main', file: 'src/app.ts', commit: 'f'.repeat(40) };
 
 test('every built argv disables fsmonitor first and uses an allowed subcommand after its config', () => {
   for (const name of Object.keys(GIT_COMMAND_TABLE) as GitCommandName[]) {
@@ -116,6 +123,7 @@ test('fetch runs with no credential helper, and a file diff reads its path liter
     changedFiles: ['--no-optional-locks'],
     branchStatus: ['--no-optional-locks'],
     trackedFiles: ['--no-optional-locks'],
+    trackedModes: ['--no-optional-locks'],
     untrackedFiles: ['--no-optional-locks'],
     ignoredFiles: ['--no-optional-locks'],
     includedFiles: ['--no-optional-locks'],
@@ -145,6 +153,26 @@ test('placeholders are filled only after the end of options', () => {
   assert.deepEqual(gitArgv('branchExists', PARAMS).slice(2), ['rev-parse', '--verify', '--quiet', 'refs/heads/feat/login']);
 });
 
+test('only the checkout of a new worktree gets ten minutes; every other git call is stopped after 60 seconds', () => {
+  for (const name of Object.keys(GIT_COMMAND_TABLE) as GitCommandName[]) assert.equal(gitTimeLimitMs(name), name === 'worktreeAdd' ? 600_000 : 60_000, name);
+});
+
+function failureOf(file: string, args: readonly string[], limits: { timeout: number; maxBuffer?: number }): Promise<ExecFileException> {
+  return new Promise((resolve) => execFile(file, args, limits, (error) => resolve(error!)));
+}
+
+test('a git call stopped by its time limit names the limit instead of quoting a progress line; a call that failed or printed too much does not', async () => {
+  const stopped = gitFailure(await failureOf('/bin/sleep', ['30'], { timeout: 50 }), 'partial', "Preparing worktree (new branch 'task-lfs')\n", 600_000);
+  assert.ok(!stopped.ok);
+  assert.equal(gitFailureLine(stopped), 'git was stopped after 600 s');
+  assert.deepEqual([stopped.code, stopped.stdoutSoFar], [null, 'partial']);
+
+  const failed = await failureOf('/bin/sh', ['-c', 'exit 3'], { timeout: 30_000 });
+  assert.deepEqual(gitFailure(failed, '', 'fatal: no\n', 60_000), { ok: false, code: 3, stderr: 'fatal: no\n', stdoutSoFar: '' });
+  const tooMuch = await failureOf('/bin/echo', ['x'.repeat(100)], { timeout: 30_000, maxBuffer: 10 });
+  assert.deepEqual(gitFailure(tooMuch, '', '', 60_000), { ok: false, code: GIT_OUTPUT_LIMIT_CODE, stderr: '', stdoutSoFar: '' });
+});
+
 test('push, merge and approve cannot be built', () => {
   for (const name of ['push', 'merge', 'approve', 'commit', 'reset', 'checkout', 'config', 'branch', 'toString', '__proto__']) {
     assert.throws(() => gitArgv(name as GitCommandName, PARAMS), /not in table/, name);
@@ -153,7 +181,7 @@ test('push, merge and approve cannot be built', () => {
 
 test('hostile parameter values cannot add an option or force', () => {
   const hostileBranches = ['--force', '-f', '-D', 'a/-f', 'a..b', '.hidden', 'a//b', 'a.lock', 'refs/heads/x', 'a b', 'a;rm', ''];
-  for (const branch of hostileBranches) {
+  for (const branch of [...hostileBranches, '기능/로그인', 'fix/#123']) {
     assert.throws(() => gitArgv('worktreeAdd', { ...PARAMS, branch }), /refused/, branch);
   }
   for (const file of ['', '/etc/passwd', 'a\0b', 'x'.repeat(4097)]) {
@@ -181,14 +209,15 @@ test('no table entry carries a forcing, hook-skipping or command-running argumen
 
 test('the one push entry sends one commit to one branch of origin: no force, no tags, no upstream, no other remote, and the repo cannot name the program origin runs', () => {
   const pushEntries = Object.entries(GIT_COMMAND_TABLE).filter(([, argv]) => argv[0] === 'push');
-  assert.deepEqual(pushEntries, [['pushCommit', ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<branch>']]]);
+  assert.deepEqual(pushEntries, [['pushCommit', ['push', '--porcelain', '--no-recurse-submodules', '--', 'origin', '<commit>:refs/heads/<publishedBranch>']]]);
   const commit = '0123456789abcdef0123456789abcdef01234567';
-  assert.deepEqual(gitArgv('pushCommit', { commit, branch: 'feat/login' }), [
+  assert.deepEqual(gitArgv('pushCommit', { commit, publishedBranch: 'feat/login' }), [
     '-c', 'core.fsmonitor=false', '-c', 'remote.origin.receivepack=git-receive-pack', '-c', 'push.followTags=false', '-c', 'push.pushOption=',
     'push', '--porcelain', '--no-recurse-submodules', '--', 'origin', `${commit}:refs/heads/feat/login`,
   ]);
-  for (const hostile of ['HEAD', '+' + commit, 'main', commit.slice(1), '--all', '']) assert.throws(() => gitArgv('pushCommit', { commit: hostile, branch: 'feat/login' }), /refused/, hostile);
-  for (const hostile of ['--force', '+main', 'a:b', 'refs/heads/x', 'a b', '']) assert.throws(() => gitArgv('pushCommit', { commit, branch: hostile }), /refused/, hostile);
+  for (const hostile of ['HEAD', '+' + commit, 'main', commit.slice(1), '--all', '']) assert.throws(() => gitArgv('pushCommit', { commit: hostile, publishedBranch: 'feat/login' }), /refused/, hostile);
+  for (const hostile of ['--force', 'a:b', 'refs/heads/x', 'a b', '']) assert.throws(() => gitArgv('pushCommit', { commit, publishedBranch: hostile }), /refused/, hostile);
+  assert.equal(gitArgv('pushCommit', { commit, publishedBranch: '+main' }).at(-1), `${commit}:refs/heads/+main`);
   assert.deepEqual(PUSH_HARDENING_CONFIG, GIT_HARDENING_CONFIG.slice(2));
   assert.deepEqual(GIT_HARDENING_CONFIG.slice(0, 2), ['-c', 'core.hooksPath=/dev/null']);
   assert.deepEqual(PUSH_ENV, { GIT_TERMINAL_PROMPT: '0' });

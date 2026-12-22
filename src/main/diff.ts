@@ -19,7 +19,7 @@ import {
 } from '../shared/diff.ts';
 import { unusableDiffBaseText, type BaseSource } from '../shared/refName.ts';
 import { hasDotOrEmptyPart, readWholeText } from './artifactFile.ts';
-import { GIT_OUTPUT_LIMIT_CODE, type GitResult, type GitRunner } from './git.ts';
+import { GIT_OUTPUT_LIMIT_CODE, NO_SUCH_REF_EXIT, type GitResult, type GitRunner } from './git.ts';
 import type { CommandRun } from './keelSetup.ts';
 import type { Logger } from './log.ts';
 import { openWorktreeCommand } from './openWorktree.ts';
@@ -65,7 +65,7 @@ export class DiffReader {
   async #readSummary(worktreeId: string): Promise<DiffSummary> {
     const target = this.#target(worktreeId);
     if (target === null) return { kind: 'failed', base: null, error: 'Unknown worktree' };
-    const resolved = target.recordedBase === null ? await integrationBase(this.#git, target.projectRoot, target.mainBranch) : { ok: true as const, base: target.recordedBase };
+    const resolved = await diffBase(this.#git, target);
     if (!resolved.ok) return { kind: 'failed', base: null, error: resolved.error };
     const base = resolved.base;
 
@@ -144,6 +144,17 @@ function cappedDiff(path: string, lines: string[], full: boolean): FileDiff {
   if (lines.length <= cap) return { kind: 'lines', path, lines, totalLines: lines.length, limit: null, notShown: { added: 0, deleted: 0 } };
   const notShown = changeCounts(patchLineKinds(lines).slice(cap));
   return { kind: 'lines', path, lines: lines.slice(0, cap), totalLines: lines.length, limit: full ? 'ceiling' : 'preview', notShown };
+}
+
+async function diffBase(git: GitRunner, target: DiffTarget): Promise<IntegrationBase> {
+  const recorded = target.recordedBase;
+  if (recorded === null || (await isDeletedBase(git, target.worktreePath, recorded))) return integrationBase(git, target.projectRoot, target.mainBranch);
+  return { ok: true, base: recorded };
+}
+
+async function isDeletedBase(git: GitRunner, worktreePath: string, base: string): Promise<boolean> {
+  const found = await git('baseExists', worktreePath, { base });
+  return !found.ok && found.code === NO_SUCH_REF_EXIT;
 }
 
 export async function integrationBase(git: GitRunner, projectRoot: string, mainBranch: string | null): Promise<IntegrationBase> {

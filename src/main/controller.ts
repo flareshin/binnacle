@@ -50,7 +50,7 @@ import type { CommandRun, KeelSetup } from './keelSetup.ts';
 import type { SavedSessions } from './chat/sdkHistory.ts';
 import { openWorktreeCommand } from './openWorktree.ts';
 import type { AppStateStore, OpenSessionRecord } from './appStateStore.ts';
-import type { ProjectRegistry } from './projects.ts';
+import type { ProjectRegistry, WorktreeLocation } from './projects.ts';
 import type { ProjectStore } from './projectStore.ts';
 import { NOT_RESUMABLE_ERROR, SESSION_CAP, type SessionManager } from './sessionManager.ts';
 import { startSession } from './sessionStart.ts';
@@ -60,7 +60,7 @@ import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog,
 import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
 import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { copyIncludedFiles, includePlan, readIncludedFiles } from './worktreeInclude.ts';
-import { createWorktree, fetchBaseBranches, lockRefusal, readWorktreeFolder, removalRefusal, removeWorktree, UNREADABLE_STATUS_ERROR, type PathExists } from './worktreeOps.ts';
+import { createWorktree, fetchBaseBranches, lockRefusal, readWorktreeFolder, removalRefusal, removeWorktree, submoduleRefusal, UNREADABLE_STATUS_ERROR, type PathExists } from './worktreeOps.ts';
 
 const CHAT_NOMINAL_COLS = 120;
 const CHAT_NOMINAL_ROWS = 32;
@@ -124,6 +124,7 @@ export class AppController {
   #shownWorktreeId: string | null = null;
   #projectListRead = false;
   #projectsRereadAt: number | null = null;
+  readonly #pushedCommits = new Map<string, string>();
 
   constructor(deps: ControllerDeps) {
     this.#deps = deps;
@@ -308,8 +309,8 @@ export class AppController {
     const location = this.#deps.projects.locate(worktreeId);
     if (!location) return { ok: false, error: 'Unknown worktree' };
     if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
-    const locked = await lockRefusal(this.#deps.git, location.project.root, location.worktree.path);
-    if (locked !== null) return locked;
+    const held = await this.#heldByGit(location);
+    if (held !== null) return held;
     const folder = await readWorktreeFolder(this.#deps.git, folderPresence, location.worktree.path);
     if (folder.kind === 'unreadable') return { ok: false, error: UNREADABLE_STATUS_ERROR };
     const runningSessions = this.#deps.sessions
@@ -328,7 +329,7 @@ export class AppController {
     if (!location) return { ok: false, error: 'Unknown worktree' };
     if (location.isMain) return { ok: false, error: 'The main worktree cannot be removed' };
     const folder = await readWorktreeFolder(git, folderPresence, location.worktree.path);
-    const refusal = (await lockRefusal(git, location.project.root, location.worktree.path)) ?? removalRefusal(folder);
+    const refusal = (await this.#heldByGit(location)) ?? removalRefusal(folder);
     if (refusal !== null) return refusal;
     const ignoredChange = folder.kind === 'read' ? ignoredRefusal(await readIgnoredEntries(git, location.worktree.path), ignoredToken) : null;
     if (ignoredChange !== null) return ignoredChange;
@@ -339,6 +340,11 @@ export class AppController {
     await this.#refreshProject(location.project.id);
     this.#deps.notifyChanged();
     return result;
+  }
+
+  async #heldByGit({ project, worktree }: WorktreeLocation): Promise<Extract<RemoveWorktreeResult, { ok: false }> | null> {
+    const { git } = this.#deps;
+    return (await lockRefusal(git, project.root, worktree.path)) ?? (await submoduleRefusal(git, project.root, worktree.path));
   }
 
   createSession(worktreeId: string, cols: number, rows: number, kind: PtySessionKind = 'terminal'): Promise<CreateSessionResult> {
@@ -394,12 +400,17 @@ export class AppController {
   }
 
   pushWorktree(worktreeId: string): Promise<PushWorktreeResult> {
-    return this.#onePublishAtATime(() => pushWorktree(this.#pushDeps(), worktreeId));
+    return this.#onePublishAtATime(async () => {
+      const projectRoot = this.#deps.projects.locate(worktreeId)?.project.root;
+      const pushed = await pushWorktree(this.#pushDeps(), worktreeId);
+      if (pushed.ok && projectRoot !== undefined) this.#pushedCommits.set(pushedKey(projectRoot, pushed.branch), pushed.commit);
+      return pushed;
+    });
   }
 
   openPullRequest(worktreeId: string): Promise<PullRequestResult> {
     const { ghPath, runGh } = this.#deps;
-    return this.#onePublishAtATime(() => openPullRequest({ ...this.#pushDeps(), ghPath, runGh }, worktreeId));
+    return this.#onePublishAtATime(() => openPullRequest({ ...this.#pushDeps(), ghPath, runGh, pushedThisRun: (projectRoot, branch) => this.#pushedCommits.get(pushedKey(projectRoot, branch)) ?? null }, worktreeId));
   }
 
   async #onePublishAtATime<T>(publish: () => Promise<T>): Promise<T | { ok: false; error: string }> {
@@ -783,6 +794,10 @@ export class AppController {
     projectStore.save(projects.roots());
     log('projects.saved', { file: projectStore.file, roots: projects.roots().length });
   }
+}
+
+function pushedKey(projectRoot: string, branch: string): string {
+  return `${projectRoot}\0${branch}`;
 }
 
 function worktreesGoneFromList(before: readonly WorktreeView[], after: readonly WorktreeView[]): WorktreeView[] {

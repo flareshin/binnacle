@@ -1,6 +1,7 @@
 import type { ChatImage, ChatItem } from '../../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../../shared/delivery.ts';
 import type { ChatSessionEvents } from '../chat/chatSession.ts';
+import { toolCallsCutOff } from '../chat/chatItems.ts';
 import { sentMessageText } from '../chat/sessionSend.ts';
 import type { Transcript } from '../chat/transcript.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
@@ -146,6 +147,7 @@ export class CodexSession implements Transcript {
     if (turn.pid !== null) this.#events.exited?.(turn.pid);
     this.#deps.log('codex.turn_ended', { sessionId: this.#request.sessionId, turn: this.#turnCount, exitCode: end.exitCode, threadId: this.#threadId !== null });
     if (this.#closed) return;
+    for (const call of toolCallsCutOff(this.items())) this.#show(call);
     if (!this.#turnShowedSomething) this.#show(failureNotice(turnKey, silentEndText(end)));
     this.#events.state({ phase: 'waiting', estimated: false });
   }

@@ -63,7 +63,7 @@ import { PROCESS_ONLY_CONFIRMATION_KEY } from './confirmationKey.ts';
 import { openKeychainConfirmationKey } from './confirmationKeyElectron.ts';
 import { processStartTime, psProcessLookup, reapRecordedSessions } from './orphans.ts';
 import { listProcessMemory, osProcessControl, readForeground } from './processControl.ts';
-import { killSessionTree } from './processTree.ts';
+import { killSessionTree, type KillOptions } from './processTree.ts';
 import { runPtyProbe } from './probe.ts';
 import { ProgressNotes, PROGRESS_DIR_NAME, WorktreeProgress } from './progressNotes.ts';
 import { ProjectRegistry } from './projects.ts';
@@ -79,7 +79,7 @@ import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts'
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
 import { canWrite, installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updatePlace, updaterDeps, type UpdateRequestOptions } from './update/electronUpdater.ts';
 import { startsFromHere } from './moveFirst.ts';
-import { reloadMainWindow } from './windowReload.ts';
+import { reloadMainWindow, rendererGoneHandler } from './windowReload.ts';
 import { clearInstallFailure, INSTALL_FAILURE_FILE, readInstallFailure, writeInstallFailure } from './update/installHelper.ts';
 import { updateOverrides } from './update/releaseKeys.ts';
 import { startUpdateSchedule } from './update/schedule.ts';
@@ -90,7 +90,7 @@ const RENDERER_ROOT = path.join(import.meta.dirname, '../renderer');
 const PRELOAD_SCRIPT = path.join(import.meta.dirname, '../preload/index.cjs');
 const ESTIMATE_REFRESH_MS = 500;
 
-const killTree = (pid: number) => killSessionTree(pid, osProcessControl);
+const killTree = (pid: number, options?: KillOptions) => killSessionTree(pid, osProcessControl, options);
 
 protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true } }]);
 
@@ -125,6 +125,9 @@ async function main(): Promise<void> {
   window.on('closed', () => {
     window = null;
   });
+  let isQuitting = () => false;
+  const rendererGone = rendererGoneHandler({ reload: () => reloadMainWindow(window, log), isQuitting: () => isQuitting(), now: () => performance.now(), log });
+  window.webContents.on('render-process-gone', (_event, details) => rendererGone(details));
   const appMenu = installAppMenu(() => window, log, (choice) => saveThemeChoice(choice), () => void services.updateCheck());
   const applyTheme = appMenu.applyTheme;
   const noticeCenter = new NoticeCenter({
@@ -161,6 +164,7 @@ async function main(): Promise<void> {
     return;
   }
   const { runtime, sessions, gate, controller, smokeOutput, updates, flushState } = started;
+  isQuitting = () => sessions.isQuitting();
   log('app.services_ready', {});
   window?.on('focus', () => {
     void controller.rereadProjects('window_focus');
@@ -630,7 +634,6 @@ function createWindow(log: Logger, dataDir: string): BrowserWindow {
   });
   contents.on('preload-error', (_event, preloadPath, error) => log('renderer.preload_error', { preloadPath, message: error.message }));
   contents.on('did-fail-load', (_event, code, description) => log('renderer.load_failed', { code, description }));
-  contents.on('render-process-gone', (_event, details) => log('renderer.gone', { ...details }));
   contents.on('did-finish-load', () => log('renderer.loaded', { url: contents.getURL() }));
   void window.loadURL(APP_INDEX_URL);
   return window;

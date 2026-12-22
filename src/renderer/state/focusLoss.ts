@@ -60,6 +60,10 @@ export function closedWithFocusLost(wasShown: boolean, shown: boolean, focusOnBo
   return wasShown && !shown && focusOnBody;
 }
 
+export function focusGoesWithBulkBar(focused: Pick<Element, 'closest'> | null, body: unknown): boolean {
+  return focused === null || focused === body || focused.closest('.bulk-bar') !== null;
+}
+
 export type BannerFocusTarget = 'next-banner' | 'selected-row';
 
 export function bannerFocusAfterLoss(held: boolean, focusOnBody: boolean, bannerButtonDrawn: boolean): BannerFocusTarget | null {

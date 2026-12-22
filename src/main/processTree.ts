@@ -4,9 +4,11 @@ export interface ProcessRow {
   pgid: number;
 }
 
+type TreeSignal = 'SIGHUP' | 'SIGTERM' | 'SIGKILL';
+
 export interface ProcessControl {
   list(): Promise<ProcessRow[]>;
-  signal(target: number, signal: 'SIGTERM' | 'SIGKILL'): void;
+  signal(target: number, signal: TreeSignal): void;
   isAlive(pid: number): boolean;
   sleep(ms: number): Promise<void>;
 }
@@ -17,13 +19,19 @@ export interface KillReport {
   survivors: number[];
 }
 
+export interface KillOptions {
+  hangUpFirst: boolean;
+}
+
+export const HANG_UP_GRACE_MS = 500;
 export const TERM_GRACE_MS = 1500;
 export const KILL_WAIT_MS = 1000;
 const POLL_MS = 50;
 
-export async function killSessionTree(rootPid: number, control: ProcessControl): Promise<KillReport> {
+export async function killSessionTree(rootPid: number, control: ProcessControl, { hangUpFirst }: KillOptions = { hangUpFirst: false }): Promise<KillReport> {
   const targets = sessionTree(await control.list(), rootPid).map((row) => row.pid);
   if (!targets.includes(rootPid)) targets.unshift(rootPid);
+  if (hangUpFirst) targets.push(...(await hangUpRoot(rootPid, targets, control)));
 
   signalTree(rootPid, targets, 'SIGTERM', control);
   let survivors = await waitUntilGone(targets, TERM_GRACE_MS, control);
@@ -34,14 +42,26 @@ export async function killSessionTree(rootPid: number, control: ProcessControl):
   return { targets, escalated: true, survivors };
 }
 
+async function hangUpRoot(rootPid: number, listed: readonly number[], control: ProcessControl): Promise<number[]> {
+  signalEach([rootPid], 'SIGHUP', control);
+  await waitUntilGone([rootPid], HANG_UP_GRACE_MS, control);
+  const rowsAfter = await control.list().catch((): ProcessRow[] => []);
+  const startedMeanwhile = treesUnder(rowsAfter, listed).filter((row) => !listed.includes(row.pid));
+  return startedMeanwhile.map((row) => row.pid);
+}
+
 export function sessionTree(rows: readonly ProcessRow[], rootPid: number): ProcessRow[] {
-  const inTree = new Set<number>([rootPid]);
+  return treesUnder(rows, [rootPid]);
+}
+
+function treesUnder(rows: readonly ProcessRow[], rootPids: readonly number[]): ProcessRow[] {
+  const inTree = new Set<number>(rootPids);
   let grew = true;
   while (grew) {
     grew = false;
     for (const row of rows) {
       if (inTree.has(row.pid)) continue;
-      if (row.pgid === rootPid || inTree.has(row.ppid)) {
+      if (rootPids.includes(row.pgid) || inTree.has(row.ppid)) {
         inTree.add(row.pid);
         grew = true;
       }
@@ -58,12 +78,16 @@ export function parsePsRows(stdout: string): ProcessRow[] {
     .map(([pid, ppid, pgid]) => ({ pid: pid!, ppid: ppid!, pgid: pgid! }));
 }
 
-function signalTree(rootPid: number, pids: readonly number[], signal: 'SIGTERM' | 'SIGKILL', control: ProcessControl): void {
-  for (const target of [-rootPid, ...pids]) {
+function signalTree(rootPid: number, pids: readonly number[], signal: TreeSignal, control: ProcessControl): void {
+  signalEach([-rootPid, ...pids], signal, control);
+}
+
+function signalEach(targets: readonly number[], signal: TreeSignal, control: ProcessControl): void {
+  for (const target of targets) {
     try {
       control.signal(target, signal);
     } catch (error) {
-      if (!isNoSuchProcess(error)) throw error;
+      if (!isNoSuchProcess(error) && !isNotPermitted(error)) throw error;
     }
   }
 }
@@ -79,4 +103,8 @@ async function waitUntilGone(pids: readonly number[], timeoutMs: number, control
 
 export function isNoSuchProcess(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ESRCH';
+}
+
+export function isNotPermitted(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'EPERM';
 }

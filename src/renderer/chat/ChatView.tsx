@@ -4,7 +4,7 @@ import { PROGRESS_FILE_ENV } from '../../shared/progress.ts';
 import { reviewPromptsByReply } from '../state/taskFlow.ts';
 import { draftWithNote, type DraftNote } from '../state/diffNote.ts';
 import type { ChatAuth } from '../../shared/auth.ts';
-import { NEW_CONVERSATION_REFUSED, startsNewConversation, USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage } from '../../shared/chat.ts';
+import { NEW_CONVERSATION_REFUSED, startsNewConversation, USAGE_TOOLTIP, usageText, type ChatControls, type ChatImage, type ChatItem, type ChatUsage, type QueuedChoice } from '../../shared/chat.ts';
 import { AuthChip } from '../components/AuthChip.tsx';
 import { describedTip } from '../components/Tooltip.tsx';
 import type { BinnacleApi, SessionState } from '../../shared/ipc.ts';
@@ -17,7 +17,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, textAfterSend, withAnswerDraft, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView, idsSettled, jumpPill, rowAwaitingOwnerOutside, startAnswerHold, workingText, type ChatAgent, type AnswerDrafts, type EndFollowing, type JumpPill } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, draftAfterWithdraw, messageLengthRefusal, textAfterSend, withAnswerDraft, withAnswerPick, withdrawnImagesText, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView, idsSettled, jumpPill, rowAwaitingOwnerOutside, startAnswerHold, workingText, type ChatAgent, type AnswerDrafts, type AnswerPicks, type EndFollowing, type JumpPill } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 
@@ -63,9 +63,11 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   const [openCalls, setOpenCalls] = useState<ReadonlySet<string>>(new Set());
   const [answerDrafts, setAnswerDrafts] = useState<AnswerDrafts>(new Map());
+  const [answerPicks, setAnswerPicks] = useState<AnswerPicks>(new Map());
   const rows = useMemo(() => chatRows(items), [items]);
 
   useEffect(() => setAnswerDrafts((current) => draftsOfOpenQuestions(current, items)), [items]);
+  useEffect(() => setAnswerPicks((current) => draftsOfOpenQuestions(current, items)), [items]);
 
   const menuId = useId();
   const [caret, setCaret] = useState(0);
@@ -230,6 +232,11 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
       setSendError(NEW_CONVERSATION_REFUSED);
       return;
     }
+    const tooLong = messageLengthRefusal(text);
+    if (tooLong !== null) {
+      setSendError(tooLong);
+      return;
+    }
     const busy = codexSendRefusal(agent, state.phase);
     if (busy !== null) {
       setSendError(busy);
@@ -273,12 +280,21 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     }
   };
 
+  const chooseQueued = async (itemId: string, choice: QueuedChoice) => {
+    const item = items.find((candidate) => candidate.id === itemId);
+    const done = await api.chatQueued(sessionId, itemId, choice);
+    if (!done || choice !== 'withdraw' || item?.kind !== 'message') return;
+    setDraft((current) => draftAfterWithdraw(item, current));
+    if (item.imageCount !== undefined) setSendError(withdrawnImagesText(item.imageCount));
+    inputRef.current?.focus();
+  };
+
   const toggleGroup = (groupId: string) => setOpenGroups((current) => toggledId(current, groupId));
 
   const actions: ChatCardActions = {
     permission: (itemId, choice) => void api.chatPermission(sessionId, itemId, choice),
     answer: (itemId, answers) => void api.chatAnswer(sessionId, itemId, answers),
-    queued: (itemId, choice) => void api.chatQueued(sessionId, itemId, choice),
+    queued: (itemId, choice) => void chooseQueued(itemId, choice),
     showFull: (title, text) => setFull({ title, text }),
   };
 
@@ -290,6 +306,8 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
     findHit,
     answerDrafts,
     setAnswerDraft: (itemId, index, value) => setAnswerDrafts((current) => withAnswerDraft(current, itemId, index, value)),
+    answerPicks,
+    toggleAnswerPick: (itemId, index, label) => setAnswerPicks((current) => withAnswerPick(current, itemId, index, label)),
   };
 
   return (

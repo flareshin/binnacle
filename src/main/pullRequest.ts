@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import type { PullRequestResult } from '../shared/ipc.ts';
 import { CONFIRM_BUTTON, hideSecrets } from './ownerConfirm.ts';
 import { ownerWindowBlocks } from './ownerWindowPage.ts';
-import { approvedHead, publishableBranch, type PushDeps } from './pushWorktree.ts';
+import { approvedHead, publishableBranch, type PushDeps, type PushTarget } from './pushWorktree.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 import { fullBaseRef } from './worktreeOps.ts';
 
@@ -32,6 +32,7 @@ export type GhRunner = (file: string, args: readonly string[], cwd: string) => P
 export interface PullRequestDeps extends PushDeps {
   ghPath(): string | null;
   runGh: GhRunner;
+  pushedThisRun(projectRoot: string, branch: string): string | null;
 }
 
 export interface PullRequestText {
@@ -69,7 +70,7 @@ export async function openPullRequest(deps: PullRequestDeps, worktreeId: string)
   const before = await approvedHead(deps, target);
   if (!before.ok) return refuse(before.error);
   const { commit, chainId, repo } = before.value;
-  const notPushed = await pushedAtCommit(deps, target.path, branch, commit);
+  const notPushed = await pushedAtCommit(deps, target, branch, commit);
   if (notPushed !== null) return refuse(notPushed);
   const commits = await deps.git('branchCommits', target.path, { base: fullBaseRef('remote', `origin/${defaultBranch}`), commit });
   if (!commits.ok) return refuse('the commits of this branch could not be listed');
@@ -104,7 +105,7 @@ export async function openPullRequest(deps: PullRequestDeps, worktreeId: string)
 
   const after = await approvedHead(deps, target);
   if (!after.ok) return refuse(after.error);
-  const stillPushed = after.value.commit === commit && after.value.chainId === chainId ? await pushedAtCommit(deps, target.path, branch, commit) : 'HEAD or the approved chain';
+  const stillPushed = after.value.commit === commit && after.value.chainId === chainId ? await pushedAtCommit(deps, target, branch, commit) : 'HEAD or the approved chain';
   if (stillPushed !== null) return refuse('HEAD, the approved chain or the branch on origin changed while the window was open');
   const run = await deps.runGh(gh, ghPrCreateArgs({ repo: hostedRepo, head: branch, base: defaultBranch, ...text }), target.path);
   if (run.exitCode !== 0) {
@@ -118,10 +119,11 @@ export async function openPullRequest(deps: PullRequestDeps, worktreeId: string)
   return { ok: true, url };
 }
 
-async function pushedAtCommit(deps: Pick<PushDeps, 'git'>, worktreePath: string, branch: string, commit: string): Promise<string | null> {
-  const tip = await deps.git('originBranchTip', worktreePath, { branch });
-  if (!tip.ok) return `${branch} is not on origin yet; push it first`;
-  return tip.stdout.trim() === commit ? null : `origin has another commit for ${branch}; push the approved commit first`;
+async function pushedAtCommit(deps: Pick<PullRequestDeps, 'git' | 'pushedThisRun'>, target: PushTarget, branch: string, commit: string): Promise<string | null> {
+  const tip = await deps.git('originBranchTip', target.path, { publishedBranch: branch });
+  const onOrigin = tip.ok ? tip.stdout.trim() : deps.pushedThisRun(target.projectRoot, branch);
+  if (onOrigin === null) return `${branch} is not on origin yet; push it first`;
+  return onOrigin === commit ? null : `origin has another commit for ${branch}; push the approved commit first`;
 }
 
 export function execGh(env: SpawnEnv): GhRunner {

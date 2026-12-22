@@ -17,6 +17,7 @@ interface World {
   chain: string;
   approved: boolean;
   remoteTip: string | null;
+  pushedThisRun: string | null;
   subjects: string[];
   pushUrl: string;
   gh: { exitCode: number | null; stdout: string; stderr: string };
@@ -26,7 +27,7 @@ interface World {
 }
 
 function world(overrides: Partial<World> = {}) {
-  const state: World = { chain: CHAIN, pushUrl: 'git@github.com:owner/web-app.git', head: HEAD, approved: true, remoteTip: HEAD, subjects: ['Add the limiter test', 'Add rate limiting'], gh: { exitCode: 0, stdout: `${PR_URL}\n`, stderr: '' }, ghPath: '/opt/homebrew/bin/gh', answer: 1, afterAsk: () => {}, ...overrides };
+  const state: World = { chain: CHAIN, pushUrl: 'git@github.com:owner/web-app.git', head: HEAD, approved: true, remoteTip: HEAD, pushedThisRun: null, subjects: ['Add the limiter test', 'Add rate limiting'], gh: { exitCode: 0, stdout: `${PR_URL}\n`, stderr: '' }, ghPath: '/opt/homebrew/bin/gh', answer: 1, afterAsk: () => {}, ...overrides };
   const gitCalls: Array<[GitCommandName, string, GitParams | undefined]> = [];
   const ghCalls: Array<{ file: string; args: string[]; cwd: string }> = [];
   const shown: Array<{ message: string; text: string; buttons: string[]; defaultId: number }> = [];
@@ -56,6 +57,7 @@ function world(overrides: Partial<World> = {}) {
     },
     log: (event, fields) => void logged.push([event, fields]),
     ghPath: () => state.ghPath,
+    pushedThisRun: (projectRoot, branch) => (projectRoot === TARGET.projectRoot && branch === 'feat/login' ? state.pushedThisRun : null),
     runGh: async (file, args, cwd) => {
       ghCalls.push({ file, args: [...args], cwd });
       return state.gh;
@@ -72,7 +74,7 @@ test('a pull request is opened for an approved, already pushed branch: gh gets t
   assert.deepEqual([shown[0]!.buttons, shown[0]!.defaultId], [[...PR_BUTTONS], 0]);
   for (const part of ['github.com/owner/web-app', 'feat/login', 'main', HEAD, CHAIN, 'Add rate limiting', '- Add the limiter test']) assert.ok(shown[0]!.text.includes(part), part);
   assert.deepEqual(gitCalls.find(([name]) => name === 'branchCommits'), ['branchCommits', '/repos/web-app-feat', { base: 'refs/remotes/origin/main', commit: HEAD }]);
-  assert.deepEqual(gitCalls.find(([name]) => name === 'originBranchTip'), ['originBranchTip', '/repos/web-app-feat', { branch: 'feat/login' }]);
+  assert.deepEqual(gitCalls.find(([name]) => name === 'originBranchTip'), ['originBranchTip', '/repos/web-app-feat', { publishedBranch: 'feat/login' }]);
 });
 
 test('gh is never run for a branch that is not approved, not pushed at the approved commit, on the default branch, with no commits of its own, without gh, or when the owner cancels', async () => {
@@ -99,6 +101,30 @@ test('gh is never run for a branch that is not approved, not pushed at the appro
   };
   assert.match(((await openPullRequest(lost.deps, 'w2')) as { error: string }).error, /changed while the window was open/);
   assert.equal(lost.ghCalls.length, 0);
+});
+
+test('in a clone that keeps no ref for the pushed branch, the commit binnacle pushed in this run stands in for it; a ref that is there still decides', async () => {
+  const other = 'b'.repeat(40);
+  const narrow = world({ remoteTip: null, pushedThisRun: HEAD });
+  assert.deepEqual(await openPullRequest(narrow.deps, 'w2'), { ok: true, url: PR_URL });
+  assert.deepEqual([narrow.shown.length, narrow.ghCalls.length], [1, 1]);
+
+  for (const overrides of [{ remoteTip: null, pushedThisRun: other }, { remoteTip: other, pushedThisRun: HEAD }]) {
+    const refused = world(overrides);
+    assert.deepEqual(await openPullRequest(refused.deps, 'w2'), { ok: false, error: 'No pull request opened: origin has another commit for feat/login; push the approved commit first' });
+    assert.deepEqual([refused.shown.length, refused.ghCalls.length], [0, 0]);
+  }
+});
+
+test('a pushed branch named in Korean reaches gh as the head branch', async () => {
+  const { deps, ghCalls, gitCalls } = world();
+  const git: PullRequestDeps['git'] = async (name, cwd, params) => {
+    if (params !== undefined) gitArgv(name, params);
+    return name === 'checkedOutBranch' ? { ok: true, stdout: '기능/로그인\n' } : deps.git(name, cwd, params);
+  };
+  assert.deepEqual(await openPullRequest({ ...deps, git, locate: () => ({ ...TARGET, branch: '기능/로그인' }) }, 'w2'), { ok: true, url: PR_URL });
+  assert.deepEqual(ghCalls[0]!.args.slice(4, 6), ['--head', '기능/로그인']);
+  assert.deepEqual(gitCalls.find(([name]) => name === 'originBranchTip')?.[2], { publishedBranch: '기능/로그인' });
 });
 
 test('a gh failure reports its first line with secrets hidden, and an answer that is not a pull request URL is not shown as one', async () => {
@@ -170,7 +196,7 @@ test('gh runs from a fixed argv with prompts off, is looked for only in two fixe
   assert.deepEqual(GH_ENV, { GH_PROMPT_DISABLED: '1', NO_COLOR: '1', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'core.hooksPath', GIT_CONFIG_VALUE_1: '/dev/null' });
   assert.equal(findGh((file) => file === '/usr/local/bin/gh'), '/usr/local/bin/gh');
   assert.equal(findGh(() => false), null);
-  assert.deepEqual(gitArgv('originBranchTip', { branch: 'feat/login' }).slice(2), ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/feat/login^{commit}']);
+  assert.deepEqual(gitArgv('originBranchTip', { publishedBranch: 'feat/login' }).slice(2), ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/feat/login^{commit}']);
   assert.deepEqual(gitArgv('branchCommits', { base: 'refs/remotes/origin/main', commit: HEAD }).slice(2), [
     'log', '--no-ext-diff', '--no-textconv', '--no-color', '--no-show-signature', '-n', '200', '-z', '--format=%s', '--end-of-options', `refs/remotes/origin/main..${HEAD}`,
   ]);

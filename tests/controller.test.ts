@@ -29,6 +29,7 @@ import { folderPresence, type GitCommandName } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
+import type { KeelRun } from '../src/main/gateCheck.ts';
 import type { CodexTurnHandlers, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
 import { SessionManager, type ChatStarter } from '../src/main/sessionManager.ts';
 import type { StartableKind } from '../src/main/chat/sessionSend.ts';
@@ -76,12 +77,21 @@ const KEEL_CHECKOUT_FOUND: KeelCheckView = { id: 'checkout', label: 'keel checko
 const KEEL_PRESENT: KeelDetection = { checks: [KEEL_CHECKOUT_FOUND], missing: false, status: 'installed', cliPath: '/Users/owner/.claude/bin/keel' };
 const KEEL_UPDATE_AVAILABLE: KeelUpdateResult = { kind: 'available', head: 'a'.repeat(40), latest: 'b'.repeat(40) };
 
+function approvingKeel(args: readonly string[]): KeelRun {
+  const chain = 'rv-20261209T000000Z-abc123';
+  const answer =
+    args[1] === 'check'
+      ? { gated: true, ok: true, risk: 'standard', root_run_id: chain, reasons: [] }
+      : { repo: 'owner/web-app', tests: [], chains: [{ root_run_id: chain, head_evidence_id: 'review-1', verdict: 'PASS', approved: true }] };
+  return { exitCode: 0, stdout: JSON.stringify(answer), stderr: '' };
+}
+
 function controllerFor(
   t: test.TestContext,
   dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {},
   dataDirsConfirmed = true,
   isPackaged = true,
-  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string; startChat?: ChatStarter; tabsStartedByChats?: boolean } = {},
+  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string; startChat?: ChatStarter; tabsStartedByChats?: boolean; keelApproves?: boolean } = {},
 ) {
   const codex: { path: string | null; turns: CodexTurnRequest[]; handlers: CodexTurnHandlers[] } = { path: '/opt/homebrew/bin/codex', turns: [], handlers: [] };
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
@@ -190,7 +200,7 @@ function controllerFor(
     findCodex: async () => codex.path,
     runtime: {
       host,
-      binaries: [{ name: 'claude', path: '/bin/claude', searched: ['/bin/claude'] }],
+      binaries: [{ name: 'claude', path: '/bin/claude', searched: ['/bin/claude'] }, ...(options.keelApproves ? [{ name: 'keel' as const, path: '/opt/keel/bin/keel', searched: [] }] : [])],
       chosenClaudeAtStart: options.chosenClaudeAtStart ?? null,
       loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} },
       spawnEnv,
@@ -203,9 +213,9 @@ function controllerFor(
     git: (command, ...rest) => (gitFault.command === command ? Promise.resolve({ ok: false, code: 128, stderr: 'fatal: fixture fault\n' }) : box.git(command, ...rest)),
     pathExists: existsSync,
     detectGate: async () => ({ kind: 'ungated' }),
-    runKeel: async () => ({ exitCode: 1, stdout: JSON.stringify({ gated: false, ok: false, risk: null, root_run_id: null, reasons: [] }), stderr: '' }),
-    ghPath: () => null,
-    runGh: async () => ({ exitCode: 1, stdout: '', stderr: '' }),
+    runKeel: async (_keelPath, args) => (options.keelApproves ? approvingKeel(args) : { exitCode: 1, stdout: JSON.stringify({ gated: false, ok: false, risk: null, root_run_id: null, reasons: [] }), stderr: '' }),
+    ghPath: () => (options.keelApproves ? '/opt/homebrew/bin/gh' : null),
+    runGh: async () => (options.keelApproves ? { exitCode: 0, stdout: 'https://github.com/owner/web-app/pull/12\n', stderr: '' } : { exitCode: 1, stdout: '', stderr: '' }),
     keelSetup,
     log: (event, fields) => {
       keel.logged.push(event);
@@ -465,6 +475,48 @@ test('a locked worktree is refused before its sessions stop, with its folder the
     assert.ok(controller.snapshot().projects[0]!.worktrees.some((candidate) => candidate.path === created.path), branch);
   }
   assert.equal(sessions.runningCount(), 3);
+});
+
+test('a worktree with a checked-out submodule or a committed nested repository is refused before its sessions stop, with a terminal command that removes it; one whose submodule was never checked out is removed', async (t) => {
+  const { box, controller, sessions, killed } = controllerFor(t);
+  const library = box.initRepo('library');
+  const repo = box.initRepo("owner's web app");
+  box.fixtureGit(repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', library, 'lib');
+  box.fixtureGit(repo, 'commit', '-q', '-m', 'add lib');
+  const added = await controller.addProjectFrom(repo);
+  assert.ok(added.ok);
+  const worktreeWithSession = async (branch: string) => {
+    const created = await controller.createWorktree(added.project.id, 'main', branch);
+    assert.ok(created.ok);
+    const worktree = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!;
+    assert.ok((await controller.createSession(worktree.id, 80, 24)).ok);
+    return worktree;
+  };
+
+  const uninitialised = await worktreeWithSession('plain');
+  assert.deepEqual(await controller.removeWorktree(uninitialised.id, null), { ok: true });
+  assert.equal(killed.length, 1);
+
+  const checkOutSubmodule = (folder: string) => box.fixtureGit(folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+  const commitNestedRepository = (folder: string) => {
+    box.fixtureGit(folder, 'clone', '-q', library, 'nested');
+    box.fixtureGit(folder, 'add', 'nested');
+    box.fixtureGit(folder, 'commit', '-q', '-m', 'add nested');
+  };
+  for (const [branch, prepare] of [['with-lib', checkOutSubmodule], ['with-nested', commitNestedRepository]] as const) {
+    const checkedOut = await worktreeWithSession(branch);
+    prepare(checkedOut.path);
+    const plan = await controller.removalPlan(checkedOut.id);
+    assert.ok(!plan.ok, branch);
+    assert.match(plan.error, /^A submodule or nested repository is checked out in this worktree, and git removes such a worktree only by force, which binnacle never uses\. /);
+    assert.deepEqual(await controller.removeWorktree(checkedOut.id, null), { ok: false, error: plan.error });
+    assert.equal(killed.length, 1);
+    assert.equal(sessions.sessionsIn([checkedOut.id]).filter((view) => sessions.isRunning(view.id)).length, 1);
+
+    const command = plan.error.slice(plan.error.indexOf('git -C '));
+    execFileSync('/bin/sh', ['-c', command], { cwd: '/', env: box.env, stdio: 'pipe' });
+    assert.equal(existsSync(checkedOut.path), false);
+  }
 });
 
 test('a dirty worktree keeps its sessions running and the main worktree cannot be removed', async (t) => {
@@ -2052,6 +2104,31 @@ test('push and pull request reach the worktree the id names and get as far as as
   const both = await Promise.all([controller.pushWorktree(worktreeId), controller.openPullRequest(worktreeId)]);
   assert.deepEqual(both, [{ ok: false, error: 'Not pushed: keel not found' }, { ok: false, error: PUBLISH_BUSY_ERROR }]);
   assert.deepEqual(await controller.openPullRequest(worktreeId), { ok: false, error: 'No pull request opened: keel not found' });
+});
+
+test('real git: in a single-branch clone a pull request opens for the commit Push has just sent, though git keeps no ref for that branch there', async (t) => {
+  const { box, controller, dialog } = controllerFor(t, {}, true, true, { keelApproves: true });
+  dialog.answer = async () => CONFIRM_BUTTON;
+  const upstream = box.initRepo('upstream');
+  const origin = path.join(box.dir, 'origin.git');
+  box.fixtureGit(box.dir, 'clone', '-q', '--bare', upstream, origin);
+  const clone = path.join(box.dir, 'clone');
+  box.fixtureGit(box.dir, 'clone', '-q', '--single-branch', origin, clone);
+  const added = await controller.addProjectFrom(clone);
+  assert.ok(added.ok);
+  const created = await controller.createWorktree(added.project.id, 'origin/main', 'task-s');
+  assert.ok(created.ok);
+  box.commitFile(created.path, 'a.txt', 'one\n');
+  const worktreeId = controller.snapshot().projects[0]!.worktrees.find((candidate) => candidate.path === created.path)!.id;
+  assert.deepEqual(await controller.openPullRequest(worktreeId), { ok: false, error: 'No pull request opened: task-s is not on origin yet; push it first' });
+
+  assert.equal((await controller.pushWorktree(worktreeId)).ok, true);
+  assert.equal(box.fixtureGit(clone, 'for-each-ref', 'refs/remotes/origin/task-s'), '');
+  box.fixtureGit(clone, 'remote', 'set-url', 'origin', 'git@github.com:owner/web-app.git');
+  assert.deepEqual(await controller.openPullRequest(worktreeId), { ok: true, url: 'https://github.com/owner/web-app/pull/12' });
+
+  box.commitFile(created.path, 'b.txt', 'two\n');
+  assert.deepEqual(await controller.openPullRequest(worktreeId), { ok: false, error: 'No pull request opened: origin has another commit for task-s; push the approved commit first' });
 });
 
 test('past chats of a worktree are listed newest first with one-line titles, without the tabs already open; one opens as an ended chat tab holding its history, ready to resume', async (t) => {

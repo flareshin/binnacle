@@ -6,6 +6,9 @@ const REVIEW_TITLE = 'Review this captured patch. Report concrete risks with pat
 const STAMP_BYTES = 12;
 const MAX_REVIEW_FILES = 12;
 const MAX_LINKS = 8;
+const ANOTHER_PATCH_LINE = /^\n(?:[ +\-\\@]|diff --git )/;
+const LINE_REFERENCE = /(?::|#L)([1-9]\d{0,7})\b/g;
+const ENDS_INSIDE_PATH = /[\p{L}\p{N}/._~-][@+$]?$/u;
 
 export interface Inventory {
   worktreeId: string;
@@ -173,8 +176,13 @@ export function comparedLines(pair: ReviewPair, root: string, files: DiffFile[])
 export function reviewMatchesFile(prompt: string, diff: FileDiff): boolean {
   if (diff.kind !== 'lines' || diff.limit !== null || !diff.lines.length) return false;
   const header = JSON.stringify(diff.path) + '\n';
+  const captured = header + diff.lines.join('\n');
   const matches = prompt.split('\n\nFile: ').slice(1).filter((part) => part.startsWith(header));
-  return matches.length === 1 && matches[0] === header + diff.lines.join('\n');
+  return matches.length === 1 && matches[0]!.startsWith(captured) && patchEndsBefore(matches[0]!.slice(captured.length));
+}
+
+function patchEndsBefore(rest: string): boolean {
+  return rest === '' || (rest.startsWith('\n') && !ANOTHER_PATCH_LINE.test(rest));
 }
 
 export function reviewPromptsByReply(items: readonly ChatItem[]): Map<string, string> {
@@ -202,14 +210,26 @@ function references(text: string, root: string, files: readonly DiffFile[], limi
   const links = new Map<string, LineLink>();
   if (!files.length) return links;
   const paths = new Set(files.filter((file) => !file.deletion).map((file) => file.path));
-  const candidates = /(?:^|[\s(\x60\[])([^\s():#\x60\[\]]+)(?::|#L)([1-9]\d{0,7})\b/gu;
-  for (const match of text.matchAll(candidates)) {
-    const name = match[1]!;
-    const path = name.startsWith(root + '/') ? name.slice(root.length + 1) : name.replace(/^\.\//, '');
-    const line = Number(match[2]);
-    if (!paths.has(path)) continue;
+  const longestPath = [...paths].reduce((longest, path) => Math.max(longest, path.length), 0);
+  for (const match of text.matchAll(LINE_REFERENCE)) {
+    const path = listedPathBefore(text.slice(0, match.index), longestPath, root, paths);
+    const line = Number(match[1]);
+    if (path === undefined) continue;
     links.set(path + ':' + line, { path, line });
     if (links.size === limit) break;
   }
   return links;
+}
+
+function listedPathBefore(text: string, longestPath: number, root: string, paths: ReadonlySet<string>): string | undefined {
+  for (let start = Math.max(0, text.length - longestPath); start < text.length; start += 1) {
+    const path = text.slice(start);
+    if (paths.has(path) && !ENDS_INSIDE_PATH.test(withoutPathPrefix(text.slice(0, start), root).slice(-2))) return path;
+  }
+  return undefined;
+}
+
+function withoutPathPrefix(before: string, root: string): string {
+  const prefix = [root + '/', './'].find((candidate) => before.endsWith(candidate));
+  return prefix === undefined ? before : before.slice(0, -prefix.length);
 }

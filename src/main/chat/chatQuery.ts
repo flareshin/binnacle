@@ -23,6 +23,7 @@ export interface OwnerAsk {
 
 export type AskOwner = (tool: string, input: Record<string, unknown>, ask: OwnerAsk) => Promise<PermissionResult>;
 const TASK_LIST_TOOLS_ENV = 'CLAUDE_CODE_ENABLE_TODO_TOOLS';
+const PLAN_MODE_TOOL = 'EnterPlanMode';
 
 export interface ChatQueryRequest {
   sessionId: string;
@@ -76,6 +77,7 @@ export function chatQueryOptions(request: ChatQueryRequest): Options {
     systemPrompt: { type: 'preset', preset: 'claude_code', snapshot: true },
     settingSources: [...CHAT_SETTING_SOURCES],
     permissionMode: CHAT_PERMISSION_MODE,
+    disallowedTools: [PLAN_MODE_TOOL],
     canUseTool: (tool, input, { signal, toolUseID, title }) => request.askOwner(tool, input, { signal, toolUseId: keyedToolUseId(toolUseID), title: title ?? null }),
     hooks: { PermissionRequest: [{ timeout: OWNER_ANSWER_TIMEOUT_SECONDS, onFailure: 'block', hooks: [ownerAnswerHook(request.askOwner)] }] },
     includeHookEvents: true,

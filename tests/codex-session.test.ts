@@ -256,3 +256,21 @@ test('a thread id that is not a lower-case UUID is not passed to the first turn'
     assert.equal(turns[0]?.request.threadId, null, JSON.stringify(invalid));
   }
 });
+
+test('a command still running when its turn is stopped reads as failed, and one that finished stays as it was', async () => {
+  const { session, turns, shown } = codexSession();
+  const command = (event: string, id: string, status: string, output: string) => JSON.stringify({ type: event, item: { id, type: 'command_execution', command: 'npm test', aggregated_output: output, status, ...(status === 'completed' && { exit_code: 0 }) } });
+  session.send('run the tests');
+  turns[0]?.handlers.line(command('item.completed', 'item_0', 'completed', 'done'));
+  turns[0]?.handlers.line(command('item.started', 'item_1', 'in_progress', ''));
+  turns[0]?.handlers.line(command('item.started', 'item_2', 'in_progress', 'half a log'));
+  await session.stop();
+  turns[0]?.handlers.done({ exitCode: null, stderrTail: '' });
+  const calls = (items: readonly ChatItem[]) => items.flatMap((item) => (item.kind === 'tool_call' ? [[item.id, item.status, item.output]] : []));
+  assert.deepEqual(calls(session.items()), [
+    ['codex-1:item_0', 'ok', 'done'],
+    ['codex-1:item_1', 'error', 'No result: the turn ended first.'],
+    ['codex-1:item_2', 'error', 'half a log'],
+  ]);
+  assert.deepEqual(calls(shown).slice(-2).map(([id]) => id), ['codex-1:item_1', 'codex-1:item_2']);
+});

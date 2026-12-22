@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
 import type { SpawnChild } from '../chat/chatProcess.ts';
 import { firstExecutable } from '../keelSetup.ts';
 import { PROGRESS_FILE_ENV } from '../../shared/progress.ts';
@@ -63,7 +63,7 @@ export function codexTurnStarter(spawnChild: SpawnChild = spawn, signalGroup: Si
     child.stderr?.on('data', (text: string) => {
       stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
     });
-    if (child.stdout) createInterface({ input: child.stdout }).on('line', (line) => handlers.line(line));
+    if (child.stdout) readLines(child.stdout, handlers.line);
     child.once('error', (error) => {
       stderrTail = (stderrTail + error.message).slice(-STDERR_TAIL_CHARS);
       finish(null);
@@ -82,6 +82,24 @@ export function codexTurnStarter(spawnChild: SpawnChild = spawn, signalGroup: Si
     };
     return { pid, stop };
   };
+}
+
+function readLines(output: Readable, onLine: (line: string) => void): void {
+  let unfinished = '';
+  output.setEncoding('utf8');
+  output.on('data', (text: string) => {
+    const [first = '', ...rest] = text.split('\n');
+    const lines = [unfinished + first, ...rest];
+    unfinished = lines.pop() ?? '';
+    for (const line of lines) onLine(withoutCarriageReturn(line));
+  });
+  output.on('end', () => {
+    if (unfinished !== '') onLine(withoutCarriageReturn(unfinished));
+  });
+}
+
+function withoutCarriageReturn(line: string): string {
+  return line.endsWith('\r') ? line.slice(0, -1) : line;
 }
 
 export function codexTurnEnv(request: Pick<CodexTurnRequest, 'env' | 'progressFile'>): Record<string, string> {
