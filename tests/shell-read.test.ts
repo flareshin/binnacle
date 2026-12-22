@@ -28,7 +28,8 @@ test('shell output keeps only its newest characters and hands back the last line
   assert.equal(output.lastLines(50), 'line 1\nline 2\nline 3\nline 4\nline 5');
 
   const long = new ShellOutput();
-  long.append('x'.repeat(SHELL_OUTPUT_MAX_CHARS));
+  long.append(`first\n${'x'.repeat(SHELL_OUTPUT_MAX_CHARS - 'first\n'.length)}`);
+  assert.ok(long.lastLines(2).startsWith('first\n'), 'output of exactly the limit is kept whole and not marked');
   long.append('\nnewest');
   assert.equal(long.lastLines(2), '[older output was left out]\nnewest');
 
