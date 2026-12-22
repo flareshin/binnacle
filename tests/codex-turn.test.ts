@@ -178,3 +178,16 @@ test('the stderr tail is read as UTF-8 text, also when a character arrives split
   child.emit('close', 1);
   assert.deepEqual(ends, [{ exitCode: 1, stderrTail: 'café' }]);
 });
+
+test('only a newline ends an output line: U+2028 and U+2029 stay inside it, and a last line without a newline is handed on before the end', async () => {
+  const child = new FakeChild();
+  const { lines, ends } = startedTurn(child);
+  const reply = JSON.stringify({ type: 'item.completed', text: `before${String.fromCharCode(0x2028)}middle${String.fromCharCode(0x2029)}after` });
+  child.stdout.write('{"type":"turn.started"}\r\n' + reply.slice(0, 40));
+  child.stdout.write(reply.slice(40));
+  child.stdout.end();
+  await settled();
+  child.emit('close', 0);
+  assert.deepEqual(lines, ['{"type":"turn.started"}', reply]);
+  assert.equal(ends.length, 1);
+});

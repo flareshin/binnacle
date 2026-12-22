@@ -117,6 +117,8 @@ export interface ChatQuestion {
   header: string;
   question: string;
   options: string[];
+  descriptions?: string[];
+  multiSelect?: true;
 }
 
 export type QuestionResolution = { kind: 'answered'; answer: string } | { kind: 'cancelled' };

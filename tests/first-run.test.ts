@@ -317,9 +317,9 @@ test('while a worktree is being created or removed its sheet cannot be dismissed
   const source = readFileSync(new URL('../src/renderer/components/Sheets.tsx', import.meta.url), 'utf8');
   assert.ok(source.includes('    <Sheet title={`Remove worktree · ${name}`} onDismiss={onDone} dismissible={!busy}>\n'));
   assert.ok(source.includes('    <Sheet title={`New worktree · ${project.name}`} onDismiss={onDone} dismissible={!busy}>\n'));
-  assert.ok(source.includes('            <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>\n              Cancel\n'));
-  assert.ok(source.includes('            <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, blocked)}>\n'));
-  assert.ok(source.includes('  const create = async () => {\n    if (busy || blocked) return;\n    setBusy(true);\n'));
+  assert.ok(source.includes('          <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>\n            Cancel\n'));
+  assert.ok(source.includes('          <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, blocked)}>\n'));
+  assert.ok(source.includes('  const create = async () => {\n    if (busy || blocked) return;\n    focusedAtCreate.current = document.activeElement;\n    setBusy(true);\n'));
   assert.ok(source.includes("const NOT_FINISHED = { ok: false, error: 'binnacle could not finish this. Close the sheet and try again.' } as const;\n"));
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.ok(css.includes(".btn-ui:disabled,\n.btn-ui[aria-disabled='true'] {\n  color: var(--text-muted);\n  border-color: var(--border);\n}\n\n.btn-ui[aria-disabled='true'] {\n  pointer-events: none;\n}\n"));
@@ -424,7 +424,7 @@ test('the window wires the first-use paths: the sheet effect opens through showS
   assert.match(app, /useEffect\(\(\) => \{\n    if \(keelSheetOpenedUnasked\) setKeelSheetRequested\(true\);\n  \}, \[keelSheetOpenedUnasked\]\);/);
   assert.match(app, /\(keelSheetRequested \|\| keelSheetOpenedUnasked\)\n      \? keelSetup/);
   assert.match(app, /onCreated=\{\(branch, firstMessage\) => \{\n            setSheet\(null\);\n            void selectCreatedWorktree\(sheet\.project\.id, branch, firstMessage\);/);
-  assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(!created\) \{\n        if \(firstMessage\.trim\(\) !== ''\) setStartError\(failedStart\(worktreeNotListedError\(firstMessage\)\)\);\n        return;\n      \}\n      selectWorktree\(created\.id\);\n      if \(firstMessage\.trim\(\) === ''\) return setSidebarFocusRequest\(\{ worktreeId: created\.id, archived: false \}\);\n      const first = await startFirstChat\(api, created\.id, firstMessage\);/);
+  assert.match(app, /const created = worktreeOnBranch\(latest\.projects, projectId, branch\);\n      if \(!created\) \{\n        if \(firstMessage\.trim\(\) !== ''\) setStartError\(selectedWorktreeNow\.current, failedStart\(worktreeNotListedError\(firstMessage\)\)\);\n        return;\n      \}\n      selectWorktree\(created\.id\);\n      if \(firstMessage\.trim\(\) === ''\) return setSidebarFocusRequest\(\{ worktreeId: created\.id, archived: false \}\);\n      const first = await startFirstChat\(api, created\.id, firstMessage\);/);
   assert.match(app, /pendingConfirmations=\{\{ pluginDirs: pendingPluginDirs, credentialHelper: pendingCredentialHelper \}\}\n            onOpenConfirmation=\{reopenConfirmSheets\}/);
   assert.match(sessionArea, /const nextStep = refusalNextStep\(session\.state\.refusal, props\.pendingConfirmations\);\n\s+return <RefusalPanel [^\n]*onOpenConfirmation=\{nextStep === 'confirm' \? props\.onOpenConfirmation : undefined\} onStartAgain=\{nextStep === 'start-again' && refusal === null \? \(\) => startAgain\(session\) : undefined\}/);
   assert.match(sessionArea, /props\.onStartAgain\(session\.id, session\.kind, spawnSize\(measured\)\);/);
@@ -448,13 +448,15 @@ test('the branch name field shows the name rule only for a typed name that break
   }
 });
 
-test('the new worktree sheet shows only the fetching line until the base branches arrive', async () => {
+test('the new worktree sheet takes the first message and offers Cancel while the base branches are fetched, with Create off', async () => {
   const { NewWorktreeSheet } = await importTsx<{ NewWorktreeSheet: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Sheets.tsx');
   const html = renderToStaticMarkup(
     createElement(NewWorktreeSheet, { firstMessageRefusal: () => null, api: { listBases: () => new Promise(() => {}) }, project: { id: 'p1', name: 'web-app', root: '/repo', problem: null, worktrees: [] }, onCreated: () => {}, onDone: () => {} }),
   );
-  assert.match(html, /Fetching branches…/);
-  assert.doesNotMatch(html, /<form|<button/);
+  assert.match(html, /<span>Base branch<\/span><span class="field-note" role="status">Fetching branches…<\/span>/);
+  assert.match(html, /<textarea[^>]*data-initial-focus=""/);
+  assert.match(html, /<button type="button" class="btn-ui">Cancel<\/button><button type="submit" class="btn-ui primary" disabled="">Create<\/button>/);
+  assert.doesNotMatch(html, /<select|included-files/);
 });
 
 test('the new worktree sheet lists the files .worktreeinclude copies with the count of those not shown, and shows a refusal as its one line', async () => {

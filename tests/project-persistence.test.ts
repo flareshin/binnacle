@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { folderPresence, type GitCommandName, type GitResult } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore, parseProjectRoots } from '../src/main/projectStore.ts';
@@ -174,28 +175,93 @@ test('a re-read keeps "Not a git repository" for a folder that is no repository,
   assert.deepEqual(registry.views().map((view) => [view.problem, view.worktrees.length]), [['Not a git repository', 0], ['Not a git repository', 0]]);
 });
 
-test('two re-reads that overlap give a new worktree one id: ids are matched after the slower read returns', async () => {
-  const registry = new ProjectRegistry(() => 'folder');
-  let listing = 'worktree /repos/a\n\n';
-  const pending: Array<() => void> = [];
-  let holdNext = false;
+function latch(): { opened: Promise<void>; open: () => void } {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open };
+}
+
+function gitHeldInContainment(firstPaths: readonly string[]) {
+  const state = { paths: firstPaths, holdNext: false, worktreeListReads: 0 };
+  const held = latch();
+  const released = latch();
   const git = async (name: GitCommandName): Promise<GitResult> => {
     if (name === 'showToplevel') return { ok: true, stdout: '/repos/a\n' };
-    const answer = listing;
-    if (!holdNext) return { ok: true, stdout: answer };
-    holdNext = false;
-    return new Promise((resolve) => pending.push(() => resolve({ ok: true, stdout: answer })));
+    if (name === 'originHead') return { ok: true, stdout: 'origin/main\n' };
+    if (name === 'worktreeList') {
+      state.worktreeListReads += 1;
+      return { ok: true, stdout: state.paths.map((folder) => `worktree ${folder}\nHEAD ${'a'.repeat(40)}\nbranch refs/heads/${path.basename(folder)}\n`).join('\n') };
+    }
+    if (state.holdNext) {
+      state.holdNext = false;
+      held.open();
+      await released.opened;
+    }
+    return { ok: false, code: 1, stderr: '' };
   };
+  return { state, git, held: held.opened, release: released.open };
+}
+
+test('two re-reads that overlap give a new worktree one id, also while the first still asks which branches origin contains', async () => {
+  const registry = new ProjectRegistry(() => 'folder');
+  const { state, git, held, release } = gitHeldInContainment(['/repos/a', '/repos/a-old']);
   const added = await registry.addFromFolder('/repos/a', git);
   assert.ok(added.ok);
-  listing = 'worktree /repos/a\n\nworktree /repos/a-feat\nbranch refs/heads/feat\n\n';
-  holdNext = true;
-  const slow = registry.refresh(added.project.id, git);
-  await registry.refresh(added.project.id, git);
-  const newId = registry.views()[0]!.worktrees[1]!.id;
-  pending.shift()!();
-  await slow;
-  assert.equal(registry.views()[0]!.worktrees[1]!.id, newId);
+  const newRow = () => registry.views()[0]!.worktrees.find((worktree) => worktree.path === '/repos/a-new');
+
+  state.paths = ['/repos/a', '/repos/a-old', '/repos/a-new'];
+  state.holdNext = true;
+  const first = registry.refresh(added.project.id, git);
+  await held;
+  const second = registry.refresh(added.project.id, git);
+  release();
+  assert.equal(await first, true);
+  const idAfterFirst = newRow()?.id;
+  assert.notEqual(idAfterFirst, undefined);
+  assert.equal(await second, true);
+  assert.equal(newRow()?.id, idAfterFirst);
+});
+
+test('a re-read that listed the worktrees before one was added does not drop it from the list a later re-read gave', async () => {
+  const registry = new ProjectRegistry(() => 'folder');
+  const { state, git, held, release } = gitHeldInContainment(['/repos/a', '/repos/a-old']);
+  const added = await registry.addFromFolder('/repos/a', git);
+  assert.ok(added.ok);
+
+  state.holdNext = true;
+  const older = registry.refresh(added.project.id, git);
+  await held;
+  state.paths = ['/repos/a', '/repos/a-old', '/repos/a-new'];
+  const newer = registry.refresh(added.project.id, git);
+  await nextTurn();
+  release();
+  assert.deepEqual(await Promise.all([older, newer]), [true, true]);
+  assert.deepEqual(registry.views()[0]!.worktrees.map((worktree) => worktree.path), ['/repos/a', '/repos/a-old', '/repos/a-new']);
+});
+
+test('a re-read that waited still runs after the one before it threw, and reads nothing once its project was removed', async () => {
+  const registry = new ProjectRegistry(() => 'folder');
+  const { state, git, held, release } = gitHeldInContainment(['/repos/a', '/repos/a-old']);
+  const added = await registry.addFromFolder('/repos/a', git);
+  assert.ok(added.ok);
+  const throwing = async (): Promise<GitResult> => {
+    throw new Error('git runner failed');
+  };
+  const thrown = registry.refresh(added.project.id, throwing);
+  const afterThrown = registry.refresh(added.project.id, git);
+  await assert.rejects(thrown, /git runner failed/);
+  assert.equal(await afterThrown, true);
+
+  state.holdNext = true;
+  const reading = registry.refresh(added.project.id, git);
+  await held;
+  const waiting = registry.refresh(added.project.id, git);
+  const readsBefore = state.worktreeListReads;
+  registry.remove(added.project.id);
+  release();
+  await reading;
+  assert.equal(await waiting, false);
+  assert.equal(state.worktreeListReads, readsBefore);
 });
 
 test('refreshing keeps worktree ids by path and removing a project drops only it', async () => {

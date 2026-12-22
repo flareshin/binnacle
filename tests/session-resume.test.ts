@@ -546,3 +546,14 @@ test('markup with text after it, a name that is not a command, or more markup th
     [trailing, notAName, tooLong],
   );
 });
+
+test('a saved task notification claude wrote for itself is left out, as in the live chat, while the same tag inside the owner\'s words is shown', () => {
+  const user = (content: string) => ({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
+  const notification = '<task-notification>\n<task-id>bpa1zmwx3</task-id>\n<output-file>/tmp/bpa1zmwx3.output</output-file>\n<status>completed</status>\n<summary>Background command "bg job" completed (exit code 0)</summary>\n</task-notification>';
+  const quoted = `What does ${notification} mean?`;
+  const between = `${notification} and ${notification}`;
+  assert.deepEqual(historyItems([user(notification), user(`${notification}\n${notification}\n`), user(quoted), user(between)]), [
+    { kind: 'message', id: 'h1', author: 'You', text: quoted },
+    { kind: 'message', id: 'h2', author: 'You', text: between },
+  ]);
+});

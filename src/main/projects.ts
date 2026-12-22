@@ -21,6 +21,7 @@ export class ProjectRegistry {
   readonly #projects: ProjectView[] = [];
   readonly #presence: (folder: string) => FolderPresence;
   readonly #rootsChanged: (roots: readonly string[]) => void;
+  readonly #lastRefresh = new Map<string, Promise<unknown>>();
   #nextId = 1;
 
   constructor(presence: (folder: string) => FolderPresence, rootsChanged: (roots: readonly string[]) => void = () => undefined) {
@@ -56,7 +57,15 @@ export class ProjectRegistry {
     return structuredClone(this.#push(root, listed.ok ? listed.worktrees : [], listed.ok ? null : listed.error));
   }
 
-  async refresh(projectId: string, git: GitRunner, keepUnlisted: (worktreeId: string) => boolean = () => false): Promise<boolean> {
+  refresh(projectId: string, git: GitRunner, keepUnlisted: (worktreeId: string) => boolean = () => false): Promise<boolean> {
+    const refreshNow = () => this.#refreshNow(projectId, git, keepUnlisted);
+    const previous = this.#lastRefresh.get(projectId) ?? Promise.resolve();
+    const refreshed = previous.then(refreshNow, refreshNow);
+    this.#lastRefresh.set(projectId, refreshed);
+    return refreshed;
+  }
+
+  async #refreshNow(projectId: string, git: GitRunner, keepUnlisted: (worktreeId: string) => boolean): Promise<boolean> {
     const project = this.#projects.find((candidate) => candidate.id === projectId);
     if (!project) return false;
     const listed = await this.#readProject(project.root, git, () => project.worktrees);
@@ -76,6 +85,7 @@ export class ProjectRegistry {
     const index = this.#projects.findIndex((project) => project.id === projectId);
     if (index === -1) return null;
     const [removed] = this.#projects.splice(index, 1);
+    this.#lastRefresh.delete(projectId);
     this.#announceRoots();
     return structuredClone(removed!);
   }

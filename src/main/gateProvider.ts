@@ -61,6 +61,12 @@ export interface UnreadRepo {
   failure: string;
 }
 
+interface ReadSources {
+  logs: LogLines;
+  shows: Map<string, Promise<ShowResult>>;
+  origins: Map<string, Promise<string | null>>;
+}
+
 interface LogLines {
   fires: { kind: 'unavailable'; reason: string } | { kind: 'read'; lines: string[] };
   scores: string[];
@@ -70,11 +76,12 @@ export class GateProvider {
   readonly #deps: GateProviderDeps;
   readonly #views = new Map<string, GateView>();
   readonly #inFlight = new Set<string>();
+  readonly #readAgainReasons = new Map<string, string>();
   readonly #gitReadings = new Map<string, GitReading>();
   readonly #gitInFlight = new Set<string>();
   readonly #gitReadAgain = new Set<string>();
   readonly #abort = new AbortController();
-  #roundRunning = false;
+  #leftInRound: Set<string> | null = null;
   #timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(deps: GateProviderDeps) {
@@ -100,15 +107,17 @@ export class GateProvider {
 
   async refreshAll(reason: string): Promise<void> {
     this.readSelectedGit();
-    if (this.#roundRunning) {
+    if (this.#leftInRound !== null) {
       this.#deps.log('gate.round_skipped', { reason });
       return;
     }
-    this.#roundRunning = true;
+    const worktrees = this.#deps.worktrees();
+    const leftInRound = new Set(worktrees.map((worktree) => worktree.id));
+    this.#leftInRound = leftInRound;
     try {
-      await this.#read(this.#deps.worktrees(), reason);
+      await this.#readRound(worktrees, leftInRound, reason);
     } finally {
-      this.#roundRunning = false;
+      this.#leftInRound = null;
     }
   }
 
@@ -116,7 +125,13 @@ export class GateProvider {
     const worktree = this.#deps.worktrees().find((candidate) => candidate.id === worktreeId);
     if (!worktree) return;
     void this.#readGit(worktree, true);
-    await this.#read([worktree], reason);
+    if (this.#inFlight.has(worktreeId)) {
+      this.#readAgainReasons.set(worktreeId, reason);
+      return;
+    }
+    this.#leftInRound?.delete(worktreeId);
+    this.#showChecking([worktree]);
+    await this.#read(worktree, reason, this.#readSources());
   }
 
   readSelectedGit(): void {
@@ -175,31 +190,50 @@ export class GateProvider {
     return { ok: true, chainId, heads, unread };
   }
 
-  async #read(worktrees: readonly GateWorktree[], reason: string): Promise<void> {
-    const targets = worktrees.filter((worktree) => !this.#inFlight.has(worktree.id));
-    if (targets.length === 0) return;
-    for (const worktree of targets) {
-      this.#inFlight.add(worktree.id);
+  async #readRound(worktrees: readonly GateWorktree[], leftInRound: Set<string>, reason: string): Promise<void> {
+    if (worktrees.length === 0) return;
+    this.#showChecking(worktrees);
+    const sources = await this.#readSources();
+    for (const worktree of worktrees) {
+      const isLeft = leftInRound.delete(worktree.id);
+      if (isLeft && !this.#inFlight.has(worktree.id)) await this.#read(worktree, reason, sources);
+    }
+  }
+
+  async #read(worktree: GateWorktree, reason: string, pendingSources: ReadSources | Promise<ReadSources>): Promise<void> {
+    this.#inFlight.add(worktree.id);
+    let view: GateView;
+    try {
+      const sources = await pendingSources;
+      if (this.#abort.signal.aborted) return;
+      view = { ...(await this.#readWorktree(worktree, sources.shows, sources.logs)), registryChanges: await this.#registryChanges(worktree, sources.origins) };
+      this.#logChange(worktree, reason, view);
+      this.#views.set(worktree.id, view);
+    } finally {
+      this.#inFlight.delete(worktree.id);
+    }
+    this.#deps.notifyChanged();
+    this.#deps.viewRead?.(view);
+    this.#readAgainWhenAsked(worktree.id);
+  }
+
+  #readAgainWhenAsked(worktreeId: string): void {
+    const reason = this.#readAgainReasons.get(worktreeId);
+    this.#readAgainReasons.delete(worktreeId);
+    if (reason !== undefined && !this.#abort.signal.aborted) void this.refresh(worktreeId, reason);
+  }
+
+  #showChecking(worktrees: readonly GateWorktree[]): void {
+    for (const worktree of worktrees) {
       this.#views.set(worktree.id, { ...(this.#views.get(worktree.id) ?? unreadView(worktree.id)), checking: true });
     }
     this.#deps.notifyChanged();
-    try {
-      const logs = await this.#readLogs();
-      const shows = new Map<string, Promise<ShowResult>>();
-      const origins = new Map<string, Promise<string | null>>();
-      this.#deps.registry?.see();
-      for (const worktree of targets) {
-        if (this.#abort.signal.aborted) break;
-        const view = { ...(await this.#readWorktree(worktree, shows, logs)), registryChanges: await this.#registryChanges(worktree, origins) };
-        this.#logChange(worktree, reason, view);
-        this.#views.set(worktree.id, view);
-        this.#inFlight.delete(worktree.id);
-        this.#deps.notifyChanged();
-        this.#deps.viewRead?.(view);
-      }
-    } finally {
-      for (const worktree of targets) this.#inFlight.delete(worktree.id);
-    }
+  }
+
+  async #readSources(): Promise<ReadSources> {
+    const logs = await this.#readLogs();
+    this.#deps.registry?.see();
+    return { logs, shows: new Map(), origins: new Map() };
   }
 
   async #readWorktree(worktree: GateWorktree, shows: Map<string, Promise<ShowResult>>, logs: LogLines): Promise<GateView> {

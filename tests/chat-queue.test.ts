@@ -154,3 +154,42 @@ test('a queued or held message says why it waits and offers Send now and Withdra
   assert.doesNotMatch(await drawCard({ kind: 'message', id: 'u1', author: 'You', text: 'sent' }), /chat-queued|Send now/);
   assert.doesNotMatch(await drawCard({ kind: 'message', id: 'u2', author: 'You', text: 'next', delivery: 'queued' }, true), /<button/);
 });
+
+test('a turn claude starts by itself reads as working, queues what is typed, can be stopped, and hands the queued message over when it ends', async () => {
+  const init = { type: 'system', subtype: 'init', permissionMode: 'default' };
+  const { session, items, query, states } = chatHarness();
+  session.send('run it in the background');
+  query.emit(init);
+  query.emit(RESULT_SUCCESS);
+  await flush();
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+
+  query.emit(init);
+  await flush();
+  assert.deepEqual(states.at(-1), { phase: 'working' });
+  session.send('typed meanwhile');
+  assert.deepEqual(ownerMessages(items), [['run it in the background', 'sent'], ['typed meanwhile', 'queued']]);
+  query.emit(RESULT_SUCCESS);
+  await flush();
+  assert.deepEqual(query.prompts, [prompt('run it in the background'), prompt('typed meanwhile')]);
+  query.emit(RESULT_SUCCESS);
+  query.emit(init);
+  await flush();
+  await session.stop();
+  assert.equal(query.interrupts, 1);
+  query.emit({ type: 'result', subtype: 'error_during_execution' });
+  await flush();
+  assert.deepEqual(items.at(-1), { kind: 'notice', id: 'n3', text: 'Stopped.' });
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+});
+
+test('a message handed over with Send now that claude answers in a turn of its own still reads as working after the first result', async () => {
+  const { session, items, query, states } = chatHarness();
+  session.send('first');
+  session.send('urgent');
+  session.sendQueuedNow(items.findLast((item) => item.kind === 'message')!.id);
+  query.emit(RESULT_SUCCESS);
+  query.emit({ type: 'system', subtype: 'init', permissionMode: 'default' });
+  await flush();
+  assert.deepEqual(states.at(-1), { phase: 'working' });
+});

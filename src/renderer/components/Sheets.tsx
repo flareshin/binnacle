@@ -1,5 +1,5 @@
 import { settingsCommandUse } from '../../shared/settingsCommand.ts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type BaseBranchList, type CloseHold, type DataDirUse, type BinnacleApi, type IgnoredFilesSeen, type LoginShellView, type ProjectView, type SessionView, type StoppingSession, type WorktreeRemovalPlan, type WorktreeView } from '../../shared/ipc.ts';
 import { MAX_CHAT_MESSAGE_CHARS } from '../../shared/chat.ts';
 import { BRANCH_NAME_RULE, isBranchName, notListedBasesText } from '../../shared/refName.ts';
@@ -156,6 +156,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
   const [base, setBase] = useState('');
   const [typedBranch, setTypedBranch] = useState<string | null>(null);
   const [firstMessage, setFirstMessage] = useState('');
+  const focusedAtCreate = useRef<Element | null>(null);
   const [openedAt] = useState(() => new Date());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -172,6 +173,11 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
     };
   }, [api, project.id]);
 
+  useEffect(() => {
+    if (busy || error === null || document.activeElement !== document.body) return;
+    if (focusedAtCreate.current instanceof HTMLElement) focusedAtCreate.current.focus();
+  }, [busy, error]);
+
   const taken = takenBranchNames(project.worktrees.map((worktree) => worktree.branch), bases?.ok ? bases.bases : []);
   const branch = typedBranch ?? newWorktreeBranchName(firstMessage, openedAt, taken);
   const branchName = branch.trim();
@@ -184,6 +190,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
 
   const create = async () => {
     if (busy || blocked) return;
+    focusedAtCreate.current = document.activeElement;
     setBusy(true);
     const result = await api.createWorktree(project.id, base, branchName).catch(() => NOT_FINISHED);
     setBusy(false);
@@ -193,53 +200,55 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
 
   return (
     <Sheet title={`New worktree · ${project.name}`} onDismiss={onDone} dismissible={!busy}>
-      {bases === null && <p className="sheet-text">Fetching branches…</p>}
-      {bases !== null && !bases.ok && (
-        <p className="inline-error" role="alert">
-          {bases.error}
-        </p>
-      )}
-      {bases?.ok && (
-        <form
-          className="sheet-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create();
-          }}
-        >
-          <fieldset className="sheet-form worktree-fields" disabled={busy}>
-            <FirstMessageField value={firstMessage} refusal={chatRefusal} focused onChange={setFirstMessage} onSubmitShortcut={(form) => form?.requestSubmit()} />
-            <BaseBranchField bases={bases} value={base} onChange={setBase} />
-            <BranchNameField value={branch} onChange={editBranch} />
-          </fieldset>
-          <div className="field">
-            <span>Folder</span>
-            <code className="folder-preview">{worktreeFolderPreview(project.root, branchName)}</code>
-          </div>
-          <IncludedFilesNote plan={bases.included} />
-          {error && (
-            <p className="inline-error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="sheet-actions">
-            <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, blocked)}>
-              {worktreeActionLabel('create', busy)}
-            </button>
-          </div>
-        </form>
-      )}
-      {bases !== null && !bases.ok && (
+      <form
+        className="sheet-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
+        <fieldset className="sheet-form worktree-fields" disabled={busy}>
+          <FirstMessageField value={firstMessage} refusal={chatRefusal} focused onChange={setFirstMessage} onSubmitShortcut={(form) => form?.requestSubmit()} />
+          {bases?.ok ? <BaseBranchField bases={bases} value={base} onChange={setBase} /> : <BasesNotListed error={bases?.error ?? null} />}
+          <BranchNameField value={branch} onChange={editBranch} />
+        </fieldset>
+        <div className="field">
+          <span>Folder</span>
+          <code className="folder-preview">{worktreeFolderPreview(project.root, branchName)}</code>
+        </div>
+        {bases?.ok && <IncludedFilesNote plan={bases.included} />}
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="sheet-actions">
-          <button type="button" className="btn-ui" {...initialFocus()} onClick={onDone}>
-            Close
+          <button type="button" className="btn-ui" {...heldWhile(busy, onDone)}>
+            Cancel
+          </button>
+          <button type="submit" className="btn-ui primary" {...submitHeldWhile(busy, blocked)}>
+            {worktreeActionLabel('create', busy)}
           </button>
         </div>
-      )}
+      </form>
     </Sheet>
+  );
+}
+
+function BasesNotListed({ error }: { error: string | null }) {
+  return (
+    <div className="field">
+      <span>Base branch</span>
+      {error === null ? (
+        <span className="field-note" role="status">
+          Fetching branches…
+        </span>
+      ) : (
+        <span className="inline-error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }
 

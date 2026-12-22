@@ -1,4 +1,4 @@
-import { awaitsOwnerChoice, isChatImageType, isWithdrawnMessage, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type PermissionResolution, type QuestionResolution } from '../../shared/chat.ts';
+import { awaitsOwnerChoice, isChatImageType, isWithdrawnMessage, MAX_ANSWER_CHARS, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, MAX_CHAT_MESSAGE_CHARS, PERMISSION_RESOLUTION_TEXT, TOOL_OUTPUT_PREVIEW_LINES, type ChatControls, type ChatImage, type ChatItem, type ChatQuestion, type PermissionResolution, type QuestionResolution } from '../../shared/chat.ts';
 import type { SessionPhase } from '../../shared/ipc.ts';
 import { isAwaitingOwner } from '../../shared/ownerAttention.ts';
 
@@ -41,6 +41,26 @@ export function isImeKey(event: Pick<ComposerKey, 'isComposing' | 'keyCode'>): b
 export function textAfterSend(submitted: string, current: string, accepted: boolean): string {
   if (accepted) return current;
   return [submitted, current].filter((part) => part.trim() !== '').join('\n');
+}
+
+export function draftAfterWithdraw(withdrawn: MessageItem, current: string): string {
+  return withdrawn.sentBy === undefined ? textAfterSend(withdrawn.text, current, false) : current;
+}
+
+export function withdrawnImagesText(count: number): string {
+  return count === 1 ? 'Withdrawn without its image. Attach it again to send it.' : `Withdrawn without its ${count} images. Attach them again to send them.`;
+}
+
+export function messageLengthRefusal(text: string): string | null {
+  return text.length > MAX_CHAT_MESSAGE_CHARS ? `Not sent: a message ${lengthOverLimit(text, MAX_CHAT_MESSAGE_CHARS)}` : null;
+}
+
+export function answerLengthProblem(answer: string): string | null {
+  return answer.length > MAX_ANSWER_CHARS ? `Too long to send: an answer ${lengthOverLimit(answer, MAX_ANSWER_CHARS)}` : null;
+}
+
+function lengthOverLimit(text: string, limit: number): string {
+  return `holds at most ${limit.toLocaleString('en-US')} characters; this one has ${text.length.toLocaleString('en-US')}.`;
 }
 
 export function imagesAfterSend(submitted: readonly ChatImage[], current: readonly ChatImage[], accepted: boolean): ChatImage[] {
@@ -106,6 +126,16 @@ export function upsertItem(items: readonly ChatItem[], item: ChatItem): ChatItem
   return items.map((existing, position) => (position === index ? item : existing));
 }
 
+export function mergedItems(fetched: readonly ChatItem[], current: readonly ChatItem[]): ChatItem[] {
+  const merged = new Map(fetched.map((item) => [item.id, item]));
+  for (const item of current) {
+    const before = merged.get(item.id);
+    if (before !== undefined && wasJustHandedOver(before, item)) merged.delete(item.id);
+    merged.set(item.id, item);
+  }
+  return [...merged.values()];
+}
+
 function wasJustHandedOver(before: ChatItem, now: ChatItem): boolean {
   return before.kind === 'message' && now.kind === 'message' && awaitsOwnerChoice(before.delivery) && now.delivery === undefined;
 }
@@ -146,6 +176,7 @@ export function defaultModelLabel(controls: ChatControls): string {
 
 export const MIN_TOOL_GROUP_CALLS = 3;
 
+export type MessageItem = Extract<ChatItem, { kind: 'message' }>;
 export type ToolCallItem = Extract<ChatItem, { kind: 'tool_call' }>;
 
 export type ChatRow = { kind: 'item'; id: string; item: ChatItem } | { kind: 'tool_group'; id: string; calls: ToolCallItem[] };
@@ -299,9 +330,17 @@ export const SESSION_ALLOW_SCOPE_TEXT = 'Allow for this session lets only this e
 
 export const MATCH_IN_FULL_OUTPUT_TEXT = `The match is past the first ${TOOL_OUTPUT_PREVIEW_LINES} lines of output. Show full output to see it.`;
 
-export type AnswerDrafts = ReadonlyMap<string, readonly string[]>;
+export const PICK_SEVERAL_TEXT = 'Pick one or more, then press Send answer.';
 
-export function draftsOfOpenQuestions(drafts: AnswerDrafts, items: readonly ChatItem[]): AnswerDrafts {
+export type AnswerDrafts = ReadonlyMap<string, readonly string[]>;
+export type AnswerPicks = ReadonlyMap<string, readonly (readonly string[])[]>;
+
+export function answerText(question: ChatQuestion, picked: readonly string[], typed: string): string {
+  const pickedInOrder = question.options.filter((option) => picked.includes(option));
+  return [...pickedInOrder, typed.trim()].filter((part) => part !== '').join(', ');
+}
+
+export function draftsOfOpenQuestions<Draft>(drafts: ReadonlyMap<string, Draft>, items: readonly ChatItem[]): ReadonlyMap<string, Draft> {
   const open = new Set(items.flatMap((item) => (item.kind === 'question' && item.resolution === null ? [item.id] : [])));
   const kept = [...drafts].filter(([itemId]) => open.has(itemId));
   return kept.length === drafts.size ? drafts : new Map(kept);
@@ -311,5 +350,12 @@ export function withAnswerDraft(drafts: AnswerDrafts, itemId: string, index: num
   const current = drafts.get(itemId) ?? [];
   const next = Array.from({ length: Math.max(current.length, index + 1) }, (_, position) => (position === index ? value : (current[position] ?? '')));
   return new Map(drafts).set(itemId, next);
+}
+
+export function withAnswerPick(picks: AnswerPicks, itemId: string, index: number, label: string): AnswerPicks {
+  const current = picks.get(itemId) ?? [];
+  const toggled = (picked: readonly string[]) => (picked.includes(label) ? picked.filter((other) => other !== label) : [...picked, label]);
+  const next = Array.from({ length: Math.max(current.length, index + 1) }, (_, position) => (position === index ? toggled(current[position] ?? []) : (current[position] ?? [])));
+  return new Map(picks).set(itemId, next);
 }
 

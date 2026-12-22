@@ -13,7 +13,7 @@ import type { Transcript } from './chat/transcript.ts';
 import type { CodexSessionEvents, CodexSessionRequest } from './codex/codexSession.ts';
 import type { ForegroundReader } from './processControl.ts';
 import { ShellBusyWatch } from './shellBusyWatch.ts';
-import type { KillReport } from './processTree.ts';
+import type { KillOptions, KillReport } from './processTree.ts';
 import type { WorktreeProgress } from './progressNotes.ts';
 import type { PtyProcess, PtySpawner } from './pty.ts';
 import type { SettingsWatchHandlers } from './settingsEnv.ts';
@@ -31,7 +31,7 @@ const LOGIN_SHELL_ARGS = ['-l'];
 
 export interface SessionManagerDeps {
   spawnPty: PtySpawner;
-  killTree: (pid: number) => Promise<KillReport>;
+  killTree: (pid: number, options: KillOptions) => Promise<KillReport>;
   now: () => number;
   sleep?: (ms: number) => Promise<void>;
   newSessionId: () => string;
@@ -655,7 +655,7 @@ export class SessionManager {
     const pid = this.#releasePty(session);
     if (pid === null) return Promise.resolve();
     const kill: Promise<void> = this.#deps
-      .killTree(pid)
+      .killTree(pid, { hangUpFirst: session.view.kind === 'shell' })
       .then(
         (report) => this.#deps.log('session.killed', { sessionId, pid, ...report }),
         (error: unknown) => this.#deps.log('session.kill_failed', { sessionId, pid, message: error instanceof Error ? error.message : String(error) }),

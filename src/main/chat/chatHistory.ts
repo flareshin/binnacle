@@ -1,7 +1,7 @@
 import { senderOfSentText } from './sessionSend.ts';
 import { COMPACTED_TEXT, MAX_CHAT_MESSAGE_CHARS, type ChatItem } from '../../shared/chat.ts';
 import { singleLine } from '../../shared/singleLine.ts';
-import { isRecord, shownParts, toolCallItem, toolResults } from './chatItems.ts';
+import { isRecord, shownParts, toolCallItem, toolResults, withoutResult } from './chatItems.ts';
 
 export const NO_SAVED_RESULT = 'No result was saved for this tool call.';
 const COMMAND_PRINTED_PREFIX = 'claude printed: ';
@@ -11,6 +11,8 @@ const COMPACT_SUMMARY_START = 'This session is being continued from a previous c
 const COMMAND_ELEMENT = /\s*<command-(name|message|args)>((?:(?!<\/command-)[\s\S])*)<\/command-\1>/y;
 const SENDABLE_NAME = /^\/[^<\s]+$/;
 const COMMAND_OUTPUT = /^<local-command-(stdout|stderr)>([\s\S]*)<\/local-command-\1>$/;
+const TASK_NOTIFICATION_START = '<task-notification>';
+const TASK_NOTIFICATION_END = '</task-notification>';
 const MAX_COMMAND_MARKUP_CHARS = 2 * MAX_CHAT_MESSAGE_CHARS + 1024;
 
 export interface SavedMessage {
@@ -55,7 +57,7 @@ class HistoryBuilder {
   }
 
   items(): ChatItem[] {
-    return [...this.#items.values()].map((item) => (item.kind === 'tool_call' && item.status === 'running' ? { ...item, status: 'error', output: NO_SAVED_RESULT } : item));
+    return [...this.#items.values()].map((item) => withoutResult(item, NO_SAVED_RESULT));
   }
 
   #addMessage(author: 'Claude' | 'You', text: string, imageCount: number): void {
@@ -80,12 +82,19 @@ type SavedUserEntry = { kind: 'typed'; text: string } | { kind: 'notice'; text: 
 
 function savedUserEntry(text: string): SavedUserEntry {
   if (text.startsWith(COMPACT_SUMMARY_START)) return { kind: 'notice', text: COMPACTED_TEXT };
+  if (holdsOnlyTaskNotifications(text)) return { kind: 'hidden' };
   const typed = typedCommand(text);
   if (typed !== null) return { kind: 'typed', text: typed };
   const output = COMMAND_OUTPUT.exec(text);
   if (!output) return null;
   const printed = output[2]!.trim();
   return printed === '' ? { kind: 'hidden' } : { kind: 'notice', text: `${COMMAND_PRINTED_PREFIX}${singleLine(printed, MAX_COMMAND_OUTPUT_CHARS)}` };
+}
+
+function holdsOnlyTaskNotifications(text: string): boolean {
+  if (!text.endsWith(TASK_NOTIFICATION_END)) return false;
+  const notifications = text.split(TASK_NOTIFICATION_END).slice(0, -1);
+  return notifications.every((notification) => notification.trimStart().startsWith(TASK_NOTIFICATION_START));
 }
 
 function typedCommand(text: string): string | null {

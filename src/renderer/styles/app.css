@@ -790,9 +790,51 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .worktree-line {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+.wt-controls {
+  position: absolute;
+  inset: 3px 2px 3px auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 25px;
+  border-radius: var(--radius-control);
+  background: linear-gradient(to right, transparent, var(--row-cover) 20px);
+  pointer-events: none;
+}
+
+.worktree-line:has(:focus-visible) {
+  --row-cover: var(--bg-sidebar);
+}
+
+.worktree-line:hover {
+  --row-cover: var(--bg-hover);
+}
+
+.worktree-line.selected:is(:hover, :has(:focus-visible)) {
+  --row-cover: var(--bg-selected);
+}
+
+.worktree-line.archived .wt-controls,
+.project-tree.marking .wt-controls {
+  position: static;
+  padding-left: 0;
+  background: none;
+}
+
+.project-tree:not(.marking) .worktree-line:is(:hover, :has(:focus-visible)):not(.archived):has(> .wt-controls) .row-marks:has(> :not(:empty)) {
+  align-self: stretch;
+  height: auto;
+  margin-left: -16px;
+  padding-left: 16px;
+  background: linear-gradient(to right, transparent, var(--row-cover) 14px);
+  box-shadow: 24px 0 0 var(--row-cover);
+  transform: translateX(-71px);
 }
 
 .wt-mark {
@@ -804,9 +846,10 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .worktree-line:hover .wt-mark,
-.worktree-line:focus-within .wt-mark,
+.worktree-line:has(:focus-visible) .wt-mark,
 .project-tree.marking .wt-mark {
   clip-path: none;
+  pointer-events: auto;
 }
 
 .worktree-line.marked .worktree-row {
@@ -840,6 +883,7 @@ dialog.sheet .ignored-files .inline-error {
 
 .wt-unarchive {
   margin: 0 4px;
+  pointer-events: auto;
 }
 
 .archived-line {
@@ -867,7 +911,7 @@ dialog.sheet .ignored-files .inline-error {
   transition: background-color var(--ease-quick), border-color var(--ease-quick);
 }
 
-.worktree-row:hover {
+.worktree-line:hover .worktree-row:not(.selected) {
   background: var(--bg-hover);
 }
 
@@ -906,8 +950,8 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .worktree-line:hover .wt-remove,
-.worktree-line:focus-within .wt-remove,
-.worktree-line.selected .wt-remove {
+.worktree-line:has(:focus-visible) .wt-remove,
+.project-tree.marking .worktree-line.selected .wt-remove {
   clip-path: none;
   pointer-events: auto;
 }
@@ -2309,6 +2353,34 @@ dialog.sheet .ignored-files .inline-error {
   color: var(--text-muted);
 }
 
+.answer-chip[aria-pressed='true'] {
+  border-style: solid;
+  border-color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.answer-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  width: 100%;
+}
+
+.answer-description {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.question-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 .answer-input {
   width: 100%;
   margin-top: 10px;
@@ -3586,6 +3658,10 @@ dialog.sheet > .sheet-actions {
 .setup-screen h1 {
   font-size: 18px;
   font-weight: 600;
+}
+
+.setup-screen > .btn-ui {
+  align-self: flex-start;
 }
 
 .setup-item {

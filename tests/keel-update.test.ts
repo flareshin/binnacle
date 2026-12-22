@@ -93,7 +93,10 @@ test('an unreadable origin answer, or a lookup or comparison that fails for any 
   assert.deepEqual(await checkKeelUpdate(fatalCompare, '/k'), { kind: 'unknown', detail: "origin's commit not compared: fatal: corrupt" });
 
   const timedOut = scriptedGit({ ...READ, commitPresent: { ok: true, stdout: '' }, headContains: { ok: false, code: null, stderr: '' } });
-  assert.deepEqual(await checkKeelUpdate(timedOut, '/k'), { kind: 'unknown', detail: "origin's commit not compared: git exit null" });
+  assert.deepEqual(await checkKeelUpdate(timedOut, '/k'), { kind: 'unknown', detail: "origin's commit not compared: exit null" });
+
+  const stopped = scriptedGit({ ...READ, originHeadCommit: { ok: false, code: null, stderr: '', stoppedAfterMs: 60_000 } });
+  assert.deepEqual(await checkKeelUpdate(stopped, '/k'), { kind: 'unknown', detail: 'origin not reached: git was stopped after 60 s' });
 });
 
 test("a failure names git's fatal line, not a warning printed before it", async () => {

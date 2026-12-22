@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArtifactContent, ArtifactList, ArtifactMeta } from '../src/shared/artifacts.ts';
 import { markdownNestsTooDeep } from '../src/renderer/chat/markdown.ts';
 import { MarkdownServiceContext } from '../src/renderer/chat/markdownDrawing.ts';
-import { filterFindingFile, filterOf, folderAndStem, LatestRequest, listFilterFor, modifiedText, nameParts, sizeText, withFilter } from '../src/renderer/state/artifactsView.ts';
+import { filterFindingFile, folderAndStem, LatestRequest, listFilterFor, modifiedText, nameParts, sizeText } from '../src/renderer/state/artifactsView.ts';
+import { withWorktreeText, worktreeText } from '../src/renderer/state/worktreeTexts.ts';
 import { MAX_ARTIFACT_FILTER_CHARS } from '../src/shared/artifacts.ts';
 import { settledMarkdownService } from './helpers/fakeMarkdownWorker.ts';
 import { importTsx } from './helpers/renderTsx.ts';
@@ -261,17 +262,17 @@ test('the panel sends the typed filter with every list request, the poll and Bac
   assert.match(panel, /requestedFilter\.current = filter;\n\s+\}, \[worktreeId, openName, filter\]\);/);
   assert.match(panel, /useEffect\(\(\) => \{\n\s+clearTimeout\(filterTimer\.current\);\n\s+setList\(null\);/);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /const \[artifactFilters, setArtifactFilters\] = useState<ArtifactFilters>\(new Map\(\)\);/);
-  assert.match(app, /<ArtifactsPanel\n[\s\S]*?\n\s+filter=\{filterOf\(artifactFilters, selectedWorktreeId\)\}\n\s+onFilter=\{\(text\) => setArtifactFilters\(\(filters\) => withFilter\(filters, selectedWorktreeId, text\)\)\}/);
+  assert.match(app, /const \[artifactFilters, setArtifactFilters\] = useState<WorktreeTexts>\(new Map\(\)\);/);
+  assert.match(app, /<ArtifactsPanel\n[\s\S]*?\n\s+filter=\{worktreeText\(artifactFilters, selectedWorktreeId\)\}\n\s+onFilter=\{\(text\) => setArtifactFilters\(\(filters\) => withWorktreeText\(filters, selectedWorktreeId, text\)\)\}/);
 });
 
 test('each worktree keeps its own filter, and an empty filter is forgotten', () => {
-  const typedInB = withFilter(new Map(), 'B', 'img');
-  assert.equal(filterOf(typedInB, 'A'), '');
-  assert.equal(filterOf(typedInB, 'B'), 'img');
-  assert.equal(filterOf(typedInB, null), '');
-  assert.deepEqual([...withFilter(typedInB, 'B', '')], []);
-  assert.equal(withFilter(typedInB, null, 'x'), typedInB);
+  const typedInB = withWorktreeText(new Map(), 'B', 'img');
+  assert.equal(worktreeText(typedInB, 'A'), '');
+  assert.equal(worktreeText(typedInB, 'B'), 'img');
+  assert.equal(worktreeText(typedInB, null), '');
+  assert.deepEqual([...withWorktreeText(typedInB, 'B', '')], []);
+  assert.equal(withWorktreeText(typedInB, null, 'x'), typedInB);
 });
 
 test('an open file is looked up by its own path, never by the typed filter, so a filter that hides it cannot report it gone', () => {

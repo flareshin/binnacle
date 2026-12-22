@@ -12,7 +12,7 @@ const CSS = readFileSync(path.join(RENDERER, 'styles/app.css'), 'utf8');
 const CARDS = readFileSync(path.join(RENDERER, 'chat/ChatCards.tsx'), 'utf8');
 const { ChatCard } = await importTsx<{ ChatCard: FunctionComponent<Record<string, unknown>> }>('src/renderer/chat/ChatCards.tsx');
 const NO_ACTIONS = { permission: () => {}, answer: () => {}, showFull: () => {} };
-const NO_VIEW = { answersHeld: false, openCalls: new Set<string>(), toggleCall: () => {}, findHit: null, answerDrafts: new Map<string, string[]>(), setAnswerDraft: () => {} };
+const NO_VIEW = { answersHeld: false, openCalls: new Set<string>(), toggleCall: () => {}, findHit: null, answerDrafts: new Map<string, string[]>(), setAnswerDraft: () => {}, answerPicks: new Map<string, string[][]>(), toggleAnswerPick: () => {} };
 
 function rule(selector: string): string {
   const start = CSS.indexOf(`\n${selector} {`);
@@ -189,4 +189,33 @@ test('in a chat that has ended, a card left waiting offers no enabled button, he
     assert.equal(markup.match(/<button[^>]* disabled=""/g)?.length, 3);
     assert.equal(markup.match(/<button/g)?.length, 3);
   }
+});
+
+test('a question card shows what claude wrote about each option as plain text tied to its button', () => {
+  const question: ChatItem = { kind: 'question', id: 'q1', questions: [{ header: '', question: 'How?', options: ['Sweep', 'Keep'], descriptions: ['A **job** deletes old rows.', ''] }], resolution: null };
+  const markup = renderCard(question);
+  const described = /aria-describedby="([^"]+)"[^>]*>Answer: &quot;Sweep&quot;<\/button><span class="answer-description" id="([^"]+)">A \*\*job\*\* deletes old rows\.<\/span>/.exec(markup);
+  assert.ok(described, markup);
+  assert.equal(described[1], described[2]);
+  assert.equal(markup.match(/answer-description/g)?.length, 1);
+  assert.doesNotMatch(markup, /aria-pressed/);
+});
+
+test('a question that allows several says so, shows its picked options as pressed, and can be sent once one is picked', () => {
+  const question: ChatItem = { kind: 'question', id: 'q1', questions: [{ header: '', question: 'Which?', options: ['A', 'B'], multiSelect: true }], resolution: null };
+  const open = renderCard(question);
+  assert.match(open, /Pick one or more, then press Send answer\./);
+  assert.match(open, /<button type="button" class="btn-ui equal" disabled="">Send answer<\/button>/);
+  const picked = renderCard(question, { answerPicks: new Map([['q1', [['B']]]]) });
+  assert.match(picked, /aria-pressed="false"[^>]*>Answer: &quot;A&quot;/);
+  assert.match(picked, /aria-pressed="true"[^>]*>Answer: &quot;B&quot;/);
+  assert.match(picked, /<button type="button" class="btn-ui equal">Send answer<\/button>/);
+});
+
+test('an answer over the limit says its length and the limit and cannot be sent', () => {
+  const question: ChatItem = { kind: 'question', id: 'q1', questions: [{ header: '', question: 'How?', options: [] }], resolution: null };
+  const card = (length: number) => renderCard(question, { answerDrafts: new Map([['q1', ['a'.repeat(length)]]]) });
+  assert.match(card(4097), /Too long to send: an answer holds at most 4,096 characters; this one has 4,097\.<\/p>/);
+  assert.match(card(4097), /disabled="">Send answer</);
+  assert.doesNotMatch(card(4096), /Too long|disabled=""/);
 });

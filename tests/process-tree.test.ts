@@ -38,7 +38,7 @@ function fakeControl(rows: ProcessRow[], stubborn: Set<number>) {
       signals.push([target, signal]);
       if (target < 0) return;
       if (!alive.has(target)) throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
-      if (signal === 'SIGKILL' || !stubborn.has(target)) alive.delete(target);
+      if (signal !== 'SIGTERM' || !stubborn.has(target)) alive.delete(target);
     },
     isAlive: (pid) => alive.has(pid),
     sleep: async () => {},
@@ -63,6 +63,84 @@ test('a process that ignores SIGTERM gets SIGKILL after the grace period', async
   assert.ok(signals.some(([target, signal]) => target === 103 && signal === 'SIGKILL'));
   assert.equal(alive.has(103), false);
   assert.equal(alive.has(200), true);
+});
+
+test('a root that ignores SIGTERM but obeys SIGHUP ends at the hang-up and is not escalated', async () => {
+  const { control, signals } = fakeControl(ROWS, new Set([100]));
+  const report = await killSessionTree(100, control, { hangUpFirst: true });
+  assert.deepEqual(report, { targets: [100, 101, 102, 103, 104], escalated: false, survivors: [] });
+  assert.deepEqual(signals[0], [100, 'SIGHUP']);
+  assert.deepEqual(signals.filter(([, signal]) => signal === 'SIGHUP'), [[100, 'SIGHUP']]);
+  assert.equal(signals.some(([, signal]) => signal === 'SIGKILL'), false);
+});
+
+test('a kill without the hang-up option sends no SIGHUP', async () => {
+  const { control, signals } = fakeControl(ROWS, new Set([100]));
+  assert.equal((await killSessionTree(100, control)).escalated, true);
+  assert.equal(signals.some(([, signal]) => signal === 'SIGHUP'), false);
+});
+
+test('a child that loses its parent to the hang-up, and one started while the root hangs up, are both ended', async () => {
+  const shellWithJob: ProcessRow[] = [
+    { pid: 100, ppid: 50, pgid: 100 },
+    { pid: 110, ppid: 100, pgid: 110 },
+    { pid: 200, ppid: 50, pgid: 200 },
+  ];
+  const startedMeanwhile = { pid: 111, ppid: 110, pgid: 110 };
+  const { control, alive } = fakeControl([...shellWithJob, startedMeanwhile], new Set([100, 111]));
+  control.list = async () => (alive.has(100) ? shellWithJob : [{ pid: 110, ppid: 1, pgid: 110 }, startedMeanwhile, shellWithJob[2]!]);
+  const report = await killSessionTree(100, control, { hangUpFirst: true });
+  assert.deepEqual(report, { targets: [100, 110, 111], escalated: true, survivors: [] });
+  assert.deepEqual([...alive], [200]);
+});
+
+test('the second process list waits for the root to end, so a job it starts on the way out is ended too', async () => {
+  const shell: ProcessRow = { pid: 100, ppid: 50, pgid: 100 };
+  const startedOnExit: ProcessRow = { pid: 111, ppid: 100, pgid: 100 };
+  const { control, alive } = fakeControl([shell, startedOnExit], new Set());
+  const obeying = control.signal;
+  let polls = 0;
+  control.signal = (target, signal) => {
+    if (signal !== 'SIGHUP') obeying(target, signal);
+  };
+  control.sleep = async () => {
+    polls++;
+    if (polls === 3) alive.delete(100);
+  };
+  control.list = async () => (alive.has(100) ? [shell] : [startedOnExit]);
+  const report = await killSessionTree(100, control, { hangUpFirst: true });
+  assert.deepEqual(report, { targets: [100, 111], escalated: false, survivors: [] });
+  assert.deepEqual([...alive], []);
+});
+
+test('a second process list that fails after the hang-up still ends everything the first one named', async () => {
+  const { control, alive } = fakeControl(ROWS, new Set([100]));
+  let lists = 0;
+  control.list = async () => {
+    lists++;
+    if (lists > 1) throw new Error('ps failed');
+    return ROWS;
+  };
+  const report = await killSessionTree(100, control, { hangUpFirst: true });
+  assert.deepEqual(report, { targets: [100, 101, 102, 103, 104], escalated: false, survivors: [] });
+  assert.deepEqual([...alive], [1, 200]);
+});
+
+test('a process binnacle may not signal is skipped and reported, and every other process still gets SIGTERM and SIGKILL', async () => {
+  const { control, signals, alive } = fakeControl(ROWS, new Set([100, 103]));
+  const obeying = control.signal;
+  control.signal = (target, signal) => {
+    if (target === 102) throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+    obeying(target, signal);
+  };
+  const report = await killSessionTree(100, control);
+  assert.deepEqual(report, { targets: [100, 101, 102, 103, 104], escalated: true, survivors: [102] });
+  for (const pid of [100, 103]) assert.deepEqual(signals.filter(([target]) => target === pid), [[pid, 'SIGTERM'], [pid, 'SIGKILL']]);
+  assert.deepEqual([...alive], [1, 102, 200]);
+});
+
+test('a process of another user reads as alive', () => {
+  assert.equal(osProcessControl.isAlive(1), true);
 });
 
 async function waitForDescendants(rootPid: number, count: number): Promise<ProcessRow[]> {

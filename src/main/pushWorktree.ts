@@ -1,12 +1,15 @@
 import type { PushWorktreeResult } from '../shared/ipc.ts';
+import { isPublishableBranchName, UNPUBLISHABLE_BRANCH_TEXT } from '../shared/refName.ts';
+import { singleLine } from '../shared/singleLine.ts';
 import { FOLDER_GONE_TEXT } from '../shared/worktreeFolder.ts';
 import { readKeelCheck, type KeelRunner } from './gateCheck.ts';
-import { CONFIG_NO_MATCH_EXIT, repoScopedKeys, type GitRunner } from './git.ts';
+import { CONFIG_NO_MATCH_EXIT, repoScopedKeys, type GitResult, type GitRunner } from './git.ts';
 import { keelCheckArgs, keelShowArgs } from './keelArgs.ts';
 import { readKeelShow } from './keelShow.ts';
 import type { Logger } from './log.ts';
 import { CONFIRM_BUTTON, hideSecrets, type AskOwner } from './ownerConfirm.ts';
 import { ownerWindowBlocks } from './ownerWindowPage.ts';
+import { plainTerminalText } from './shellOutput.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
 import { ORIGIN_PREFIX, originDefaultRef } from './worktreeOps.ts';
 
@@ -72,14 +75,58 @@ export async function pushWorktree(deps: PushDeps, worktreeId: string): Promise<
   const routeAfter = await pushRoute(deps.git, target.path);
   if (!routeAfter.ok) return refuse(routeAfter.error);
   if (routeAfter.value !== route.value) return refuse("origin's push URL changed while the window was open");
-  const pushed = await deps.git('pushCommit', target.path, { commit, branch });
+  const pushed = await deps.git('pushCommit', target.path, { commit, publishedBranch: branch });
   if (!pushed.ok) {
-    const firstLine = hideSecrets(pushed.stderr.trim().split('\n')[0] ?? '') || `git exited with ${String(pushed.code)}`;
-    deps.log('push.failed', { worktreeId, branch, commit, detail: firstLine });
-    return { ok: false, error: `Push failed: ${firstLine}` };
+    const detail = pushFailureText(pushed, branch);
+    deps.log('push.failed', { worktreeId, branch, commit, detail });
+    return { ok: false, error: `Push failed: ${detail}` };
   }
   deps.log('push.done', { worktreeId, repo, branch, commit, chainId });
   return { ok: true, branch, commit };
+}
+
+const GENERIC_PUSH_ERROR = 'error: failed to push some refs to ';
+const GIT_ERROR_LINE = /^(?:error|fatal): /;
+const REMOTE_LINE_PREFIX = 'remote:';
+const PORCELAIN_REFUSAL = /^!\t[^\t]+\t(.+)$/m;
+const ORIGIN_IS_AHEAD = /\((?:fetch first|non-fast-forward)\)$/;
+const PORCELAIN_FRAME = /^(?:To .*|Done)$/;
+const HOOK_LINES_SHOWN = 3;
+const HOOK_LINE_SHOWN_CHARS = 200;
+const HOOK_LINE_READ_CHARS = 2000;
+
+function pushFailureText(result: Extract<GitResult, { ok: false }>, branch: string): string {
+  if (result.stoppedAfterMs !== undefined) return `stopped after ${result.stoppedAfterMs / 1000} s; the pre-push hook or the network took too long`;
+  const stdout = result.stdoutSoFar ?? '';
+  const firstError = hideSecrets(firstErrorLine(result.stderr));
+  const refusal = PORCELAIN_REFUSAL.exec(stdout)?.[1];
+  if (refusal !== undefined) {
+    const originIsAhead = ORIGIN_IS_AHEAD.exec(refusal);
+    if (originIsAhead !== null) return `origin's ${branch} has commits this worktree does not have ${originIsAhead[0]}`;
+    const originSays = hideSecrets(firstErrorLine(result.stderr, (line) => line.startsWith(REMOTE_LINE_PREFIX)));
+    return `origin answered ${hideSecrets(refusal)}${originSays === '' ? '' : `: ${originSays}`}`;
+  }
+  const hookLines = mayBeHookOutput(result.stderr, firstError) ? [...lastHookLines(result.stderr), ...lastHookLines(stdout)] : [];
+  if (hookLines.length > 0) return `the pre-push hook printed: ${hookLines.join(' / ')}`;
+  return firstError || `git exited with ${String(result.code)}`;
+}
+
+function mayBeHookOutput(stderr: string, firstError: string): boolean {
+  if (firstError === '' || firstError.startsWith(GENERIC_PUSH_ERROR)) return true;
+  return !GIT_ERROR_LINE.test(firstError) && stderr.split('\n').some((line) => line.startsWith(GENERIC_PUSH_ERROR));
+}
+
+function firstErrorLine(stderr: string, isWanted: (line: string) => boolean = () => true): string {
+  const lines = stderr.split('\n').map((line) => line.trim());
+  return lines.find((line) => line !== '' && line !== REMOTE_LINE_PREFIX && isWanted(line)) ?? '';
+}
+
+function lastHookLines(printed: string): string[] {
+  return plainTerminalText(printed)
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !PORCELAIN_FRAME.test(line) && !line.startsWith(GENERIC_PUSH_ERROR))
+    .slice(-HOOK_LINES_SHOWN)
+    .map((line) => singleLine(hideSecrets(line.slice(0, HOOK_LINE_READ_CHARS)), HOOK_LINE_SHOWN_CHARS));
 }
 
 async function pushRoute(git: GitRunner, worktreePath: string): Promise<Read<string>> {
@@ -107,6 +154,7 @@ export async function publishableBranch(deps: Pick<PushDeps, 'locate' | 'git'>, 
   if (target.unlisted) return { ok: false, error: 'git no longer lists this worktree' };
   const branch = target.branch;
   if (branch === null) return { ok: false, error: 'this worktree has no branch checked out' };
+  if (!isPublishableBranchName(branch)) return { ok: false, error: UNPUBLISHABLE_BRANCH_TEXT };
   const defaultRef = await originDefaultRef(deps.git, target.projectRoot);
   if (defaultRef === null) return { ok: false, error: "origin's default branch could not be read, so binnacle cannot tell this branch from it" };
   const defaultBranch = defaultRef.slice(ORIGIN_PREFIX.length);

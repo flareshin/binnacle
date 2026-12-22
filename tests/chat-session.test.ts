@@ -1085,3 +1085,38 @@ test('two tools whose names differ only by an unpaired surrogate are different c
   await flush();
   assert.equal(openPermissionCards(items).length, 3);
 });
+
+test('claude is not offered EnterPlanMode, which would make the next turn start in a mode the chat closes on', () => {
+  assert.deepEqual(chatQueryOptions(request()).disallowedTools, ['EnterPlanMode']);
+});
+
+test('a question keeps what claude wrote about each option and whether several may be picked', async () => {
+  const { query, latest } = chatHarness();
+  const options = [{ label: 'Sweep', description: 'A job deletes old rows.' }, { label: 'Keep' }];
+  void query.ask('AskUserQuestion', { questions: [{ question: 'How?', header: 'Expiry', multiSelect: true, options }] });
+  await flush();
+  assert.deepEqual(latest('q1'), {
+    kind: 'question',
+    id: 'q1',
+    questions: [{ header: 'Expiry', question: 'How?', options: ['Sweep', 'Keep'], descriptions: ['A job deletes old rows.', ''], multiSelect: true }],
+    resolution: null,
+  });
+});
+
+test('a tool call still running when the claude process is gone reads as failed, and one that had its result stays as it was', async () => {
+  const other = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'toolu_2', name: 'Bash', input: { command: 'sleep 60' } }] } };
+  const { session, query } = chatHarness();
+  session.send('list the files');
+  query.emit(BASH_CALL);
+  query.emit(BASH_RESULT);
+  query.emit(other);
+  query.fail(new Error('Claude Code process exited with code 1'));
+  await flush();
+  assert.deepEqual(
+    session.items().flatMap((item) => (item.kind === 'tool_call' ? [[item.id, item.status, item.output]] : [])),
+    [
+      ['toolu_1', 'ok', 'README.md\nlogo.bin'],
+      ['toolu_2', 'error', 'No result: the turn ended first.'],
+    ],
+  );
+});

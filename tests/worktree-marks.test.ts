@@ -65,15 +65,17 @@ test('bulk unarchive takes only the marked archived worktrees, open tabs or not'
 test('a bulk run calls the row action for each target in order, counts what went through and names what was refused or threw', async () => {
   const calls: string[] = [];
   const plan = bulkArchivePlan([PROJECT], [tab('w4')], [], ['w2', 'w3', 'w4'], true);
-  const note = await runBulkArchive(plan, true, async (worktreeId, archived) => {
+  const { doneIds, note } = await runBulkArchive(plan, true, async (worktreeId, archived) => {
     calls.push(`${worktreeId} ${archived}`);
     if (worktreeId === 'w3') throw new Error('ipc gone');
     return { ok: true };
   });
   assert.deepEqual(calls, ['w2 true', 'w3 true']);
+  assert.deepEqual(doneIds, ['w2']);
   assert.equal(note, 'Archived 1 worktree. Not archived: c (has open tabs), b (binnacle could not finish this).');
   const refused = await runBulkArchive(bulkArchivePlan([PROJECT], [], ['/repo-a'], ['w2'], false), false, async () => ({ ok: false, error: 'Unknown worktree' }));
-  assert.equal(refused, 'Unarchived 0 worktrees. Not unarchived: a (Unknown worktree).');
+  assert.deepEqual(refused.doneIds, []);
+  assert.equal(refused.note, 'Unarchived 0 worktrees. Not unarchived: a (Unknown worktree).');
 });
 
 test('the selection moves only when an archive run takes the selected worktree', () => {

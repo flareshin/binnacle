@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BinnacleApi } from '../../shared/ipc.ts';
-import { PROGRESS_FILE_ENV, type ProgressAddResult, type ProgressList } from '../../shared/progress.ts';
+import { PROGRESS_FILE_ENV, type ProgressList } from '../../shared/progress.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { modifiedText, READING_TEXT } from '../state/artifactsView.ts';
 import { PanelTitle } from './PanelTitle.tsx';
@@ -11,21 +11,18 @@ export function noteAddable(worktreeId: string | null, text: string, adding: boo
   return worktreeId !== null && text.trim() !== '' && !adding;
 }
 
-export function draftAfterAdd(text: string, added: ProgressAddResult): { text: string; refusal: string | null } {
-  return added.ok ? { text: '', refusal: null } : { text, refusal: added.error };
-}
-
 interface ProgressPanelProps {
   api: BinnacleApi;
   worktreeId: string | null;
   worktreeName: string | null;
   folderGone: boolean;
+  text: string;
+  onText: (text: string) => void;
   onClose?: () => void;
 }
 
-export function ProgressPanel({ api, worktreeId, worktreeName, folderGone, onClose }: ProgressPanelProps) {
+export function ProgressPanel({ api, worktreeId, worktreeName, folderGone, text, onText, onClose }: ProgressPanelProps) {
   const [list, setList] = useState<ProgressList | null>(null);
-  const [text, setText] = useState('');
   const [adding, setAdding] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const shownWorktree = useRef(worktreeId);
@@ -41,7 +38,6 @@ export function ProgressPanel({ api, worktreeId, worktreeName, folderGone, onClo
 
   useEffect(() => {
     setList(null);
-    setText('');
     setRefusal(null);
     void load();
   }, [load]);
@@ -59,10 +55,8 @@ export function ProgressPanel({ api, worktreeId, worktreeName, folderGone, onClo
     setAdding(true);
     const added = await api.progressAdd(worktreeId, text);
     setAdding(false);
-    if (shownWorktree.current !== worktreeId) return;
-    const draft = draftAfterAdd(text, added);
-    setText(draft.text);
-    setRefusal(draft.refusal);
+    if (added.ok) onText('');
+    if (shownWorktree.current === worktreeId) setRefusal(added.ok ? null : added.error);
   };
 
   return (
@@ -75,7 +69,7 @@ export function ProgressPanel({ api, worktreeId, worktreeName, folderGone, onClo
       text={text}
       addable={noteAddable(worktreeId, text, adding)}
       refusal={refusal}
-      onText={setText}
+      onText={onText}
       onAdd={() => void add()}
       onClose={onClose}
     />

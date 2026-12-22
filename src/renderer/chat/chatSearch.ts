@@ -16,7 +16,7 @@ function itemSearchText(item: ChatItem): string {
   if (item.kind === 'tool_call') return [toolCallLine(item), item.input, item.output ?? ''].join('\n');
   if (item.kind === 'permission') return `${item.tool} ${item.target} ${item.detail ?? ''}`;
   if (item.kind === 'blocked') return `${item.hook} ${item.ruleId} ${item.command}`;
-  return [...item.questions.flatMap((question) => [question.header, question.question, ...question.options]), item.resolution?.kind === 'answered' ? item.resolution.answer : ''].join('\n');
+  return [...item.questions.flatMap((question) => [question.header, question.question, ...question.options, ...(question.descriptions ?? [])]), item.resolution?.kind === 'answered' ? item.resolution.answer : ''].join('\n');
 }
 
 export function callsHoldingQuery(row: ChatRow, query: string): string[] {
@@ -42,9 +42,13 @@ function toolCallLine(call: ToolCallItem): string {
 }
 
 function normalisedQuery(query: string): string {
-  return query.trim().toLowerCase();
+  return comparable(query.trim());
 }
 
 function holds(text: string, wanted: string): boolean {
-  return text.toLowerCase().includes(wanted);
+  return comparable(text).includes(wanted);
+}
+
+function comparable(text: string): string {
+  return text.normalize('NFC').toLowerCase();
 }

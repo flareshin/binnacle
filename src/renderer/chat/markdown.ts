@@ -17,7 +17,7 @@ const BLOCK_MARKER = />|[*+-]|\d{1,9}[.)]/g;
 const DELIMITER_RUN = /[*_~`]+|[[!]|<\?/g;
 const BLANK_LINE = /^ *$/;
 export const MARKDOWN_BUDGET_MS = 250;
-export const STEPS_MARKED_COMPARES_BY_IDENTITY: readonly string[] = ['paragraph', 'emStrong', 'del'];
+export const STEPS_MARKED_COMPARES_BY_IDENTITY: readonly string[] = ['paragraph', 'emStrong', 'del', 'url', 'inlineText'];
 const LINE_BREAKS = /\r\n?/g;
 
 export type Clock = () => number;

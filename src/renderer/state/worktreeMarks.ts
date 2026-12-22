@@ -54,15 +54,20 @@ export function bulkArchivePlan(projects: readonly ProjectView[], sessions: read
 
 export const UNFINISHED_ARCHIVE_REASON = 'binnacle could not finish this';
 
-export async function runBulkArchive(plan: BulkArchivePlan, archived: boolean, setArchived: (worktreeId: string, archived: boolean) => Promise<SetWorktreeArchivedResult>): Promise<string> {
+export interface BulkArchiveResult {
+  doneIds: string[];
+  note: string;
+}
+
+export async function runBulkArchive(plan: BulkArchivePlan, archived: boolean, setArchived: (worktreeId: string, archived: boolean) => Promise<SetWorktreeArchivedResult>): Promise<BulkArchiveResult> {
   const notDone = [...plan.skipped];
-  let doneCount = 0;
+  const doneIds: string[] = [];
   for (const { worktree, name } of plan.targets) {
     const result = await setArchived(worktree.id, archived).catch((): SetWorktreeArchivedResult => ({ ok: false, error: UNFINISHED_ARCHIVE_REASON }));
-    if (result.ok) doneCount += 1;
+    if (result.ok) doneIds.push(worktree.id);
     else notDone.push({ name, reason: result.error });
   }
-  return bulkArchiveText(archived, doneCount, notDone);
+  return { doneIds, note: bulkArchiveText(archived, doneIds.length, notDone) };
 }
 
 export function archivesSelected(plan: BulkArchivePlan, archived: boolean, selectedWorktreeId: string | null): boolean {

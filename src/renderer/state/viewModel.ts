@@ -171,6 +171,21 @@ export function withoutStaleCapRefusal(error: StartError | null, runningSessions
   return error?.kind === 'cap' && canCreateSession(runningSessions, cap, false, false).allowed ? null : error;
 }
 
+export type StartErrors = ReadonlyMap<string | null, StartError>;
+
+export function withStartError(errors: StartErrors, worktreeId: string | null, error: StartError | null): StartErrors {
+  if (error === null && !errors.has(worktreeId)) return errors;
+  const next = new Map(errors);
+  if (error === null) next.delete(worktreeId);
+  else next.set(worktreeId, error);
+  return next;
+}
+
+export function withoutStaleCapRefusals(errors: StartErrors, runningSessions: number, cap: number): StartErrors {
+  const kept = [...errors].filter(([, error]) => withoutStaleCapRefusal(error, runningSessions, cap) !== null);
+  return kept.length === errors.size ? errors : new Map(kept);
+}
+
 export function shortcutRefusalNote(runningSessions: number, cap: number, folderGone: boolean): string | null {
   if (folderGone || canCreateSession(runningSessions, cap, false, false).allowed) return null;
   return capReachedText(cap);

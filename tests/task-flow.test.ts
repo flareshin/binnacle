@@ -32,6 +32,21 @@ test('only listed file lines become links and ambiguous basenames and outside pa
   ]);
 });
 
+test('a path with brackets, parentheses or spaces and a bold reference become links, and the longest changed path wins', () => {
+  const listed = ['src/app/(auth)/login/page.tsx', 'app/users/[id]/page.tsx', 'docs/설계 문서.md', 'docs/a.md', 'my docs/a.md', 'src/a.ts'].map((path) => ({ ...file, path }));
+  const linked = (text: string) => lineLinks(text, '/app', listed).map((link) => link.path + ':' + link.line);
+  assert.deepEqual(linked('See src/app/(auth)/login/page.tsx:12.'), ['src/app/(auth)/login/page.tsx:12']);
+  assert.deepEqual(linked('app/users/[id]/page.tsx#L12'), ['app/users/[id]/page.tsx:12']);
+  assert.deepEqual(linked('`docs/설계 문서.md:3`'), ['docs/설계 문서.md:3']);
+  assert.deepEqual(linked('**src/a.ts:12** breaks'), ['src/a.ts:12']);
+  assert.deepEqual(linked('(./src/a.ts:4) and /app/docs/a.md:5'), ['src/a.ts:4', 'docs/a.md:5']);
+  assert.deepEqual(linked('my docs/a.md:2, then docs/a.md:1'), ['my docs/a.md:2', 'docs/a.md:1']);
+  assert.deepEqual(linked('../src/a.ts:1 /other/src/a.ts:1 ~/src/a.ts:1 other-src/a.ts:1 a.ts:1 src/a.ts:0 src/a.ts:123456789 12:30'), []);
+  const shorter = ['types/api.d.ts', 'page.svelte', 'id.tsx'].map((path) => ({ ...file, path }));
+  assert.deepEqual(lineLinks('src/@types/api.d.ts:3 src/routes/+page.svelte:3 app/$id.tsx:3', '/app', shorter), []);
+  assert.deepEqual(linked('see @src/a.ts:12'), ['src/a.ts:12']);
+});
+
 test('a selected patch is frozen for both reviews, incomplete and unavailable patches cannot be mistaken for full text', async () => {
   const draft = await draftReview([file], async () => ({ kind: 'lines', path: file.path, lines: ['+seat'], totalLines: 1, limit: null, notShown: { added: 0, deleted: 0 } }));
   assert.match(draft, /src\/seat.js[\s\S]*\+seat/);
@@ -238,6 +253,13 @@ test('Review says why it is off', async () => {
   assert.equal(tipFor({ kind: 'failed', error: 'git failed' }), 'Could not read the changes');
   assert.equal(tipFor(null), 'Reading changes…');
   assert.equal(tipFor({ ...scope, files: [] }), 'No changes to review');
+});
+
+test('text added after an unchanged patch still verifies it, while a longer or changed patch does not', async () => {
+  const patch = { kind: 'lines' as const, path: file.path, lines: ['@@ -1 +1 @@', '-seat', '+seats'], totalLines: 3, limit: null, notShown: { added: 0, deleted: 0 } };
+  const prompt = await draftReview([file], async () => patch);
+  for (const added of ['\n', '\n\n', '\n\nFocus on the rate limit.', '\nFocus on the rate limit.', '\n\n- the rate limit first']) assert.equal(reviewMatchesFile(prompt + added, patch), true, JSON.stringify(added));
+  for (const added of ['+more', ' more', '\n+more', '\n-less', '\n kept', '\n@@ -9 +9 @@', '\n\\ No newline at end of file', '\ndiff --git a/b b/b']) assert.equal(reviewMatchesFile(prompt + added, patch), false, JSON.stringify(added));
 });
 
 test('review links check the captured file, including replies in chat, until the next delivered request', async () => {

@@ -467,35 +467,39 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
           </span>
         )}
       </button>
-      {markable && (
-        <input
-          type="checkbox"
-          className="wt-mark"
-          checked={marked}
-          aria-label={`Mark worktree ${actionName}`}
-          {...tip('Mark to archive with others (Command-click or Shift-click a row)')}
-          onChange={(event) => onMark(checkboxMarkPress(event.nativeEvent))}
-        />
-      )}
-      {actions.archive && (
-        <button type="button" className="icon-btn wt-remove" {...tip('Archive worktree')} aria-label={`Archive worktree ${actionName}`} onClick={() => onArchive(true)}>
-          ↓
-        </button>
-      )}
-      {actions.archiveHeldByTabs && (
-        <button type="button" className="icon-btn wt-remove" disabled {...describedTip(OPEN_TABS_ARCHIVE_ERROR)} aria-label={`Archive worktree ${actionName}`}>
-          ↓
-        </button>
-      )}
-      {actions.unarchive && (
-        <button type="button" className="link-btn wt-unarchive" {...tip('Show this worktree in the sidebar again')} aria-label={`Unarchive worktree ${actionName}`} onClick={() => onArchive(false)}>
-          Unarchive
-        </button>
-      )}
-      {actions.remove && (
-        <button type="button" className="icon-btn wt-remove" {...tip('Remove worktree')} aria-label={`Remove worktree ${actionName}`} onClick={onRemove}>
-          ×
-        </button>
+      {(actions.remove || actions.unarchive) && (
+        <span className="wt-controls">
+          {markable && (
+            <input
+              type="checkbox"
+              className="wt-mark"
+              checked={marked}
+              aria-label={`Mark worktree ${actionName}`}
+              {...tip('Mark to archive with others (Command-click or Shift-click a row)')}
+              onChange={(event) => onMark(checkboxMarkPress(event.nativeEvent))}
+            />
+          )}
+          {actions.archive && (
+            <button type="button" className="icon-btn wt-remove" {...tip('Archive worktree')} aria-label={`Archive worktree ${actionName}`} onClick={() => onArchive(true)}>
+              ↓
+            </button>
+          )}
+          {actions.archiveHeldByTabs && (
+            <button type="button" className="icon-btn wt-remove" disabled {...describedTip(OPEN_TABS_ARCHIVE_ERROR)} aria-label={`Archive worktree ${actionName}`}>
+              ↓
+            </button>
+          )}
+          {actions.unarchive && (
+            <button type="button" className="link-btn wt-unarchive" {...tip('Show this worktree in the sidebar again')} aria-label={`Unarchive worktree ${actionName}`} onClick={() => onArchive(false)}>
+              Unarchive
+            </button>
+          )}
+          {actions.remove && (
+            <button type="button" className="icon-btn wt-remove" {...tip('Remove worktree')} aria-label={`Remove worktree ${actionName}`} onClick={onRemove}>
+              ×
+            </button>
+          )}
+        </span>
       )}
     </div>
   );

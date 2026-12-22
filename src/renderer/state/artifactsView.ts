@@ -85,20 +85,6 @@ export function matchingFilesText(listed: number, more: boolean): string {
   return listed === 1 ? '1 file matches' : `${listed} files match`;
 }
 
-export type ArtifactFilters = ReadonlyMap<string, string>;
-
-export function filterOf(filters: ArtifactFilters, worktreeId: string | null): string {
-  return worktreeId === null ? '' : (filters.get(worktreeId) ?? '');
-}
-
-export function withFilter(filters: ArtifactFilters, worktreeId: string | null, text: string): ArtifactFilters {
-  if (worktreeId === null) return filters;
-  const next = new Map(filters);
-  if (text === '') next.delete(worktreeId);
-  else next.set(worktreeId, text);
-  return next;
-}
-
 export function filterFindingFile(name: string): string {
   const kept: string[] = [];
   let units = 0;

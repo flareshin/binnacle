@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effortLevelsFor, isChatSend, MAX_CHAT_IMAGES, type ChatItem, type EffortLevel } from '../src/shared/chat.ts';
-import { ANSWER_HOLD_MS, answeredLine, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, idsSettled, startAnswerHold, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView } from '../src/renderer/chat/chatView.ts';
+import { ANSWER_HOLD_MS, answerLengthProblem, answeredLine, answerText, draftAfterWithdraw, mergedItems, messageLengthRefusal, withAnswerPick, withdrawnImagesText, attachmentProblem, defaultModelLabel, draftsOfOpenQuestions, withAnswerDraft, idsSettled, startAnswerHold, elapsedText, emptyChatText, imageCountText, imageDataUrl, imageFromDataUrl, composerKeyAction, imagesAfterSend, outputPreview, textAfterSend, permissionLine, toolStatusText, upsertItem, chatRows, toolGroupNames, toolGroupSummary, rowAwaitingOwnerOutside, jumpPill, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView } from '../src/renderer/chat/chatView.ts';
 
 const enter = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 };
 
@@ -348,4 +348,57 @@ test('the hold on answers ends half a second after it starts, once, and a stoppe
   context.mock.timers.tick(5000);
   assert.equal(releases, 1);
   assert.equal(ANSWER_HOLD_MS, 500);
+});
+
+test('merging fetched items with the ones already shown gives what adding them one by one gives', () => {
+  const message = (id: string, text: string, delivery?: 'queued' | 'held' | 'withdrawn'): ChatItem => ({ kind: 'message', id, author: 'You', text, ...(delivery && { delivery }) });
+  const fetched = [message('u1', 'one'), message('u2', 'two', 'queued'), message('u3', 'three', 'held'), message('u4', 'four', 'queued')];
+  const current = [message('u1', 'one, newer'), message('u2', 'two'), message('u5', 'five'), message('u4', 'four', 'withdrawn')];
+  assert.deepEqual(mergedItems(fetched, current), [message('u1', 'one, newer'), message('u3', 'three', 'held'), message('u4', 'four', 'withdrawn'), message('u2', 'two'), message('u5', 'five')]);
+  assert.deepEqual(mergedItems(fetched, current), current.reduce(upsertItem, fetched));
+  assert.deepEqual(mergedItems([], current), current);
+  assert.deepEqual(mergedItems(fetched, []), fetched);
+});
+
+test('merging a long chat reads each item a fixed number of times, not once for every other item', () => {
+  let idReads = 0;
+  const counted = (index: number): ChatItem => ({
+    kind: 'notice',
+    get id() {
+      idReads += 1;
+      return `n${index}`;
+    },
+    text: 'line',
+  });
+  const items = Array.from({ length: 2000 }, (_, index) => counted(index));
+  assert.equal(mergedItems(items, items).length, 2000);
+  assert.ok(idReads <= 5 * 2000, `${idReads} id reads for 2000 items`);
+});
+
+test('a message or an answer over its limit names the length and the limit, and one at the limit passes', () => {
+  assert.equal(messageLengthRefusal('a'.repeat(65_536)), null);
+  assert.equal(messageLengthRefusal('a'.repeat(65_537)), 'Not sent: a message holds at most 65,536 characters; this one has 65,537.');
+  assert.equal(answerLengthProblem('a'.repeat(4096)), null);
+  assert.equal(answerLengthProblem('a'.repeat(4097)), 'Too long to send: an answer holds at most 4,096 characters; this one has 4,097.');
+});
+
+test('a withdrawn message goes back in the box ahead of what is typed there, unless another chat wrote it', () => {
+  const withdrawn = { kind: 'message', id: 'u1', author: 'You', text: 'long text' } as const;
+  assert.equal(draftAfterWithdraw(withdrawn, ''), 'long text');
+  assert.equal(draftAfterWithdraw(withdrawn, 'typed meanwhile'), 'long text\ntyped meanwhile');
+  assert.equal(draftAfterWithdraw({ ...withdrawn, sentBy: 'Chat 2' }, 'typed meanwhile'), 'typed meanwhile');
+  assert.equal(withdrawnImagesText(1), 'Withdrawn without its image. Attach it again to send it.');
+  assert.equal(withdrawnImagesText(2), 'Withdrawn without its 2 images. Attach them again to send them.');
+});
+
+test('picks of a question that allows several are sent in the order shown, joined with commas, with the typed answer last', () => {
+  const several = { header: '', question: 'Which?', options: ['Fast, cheap', 'Safe', 'Small'], multiSelect: true as const };
+  const first = withAnswerPick(new Map(), 'q1', 1, 'Safe');
+  const both = withAnswerPick(first, 'q1', 1, 'Fast, cheap');
+  assert.deepEqual(both.get('q1'), [[], ['Safe', 'Fast, cheap']]);
+  assert.equal(answerText(several, both.get('q1')![1]!, ''), 'Fast, cheap, Safe');
+  assert.equal(answerText(several, both.get('q1')![1]!, '  my own '), 'Fast, cheap, Safe, my own');
+  assert.deepEqual(withAnswerPick(both, 'q1', 1, 'Fast, cheap').get('q1'), [[], ['Safe']]);
+  assert.equal(answerText(several, [], ' '), '');
+  assert.equal(answerText({ header: '', question: 'Which?', options: ['A'] }, [], ' typed '), 'typed');
 });
