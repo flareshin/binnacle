@@ -97,6 +97,8 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ### Changed
 
+- The log notes claude's cost estimate and its token counts (uncached input, cache read, cache write and output) after each claude chat turn, with the session id and no text.
+- The descriptions of binnacle's chat tools say more of what they do: waiting also ends when the other chat asks you something, `read_session` returns at most 20,000 characters, a message to a busy claude chat waits in its queue, and Codex chats cannot add progress notes.
 - While keel is missing, the keel sheet starts on `Continue without keel` and highlights only that button. Before, the packaged app started on `Install keel`, so pressing Return as the app opened ran the install, which adds a plugin and hooks to every Claude Code session on the Mac.
 - binnacle runs on Electron 45.8.2 instead of 45.6.1. The rendered view of HTML and SVG was measured again on it with the same hostile pages: no request left the app.
 - The Claude Agent SDK that chat runs on moves from 0.3.337 to 0.3.354, the release paired with Claude Code 2.1.354. The SDK's release notes name five changes chat can show, none of them seen in binnacle yet: the slash command menu lists the most used commands such as `/compact` first; a reply cut off by a lost connection keeps the text that had arrived; tool calls written after a question in the same reply wait for the answer; a model change made as a turn starts now takes effect in that turn; and a saved chat read back no longer leaves out the turns after a question or permission prompt that was never answered. No binnacle code changed.
@@ -190,6 +192,9 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ### Fixed
 
+- `wait_for_session` says when the other claude chat's process failed or binnacle stopped that chat. Before, it said the chat finished its turn or was not answering. A turn that fails while the chat stays open still reads as finished, with any notice about it in the text.
+- `read_shell_tabs`, `read_session` and `wait_for_session` say when older output or older items were left out. Before, a chat could take the newest part for all of it.
+- `send_to_session` tells the sending chat that a message to a claude chat may still wait or never be sent. Before, it always said the message was sent.
 - Closing a Shell tab, or quitting, keeps the shell's command history and no longer takes a second and a half. Before, everything typed in the tab was missing from later shells.
 - Closing a Shell tab ends the shell and its other commands also when one of them runs as root, such as `sudo`. The root process itself may stay, because binnacle may not end it.
 - binnacle can be quit, and sessions start, when its log folder was removed or the log cannot be written.

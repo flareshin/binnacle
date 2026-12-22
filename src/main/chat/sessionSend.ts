@@ -8,7 +8,7 @@ export const STARTABLE_KINDS = ['claude', 'codex'] as const;
 export type StartableKind = (typeof STARTABLE_KINDS)[number];
 export const MAX_SENT_MESSAGE_CHARS = 4000;
 
-export const SLASH_MESSAGE_REFUSED = 'Not sent: a message whose first character is / is refused for every tab, because a claude chat would run it as a command. Start the message with something else.';
+export const SLASH_MESSAGE_REFUSED = 'Not sent: a message that starts with /, also after spaces or line breaks, is refused for every tab, because a claude chat would run it as a command. Start the message with something else.';
 export const SEND_NOT_ALLOWED = 'The owner did not allow this message in binnacle, so nothing was sent.';
 export const START_NOT_ALLOWED = 'The owner did not allow this in binnacle, so no tab was started.';
 
@@ -59,6 +59,11 @@ export function unseenCharRefusal(input: { tab: string; message: string }): stri
 
 export function sentMessageText(sender: string, message: string): string {
   return `[Sent by the tab "${sender}", a claude chat in this worktree, through binnacle with the owner's approval. It is not typed by the owner.]\n\n${message}`;
+}
+
+export function sentResultText({ kind, label }: SendTarget): string {
+  if (kind === 'codex') return `Sent the message to "${label}".`;
+  return `Handed the message to "${label}". If that chat is still answering, the message waits in its queue, and it may never be sent if the owner withdraws it, that turn is stopped or that chat ends.`;
 }
 
 export function startsWithSlash(message: string): boolean {

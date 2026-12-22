@@ -228,10 +228,22 @@ const INPUT_TOKEN_FIELDS = ['inputTokens', 'cacheReadInputTokens', 'cacheCreatio
 
 export function usageFrom(totalCostUsd: unknown, modelUsage: unknown): ChatUsage | null {
   if (!isCount(totalCostUsd) || !isRecord(modelUsage)) return null;
-  const models = Object.values(modelUsage).filter(isRecord);
-  const sumOf = (field: string) => models.reduce((sum, model) => sum + (isCount(model[field]) ? model[field] : 0), 0);
-  const inputTokens = INPUT_TOKEN_FIELDS.reduce((sum, field) => sum + sumOf(field), 0);
-  return { costUsd: totalCostUsd, inputTokens, outputTokens: sumOf('outputTokens') };
+  const inputTokens = INPUT_TOKEN_FIELDS.reduce((sum, field) => sum + sumOverModels(modelUsage, field), 0);
+  return { costUsd: totalCostUsd, inputTokens, outputTokens: sumOverModels(modelUsage, 'outputTokens') };
+}
+
+export function tokensByBillingClass(modelUsage: unknown) {
+  const usage = isRecord(modelUsage) ? modelUsage : {};
+  return {
+    uncachedInputTokens: sumOverModels(usage, 'inputTokens'),
+    cacheReadTokens: sumOverModels(usage, 'cacheReadInputTokens'),
+    cacheWriteTokens: sumOverModels(usage, 'cacheCreationInputTokens'),
+    outputTokens: sumOverModels(usage, 'outputTokens'),
+  };
+}
+
+function sumOverModels(modelUsage: Record<string, unknown>, field: string): number {
+  return Object.values(modelUsage).filter(isRecord).reduce((sum, model) => sum + (isCount(model[field]) ? model[field] : 0), 0);
 }
 
 export function contextUseFrom(reported: unknown): ChatContextUse | null {

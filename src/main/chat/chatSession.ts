@@ -8,7 +8,7 @@ import type { SessionDeny } from '../keelLogs.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { hideSecrets } from '../ownerConfirm.ts';
 import { authLogFields, chatAuth, isAuthError, unreadAuth } from './chatAuth.ts';
-import { chatCommands, shownParts, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolCallsCutOff, toolResults, toolTarget, contextUseFrom, usageFrom } from './chatItems.ts';
+import { chatCommands, shownParts, commandNames, fileEditFrom, identicalCallKey, QUESTION_TOOL, permissionInputPreview, questionsFrom, sessionAllowKey, toolCallItem, toolCallsCutOff, toolResults, toolTarget, contextUseFrom, tokensByBillingClass, usageFrom } from './chatItems.ts';
 import { pinnedClaudeSpawner, type SpawnChild } from './chatProcess.ts';
 import type { AskOwner, ChatQuery, ChatQueryStarter, OwnerAsk } from './chatQuery.ts';
 import { DeliveryTracker } from './deliveryTracker.ts';
@@ -576,6 +576,7 @@ export class ChatSession {
     if (spent === null) return;
     this.#reportUsage({ ...spent, ...(this.#usage?.context ? { context: this.#usage.context } : {}) });
     this.#turnsWithUsage += 1;
+    this.#deps.log('chat.usage', { sessionId: this.#request.sessionId, turn: this.#turnsWithUsage, costUsdSoFar: spent.costUsd, tokensSoFar: tokensByBillingClass(modelUsage) });
     void this.#readContextUse(this.#turnsWithUsage);
   }
 
