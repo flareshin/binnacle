@@ -40,6 +40,7 @@ async function check({ window, evaluate, waitFor, load }) {
   const hover = async (target) => {
     const [x, y] = await point(target);
     window.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+    await waitFor(`${target}.matches(':hover')`);
     await evaluate('new Promise(resolve => setTimeout(resolve, 200))');
   };
   const reached = (scope, label) => evaluate(`(() => { const node = ${scope}.querySelector('${label}'); const box = node.getBoundingClientRect(); return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === node; })()`);
@@ -58,17 +59,18 @@ async function check({ window, evaluate, waitFor, load }) {
   for (const control of ['.wt-mark', '[aria-label^="Archive"]', '[aria-label^="Remove"]']) assert.equal(await reached(ROUNDING, control), true, control);
   await shot('hover');
   await hover(CODES);
+  await shot('hover-with-mark');
   for (const mark of ['.act-mark', '.wt-mark', '[aria-label^="Remove"]']) assert.equal(await reached(CODES, mark), true, mark);
   assert.equal(await reached(ROUNDING, '[aria-label^="Remove"]'), false, 'a row that is not hovered has no button to press by mistake');
   console.log('Hovering draws the controls without moving a row or covering its marks');
 
   window.webContents.sendInputEvent({ type: 'mouseMove', x: 900, y: 500 });
-  await evaluate(`${ROUNDING}.querySelector('[aria-label^="Archive"]').focus()`);
+  window.webContents.focus();
+  await evaluate(`${ROUNDING}.querySelector('[aria-label^="Archive"]').focus({ focusVisible: true })`);
   await evaluate('new Promise(resolve => setTimeout(resolve, 100))');
   assert.deepEqual(await heights(), idle);
   assert.equal(await reached(ROUNDING, '[aria-label^="Archive"]'), true);
   await shot('focus');
-  window.webContents.focus();
   await evaluate(`${ROUNDING}.querySelector('.worktree-row').focus({ focusVisible: true })`);
   await evaluate('new Promise(resolve => setTimeout(resolve, 100))');
   const ringLeftVisible = await evaluate(`(() => {
@@ -86,11 +88,15 @@ async function check({ window, evaluate, waitFor, load }) {
   await evaluate(`${ROUNDING}.querySelector('.worktree-row').click()`);
   await waitFor(`!!${ROUNDING}.closest('.selected')`);
   await evaluate('document.activeElement.blur()');
-  assert.equal(await reached(ROUNDING, '[aria-label^="Remove"]'), true);
+  assert.equal(await whole(ROUNDING), true, 'the selected row shows its whole name');
+  assert.equal(await reached(ROUNDING, '[aria-label^="Remove"]'), false, 'its hidden buttons do not cover the name');
   const selected = await heights();
+  assert.deepEqual(selected, idle, 'selecting a row moves nothing');
   await shot('selected');
   await hover(ROUNDING);
   assert.deepEqual(await heights(), selected);
+  assert.equal(await reached(ROUNDING, '[aria-label^="Remove"]'), true);
+  await shot('selected-hover');
   await evaluate(`${REDIRECT}.querySelector('.wt-mark').click()`);
   await evaluate("document.querySelector('.archived-line button').click()");
   await waitFor(`!!${line('old-experiment')}`);

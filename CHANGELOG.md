@@ -201,7 +201,7 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 - A failed push says why: origin has commits this worktree does not have, the last lines the pre-push hook printed, or the 60 s limit. Before, it said only `failed to push some refs`.
 - Open pull request… works right after Push… in a clone made with `--single-branch` or `--depth 1`. Before, it kept asking for the push.
 - Push… and Open pull request… take branch names in any script and names with `#`, `@` or `+`; any other name is refused in plain words before you are asked to confirm.
-- A new worktree gets ten minutes for its checkout instead of one, and a stopped checkout, fetch, diff or push says that it hit its time limit.
+- A new worktree gets ten minutes for its checkout instead of one, and a stopped checkout, fetch, diff, push or keel update check says that it hit its time limit.
 - A turn claude starts by itself, for example when a background command ends, shows as working: it can be stopped, queues what you type and gives the usual notice when it ends.
 - A chat no longer closes on your next message after claude tried to enter plan mode. claude is not offered plan mode in a chat.
 - A question from claude shows what claude wrote about each option, and lets you pick several when claude allows it.
@@ -221,7 +221,7 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 - A changed file named in a reply gets its link also when its path has spaces, brackets or parentheses, or is written in bold.
 - A half-typed progress note is kept when you look at another tab or worktree.
 - New worktree takes the first message and the branch name while the base branches are still being fetched, and a refused create puts the cursor back in the field you were in.
-- Branch names in the sidebar use the whole row while no row is marked. Before, hidden buttons took up to a third of it and branches with the same beginning looked alike.
+- Branch names in the sidebar use the whole row while no row is marked, except on archived rows, which keep `Unarchive` beside the name. The buttons of the selected row now show on hover or keyboard focus, as on the other rows. Before, hidden buttons took up to a third of it and branches with the same beginning looked alike.
 - `Quit binnacle` on the setup screen is a normal button and no longer fills the window's width.
 - The Gate panel's git rows are read at once when the window gains focus. While the window is not focused the 30-second poll reads no git, so on the way back from an editor the changes line could be up to one poll old.
 - A `send_to_session` message that starts with `/` is refused with a sentence that is true for a Codex tab too; it used to say the message would run as a command in a claude chat whatever the target was.

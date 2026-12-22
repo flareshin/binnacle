@@ -323,6 +323,20 @@ test('a refresh that meets a check of its own worktree still running is followed
   assert.deepEqual(logged.filter((line) => line.event === 'gate.read').map((line) => line.fields.reason), ['poll', 'focus']);
 });
 
+test('a round and a refresh each show checking while keel runs and tell the window at the start and at the end', async (t) => {
+  for (const read of [(provider: GateProvider) => provider.refreshAll('poll'), (provider: GateProvider) => provider.refresh('w1', 'focus')]) {
+    const keel = heldKeel();
+    const told: boolean[] = [];
+    const { provider } = harness(t, { runKeel: keel.runKeel, notifyChanged: () => told.push(provider.snapshot().gates[0]!.checking) });
+    const reading = read(provider);
+    await until(() => keel.checked.length === 1, 'the check of w1 started');
+    assert.deepEqual(told, [true]);
+    keel.release(WORKTREE.path);
+    await reading;
+    assert.deepEqual(told, [true, false]);
+  }
+});
+
 test('a refresh of a worktree the round has not reached reads it at once, and the round does not put older log lines back', async (t) => {
   const other = { id: 'w2', path: '/repos/web-app-fix', projectRoot: '/repos/web-app' };
   const keel = heldKeel();
@@ -341,6 +355,30 @@ test('a refresh of a worktree the round has not reached reads it at once, and th
   const denies = provider.snapshot().gates[1]!.denies;
   assert.equal(denies.kind === 'read' ? denies.rows.length : null, 1);
   assert.deepEqual(provider.snapshot().gates.map((gate) => gate.checking), [false, false]);
+});
+
+test('a round leaves a worktree whose own check is already running to that check', async (t) => {
+  const keel = heldKeel();
+  const { provider } = harness(t, { runKeel: keel.runKeel });
+  const refreshed = provider.refresh('w1', 'focus');
+  await until(() => keel.checked.length === 1, 'the check of w1 started');
+  await provider.refreshAll('poll');
+  assert.deepEqual(keel.checked, [WORKTREE.path]);
+  keel.release(WORKTREE.path);
+  await refreshed;
+  assert.equal(provider.snapshot().gates[0]!.checking, false);
+});
+
+test('a read asked for during a check is dropped once the provider stops', async (t) => {
+  const keel = heldKeel();
+  const { provider, view } = harness(t, { runKeel: keel.runKeel });
+  const round = provider.refreshAll('poll');
+  await until(() => keel.checked.length === 1, 'the check of w1 started');
+  await provider.refresh('w1', 'turn_end');
+  provider.stop();
+  keel.release(WORKTREE.path);
+  await round;
+  assert.deepEqual([keel.checked, view().checking], [[WORKTREE.path], false]);
 });
 
 test('stop aborts a keel call that is still running and the reading names the abort', async (t) => {

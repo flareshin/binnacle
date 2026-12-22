@@ -147,6 +147,11 @@ for (const ending of ['closing its tab', 'quitting'] as const) {
   });
 }
 
+test('the app ends a session tree with the options it is asked for, so a closed Shell tab is hung up first', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.ok(main.includes('const killTree = (pid: number, options?: KillOptions) => killSessionTree(pid, osProcessControl, options);\n'));
+});
+
 async function printed(output: readonly string[], pattern: RegExp): Promise<RegExpExecArray> {
   for (let attempt = 0; attempt < 500; attempt++) {
     const match = pattern.exec(output.join(''));

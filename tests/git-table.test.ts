@@ -14,9 +14,12 @@ import {
   gitFailure,
   gitTimeLimitMs,
   missingRequiredFlags,
+  runGit,
   type GitCommandName,
+  type GitLauncher,
 } from '../src/main/git.ts';
 import { gitFailureLine } from '../src/main/worktreeOps.ts';
+import { gitSandbox } from './helpers/gitFixture.ts';
 
 test('the allowed subcommands are pinned', () => {
   assert.deepEqual(ALLOWED_GIT_SUBCOMMANDS, ['worktree', 'status', 'diff', 'log', 'fetch', 'rev-parse', 'remote', 'ls-remote', 'merge-base', 'ls-files', 'config', 'push']);
@@ -157,6 +160,20 @@ test('only the checkout of a new worktree gets ten minutes; every other git call
   for (const name of Object.keys(GIT_COMMAND_TABLE) as GitCommandName[]) assert.equal(gitTimeLimitMs(name), name === 'worktreeAdd' ? 600_000 : 60_000, name);
 });
 
+test('git is started with the time limit of its command', async (t) => {
+  const box = gitSandbox();
+  t.after(box.cleanup);
+  const repo = box.initRepo('web-app');
+  const started: Array<[string | undefined, number]> = [];
+  const launch: GitLauncher = async (argv, _cwd, _env, _allowed, timeLimitMs) => {
+    started.push([argv.find((argument) => argument === 'worktree' || argument === 'status'), timeLimitMs]);
+    return { ok: true, stdout: '' };
+  };
+  await runGit('worktreeAdd', repo, box.env, PARAMS, launch);
+  await runGit('changedFiles', repo, box.env, {}, launch);
+  assert.deepEqual(started, [['worktree', 600_000], ['status', 60_000]]);
+});
+
 function failureOf(file: string, args: readonly string[], limits: { timeout: number; maxBuffer?: number }): Promise<ExecFileException> {
   return new Promise((resolve) => execFile(file, args, limits, (error) => resolve(error!)));
 }
@@ -171,6 +188,8 @@ test('a git call stopped by its time limit names the limit instead of quoting a 
   assert.deepEqual(gitFailure(failed, '', 'fatal: no\n', 60_000), { ok: false, code: 3, stderr: 'fatal: no\n', stdoutSoFar: '' });
   const tooMuch = await failureOf('/bin/echo', ['x'.repeat(100)], { timeout: 30_000, maxBuffer: 10 });
   assert.deepEqual(gitFailure(tooMuch, '', '', 60_000), { ok: false, code: GIT_OUTPUT_LIMIT_CODE, stderr: '', stdoutSoFar: '' });
+  const killedForOutput = Object.assign(new Error('stdout maxBuffer length exceeded'), { killed: true, code: GIT_OUTPUT_LIMIT_CODE });
+  assert.deepEqual(gitFailure(killedForOutput, '', '', 60_000), { ok: false, code: GIT_OUTPUT_LIMIT_CODE, stderr: '', stdoutSoFar: '' });
 });
 
 test('push, merge and approve cannot be built', () => {

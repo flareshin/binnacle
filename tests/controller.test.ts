@@ -503,7 +503,11 @@ test('a worktree with a checked-out submodule or a committed nested repository i
     box.fixtureGit(folder, 'add', 'nested');
     box.fixtureGit(folder, 'commit', '-q', '-m', 'add nested');
   };
-  for (const [branch, prepare] of [['with-lib', checkOutSubmodule], ['with-nested', commitNestedRepository]] as const) {
+  const deinitialiseSubmodule = (folder: string) => {
+    checkOutSubmodule(folder);
+    box.fixtureGit(folder, 'submodule', '--quiet', 'deinit', 'lib');
+  };
+  for (const [branch, prepare] of [['with-lib', checkOutSubmodule], ['with-deinitialised-lib', deinitialiseSubmodule], ['with-nested', commitNestedRepository]] as const) {
     const checkedOut = await worktreeWithSession(branch);
     prepare(checkedOut.path);
     const plan = await controller.removalPlan(checkedOut.id);

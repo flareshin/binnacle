@@ -243,8 +243,8 @@ export function isFolderGone(result: GitResult): boolean {
   return !result.ok && result.code === FOLDER_GONE_CODE;
 }
 
-export async function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams = {}): Promise<GitResult> {
-  const result = await runInFolder(name, cwd, env, params);
+export async function runGit(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams = {}, launch: GitLauncher = execGit): Promise<GitResult> {
+  const result = await runInFolder(name, cwd, env, params, launch);
   if (result.ok || folderPresence(cwd) !== 'gone') return result;
   return { ok: false, code: FOLDER_GONE_CODE, stderr: FOLDER_GONE_TEXT };
 }
@@ -262,7 +262,7 @@ export function folderPresence(folder: string): FolderPresence {
   return stat.isDirectory() ? 'folder' : 'unreadable';
 }
 
-async function runInFolder(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams): Promise<GitResult> {
+async function runInFolder(name: GitCommandName, cwd: string, env: SpawnEnv, params: GitParams, launch: GitLauncher): Promise<GitResult> {
   let argv: string[];
   try {
     argv = gitArgv(name, params);
@@ -273,7 +273,7 @@ async function runInFolder(name: GitCommandName, cwd: string, env: SpawnEnv, par
   const overrides: RepoOverrides = listsRepoConfig ? await readRepoOverrides(name, configListingFolder(name, cwd, params), env) : { ok: true, args: [] };
   if (!overrides.ok) return overrides.failure;
   if (name === 'pushCommit') return execGit([...PUSH_HARDENING_CONFIG, ...argv], cwd, { ...env, ...PUSH_ENV });
-  return execGit(hardenedGitArgv(argv, overrides.args), cwd, env, LAZY_FETCHERS.has(name) ? LAZY_FETCH_ALLOWED : {}, gitTimeLimitMs(name));
+  return launch(hardenedGitArgv(argv, overrides.args), cwd, env, LAZY_FETCHERS.has(name) ? LAZY_FETCH_ALLOWED : {}, gitTimeLimitMs(name));
 }
 
 const GIT_TIME_LIMIT_MS = 60_000;
@@ -288,7 +288,10 @@ export function gitFailure(error: ExecFileException, stdout: string, stderr: str
   return { ok: false, code: error.code ?? null, stderr, stdoutSoFar: stdout, ...(stoppedByTimeLimit && { stoppedAfterMs: timeLimitMs }) };
 }
 
-function execGit(argv: readonly string[], cwd: string, env: SpawnEnv, allowed: Partial<typeof GIT_ENV_OVERRIDES> | typeof LAZY_FETCH_ALLOWED = {}, timeLimitMs = GIT_TIME_LIMIT_MS): Promise<GitResult> {
+type AllowedGitEnv = Partial<typeof GIT_ENV_OVERRIDES> | typeof LAZY_FETCH_ALLOWED;
+export type GitLauncher = (argv: readonly string[], cwd: string, env: SpawnEnv, allowed: AllowedGitEnv, timeLimitMs: number) => Promise<GitResult>;
+
+function execGit(argv: readonly string[], cwd: string, env: SpawnEnv, allowed: AllowedGitEnv = {}, timeLimitMs = GIT_TIME_LIMIT_MS): Promise<GitResult> {
   return new Promise((resolve) => {
     execFile(GIT_BINARY, argv, { cwd, env: { ...env, ...GIT_ENV_OVERRIDES, ...allowed }, timeout: timeLimitMs, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) resolve(gitFailure(error, String(stdout), String(stderr), timeLimitMs));

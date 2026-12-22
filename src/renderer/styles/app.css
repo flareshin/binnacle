@@ -802,13 +802,13 @@ dialog.sheet .ignored-files .inline-error {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-left: 9px;
+  padding-left: 25px;
   border-radius: var(--radius-control);
-  background: var(--row-cover);
+  background: linear-gradient(to right, transparent, var(--row-cover) 20px);
   pointer-events: none;
 }
 
-.worktree-line:focus-within {
+.worktree-line:has(:focus-visible) {
   --row-cover: var(--bg-sidebar);
 }
 
@@ -816,7 +816,10 @@ dialog.sheet .ignored-files .inline-error {
   --row-cover: var(--bg-hover);
 }
 
-.worktree-line.selected .wt-controls,
+.worktree-line.selected:is(:hover, :has(:focus-visible)) {
+  --row-cover: var(--bg-selected);
+}
+
 .worktree-line.archived .wt-controls,
 .project-tree.marking .wt-controls {
   position: static;
@@ -824,10 +827,12 @@ dialog.sheet .ignored-files .inline-error {
   background: none;
 }
 
-.project-tree:not(.marking) .worktree-line:is(:hover, :focus-within):not(.selected, .archived):has(> .wt-controls) .row-marks {
+.project-tree:not(.marking) .worktree-line:is(:hover, :has(:focus-visible)):not(.archived):has(> .wt-controls) .row-marks:has(> :not(:empty)) {
   align-self: stretch;
   height: auto;
-  background: var(--row-cover);
+  margin-left: -16px;
+  padding-left: 16px;
+  background: linear-gradient(to right, transparent, var(--row-cover) 14px);
   box-shadow: 24px 0 0 var(--row-cover);
   transform: translateX(-71px);
 }
@@ -841,7 +846,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .worktree-line:hover .wt-mark,
-.worktree-line:focus-within .wt-mark,
+.worktree-line:has(:focus-visible) .wt-mark,
 .project-tree.marking .wt-mark {
   clip-path: none;
   pointer-events: auto;
@@ -945,8 +950,8 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .worktree-line:hover .wt-remove,
-.worktree-line:focus-within .wt-remove,
-.worktree-line.selected .wt-remove {
+.worktree-line:has(:focus-visible) .wt-remove,
+.project-tree.marking .worktree-line.selected .wt-remove {
   clip-path: none;
   pointer-events: auto;
 }

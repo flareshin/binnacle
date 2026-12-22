@@ -121,6 +121,7 @@ async function check({ window, evaluate, waitFor }) {
   await evaluate('window.creating.resolve()');
   assert.equal(koreanBranch, 'rogeuin-ridairekteu-gochigi');
   await waitFor("window.calls.some(call => call[0] === 'chatSend')");
+  await waitFor("document.querySelector('.session-tab [aria-selected=true]')?.textContent.includes('Chat 1')");
   const calls = await evaluate('window.calls');
   assert.deepEqual(calls.map(call => call[0]), ['createWorktree', 'createChat', 'chatSend']);
   assert.equal(calls[0][2], koreanBranch);

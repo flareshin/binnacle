@@ -17,7 +17,7 @@ const fixture = `
   const sessions = [chat('y1', 'ay', 'Ay one'), chat('y2', 'ay', 'Ay two'), chat('m1', 'main', 'Main one'), chat('m2', 'main', 'Main old', { state: { phase: 'ended', exitCode: 0 }, resumable: true })];
   window.starting = null;
   window.hold = () => { window.starting = Promise.withResolvers(); };
-  api.snapshot = async () => ({ ...shown, projects: [project], sessions, collapsedProjects: [], archivedWorktrees: [], lastSelection: { kind: 'restored', worktreeId: 'ay', sessionId: 'y1' } });
+  api.snapshot = async () => ({ ...shown, projects: [project], sessions, collapsedProjects: [], archivedWorktrees: [], sessionCap: 20, lastSelection: { kind: 'restored', worktreeId: 'ay', sessionId: 'y1' } });
   api.onNoticeFocus = () => () => {};
   api.chatItems = async () => [];
   api.createChat = async worktreeId => {
@@ -41,8 +41,8 @@ const fixture = `
 
 const row = (name) => `document.querySelector('.sidebar .worktree-row[aria-label^="${name}"]')`;
 const button = (scope, label) => `[...document.querySelectorAll('${scope} button')].find(node => node.textContent.trim().startsWith('${label}'))`;
-const TAB = "document.querySelector('.session-tab [aria-selected=true]')?.textContent ?? ''";
-const ERROR = "document.querySelector('.session-error')?.textContent ?? ''";
+const TAB = "(document.querySelector('.session-tab [aria-selected=true]')?.textContent ?? '')";
+const ERROR = "(document.querySelector('.session-error')?.textContent ?? '')";
 
 async function check({ window, evaluate, waitFor }) {
   const select = async (name) => {
@@ -71,7 +71,23 @@ async function check({ window, evaluate, waitFor }) {
   await waitFor(`${TAB}.includes('New ax')`);
   await select('ay');
   await waitFor(`${TAB}.includes('Ay two')`);
+  await evaluate('window.hold()');
+  await command('new-chat');
+  await settle();
+  await select('ax');
+  await release();
+  await select('ay');
+  await waitFor(`${TAB}.includes('New ay')`);
+  await evaluate("[...document.querySelectorAll('.session-tab [role=tab]')].find(node => node.textContent.includes('Ay two')).click()");
+  await waitFor(`${TAB}.includes('Ay two')`);
   console.log('A late chat waits in its own worktree');
+
+  await evaluate('window.starting = null; true');
+  await select('ax');
+  await command('new-chat');
+  await waitFor("document.querySelectorAll('.session-tab').length === 2 && document.activeElement.matches('.chat-pane:not([hidden]) .chat-input')");
+  await select('ay');
+  console.log('A chat that opens at once takes focus');
 
   await select('main');
   await evaluate("[...document.querySelectorAll('.session-tab [role=tab]')].find(node => node.textContent.includes('Main old')).click()");
@@ -85,15 +101,26 @@ async function check({ window, evaluate, waitFor }) {
   await waitFor(`${TAB}.includes('Main old')`);
   console.log('A late resume leaves the tab in use');
 
-  await evaluate("document.querySelector('[aria-label=\"New worktree in aaa\"]').click()");
-  await waitFor("document.activeElement?.matches('.sheet-form textarea')");
-  await window.webContents.insertText('fix the login');
-  await waitFor(`${button('.sheet-form', 'Create')}.disabled === false`);
-  await evaluate('window.hold()');
-  await evaluate(`${button('.sheet-form', 'Create')}.click()`);
-  await waitFor(`${row('fix-the-login')}?.getAttribute('aria-current') === 'true'`);
-  await settle();
+  const createWithLateChat = async (message, branch) => {
+    await evaluate("document.querySelector('[aria-label=\"New worktree in aaa\"]').click()");
+    await waitFor("document.activeElement?.matches('.sheet-form textarea')");
+    await window.webContents.insertText(message);
+    await waitFor(`${button('.sheet-form', 'Create')}.disabled === false`);
+    await evaluate('window.hold()');
+    await evaluate(`${button('.sheet-form', 'Create')}.click()`);
+    await waitFor(`${row(branch)}?.getAttribute('aria-current') === 'true'`);
+    await settle();
+    await select('ay');
+  };
+  await createWithLateChat('add a cart', 'add-a-cart');
+  await release();
+  assert.match(await evaluate(TAB), /Ay two/, 'the tab in use stays when the first chat of a new worktree opens');
+  await select('add-a-cart');
+  await waitFor(`${TAB}.includes('New add-a-cart')`);
   await select('ay');
+  console.log('A late first chat waits in the new worktree');
+
+  await createWithLateChat('fix the login', 'fix-the-login');
   await release('claude not found');
   assert.equal(await evaluate(ERROR), '', 'another worktree does not show the error');
   assert.match(await evaluate(TAB), /Ay two/);
@@ -116,5 +143,5 @@ await showcaseTest(
   import.meta.filename,
   fixture,
   check,
-  /waits in its own worktree[\s\S]*leaves the tab in use[\s\S]*the worktree it belongs to/,
+  /waits in its own worktree[\s\S]*takes focus[\s\S]*leaves the tab in use[\s\S]*waits in the new worktree[\s\S]*the worktree it belongs to/,
 );

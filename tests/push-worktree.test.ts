@@ -344,13 +344,25 @@ test('a failed push names its cause: the time limit, what origin refused, or the
       { ok: false, code: 1, stderr: GENERIC_PUSH_ERROR, stdoutSoFar: 'npm test\n\nok 1\n\x1b[31mFAIL\x1b[0m tests/login.test.ts\nexpected 200\n1 failed\n' },
       'the pre-push hook printed: FAIL tests/login.test.ts / expected 200 / 1 failed',
     ],
-    [{ ok: false, code: 1, stderr: `lint: 2 problems\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: 'checked 12 files\n' }, 'lint: 2 problems'],
+    [{ ok: false, code: 1, stderr: `lint: 2 problems\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: 'checked 12 files\n' }, 'the pre-push hook printed: lint: 2 problems / checked 12 files'],
     [{ ok: false, code: 1, stderr: GENERIC_PUSH_ERROR, stdoutSoFar: '' }, GENERIC_PUSH_ERROR.trim()],
   ];
   for (const [pushResult, detail] of cases) {
     const { deps, logged } = world({ pushResult });
     assert.deepEqual(await pushWorktree(deps, 'w2'), { ok: false, error: `Push failed: ${detail}` });
     assert.deepEqual(logged.at(-1), ['push.failed', { worktreeId: 'w2', branch: 'feat/login', commit: HEAD, detail }]);
+  }
+});
+
+test('a hook that reports progress on stderr before it fails is quoted with its own failure lines, and an error git names itself is kept', async () => {
+  const cases = [
+    { stderr: `Running pre-push checks\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: 'FAIL tests/login.test.ts\n1 failed\n', error: 'Push failed: the pre-push hook printed: Running pre-push checks / FAIL tests/login.test.ts / 1 failed' },
+    { stderr: `step 1\nstep 2\nstep 3\nlint failed\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: '', error: 'Push failed: the pre-push hook printed: step 2 / step 3 / lint failed' },
+    { stderr: `error: src refspec x does not match any\n${GENERIC_PUSH_ERROR}`, stdoutSoFar: '', error: 'Push failed: error: src refspec x does not match any' },
+  ];
+  for (const { stderr, stdoutSoFar, error } of cases) {
+    const { deps } = world({ pushResult: { ok: false, code: 1, stderr, stdoutSoFar } });
+    assert.deepEqual(await pushWorktree(deps, 'w2'), { ok: false, error });
   }
 });
 

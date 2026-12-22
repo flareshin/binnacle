@@ -20,6 +20,7 @@ const fixture = `
   api.snapshot = async () => ({ ...snapshot, sessions: [session], lastSelection: { kind: 'worktree', worktreeId, sessionId: session.id } });
   api.onNoticeFocus = () => () => {};
   api.onChatItem = listener => { push = listener; return () => {}; };
+  window.show = item => push('answers', item);
   const queued = { kind: 'message', author: 'You', delivery: 'queued' };
   const waiting = [
     { ...queued, id: 'u1', text: 'the owner wrote this', imageCount: 2 },
@@ -71,6 +72,23 @@ async function checkAnswers({ window, evaluate, waitFor }) {
   assert.equal(await evaluate(box + '.length'), 65537);
   assert.deepEqual(await evaluate('window.sent'), []);
   console.log('Named the limit');
+
+  await evaluate('window.answers = []; true');
+  await evaluate("window.show({ kind: 'question', id: 'q1', questions: [], resolution: { kind: 'answered', answer: 'Types, Lint' } })");
+  await evaluate("window.show({ kind: 'question', id: 'q2', resolution: null, questions: [{ header: '', question: 'Which branch?', options: ['main', 'release'] }] })");
+  await waitFor("document.querySelectorAll('.answer-chip').length === 2 && document.querySelectorAll('.answer-chip:disabled').length === 0");
+  await evaluate(press('.answer-chip', 'release'));
+  assert.deepEqual(await evaluate('window.answers'), [['release']]);
+  await evaluate("window.show({ kind: 'question', id: 'q2', questions: [], resolution: { kind: 'answered', answer: 'release' } })");
+  await evaluate("window.show({ kind: 'question', id: 'q3', resolution: null, questions: [{ header: '', question: 'Which branch?', options: ['main', 'develop'] }, { header: '', question: 'Which day?', options: ['today', 'tomorrow'] }] })");
+  await waitFor("document.querySelectorAll('.answer-chip').length === 4 && document.querySelectorAll('.answer-chip:disabled').length === 0");
+  await evaluate(press('.answer-chip', 'develop'));
+  await evaluate(press('.answer-chip', 'tomorrow'));
+  await waitFor("[...document.querySelectorAll('.answer-input')].map(field => field.value).join() === 'develop,tomorrow'");
+  assert.deepEqual(await evaluate('window.answers'), [['release']]);
+  await evaluate(press('.question-card .btn-ui', 'Send answer'));
+  assert.deepEqual(await evaluate('window.answers'), [['release'], ['develop', 'tomorrow']]);
+  console.log('One question sends at the press, two wait for Send answer');
 }
 
-await showcaseTest('A question takes several picks, Withdraw gives the text back and an over-long message names the limit', import.meta.filename, fixture, checkAnswers, /Sent both picks[\s\S]*Withdrawn text kept[\s\S]*Named the limit/);
+await showcaseTest('A question takes several picks, Withdraw gives the text back and an over-long message names the limit', import.meta.filename, fixture, checkAnswers, /Sent both picks[\s\S]*Withdrawn text kept[\s\S]*Named the limit[\s\S]*two wait for Send answer/);

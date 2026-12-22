@@ -94,6 +94,25 @@ test('a child that loses its parent to the hang-up, and one started while the ro
   assert.deepEqual([...alive], [200]);
 });
 
+test('the second process list waits for the root to end, so a job it starts on the way out is ended too', async () => {
+  const shell: ProcessRow = { pid: 100, ppid: 50, pgid: 100 };
+  const startedOnExit: ProcessRow = { pid: 111, ppid: 100, pgid: 100 };
+  const { control, alive } = fakeControl([shell, startedOnExit], new Set());
+  const obeying = control.signal;
+  let polls = 0;
+  control.signal = (target, signal) => {
+    if (signal !== 'SIGHUP') obeying(target, signal);
+  };
+  control.sleep = async () => {
+    polls++;
+    if (polls === 3) alive.delete(100);
+  };
+  control.list = async () => (alive.has(100) ? [shell] : [startedOnExit]);
+  const report = await killSessionTree(100, control, { hangUpFirst: true });
+  assert.deepEqual(report, { targets: [100, 111], escalated: false, survivors: [] });
+  assert.deepEqual([...alive], []);
+});
+
 test('a second process list that fails after the hang-up still ends everything the first one named', async () => {
   const { control, alive } = fakeControl(ROWS, new Set([100]));
   let lists = 0;

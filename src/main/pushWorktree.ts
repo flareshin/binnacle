@@ -86,6 +86,7 @@ export async function pushWorktree(deps: PushDeps, worktreeId: string): Promise<
 }
 
 const GENERIC_PUSH_ERROR = 'error: failed to push some refs to ';
+const GIT_ERROR_LINE = /^(?:error|fatal): /;
 const REMOTE_LINE_PREFIX = 'remote:';
 const PORCELAIN_REFUSAL = /^!\t[^\t]+\t(.+)$/m;
 const ORIGIN_IS_AHEAD = /\((?:fetch first|non-fast-forward)\)$/;
@@ -98,7 +99,6 @@ function pushFailureText(result: Extract<GitResult, { ok: false }>, branch: stri
   if (result.stoppedAfterMs !== undefined) return `stopped after ${result.stoppedAfterMs / 1000} s; the pre-push hook or the network took too long`;
   const stdout = result.stdoutSoFar ?? '';
   const firstError = hideSecrets(firstErrorLine(result.stderr));
-  const saysWhy = firstError !== '' && !firstError.startsWith(GENERIC_PUSH_ERROR);
   const refusal = PORCELAIN_REFUSAL.exec(stdout)?.[1];
   if (refusal !== undefined) {
     const originIsAhead = ORIGIN_IS_AHEAD.exec(refusal);
@@ -106,10 +106,14 @@ function pushFailureText(result: Extract<GitResult, { ok: false }>, branch: stri
     const originSays = hideSecrets(firstErrorLine(result.stderr, (line) => line.startsWith(REMOTE_LINE_PREFIX)));
     return `origin answered ${hideSecrets(refusal)}${originSays === '' ? '' : `: ${originSays}`}`;
   }
-  if (saysWhy) return firstError;
-  const hookLines = lastHookLines(stdout);
+  const hookLines = mayBeHookOutput(result.stderr, firstError) ? [...lastHookLines(result.stderr), ...lastHookLines(stdout)] : [];
   if (hookLines.length > 0) return `the pre-push hook printed: ${hookLines.join(' / ')}`;
   return firstError || `git exited with ${String(result.code)}`;
+}
+
+function mayBeHookOutput(stderr: string, firstError: string): boolean {
+  if (firstError === '' || firstError.startsWith(GENERIC_PUSH_ERROR)) return true;
+  return !GIT_ERROR_LINE.test(firstError) && stderr.split('\n').some((line) => line.startsWith(GENERIC_PUSH_ERROR));
 }
 
 function firstErrorLine(stderr: string, isWanted: (line: string) => boolean = () => true): string {
@@ -117,10 +121,10 @@ function firstErrorLine(stderr: string, isWanted: (line: string) => boolean = ()
   return lines.find((line) => line !== '' && line !== REMOTE_LINE_PREFIX && isWanted(line)) ?? '';
 }
 
-function lastHookLines(stdout: string): string[] {
-  return plainTerminalText(stdout)
+function lastHookLines(printed: string): string[] {
+  return plainTerminalText(printed)
     .split('\n')
-    .filter((line) => line.trim() !== '' && !PORCELAIN_FRAME.test(line))
+    .filter((line) => line.trim() !== '' && !PORCELAIN_FRAME.test(line) && !line.startsWith(GENERIC_PUSH_ERROR))
     .slice(-HOOK_LINES_SHOWN)
     .map((line) => singleLine(hideSecrets(line.slice(0, HOOK_LINE_READ_CHARS)), HOOK_LINE_SHOWN_CHARS));
 }
