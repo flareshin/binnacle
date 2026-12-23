@@ -20,7 +20,7 @@ test('a Codex chat attaches no image and says so; its footer states its limits i
   assert.equal(CODEX_IMAGE_REFUSAL, 'Not attached: Codex Chat takes text only.');
   assert.match(CHAT_VIEW, /const attachPasted = async \(files: File\[\]\) => \{\n    if \(agent === 'codex'\) \{\n      setSendError\(CODEX_IMAGE_REFUSAL\);\n      return;\n    \}/);
   assert.equal(CODEX_LIMITS_TEXT, 'Codex · Read-only requested · No MCP servers');
-  assert.match(CHAT_VIEW, /\{agent === 'codex' \? <span className="chat-box-note">Text only<\/span> : <ChatControlsBar api=\{api\} sessionId=\{sessionId\} controls=\{controls\} \/>\}/);
+  assert.match(CHAT_VIEW, /\{agent === 'codex' \? <span className="chat-meta">Text only<\/span> : <ChatControlsBar api=\{api\} sessionId=\{sessionId\} controls=\{controls\} \/>\}/);
   assert.match(CHAT_VIEW, /\{agent === 'codex' \? CODEX_LIMITS_TEXT : AUTH_NOT_READ_TEXT\}/);
 });
 

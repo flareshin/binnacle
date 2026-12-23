@@ -45,17 +45,17 @@ test('a branch name that carries status marks draws them as code points wherever
   const sidebar = renderToStaticMarkup(
     createElement(Sidebar, { projects: PROJECTS, sessions: [SESSION], unseen: new Set(['s1']), worktreeTitles: {}, selectedWorktreeId: 'w1', collapsedRoots: [], addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
   );
-  assert.ok(sidebar.includes(`⎇ ${ESCAPED_BRANCH}</span>`));
+  assert.ok(sidebar.includes(`<span class="wt-name">${ESCAPED_BRANCH}</span>`));
   assert.ok(sidebar.includes(`aria-label="${ESCAPED_BRANCH}, waiting for your input, has an unseen session`));
   const collapsed = renderToStaticMarkup(
     createElement(Sidebar, { projects: PROJECTS, sessions: [SESSION], unseen: new Set(), worktreeTitles: {}, selectedWorktreeId: 'w2', collapsedRoots: ['/repos/web-app'], addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
   );
-  assert.ok(collapsed.includes(`⎇ ${ESCAPED_BRANCH}</span>`));
+  assert.ok(collapsed.includes(`<span class="project-selected" aria-hidden="true">${ESCAPED_BRANCH}</span>`));
   const rail = renderToStaticMarkup(createElement(SidebarRail, { projects: PROJECTS, sessions: [SESSION], unseen: new Set(['s1']), gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore }));
   assert.ok(rail.includes(`data-tip="${ESCAPED_BRANCH}, waiting for your input, has an unseen session`));
   for (const markup of [sidebar, collapsed, rail]) assert.doesNotMatch(markup.replaceAll(MARKED_PATH, ''), /x ●|●◆/, 'only the path, which stays exact, keeps the raw marks');
 
-  const palette = paletteEntries(PROJECTS, [SESSION]).map((entry) => entry.label);
+  const palette = paletteEntries(PROJECTS, [SESSION]).map((entry) => `${entry.verb ?? ''}${entry.label}`);
   assert.ok(palette.includes(`Go to worktree: web-app / ${ESCAPED_BRANCH}`));
   assert.ok(palette.includes(`Go to tab: Chat 1 in web-app / ${ESCAPED_BRANCH}`));
   assert.deepEqual(needingYouEntries(PROJECTS, [{ session: SESSION, reason: 'unseen' }]).map((entry) => entry.label), [`Finished a turn, unseen: Chat 1 in web-app / ${ESCAPED_BRANCH}`]);

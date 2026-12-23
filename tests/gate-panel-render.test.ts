@@ -88,7 +88,7 @@ test('the signed group and the chain row carry their glossary meaning', () => {
 test('a chain without an approval reads no approval recorded, and an unread chain reads approval unknown with the reason', () => {
   const view = gatedView(false);
   const unapproved = render({ ...view, show: { kind: 'read', repo: 'owner/web-app', chain: { id: 'rv-1', repo: 'owner/web-app', verdict: 'PASS', headEvidenceId: 'review-1', approved: false }, testsRecorded: true } });
-  assert.match(unapproved, /<div class="gp-plain">no approval recorded<\/div>/);
+  assert.match(unapproved, /<div class="gp-row"><span class="gp-label">approval<\/span><div class="gp-plain">no approval recorded<\/div><\/div>/);
   assert.doesNotMatch(unapproved, /signed-approved/);
 
   const unread = render({ ...view, show: { kind: 'unknown', detail: 'keel evidence show failed' } });
@@ -142,6 +142,11 @@ test('the gate panel draws the Push button for an approved worktree, a busy labe
   assert.match(refusedSinceUnapproved, /<div class="gp-group" role="group" aria-label="Push and pull request"><p class="gp-plain">Push and pull request are not offered: keel says this push is not ready\.<\/p><p class="inline-error" role="alert">Not pushed: review chain rv-1 is not approved<\/p><\/div>/);
   assert.doesNotMatch(refusedSinceUnapproved, /Push…|Open pull request…/);
   assert.doesNotMatch(render(gatedView(false)), /Push…/);
+  const reasons = [{ ruleId: 'K1', text: 'approval missing' }];
+  const explained = draw({ ...unapproved, check: { ...unapproved.check, reasons }, git: { kind: 'unknown', detail: 'git not read' }, score: 91 } as GateView, {});
+  const order = ['aria-label="Unverified"', 'WHY NOT READY', 'aria-label="Push and pull request"', 'aria-label="Git"', 'RECENT DENIES', 'gp-footer'].map((part) => explained.indexOf(part));
+  assert.ok(order[0]! > 0);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
 
 test('App runs one push or pull request at a time for the selected worktree and shows its busy state and outcome only on that worktree', () => {

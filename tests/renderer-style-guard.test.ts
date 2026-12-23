@@ -6,6 +6,7 @@ const CSS = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.u
 const MIN_TEXT_CONTRAST = 4.5;
 const MIN_FONT_PX = 11;
 const SURFACE_PREFIX = 'bg-';
+const CONTROL_SURFACE = 'control';
 const TEXT_TOKENS = ['text-primary', 'text-secondary', 'text-muted', 'rose', 'amber', 'sky', 'gray', 'crimson', 'indigo', 'green'];
 const THEMES = ['light', 'dark'] as const;
 
@@ -55,16 +56,28 @@ test('every text and accent token keeps 4.5:1 on every surface token, in both th
   const tokens = colorTokens();
   const surfaces = [...tokens.keys()].filter((name) => name.startsWith(SURFACE_PREFIX));
   assert.deepEqual(surfaces, ['bg-app', 'bg-sidebar', 'bg-panel', 'bg-elevated', 'bg-hover', 'bg-selected']);
+  assert.ok(tokens.has(CONTROL_SURFACE), `--${CONTROL_SURFACE} is a light-dark() hex pair`);
   for (const text of TEXT_TOKENS) {
     const textColor = tokens.get(text);
     assert.ok(textColor, `--${text} is a light-dark() hex pair`);
-    for (const surface of surfaces) {
+    for (const surface of [...surfaces, CONTROL_SURFACE]) {
       for (const theme of THEMES) {
         const ratio = contrast(textColor[theme], tokens.get(surface)![theme]);
         assert.ok(ratio >= MIN_TEXT_CONTRAST, `--${text} on --${surface} (${theme}) is ${ratio.toFixed(2)}:1`);
       }
     }
   }
+});
+
+test('muted and crimson text are too weak on a hovered button in the dark theme, so its shortcut hint turns secondary and a destructive button keeps its fill', () => {
+  const tokens = colorTokens();
+  const hovered = tokens.get('control-hover')!;
+  const weak = TEXT_TOKENS.filter((text) => THEMES.some((theme) => contrast(tokens.get(text)![theme], hovered[theme]) < MIN_TEXT_CONTRAST));
+  assert.deepEqual(weak, ['text-muted', 'crimson']);
+  const rules = innermostRules(CSS);
+  const bodyOf = (selector: string) => rules.filter((rule) => rule.selector === selector).map((rule) => rule.body.trim());
+  assert.deepEqual(bodyOf('.btn-ui:hover:not(:disabled) .shortcut-hint'), ['color: var(--text-secondary);']);
+  assert.deepEqual(bodyOf('.btn-ui.danger:hover:not(:disabled, :active)'), ['background: var(--control);']);
 });
 
 test('the blocked header text keeps 4.5:1 on the darkest part of its stripes, in both themes', () => {

@@ -41,16 +41,14 @@ export function DiffFileList({ files, expanded, wrapped, finderNote, rowRefs, on
               const isOpen = expanded !== null && listedFileKey(expanded) === key;
               return (
                 <li key={key}>
-                  <button ref={rememberRow(key)} type="button" className="diff-file-row" aria-expanded={isOpen} onClick={() => onToggleFile(file)}>
-                    <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-                    <FileFacts file={file} />
-                  </button>
-                  {isOpen && (
-                    <>
-                      <FileActions file={file} finderError={finderErrorFor(finderNote, file.path)} onShowInFinder={onShowInFinder} />
-                      <FileLines diff={expanded.diff} wrapped={wrapped} onShowFull={() => onShowFull(file)} />
-                    </>
-                  )}
+                  <div className="diff-file-head">
+                    <button ref={rememberRow(key)} type="button" className="diff-file-row" aria-expanded={isOpen} onClick={() => onToggleFile(file)}>
+                      <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                      <FileFacts file={file} />
+                    </button>
+                    {isOpen && <FileActions file={file} finderError={finderErrorFor(finderNote, file.path)} onShowInFinder={onShowInFinder} />}
+                  </div>
+                  {isOpen && <FileLines diff={expanded.diff} wrapped={wrapped} onShowFull={() => onShowFull(file)} />}
                 </li>
               );
             })}

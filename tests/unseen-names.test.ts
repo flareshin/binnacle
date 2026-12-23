@@ -47,7 +47,7 @@ test('a branch name with a direction-changing character is drawn with its code p
   const sidebar = renderToStaticMarkup(
     createElement(Sidebar, { projects: PROJECTS, sessions: [SESSION], unseen: new Set(), worktreeTitles: {}, selectedWorktreeId: 'w1', collapsedRoots: [], addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
   );
-  assert.ok(sidebar.includes(`⎇ ${ESCAPED_BRANCH}</span>`));
+  assert.ok(sidebar.includes(`<span class="wt-name">${ESCAPED_BRANCH}</span>`));
   assert.ok(sidebar.includes(`aria-label="${ESCAPED_BRANCH}, waiting for your input`));
   assert.equal(holdsRawOverride(sidebar), false);
 
@@ -56,8 +56,8 @@ test('a branch name with a direction-changing character is drawn with its code p
   assert.equal(holdsRawOverride(rail), false);
 
   const palette = paletteEntries(PROJECTS, [SESSION]);
-  assert.ok(palette.some((entry) => entry.label === `Go to worktree: web-app / ${ESCAPED_BRANCH}`));
-  assert.ok(palette.some((entry) => entry.label === `Go to tab: Chat 1 in web-app / ${ESCAPED_BRANCH}`));
+  assert.ok(palette.some((entry) => entry.verb === 'Go to worktree: ' && entry.label === `web-app / ${ESCAPED_BRANCH}`));
+  assert.ok(palette.some((entry) => entry.verb === 'Go to tab: ' && entry.label === `Chat 1 in web-app / ${ESCAPED_BRANCH}`));
   assert.ok(palette.some((entry) => entry.searchText.includes('exe.gnp')));
 });
 

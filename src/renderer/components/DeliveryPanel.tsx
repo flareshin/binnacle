@@ -20,7 +20,7 @@ import { CHECKING_TEXT, MERGE_READINESS_TOOLTIP, UNGATED_NOTE } from '../state/g
 import type { SessionNeedingYou } from '../state/attention.ts';
 import { AgentCrab } from './AgentCrab.tsx';
 import { describedTip } from './Tooltip.tsx';
-import { sessionTabMark } from '../state/viewModel.ts';
+import { sessionTabMark, tabPhaseClass } from '../state/viewModel.ts';
 import { PanelTitle } from './PanelTitle.tsx';
 
 const TESTS_ARE_REPO_LEVEL = 'Tests are repo-level: keel evidence show lists tests evidence for this repo, not for this worktree’s HEAD';
@@ -103,9 +103,18 @@ function NeedsYou({ rows, onJumpToSession, onOpenApproval }: { rows: NeedsRow[];
         <ul className="gp-list">
           {rows.map((row) => (
             <li key={row.kind === 'session' ? row.sessionId : row.chainId}>
-              <button type="button" className="text-row" onClick={() => (row.kind === 'session' ? onJumpToSession(row.sessionId) : onOpenApproval(row.chainId))}>
-                {row.text}
-              </button>
+              {row.kind === 'session' ? (
+                <button type="button" className="text-row" onClick={() => onJumpToSession(row.sessionId)}>
+                  {row.text}
+                </button>
+              ) : (
+                <button type="button" className="text-row" aria-label={`${row.ask} ${row.chainId}`} onClick={() => onOpenApproval(row.chainId)}>
+                  <span className="dv-need">
+                    {row.ask}
+                    <span className="dv-chain">{row.chainId}</span>
+                  </span>
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -128,9 +137,14 @@ function Sessions({ sessions, deliveries, onJumpToSession }: { sessions: Session
             const plan = planSummary(delivery.plan);
             const agents = agentSummary(delivery.agents);
             return (
-              <li key={session.id}>
+              <li key={session.id} className={`dv-session ${tabPhaseClass(session.state)}`}>
                 <button type="button" className="text-row" onClick={() => onJumpToSession(session.id)}>
-                  {mark} {session.label} · {label}
+                  <span className="tab-mark" aria-hidden="true">
+                    {mark}
+                  </span>
+                  <span>
+                    {session.label} · {label}
+                  </span>
                 </button>
                 {plan !== null && <div className="gp-unverified">plan {plan}</div>}
                 {agents !== null && <div className="gp-unverified">agents {agents}</div>}

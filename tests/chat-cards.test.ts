@@ -147,6 +147,8 @@ test('no renderer file injects HTML, and agent content renders only through the 
 
 test('chat headings are no larger than body text and chat columns have no max-width', () => {
   assert.match(rule('.md-h3,\n.md-h4,\n.md-h5'), /font-size: 13px/);
+  const fontPx = (selector: string) => Number(/font-size: (\d+)px;/.exec(rule(selector))?.[1]);
+  assert.ok(fontPx('.chat-message :is(.md-h3, .md-h4, .md-h5)') <= fontPx('.chat-message'));
   for (const selector of ['.chat-scroll', '.chat-composer', '.chat-message', '.chat-pane']) assert.doesNotMatch(rule(selector), /max-width/, selector);
 });
 

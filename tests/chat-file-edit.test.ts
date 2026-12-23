@@ -164,7 +164,8 @@ test('the permission card shows the diff and keeps the raw input on the same car
   const card = permissionOf('Write', { file_path: '/repo/long.txt', content });
   assert.match(card.input, /… \(first 2000 characters\)$/);
   const markup = renderCard(card);
-  assert.match(markup, /<p class="chat-edit-path mono">\/repo\/long\.txt<\/p>/);
+  assert.ok(withoutTextSeams(markup).includes('<p class="permission-target mono">Write /repo/long.txt</p>'));
+  assert.doesNotMatch(markup, /chat-edit-path/, 'the target line already shows the path');
   assert.equal(diffRows(markup)[0]?.text, '+line 0');
   assert.ok(markup.includes(`<details class="chat-raw-input"><summary>Show raw input</summary><pre class="permission-input">${escapeHtml(card.input)}</pre></details>`));
   assert.ok(markup.indexOf('chat-raw-input') < markup.indexOf('Allow once'), 'the raw input sits above the decision buttons');
@@ -220,13 +221,13 @@ test('an edit holding bidi, zero-width and control characters draws each as its 
   for (const [card, markup] of Object.entries(cards)) {
     const shown = outsideRawInput(markup);
     assert.doesNotMatch(shown, UNSEEN_RAW, `${card}: no raw invisible or direction-changing character outside the raw input`);
-    assert.ok(shown.includes(`<p class="chat-edit-path mono">/repo/src/evil${marker('U+202E')}st.ts</p>`), card);
     assert.ok(shown.includes(`<div class="chat-edit-line line-added">+const admin = false; ${marker('U+202E')}// } if (isAdmin) {</div>`), card);
     assert.ok(shown.includes(`<div class="chat-edit-line line-added">+${marker('U+2066')}x${marker('U+200B')}y</div>`), card);
     assert.ok(shown.includes(`<div class="chat-edit-line line-added">+${marker('U+001B')}[31mred</div>`), card);
     assert.equal(shown.match(/This edit holds invisible or direction-changing characters/g)?.length, 1, card);
     assert.match(shown, /aria-label="Change to \/repo\/src\/evil\[U\+202E\]st\.ts"/, card);
   }
+  assert.ok(cards.tool.includes(`<p class="chat-edit-path mono">/repo/src/evil${marker('U+202E')}st.ts</p>`));
   assert.ok(cards.tool.includes(`<span class="tool-summary mono">/repo/src/evil${marker('U+202E')}st.ts</span>`));
   assert.ok(withoutTextSeams(cards.permission).includes(`<p class="permission-target mono">Edit /repo/src/evil${marker('U+202E')}st.ts</p>`));
   const resolved = renderCard({ ...permissionOf('Edit', TRICKED_EDIT), resolution: 'deny' });

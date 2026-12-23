@@ -34,11 +34,14 @@ const BADGE_TEXT: Record<OwnerWindowOptions['type'], string | null> = { none: nu
 const TOKEN_PATTERN = /^[A-Za-z0-9-]{16,64}$/;
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action app:";
 export const OWNER_WINDOW_MIN_HEIGHT = 180;
-export const OWNER_WINDOW_MAX_HEIGHT = 770;
-const FRAME_HEIGHT = 113;
+export const OWNER_WINDOW_MAX_HEIGHT = 800;
+const FRAME_HEIGHT = 128;
 const CONTENT_WIDTH = 476;
-const TITLE_LINE_HEIGHT = 22;
-const TITLE_CHARS_PER_LINE = 56;
+const TITLE_LINE_HEIGHT = 26;
+const TITLE_CELLS_PER_LINE = 44;
+const CAPITAL_EXTRA_CELLS = 0.3;
+const BADGE_CELLS = 13;
+const BADGE_LINE_HEIGHT = 22;
 const ROW_HEIGHT = 27;
 const ROW_LINE_HEIGHT = 16;
 const ROW_GAP = 12;
@@ -46,24 +49,27 @@ const ROW_CHAR_WIDTH = 6.63;
 const ROW_KEY_MARK_CHARS = 2;
 const ROW_KEY_MAX_WIDTH = CONTENT_WIDTH / 2;
 const TEXT_MARGIN = 6;
-const TEXT_LINE_HEIGHT = 19;
+const TEXT_LINE_HEIGHT = 21;
 const TEXT_CHARS_PER_LINE = 72;
 const REVIEW_ROW_MAX_LINES = 3;
 const CUT_LINE_HEIGHT = 8;
 const VALUE_BOX_MAX_LINES = 8;
-const VALUE_BOX_FRAME_HEIGHT = 46;
+const VALUE_BOX_FRAME_HEIGHT = 48;
 const VALUE_BOX_CHARS_PER_LINE = 66;
 const CODE_POINTS_CHARS_PER_LINE = Math.floor(CONTENT_WIDTH / ROW_CHAR_WIDTH);
 const CODE_POINTS_CLASS = 'chat-box-note';
 const HANGUL = String.raw`ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿`;
-const HANGUL_CELLS = 2;
+const WIDE_CELLS = 2;
 const HELD_SIGN = /\?(?=[?)"'/!.,:;\]}])|-(?=[?)/!.,:;$\]}])/.source;
 const BREAKING_SIGN = /\?(?![?)"'/!.,:;\]}])|-(?![?)/!.,:;$\]}])/.source;
 const WORD_PART = `(?:[^\\s?${HANGUL}-]|${HELD_SIGN})`;
 const WORD = `${WORD_PART}*(?:${BREAKING_SIGN})|${WORD_PART}+`;
 const HELD_AFTER_HANGUL = '[/.),?!:;\\]}-]';
 const BREAK_PIECES = new RegExp(`\\s+|[${HANGUL}](?:(?=${HELD_AFTER_HANGUL})(?:${WORD}))?|${WORD}`, 'g');
-const HANGUL_LETTER = new RegExp(`[${HANGUL}]`, 'g');
+const WIDE_CLASS = `[${HANGUL}\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\u{ff01}-\\u{ff60}]`;
+const WIDE_LETTER = new RegExp(WIDE_CLASS, 'gu');
+const BROAD_LETTER = new RegExp(`(?!${WIDE_CLASS})(?:[WMwm@]|[^ -~])`, 'gu');
+const TWO_CELLS = 'xx';
 
 const NEUTRAL_MARK = '<span class="neutral-mark" aria-hidden="true">◇</span>';
 
@@ -103,9 +109,8 @@ export function ownerWindowAnswer(url: string, buttonCount: number, answerToken:
 }
 
 export function ownerWindowHeight(options: OwnerWindowOptions): number {
-  const titleHeight = (linesAt(options.message, TITLE_CHARS_PER_LINE) - 1) * TITLE_LINE_HEIGHT;
   const contentHeight = options.blocks.reduce((height, block, index) => height + blockHeight(block, options.blocks[index + 1]), 0);
-  return Math.min(OWNER_WINDOW_MAX_HEIGHT, Math.max(OWNER_WINDOW_MIN_HEIGHT, FRAME_HEIGHT + titleHeight + contentHeight));
+  return Math.min(OWNER_WINDOW_MAX_HEIGHT, Math.max(OWNER_WINDOW_MIN_HEIGHT, FRAME_HEIGHT + titleExtraHeight(options) + contentHeight));
 }
 
 export function ownerWindowBlocks(...items: Array<OwnerWindowRow | OwnerWindowValue | OwnerWindowCodePoints | string>): OwnerWindowBlock[] {
@@ -143,6 +148,15 @@ function rowHtml(row: OwnerWindowRow): string {
   return `<div class="kv-row"><span class="kv-k">${NEUTRAL_MARK} ${escapeHtml(row.key)}</span>${value}</div>`;
 }
 
+function titleExtraHeight({ message, type }: OwnerWindowOptions): number {
+  const capitals = message.match(/[A-Z]/g)?.length ?? 0;
+  const measured = message.replace(BROAD_LETTER, TWO_CELLS);
+  const titleCells = cells(measured) + capitals * CAPITAL_EXTRA_CELLS;
+  const lines = Math.max(wordWrappedLines(measured, TITLE_CELLS_PER_LINE), Math.ceil(titleCells / TITLE_CELLS_PER_LINE));
+  const badgeWraps = BADGE_TEXT[type] !== null && titleCells + BADGE_CELLS > TITLE_CELLS_PER_LINE;
+  return (lines - 1) * TITLE_LINE_HEIGHT + (badgeWraps ? BADGE_LINE_HEIGHT : 0);
+}
+
 function blockHeight(block: OwnerWindowBlock, next: OwnerWindowBlock | undefined): number {
   if (block.kind === 'rows') return block.rows.reduce((height, row) => height + rowHeight(row), 0);
   if (block.kind === 'codePoints') return wordWrappedLines(block.text, CODE_POINTS_CHARS_PER_LINE) * ROW_LINE_HEIGHT;
@@ -166,9 +180,14 @@ export function valueBoxHidesLines(text: string): boolean {
 }
 
 function wordWrappedLines(text: string, charsPerLine: number): number {
+  const typedLines = text.replace(/\n$/, '').split('\n');
+  return typedLines.reduce((lines, typedLine) => lines + wrappedLinesOf(typedLine, charsPerLine), 0);
+}
+
+function wrappedLinesOf(typedLine: string, charsPerLine: number): number {
   let lines = 1;
   let used = 0;
-  for (const piece of text.match(BREAK_PIECES) ?? []) {
+  for (const piece of typedLine.match(BREAK_PIECES) ?? []) {
     const width = cells(piece);
     if (/^\s/.test(piece)) {
       used += width;
@@ -185,7 +204,7 @@ function wordWrappedLines(text: string, charsPerLine: number): number {
 }
 
 function cells(text: string): number {
-  return text.length + (text.match(HANGUL_LETTER)?.length ?? 0) * (HANGUL_CELLS - 1);
+  return text.length + (text.match(WIDE_LETTER)?.length ?? 0) * (WIDE_CELLS - 1);
 }
 
 function linesAt(text: string, charsPerLine: number): number {

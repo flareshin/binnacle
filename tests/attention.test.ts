@@ -134,5 +134,5 @@ test('with an empty query the palette lists sessions needing you first, in the s
   assert.deepEqual(first[0]!.action, { kind: 'session', worktreeId: 'w3', sessionId: 'Chat 3' });
   assert.equal(first[4]!.label, 'New Agent Terminal');
   assert.equal(shownEntries(entries, needingYouEntries(PROJECTS, needing), '  ').length, entries.length + 4);
-  assert.deepEqual(shownEntries(entries, needingYouEntries(PROJECTS, needing), 'chat 3').map((entry) => entry.label), ['Go to tab: Chat 3 in api / main']);
+  assert.deepEqual(shownEntries(entries, needingYouEntries(PROJECTS, needing), 'chat 3').map((entry) => [entry.verb, entry.label]), [['Go to tab: ', 'Chat 3 in api / main']]);
 });

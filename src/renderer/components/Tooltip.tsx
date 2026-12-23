@@ -11,6 +11,11 @@ export function describedTip(text: string): { 'data-tip': string; 'aria-descript
   return { 'data-tip': text, 'aria-description': text };
 }
 
+function showsTipAsText(trigger: HTMLElement): boolean {
+  const description = document.getElementById(trigger.getAttribute('aria-describedby') ?? '');
+  return description !== null && description.textContent === trigger.dataset.tip && description.checkVisibility();
+}
+
 export function TooltipLayer() {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -20,7 +25,7 @@ export function TooltipLayer() {
     const control = new TooltipControl<HTMLElement>(
       {
         triggerAt: (target) => (target instanceof Element ? target.closest<HTMLElement>(TIP_SELECTOR) : null),
-        tipText: (trigger) => trigger.dataset.tip ?? '',
+        tipText: (trigger) => (showsTipAsText(trigger) ? '' : (trigger.dataset.tip ?? '')),
         isAttached: (trigger) => trigger.isConnected,
         isInsideTrigger: (trigger, target) => target instanceof Node && trigger.contains(target),
         open: (trigger, text) => {

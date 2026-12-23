@@ -103,6 +103,20 @@ async function check({ window, evaluate, waitFor }) {
   await evaluate("document.querySelector('#panel-tab-gate').click()");
   console.log('Progress recovers with Try again');
 
+  await evaluate("window.dispatchEvent(new CustomEvent('showcase-menu', { detail: 'open-preferences' }))");
+  const fadeHeight = "getComputedStyle(document.querySelector('dialog > .sheet-actions'), '::before').height";
+  await waitFor("!!document.querySelector('dialog .preference-fields')");
+  await waitFor(`${fadeHeight} === '40px'`);
+  const settingsButton = button('dialog', 'Choose claude');
+  await evaluate(`${settingsButton}.focus()`);
+  const clearOfFade = await evaluate(`document.querySelector('dialog > .sheet-actions').getBoundingClientRect().top - ${settingsButton}.getBoundingClientRect().bottom`);
+  assert.ok(clearOfFade >= 40, 'a focused control stops above the fade, not ' + clearOfFade + ' px from the footer');
+  await evaluate("document.querySelector('dialog').scrollTo(0, 99999)");
+  await waitFor(`${fadeHeight} === '0px'`);
+  await evaluate(`${button('dialog', 'Close')}.click()`);
+  await waitFor("!document.querySelector('dialog')");
+  console.log('Settings fades above its footer until its end is reached');
+
   window.setContentSize(850, 760);
   await waitFor("!!document.querySelector('.sidebar-rail .rail-queue')");
   await evaluate("document.querySelector('.sidebar-rail [aria-label=\"What the gate codes mean\"]').focus(); document.activeElement.click()");
@@ -137,5 +151,5 @@ await showcaseTest(
   import.meta.filename,
   fixture,
   check,
-  /Remove project shows on hover[\s\S]*focus back to its chip[\s\S]*Past chats recovers[\s\S]*New worktree recovers[\s\S]*Remove worktree says[\s\S]*Progress recovers[\s\S]*opens the approvals[\s\S]*leaves the setup screen/,
+  /Remove project shows on hover[\s\S]*focus back to its chip[\s\S]*Past chats recovers[\s\S]*New worktree recovers[\s\S]*Remove worktree says[\s\S]*Progress recovers[\s\S]*until its end is reached[\s\S]*opens the approvals[\s\S]*leaves the setup screen/,
 );

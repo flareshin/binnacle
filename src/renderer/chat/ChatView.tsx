@@ -413,14 +413,14 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
                 }}
               />
               <div className="chat-box-footer">
-                {agent === 'codex' ? <span className="chat-box-note">Text only</span> : <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />}
+                {agent === 'codex' ? <span className="chat-meta">Text only</span> : <ChatControlsBar api={api} sessionId={sessionId} controls={controls} />}
                 <div className="chat-composer-actions">
                   {usage && (
-                    <span className="chat-box-note" {...describedTip(USAGE_TOOLTIP)}>
+                    <span className="chat-meta" {...describedTip(USAGE_TOOLTIP)}>
                       {usageText(usage)}
                     </span>
                   )}
-                  {auth ? <AuthChip auth={auth} /> : <span className="chat-box-note">{agent === 'codex' ? CODEX_LIMITS_TEXT : AUTH_NOT_READ_TEXT}</span>}
+                  {auth ? <AuthChip auth={auth} /> : <span className="chat-meta">{agent === 'codex' ? CODEX_LIMITS_TEXT : AUTH_NOT_READ_TEXT}</span>}
                   {state.phase === 'working' && (
                     <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
                       Stop

@@ -47,6 +47,7 @@ interface Shot {
   keys?: string[];
   expectText?: { selector: string; text: string };
   menuCommand?: MenuCommand;
+  scrollTo?: string;
   clip?: string[];
 }
 
@@ -77,7 +78,12 @@ const AUDIT_SHOTS: Shot[] = [
   { name: 'artifacts-rendered-larger', scene: 'workspace', width: 1440, height: 900, clicks: [ARTIFACTS_TAB, RENDERED_REPORT_ROW, LARGER_VIEW] },
   { name: 'compact-850', scene: 'workspace', width: 850, height: 760 },
   { name: 'gate-codes-850', scene: 'workspace', width: 850, height: 760, clicks: ['.sidebar-rail .icon-btn[aria-expanded]'] },
-  { name: 'settings-diagnostics', scene: 'workspace', width: 1440, height: 1200, menuCommand: 'open-preferences' },
+  { name: 'settings-diagnostics', scene: 'workspace', width: 1440, height: 1200, menuCommand: 'open-preferences', scrollTo: '.sheet-section:has(+ .diagnostics-heading)' },
+  { name: 'settings-top', scene: 'workspace', width: 1440, height: 900, menuCommand: 'open-preferences' },
+  { name: 'settings-update-ready', scene: 'banners', width: 1440, height: 900, menuCommand: 'open-preferences', scrollTo: '.sheet-section:has(+ .sheet-form .update-actions)', expectText: { selector: '.update-notes', text: 'Sidebar rows keep short names whole under the pointer. Settings shows its fields in one column.' } },
+  { name: 'setup-needed', scene: 'setup', width: 1440, height: 900, expectText: { selector: '#setup-title', text: 'Setup needed' } },
+  { name: 'banners', scene: 'banners', width: 1440, height: 900, expectText: { selector: '.notice-banner:last-child > span', text: 'web-app rv-20261207T101712Z-f58ac8: review PASS. Still needs your approval in Terminal.app.' } },
+  { name: 'gate-approved', scene: 'workspace', width: 1440, height: 900, clicks: [CHORE_DEPS_ROW], expectText: { selector: '.gp-push', text: 'Push…Open pull request…' } },
   { name: 'auth-popover', scene: 'workspace', width: 1440, height: 900, clicks: ['.titlebar-right > .auth-chip'] },
   { name: 'new-session-menu', scene: 'workspace', width: 1440, height: 900, clicks: ['.new-tab-btn'] },
   { name: 'new-worktree-sheet', scene: 'workspace', width: 1440, height: 900, clicks: ['[aria-label="New worktree in web-app"]'] },
@@ -184,6 +190,10 @@ async function capture(origin: string, shot: Shot, theme: Theme, pictures: Recor
       await window.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent(${JSON.stringify(SHOWCASE_MENU_EVENT)}, { detail: ${JSON.stringify(shot.menuCommand)} }))`);
       await sleep(SETTLE_MS);
     }
+    if (shot.scrollTo) {
+      await scrollTo(window, shot.scrollTo);
+      await sleep(SETTLE_MS);
+    }
     if (shot.typed) {
       window.webContents.focus();
       await window.webContents.insertText(shot.typed);
@@ -211,6 +221,12 @@ async function click(window: BrowserWindow, selector: string): Promise<void> {
   const script = `(() => { const target = document.querySelector(${JSON.stringify(selector)}); target?.click(); return target !== null; })()`;
   const clicked: unknown = await window.webContents.executeJavaScript(script);
   if (clicked !== true) throw new Error(`no element matches ${selector}`);
+}
+
+async function scrollTo(window: BrowserWindow, selector: string): Promise<void> {
+  const script = `(() => { const target = document.querySelector(${JSON.stringify(selector)}); target?.scrollIntoView({ block: 'start' }); return target !== null; })()`;
+  const found: unknown = await window.webContents.executeJavaScript(script);
+  if (found !== true) throw new Error(`no element matches ${selector}`);
 }
 
 async function focus(window: BrowserWindow, selector: string): Promise<void> {

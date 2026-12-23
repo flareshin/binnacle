@@ -295,18 +295,18 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
           )}
         </button>
         <span className="row-actions">
+          <button type="button" className="icon-btn project-remove" {...tip('Remove project')} aria-label={`Remove project ${project.name}`} onClick={onRemoveProject}>
+            ×
+          </button>
           {project.problem === null && (
             <button type="button" className="icon-btn" {...tip('New worktree')} aria-label={`New worktree in ${project.name}`} onClick={onNewWorktree}>
               +
             </button>
           )}
-          <button type="button" className="icon-btn project-remove" {...tip('Remove project')} aria-label={`Remove project ${project.name}`} onClick={onRemoveProject}>
-            ×
-          </button>
         </span>
         {heldSelection !== null && (
           <span className="project-selected" aria-hidden="true">
-            ⎇ {heldSelection}
+            {heldSelection}
           </span>
         )}
         {(projectBadge !== null || stillChecking || registryChanged) && (
@@ -420,7 +420,7 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
           else onMark(press);
         }}
       >
-        <span className="wt-name">⎇ {name}</span>
+        <span className="wt-name">{name}</span>
         {isMain && (
           <span className="wt-own-folder" {...tip(OWN_FOLDER_TIP)} aria-hidden="true">
             {OWN_FOLDER_LABEL}

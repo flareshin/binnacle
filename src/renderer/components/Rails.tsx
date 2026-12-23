@@ -6,7 +6,7 @@ import type { GateBadge } from '../../shared/types.ts';
 import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
-import { CHECKING_TEXT, gateBadgeLabel, MERGE_READINESS_TOOLTIP, OWN_FOLDER_LABEL, REGISTRY_MARK_LABEL, REGISTRY_RAIL_MARK } from '../state/gateText.ts';
+import { badgeParts, CHECKING_TEXT, gateBadgeLabel, MERGE_READINESS_TOOLTIP, OWN_FOLDER_LABEL, REGISTRY_MARK_LABEL, REGISTRY_RAIL_MARK } from '../state/gateText.ts';
 import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, focusFirstKeyed, moveRowFocus, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, railFocusKeys, sidebarFocusKey, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
 import { ArchiveGlyph } from './ArchiveGlyph.tsx';
@@ -182,7 +182,7 @@ function RailWorktreeRow({ worktree, railName, actionName, isMain, archived, ses
         <span className="rail-name" aria-hidden="true">
           {railName}
         </span>
-        <span className="rail-code" aria-hidden="true">
+        <span className={railCodeClass(showsGate ? badge : null)} aria-hidden="true">
           {showsGate && (badge === null ? CHECKING_CODE : GATE_BADGE_CODES[badge])}
         </span>
       </button>
@@ -208,12 +208,17 @@ export function GateRail({ view, keelLessBadge, folderGone, expanded, toggleRef,
     <aside className="gate-rail" aria-label="Gate" onFocus={onFocus} onBlur={onBlur}>
       <button type="button" className="rail-toggle" ref={toggleRef} aria-expanded={expanded} aria-label={`Gate panel, ${label}`} {...tip(label)} onClick={onToggle}>
         <span aria-hidden="true">{expanded ? '›' : '‹'}</span>
-        <span className="rail-code" aria-hidden="true">
+        <span className={railCodeClass(folderGone ? null : badge)} aria-hidden="true">
           {!folderGone && (badge === null ? CHECKING_CODE : GATE_BADGE_CODES[badge])}
         </span>
       </button>
     </aside>
   );
+}
+
+function railCodeClass(badge: GateBadge | null): string {
+  const { style } = badgeParts(badge);
+  return style === 'rose' || style === 'amber' ? `rail-code rail-code-${style}` : 'rail-code';
 }
 
 export function activityClass(mark: string): string {

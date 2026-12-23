@@ -90,7 +90,7 @@ test('typed answers live in the chat, not in the card the list unmounts, and are
 test('a Codex chat draws its own composer hint, its limits in the footer and no model control, and says codex is working', () => {
   const waiting = render({ phase: 'waiting', estimated: false }, { agent: 'codex' });
   assert.match(waiting, /placeholder="Message Codex… \(@ for files\)"/);
-  assert.match(waiting, /<span class="chat-box-note">Codex · Read-only requested · No MCP servers<\/span>/);
+  assert.match(waiting, /<span class="chat-meta">Codex · Read-only requested · No MCP servers<\/span>/);
   assert.doesNotMatch(waiting, /model: /);
   assert.match(render({ phase: 'waiting', estimated: false }), /placeholder="Message… \(\/ for commands, @ for files\)"/);
   assert.match(render({ phase: 'working' }, { agent: 'codex' }), /<span>codex is working · 0:00<\/span>/);

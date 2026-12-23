@@ -387,7 +387,7 @@ test('a value the box shows in full has no scroll warning; a value one estimated
 
 test('the window height of a value whose tail is hidden grows by the two prose lines of its warning', () => {
   const height = (dialog: OwnerDialog) => ownerWindowHeight(dialog.options);
-  assert.equal(height(helperDialog('x'.repeat(66 * 8 + 1))) - height(helperDialog('x'.repeat(66 * 8))), 6 + 2 * 19 + 6);
+  assert.equal(height(helperDialog('x'.repeat(66 * 8 + 1))) - height(helperDialog('x'.repeat(66 * 8))), 6 + 2 * 21 + 6);
 });
 
 test('a refused value and a value too long to review do not get the scroll warning', () => {
@@ -503,8 +503,8 @@ test('the window height counts each code point line; in the worst case, every wa
     'Contains a long encoded string that may be a secret.',
   ];
   for (const [dialog, height] of [
-    [credentialHelperDialog({ file: worstFile, key: 'apiKeyHelper', value: worstValue }), 761],
-    [pluginDirsDialog({ file: worstFile, value: worstValue }), 734],
+    [credentialHelperDialog({ file: worstFile, key: 'apiKeyHelper', value: worstValue }), 796],
+    [pluginDirsDialog({ file: worstFile, value: worstValue }), 791],
   ] as const) {
     assert.equal(dialog.pinnable, true);
     assert.deepEqual(textOf(dialog).split('\n').slice(0, warnings.length), warnings);

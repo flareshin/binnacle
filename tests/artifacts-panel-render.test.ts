@@ -94,6 +94,8 @@ test('the detail view has Back, the file name, the unverified line and its own f
   const html = detail({ kind: 'text', format: 'text', text: '{"a": 1}', cut: false, stamp: 'stamp-1' }, DATA.name);
   assert.match(html, /<div class="artifact-toolbar"><button type="button" class="btn-ui artifact-back">Back<\/button><button type="button" class="btn-ui">Refresh<\/button><\/div>/);
   assert.match(html, /<div class="artifact-detail-name">data\.json<\/div>/);
+  assert.match(html, /<div class="artifact-detail-name">data\.json<\/div><div class="artifact-meta">text · 812 B · 2026-12-07<\/div><div class="gp-unverified">/);
+  assert.match(detail(null), /<div class="artifact-detail-name"><span class="artifact-detail-folder">out\/reports\/<\/span>2026-12-08-weekly-summary-of-findings\.md<\/div>/);
   assert.match(html, /<div class="gp-unverified">Unverified file from the worktree<\/div><div class="artifact-meta">An agent may have written it\. binnacle shows it and decides nothing from it\.<\/div>/);
   assert.match(html, /<pre class="artifact-content artifact-pre" role="region" aria-label="Content of data\.json" tabindex="0">\{&quot;a&quot;: 1\}<\/pre>/);
   assert.doesNotMatch(html, /class="artifact-list"/);

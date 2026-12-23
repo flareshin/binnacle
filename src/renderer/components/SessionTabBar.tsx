@@ -194,8 +194,8 @@ function SessionTab({ session, unseen, active, focusable, onSelect, onUse, onClo
           </span>
           <UnseenMark unseen={unseen} tipText={UNSEEN_TEXT} />
         </span>
-        {session.state.phase === 'waiting' && session.state.estimated && <span className="tab-estimated">(estimated)</span>}
         <span>{session.label}</span>
+        {session.state.phase === 'waiting' && session.state.estimated && <span className="tab-estimated">(estimated)</span>}
       </button>
       <button type="button" className="tab-close" aria-label={`Close ${session.label}`} tabIndex={focusable ? 0 : -1} {...tip('Close')} onClick={onClose}>
         ×

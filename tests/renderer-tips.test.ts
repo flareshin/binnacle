@@ -72,7 +72,7 @@ test('moving through the command palette by keyboard keeps the highlighted row i
 
 test('the palette starts with all results, announces the count and exposes both navigation filters', async () => {
   const { CommandPalette } = await importTsx<{ CommandPalette: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/CommandPalette.tsx');
-  const entry = { id: 'worktree:w1', label: 'Go to worktree: web / main', hint: '', searchText: 'web main', action: { kind: 'worktree', worktreeId: 'w1' } };
+  const entry = { id: 'worktree:w1', verb: 'Go to worktree: ', label: 'web / main', hint: '', searchText: 'web main', action: { kind: 'worktree', worktreeId: 'w1' } };
   const html = renderToStaticMarkup(createElement(CommandPalette, { entries: [entry], needingYou: [] }));
   assert.match(html, /role="group" aria-label="Search in".*aria-pressed="true">All.*aria-pressed="false">Worktrees.*aria-pressed="false">Tabs/);
   assert.match(html, /role="status">1 result</);
@@ -82,5 +82,8 @@ test('the palette starts with all results, announces the count and exposes both 
   const empty = renderToStaticMarkup(createElement(CommandPalette, { entries: [], needingYou: [] }));
   assert.match(empty, /No results/);
   assert.doesNotMatch(empty, /aria-activedescendant/);
-  assert.match(html, /role="option" aria-selected="true".*Go to worktree: web/);
+  assert.match(html, /role="option" aria-selected="true"[^>]*><span class="palette-icon" data-icon="worktree" aria-hidden="true"><\/span><span><span class="palette-verb">Go to worktree: <\/span>web \/ main<\/span>/);
+  const row = (shown: object) => renderToStaticMarkup(createElement(CommandPalette, { entries: [shown], needingYou: [] }));
+  assert.match(row({ ...entry, id: 'session:s1', verb: 'Go to tab: ', label: 'Shell 1 in web / main', sessionKind: 'shell', action: { kind: 'session', worktreeId: 'w1', sessionId: 's1' } }), /data-icon="shell" aria-hidden="true"><\/span><span><span class="palette-verb">Go to tab: <\/span>Shell 1 in web \/ main<\/span>/);
+  assert.match(row({ ...entry, id: 'archive-worktree:w1', verb: undefined, label: 'Archive Worktree: web / main', action: { kind: 'archive-worktree', worktreeId: 'w1', archived: true } }), /<span class="palette-icon" aria-hidden="true"><\/span><span>Archive Worktree: web \/ main<\/span>/);
 });

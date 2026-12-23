@@ -47,7 +47,7 @@ test('the tooltip sits under its trigger, flips above when there is no room, wra
 });
 
 test('text selection, the caret and form accents use app colors instead of the system ones', () => {
-  assert.match(CSS, /^:root \{\n  color-scheme: light dark;\n  accent-color: var\(--sky\);\n  caret-color: var\(--sky\);/);
+  assert.match(CSS, /^:root \{\n  color-scheme: light dark;\n  accent-color: var\(--navigation\);\n  caret-color: var\(--sky\);/);
   assert.match(rule('::selection'), /background: var\(--selection\);\n  color: var\(--text-primary\);/);
   assert.match(CSS, /--selection: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);/);
 });
@@ -113,6 +113,13 @@ test('the owner window marks a warning with the amber text badge beside its titl
   assert.match(rule('.gate-badge'), /border: 1px solid transparent;/);
   assert.match(rule('.gate-badge'), /font-size: 11px;/);
   assert.match(rule('.badge-amber'), /color: var\(--amber\);\n  border-color: var\(--amber\);/);
+});
+
+test('text selected in the terminal has the app selection color in both themes', async () => {
+  const { DARK_TERMINAL_THEME, LIGHT_TERMINAL_THEME } = await import('../src/renderer/terminal/theme.ts');
+  const [, light, dark] = /--selection: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/.exec(CSS)!;
+  assert.equal(LIGHT_TERMINAL_THEME.selectionBackground?.toLowerCase(), light);
+  assert.equal(DARK_TERMINAL_THEME.selectionBackground?.toLowerCase(), dark);
 });
 
 test('the terminal scrollbar thumb is the app scroll thumb color in both themes', async () => {

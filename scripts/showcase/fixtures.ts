@@ -6,9 +6,11 @@ import type { SessionDelivery } from '../../src/shared/delivery.ts';
 import type { DiffFile, DiffSummary, FileDiff } from '../../src/shared/diff.ts';
 import type { GateSnapshot, GateView, GitReading } from '../../src/shared/gate.ts';
 import type { RegistryRowChange } from '../../src/shared/registryRows.ts';
-import type { AppMetrics, AppSnapshot, BaseBranchList, ProjectView, SessionState, SessionView } from '../../src/shared/ipc.ts';
+import type { AppMetrics, AppSnapshot, BaseBranchList, BinaryView, ProjectView, SessionState, SessionView } from '../../src/shared/ipc.ts';
+import { passNoticeText, waitingNoticeText, type Notice } from '../../src/shared/notice.ts';
 import { DEFAULT_PREFERENCES } from '../../src/shared/preferences.ts';
 import type { ProgressList } from '../../src/shared/progress.ts';
+import type { UpdateState } from '../../src/shared/update.ts';
 import { INCLUDED_PATHS_SHOWN, TOO_MANY_INCLUDED, type IncludePlan } from '../../src/shared/worktreeInclude.ts';
 
 const HOME = '/Users/dev';
@@ -53,6 +55,9 @@ export interface SceneFocus {
   sceneSessions?: readonly SessionView[];
   registryChanges?: readonly RegistryRowChange[];
   included?: IncludePlan;
+  claudeMissing?: boolean;
+  notices?: readonly Notice[];
+  update?: UpdateState;
 }
 
 const UNSEEN_STATE_EVENTS: readonly SceneStateEvent[] = [
@@ -79,8 +84,17 @@ const SENT_BY_CHAT_SESSIONS: readonly SessionView[] = [
 const MANY_INCLUDED_PATHS = ['.env', '.env.local', '.env.test', 'config/local.json', 'config/secrets.json', 'certs/dev.pem', 'certs/dev-key.pem', 'data/seed.sqlite', 'data/fixtures.json', 'tools/licence.key', 'tools/tokens.json'];
 const MANY_INCLUDED: IncludePlan = { kind: 'copy', count: MANY_INCLUDED_PATHS.length, paths: MANY_INCLUDED_PATHS.slice(0, INCLUDED_PATHS_SHOWN) };
 
+const LOGIN_CHAIN = 'rv-20261207T101712Z-f58ac8';
+
+const BANNER_NOTICES: readonly Notice[] = [
+  { text: passNoticeText('web-app', LOGIN_CHAIN), target: { kind: 'gate', worktreeId: WORKTREE.featLogin } },
+  { text: waitingNoticeText('fix-cart-total', 'finished_turn'), target: { kind: 'session', worktreeId: WORKTREE.fixCart, sessionId: SESSION.cartChat }, goesWhenViewed: true },
+];
+
 export const SCENES: Readonly<Record<string, SceneFocus>> = {
   workspace: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat },
+  setup: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, claudeMissing: true },
+  banners: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginChat, notices: BANNER_NOTICES, update: { phase: 'ready', version: '0.2.0', notes: 'Sidebar rows keep short names whole under the pointer. Settings shows its fields in one column.' } },
   cards: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.cardsChat },
   terminal: { worktreeId: WORKTREE.featLogin, sessionId: SESSION.loginTerminal },
   ungated: { worktreeId: WORKTREE.docsNav, sessionId: SESSION.docsTerminal },
@@ -221,7 +235,6 @@ export const METRICS: AppMetrics = {
   },
 };
 
-const LOGIN_CHAIN = 'rv-20261207T101712Z-f58ac8';
 const DEPS_CHAIN = 'rv-20261206T163040Z-11c0a9';
 const CART_CHAIN = 'rv-20261207T094455Z-7be2d1';
 const CHECKED_AT = '2026-12-07T10:43:00';
@@ -523,6 +536,13 @@ export const PROGRESS: ProgressList = {
 
 export function sceneBases(focus: SceneFocus): BaseBranchList {
   return BASES.ok && focus.included ? { ...BASES, included: focus.included } : BASES;
+}
+
+const CLAUDE_PATHS = [`${HOME}/.local/bin/claude`, '/opt/homebrew/bin/claude', '/usr/local/bin/claude', `${HOME}/.claude/local/claude`];
+
+export function sceneBinaries(focus: SceneFocus): BinaryView[] {
+  if (!focus.claudeMissing) return SNAPSHOT.binaries;
+  return SNAPSHOT.binaries.map((binary) => (binary.name === 'claude' ? { ...binary, path: null, searched: CLAUDE_PATHS } : binary));
 }
 
 export function sceneGate(focus: SceneFocus): GateSnapshot {

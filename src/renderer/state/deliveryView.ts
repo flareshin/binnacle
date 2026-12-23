@@ -145,7 +145,7 @@ export function elapsed(ms: number): string {
   return `${Math.floor(totalMinutes / MINUTES_PER_HOUR)}:${String(totalMinutes % MINUTES_PER_HOUR).padStart(2, '0')}:${seconds}`;
 }
 
-export type NeedsRow = { kind: 'session'; sessionId: string; text: string } | { kind: 'approval'; chainId: string; text: string };
+export type NeedsRow = { kind: 'session'; sessionId: string; text: string } | { kind: 'approval'; chainId: string; ask: string };
 
 export function needsYou(worktreeId: string, needing: readonly SessionNeedingYou[], queue: readonly QueueEntry[]): NeedsRow[] {
   const sessionRows = needing
@@ -153,7 +153,7 @@ export function needsYou(worktreeId: string, needing: readonly SessionNeedingYou
     .map((need): NeedsRow => ({ kind: 'session', sessionId: need.session.id, text: need.session.label + ' · ' + needText(need) }));
   const approvalRows = queue
     .filter((entry) => entry.worktreeIds.includes(worktreeId))
-    .map((entry): NeedsRow => ({ kind: 'approval', chainId: entry.chainId, text: `${entry.repo} ${entry.chainId} · approve in Terminal.app` }));
+    .map((entry): NeedsRow => ({ kind: 'approval', chainId: entry.chainId, ask: `${entry.repo} · approve in Terminal.app` }));
   const decisions = needing.filter((need) => need.session.worktreeId === worktreeId && need.reason === 'decision').length;
   return [...sessionRows.slice(0, decisions), ...approvalRows, ...sessionRows.slice(decisions)];
 }

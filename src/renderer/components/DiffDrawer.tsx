@@ -278,8 +278,12 @@ export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderG
   };
 
   const toggleFile = (file: DiffFile) => {
-    if (isExpanded(file)) setExpanded(null);
-    else openFile(file);
+    if (!isExpanded(file)) {
+      openFile(file);
+      return;
+    }
+    setExpanded(null);
+    setFocusRequest({ key: listedFileKey(file) });
   };
 
   const stepFile = (step: FileStep) => {

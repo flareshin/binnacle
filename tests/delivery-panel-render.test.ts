@@ -55,8 +55,8 @@ test('the delivery panel draws the stages, what waits for the owner, the session
   const html = render();
   assert.match(html, /DELIVERY · feat-login/);
   assert.match(html, /aria-current="step"[^>]*><span class="dv-status">next<\/span><span class="dv-name">Approval<\/span><span class="dv-detail">waits for you</);
-  assert.match(html, />● Agent terminal 1 · waiting for input \(estimated\)</);
-  assert.match(html, />owner\/web-app rv-20261207T101712Z-f58ac8 · approve in Terminal\.app</);
+  assert.match(html, /<li class="dv-session phase-waiting"><button type="button" class="text-row"><span class="tab-mark" aria-hidden="true">●<\/span><span>Agent terminal 1 · waiting for input \(estimated\)<\/span><\/button>/);
+  assert.match(html, /<button type="button" class="text-row" aria-label="owner\/web-app · approve in Terminal\.app rv-20261207T101712Z-f58ac8">/);
   assert.match(html, /SESSIONS \(2\)/);
   assert.match(html, /plan 1\/2 · Write &lt;b&gt;tests&lt;\/b&gt;/);
   assert.match(html, /agents 0 running of 1/);
@@ -99,9 +99,9 @@ test('the delivery panel has no approve control: its only buttons jump to a sess
   const html = render();
   const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => match[1]);
   assert.deepEqual(buttons, [
-    'owner/web-app rv-20261207T101712Z-f58ac8 · approve in Terminal.app',
-    '◌ Chat 1 · working',
-    '● Agent terminal 1 · waiting for input (estimated)',
+    '<span class="dv-need">owner/web-app · approve in Terminal.app<span class="dv-chain">rv-20261207T101712Z-f58ac8</span></span>',
+    '<span class="tab-mark" aria-hidden="true">◌</span><span>Chat 1 · working</span>',
+    '<span class="tab-mark" aria-hidden="true">●</span><span>Agent terminal 1 · waiting for input (estimated)</span>',
   ]);
   assert.doesNotMatch(html, /keel approve/);
 });

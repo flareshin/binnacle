@@ -86,7 +86,7 @@ export function NewSessionMenu({ allowed, refusedReason, pendingNote, onCreate, 
             const item = MENU_ITEMS[NEW_SESSION_COMMANDS[kind]];
             return (
               <button key={kind} type="button" role="menuitem" aria-label={item.label} aria-keyshortcuts={ariaKeyShortcuts(item.accelerator)} tabIndex={-1} disabled={!allowed} {...(kind === 'shell' ? describedTip(SHELL_UNCHECKED_TIP) : {})} onClick={() => createFromMenu(kind)}>
-                <span className={kind === 'chat' ? 'tab-kind tab-kind-chat' : 'tab-kind'} aria-hidden="true">{SESSION_KIND_GLYPHS[kind]}</span>
+                <span className={`tab-kind tab-kind-${kind}`} aria-hidden="true">{SESSION_KIND_GLYPHS[kind]}</span>
                 <span className="menu-item-label">{item.label}</span>
                 <kbd className="shortcut-hint" aria-hidden="true">
                   {shortcutText(item.accelerator)}

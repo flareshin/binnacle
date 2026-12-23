@@ -3,7 +3,7 @@ import type { ChatItem } from '../../src/shared/chat.ts';
 import type { BinnacleApi } from '../../src/shared/ipc.ts';
 import { isMenuCommand } from '../../src/shared/menu.ts';
 import { artifactContent, artifactList, artifactPicture } from './artifactFixtures.ts';
-import { CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, METRICS, PROGRESS, sceneBases, sceneDiffSummary, sceneGate, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
+import { CHAT_ITEMS, DELIVERIES, DIFF_SUMMARY, fileDiff, METRICS, PROGRESS, sceneBases, sceneBinaries, sceneDiffSummary, sceneGate, SNAPSHOT, TERMINAL_OUTPUT, type SceneFocus } from './fixtures.ts';
 
 export const SHOWCASE_MENU_EVENT = 'showcase-menu';
 export const SHOWCASE_CHAT_ITEM_EVENT = 'showcase-chat-item';
@@ -13,7 +13,7 @@ const REFUSED = { ok: false as const, error: 'The showcase runs no sessions.' };
 
 export function showcaseApi(focus: SceneFocus): BinnacleApi {
   return {
-    snapshot: async () => ({ ...SNAPSHOT, sessions: [...SNAPSHOT.sessions, ...(focus.sceneSessions ?? [])], collapsedProjects: [...(focus.collapsedProjects ?? SNAPSHOT.collapsedProjects)] }),
+    snapshot: async () => ({ ...SNAPSHOT, binaries: sceneBinaries(focus), sessions: [...SNAPSHOT.sessions, ...(focus.sceneSessions ?? [])], collapsedProjects: [...(focus.collapsedProjects ?? SNAPSHOT.collapsedProjects)] }),
     metrics: async () => METRICS,
     gateSnapshot: async () => sceneGate(focus),
     chatItems: async (sessionId) => CHAT_ITEMS[sessionId] ?? [],
@@ -54,7 +54,10 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
       window.addEventListener(SHOWCASE_MENU_EVENT, forward);
       return () => window.removeEventListener(SHOWCASE_MENU_EVENT, forward);
     },
-    onNoticeBanner: NO_SUBSCRIPTION,
+    onNoticeBanner: (listener) => {
+      const timer = setTimeout(() => focus.notices?.forEach(listener), AFTER_FIRST_SNAPSHOT_MS);
+      return () => clearTimeout(timer);
+    },
     onChatItem: (listener) => {
       const forward = (event: Event) => {
         const { sessionId, item } = (event as CustomEvent<{ sessionId: string; item: ChatItem }>).detail;
@@ -113,7 +116,7 @@ export function showcaseApi(focus: SceneFocus): BinnacleApi {
     setProjectCollapsed: async () => true,
     setWorktreeArchived: async () => REFUSED,
     checkKeel: async () => SNAPSHOT.keelSetup,
-    updateView: async () => ({ runningVersion: '0.1.0', automatic: true, state: { phase: 'off', reason: 'development_build' }, installFailure: null }),
+    updateView: async () => ({ runningVersion: '0.1.0', automatic: true, state: focus.update ?? { phase: 'off', reason: 'development_build' }, installFailure: null }),
     updateCheck: async () => undefined,
     dismissInstallFailure: async () => undefined,
     updateInstall: async () => false,

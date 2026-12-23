@@ -380,6 +380,7 @@ interface ArtifactDetailProps {
 
 function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack, onRefresh, onBackFocused, rendering }: ArtifactDetailProps) {
   const backButton = useRef<HTMLButtonElement>(null);
+  const { folder, stem } = folderAndStem(name);
   useEffect(() => {
     if (!focusBack) return;
     backButton.current?.focus();
@@ -401,10 +402,13 @@ function ArtifactDetail({ name, item, listError, content, now, focusBack, onBack
           Refresh
         </button>
       </div>
-      <div className="artifact-detail-name">{name}</div>
+      <div className="artifact-detail-name">
+        {folder !== '' && <span className="artifact-detail-folder">{folder}</span>}
+        {stem}
+      </div>
+      {item !== null && <div className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</div>}
       <div className="gp-unverified">{UNVERIFIED_FILE_TEXT}</div>
       <div className="artifact-meta">{UNVERIFIED_FILE_NOTE}</div>
-      {item !== null && <div className="artifact-meta">{artifactMetaText(item.type, item.bytes, item.modifiedAt, now)}</div>}
       {listError === null ? <ArtifactBody name={name} content={content} rendering={rendering} /> : <ListFailure error={listError} />}
       {rendering?.larger && <LargerPictureDialog name={name} rendered={rendering.larger} onClose={rendering.onCloseLarger} />}
     </div>

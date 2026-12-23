@@ -36,9 +36,11 @@ export type PaletteAction =
 
 export interface PaletteEntry {
   id: string;
+  verb?: string;
   label: string;
   searchText: string;
   hint: string;
+  sessionKind?: SessionView['kind'];
   action: PaletteAction;
 }
 
@@ -51,11 +53,11 @@ export function paletteEntries(projects: readonly ProjectView[], sessions: reado
   const worktreeNames = worktreeNamesOf(projects);
   const worktreePaths = new Map(projects.flatMap((project) => project.worktrees.map((worktree) => [worktree.id, worktree.path] as const)));
   const archivedIds = new Set(projects.flatMap((project) => project.worktrees.filter((worktree) => isArchivedWorktree(worktree, project.root, archivedPaths)).map((worktree) => worktree.id)));
-  const worktrees = [...worktreeNames].map(([worktreeId, name]): PaletteEntry => ({ ...textEntry(`Go to worktree: ${name}${archivedIds.has(worktreeId) ? `, ${ARCHIVED_ROW_TEXT}` : ''}`, worktreePaths.get(worktreeId)), id: `worktree:${worktreeId}`, hint: '', action: { kind: 'worktree', worktreeId } }));
+  const worktrees = [...worktreeNames].map(([worktreeId, name]): PaletteEntry => ({ ...destinationEntry('Go to worktree: ', `${name}${archivedIds.has(worktreeId) ? `, ${ARCHIVED_ROW_TEXT}` : ''}`, worktreePaths.get(worktreeId)), id: `worktree:${worktreeId}`, hint: '', action: { kind: 'worktree', worktreeId } }));
   const tabs = sessions.flatMap((session): PaletteEntry[] => {
     const worktreeName = worktreeNames.get(session.worktreeId);
     if (worktreeName === undefined) return [];
-    return [{ ...textEntry(`Go to tab: ${session.label} in ${worktreeName}`), id: `session:${session.id}`, hint: '', action: { kind: 'session', worktreeId: session.worktreeId, sessionId: session.id } }];
+    return [{ ...destinationEntry('Go to tab: ', `${session.label} in ${worktreeName}`), id: `session:${session.id}`, hint: '', sessionKind: session.kind, action: { kind: 'session', worktreeId: session.worktreeId, sessionId: session.id } }];
   });
   const newWorktrees = projects.filter((project) => project.problem === null).map((project): PaletteEntry => ({ ...textEntry(`New Worktree in ${project.name}…`), id: `new-worktree:${project.id}`, hint: '', action: { kind: 'new-worktree', projectId: project.id } }));
   return [...commands, { ...textEntry('Add Project…'), id: 'add-project', hint: '', action: { kind: 'add-project' } }, ...newWorktrees, ...selectedWorktreeEntries(projects, sessions, archivedPaths, selectedWorktreeId), ...worktrees, ...tabs];
@@ -104,7 +106,7 @@ export function needingYouEntries(projects: readonly ProjectView[], needing: rea
     const { session } = need;
     const where = worktreeNames.get(session.worktreeId) ?? '';
     const why = needText(need);
-    return { ...textEntry(`${why.charAt(0).toUpperCase()}${why.slice(1)}: ${session.label} in ${where}`), id: `needs-you:${session.id}`, hint: '', action: { kind: 'session', worktreeId: session.worktreeId, sessionId: session.id } };
+    return { ...textEntry(`${why.charAt(0).toUpperCase()}${why.slice(1)}: ${session.label} in ${where}`), id: `needs-you:${session.id}`, hint: '', sessionKind: session.kind, action: { kind: 'session', worktreeId: session.worktreeId, sessionId: session.id } };
   });
 }
 
@@ -134,6 +136,10 @@ function worktreeNameInProject(project: ProjectView, worktree: ProjectView['work
 
 export function steppedIndex(current: number, count: number, step: 1 | -1): number {
   return count === 0 ? 0 : (current + step + count) % count;
+}
+
+function destinationEntry(verb: string, name: string, alsoSearched?: string): Pick<PaletteEntry, 'verb' | 'label' | 'searchText'> {
+  return { verb, label: textEntry(name).label, searchText: textEntry(verb + name, alsoSearched).searchText };
 }
 
 function textEntry(text: string, alsoSearched?: string): Pick<PaletteEntry, 'label' | 'searchText'> {

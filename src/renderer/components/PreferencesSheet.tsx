@@ -68,7 +68,7 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
           family={preferences.terminalFontFamily}
           onCommit={(terminalFontFamily) => onChange({ terminalFontFamily })}
         />
-        <label className="field half-field">
+        <label className="field">
           <span>Terminal font size</span>
           <select value={preferences.terminalFontSize} onChange={(event) => changeSelect('terminalFontSize', event.target.value)}>
             {FONT_SIZES.map((px) => (
@@ -78,7 +78,7 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
             ))}
           </select>
         </label>
-        <label className="field half-field">
+        <label className="field">
           <span>Terminal scrollback</span>
           <select value={preferences.terminalScrollback} onChange={(event) => changeSelect('terminalScrollback', event.target.value)}>
             {scrollbackChoices(preferences.terminalScrollback).map((lines) => (
@@ -95,7 +95,7 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
         <p className="sheet-text">{SCREEN_READER_NOTE}</p>
       </div>
       <h2 className="sheet-section">Worktree</h2>
-      <div className="sheet-form">
+      <div className="sheet-form preference-fields">
         <label className="field">
           <span>Editor</span>
           <select value={preferences.editor} onChange={(event) => changeSelect('editor', event.target.value)}>
@@ -109,26 +109,30 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
         <p className="sheet-text">{EDITOR_NOTE}</p>
       </div>
       <h2 className="sheet-section">Notices</h2>
-      <label className="update-toggle">
-        <input type="checkbox" checked={preferences.noticeSound} onChange={(event) => onChange({ noticeSound: event.target.checked })} />
-        <span>Play a sound when a chat needs you while binnacle is in front</span>
-      </label>
-      <p className="sheet-text">{NOTICE_SOUND_NOTE}</p>
+      <div className="sheet-form preference-fields">
+        <label className="update-toggle">
+          <input type="checkbox" checked={preferences.noticeSound} onChange={(event) => onChange({ noticeSound: event.target.checked })} />
+          <span>Play a sound when a chat needs you while binnacle is in front</span>
+        </label>
+        <p className="sheet-text">{NOTICE_SOUND_NOTE}</p>
+      </div>
       <h2 className="sheet-section">Updates</h2>
-      <label className="update-toggle">
-        <input type="checkbox" checked={preferences.checkForUpdates} onChange={(event) => onChange({ checkForUpdates: event.target.checked })} />
-        <span>Check for updates automatically</span>
-      </label>
-      {update && (
-        <UpdateSection
-          view={update}
-          runningSessions={runningSessions}
-          installFailure={installFailure}
-          onCheckNow={onCheckNow}
-          onRestartToUpdate={onRestartToUpdate}
-          onDismissInstallFailure={onDismissInstallFailure}
-        />
-      )}
+      <div className="sheet-form preference-fields">
+        <label className="update-toggle">
+          <input type="checkbox" checked={preferences.checkForUpdates} onChange={(event) => onChange({ checkForUpdates: event.target.checked })} />
+          <span>Check for updates automatically</span>
+        </label>
+        {update && (
+          <UpdateSection
+            view={update}
+            runningSessions={runningSessions}
+            installFailure={installFailure}
+            onCheckNow={onCheckNow}
+            onRestartToUpdate={onRestartToUpdate}
+            onDismissInstallFailure={onDismissInstallFailure}
+          />
+        )}
+      </div>
       <Diagnostics loginShell={loginShell} dataDirs={dataDirs} metrics={metrics} />
       <h2 className="sheet-section">claude</h2>
       <KvRow label="in use">
@@ -154,7 +158,7 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
             fontField.current?.showSaved(DEFAULT_PREFERENCES.terminalFontFamily);
           }}
         />
-        <button ref={closeButton} type="button" className="btn-ui primary" onClick={onDismiss}>
+        <button ref={closeButton} type="button" className="btn-ui" onClick={onDismiss}>
           Close
         </button>
       </div>

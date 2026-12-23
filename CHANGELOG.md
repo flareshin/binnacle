@@ -103,6 +103,15 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ### Changed
 
+- A calmer, more even look in both themes:
+  - Selection looks the same everywhere: a light blue-violet tint with one straight edge, at the left of a row and at the bottom of a tab. Nothing changes width when it is selected. Buttons are raised, disabled ones are flat, and only the main action of a surface is filled.
+  - One set of drawn icons replaces the text symbols: one chevron that turns, a branch icon on worktrees, and one icon for each kind of tab (agent terminal, chat, Shell, Codex chat). Words and prices are in the system font; code, paths, branches and ids stay in monospace.
+  - Sidebar and rail: names and the lines under them share one edge, and in the narrow rail `NF` is red and `NA` amber. A tab shows its close button when it is selected, hovered or focused, and `Past chats`, `Open in Terminal` and `Show in Finder` turn into icons at 1100 px of tab bar or less.
+  - Side panel: the Gate tab has one label column and one value column, and Push sits right after the reasons it is not ready. Rows in Delivery that lead somewhere show a chevron. An artifact has `Back` at the left and its type under its name.
+  - Chat: finished tool calls are quiet one-line rows that get a frame only when open, the message box has one focus ring and holds the `/` and `@` menus as its top part, and a permission card names the file once. Its three buttons stay equal.
+  - Diff drawer: an open file has one header with its path, counts and `Show in Finder`, which stays at the top while the file scrolls. The start screen lists the four kinds of session as rows you can press anywhere.
+  - Command palette: the search field looks like a field, worktrees and tabs have icons, and `Go to worktree:` is muted so names can be scanned.
+  - Settings is a two-column form with muted help text. The sign-in and gate code popovers are narrow, and the gate codes open beside the rail. Banner actions are buttons at the right edge, the Setup needed screen is centred, and selected text in a terminal has the colour it has in chat.
 - The log notes claude's cost estimate and its token counts (uncached input, cache read, cache write and output) after each claude chat turn, with the session id and no text.
 - The descriptions of binnacle's chat tools say more of what they do: waiting also ends when the other chat asks you something, `read_session` returns at most 20,000 characters, a message to a busy claude chat waits in its queue, and Codex chats cannot add progress notes.
 - While keel is missing, the keel sheet starts on `Continue without keel` and highlights only that button. Before, the packaged app started on `Install keel`, so pressing Return as the app opened ran the install, which adds a plugin and hooks to every Claude Code session on the Mac.
@@ -153,7 +162,7 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 - An ungated repo's gate panel says that keel's hooks, where they are on, still run in its sessions and that what they stop is listed under Recent denies; the footer reads `changes to keel's registry are not shown yet` and explains itself on hover.
 - A refusal over a value you had not confirmed offers **Start again** once no value of that kind waits: it closes the refused tab and opens a new session in its place. Nothing restarts without that click.
 - Markdown is read in a worker and drawn when the result arrives; a document that takes too long, or would draw far more than it holds, is shown as plain text. Refresh tries it again.
-- The confirmation window can grow to 770 px and never taller than the screen.
+- The confirmation window can grow to 800 px and never taller than the screen.
 - A failed New Worktree says when git left the branch behind.
 - The type check runs on TypeScript 7.
 - The keel sheet no longer opens on first run when every check passed. It still opens when keel is missing, and on first run when a check failed.
@@ -198,6 +207,8 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ### Fixed
 
+- The confirmation windows for a push, a pull request, plugin directories and a credential helper, and the approval window, show their last sentence in full unless the window is already at its greatest height, where the text scrolls. Before, the window was a little too short and cut it through its letters. A long branch name in the title wraps instead of running past the edge.
+- The note about a confirmation that still waits is centred under `Start a session` with room above the buttons. Before, it stood off to the left and touched them.
 - Open Claude tabs are no longer forgotten when binnacle starts while the saved chats may not be read: they stay away in that run and come back at the next start that can read them. Before, they were dropped for good. `Resume session` and `Resume chat` no longer say that nothing was saved in that case; they start claude, which reports the problem itself.
 - Past chats says when it has no chat to list because the folder of saved chats or a transcript in it may not be read, and offers `Try again`. Before, it said there was no saved chat.
 - `wait_for_session` says when the other claude chat's process failed or binnacle stopped that chat. Before, it said the chat finished its turn or was not answering. A turn that fails while the chat stays open still reads as finished, with any notice about it in the text.
@@ -234,7 +245,7 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 - A changed file named in a reply gets its link also when its path has spaces, brackets or parentheses, or is written in bold.
 - A half-typed progress note is kept when you look at another tab or worktree.
 - New worktree takes the first message and the branch name while the base branches are still being fetched, and a refused create puts the cursor back in the field you were in.
-- Branch names in the sidebar use the whole row while no row is marked, except on archived rows, which keep `Unarchive` beside the name. The buttons of the selected row now show on hover or keyboard focus, as on the other rows. Before, hidden buttons took up to a third of it and branches with the same beginning looked alike.
+- Branch names in the sidebar use the whole row while no row is marked; an archived row has `Unarchive` on a line of its own. The buttons of the selected row now show on hover or keyboard focus, as on the other rows. Before, hidden buttons took up to a third of it and branches with the same beginning looked alike.
 - `Quit binnacle` on the setup screen is a normal button and no longer fills the window's width.
 - The Gate panel's git rows are read at once when the window gains focus. While the window is not focused the 30-second poll reads no git, so on the way back from an editor the changes line could be up to one poll old.
 - A `send_to_session` message that starts with `/` is refused with a sentence that is true for a Codex tab too; it used to say the message would run as a command in a claude chat whatever the target was.

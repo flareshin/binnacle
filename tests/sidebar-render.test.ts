@@ -102,7 +102,7 @@ test('a project with only its own folder says no other worktrees exist yet, and 
 test('the row of the folder added as the project says so, and a worktree made from it does not', () => {
   const html = render({});
   assert.equal(html.match(/class="wt-own-folder"/g)?.length, 1);
-  assert.match(html, /⎇ main<\/span><span class="wt-own-folder" data-tip="The folder you added as the project\. Its other rows are worktrees made from it; this one cannot be removed here\." aria-hidden="true">project folder<\/span>/);
+  assert.match(html, /<span class="wt-name">main<\/span><span class="wt-own-folder" data-tip="The folder you added as the project\. Its other rows are worktrees made from it; this one cannot be removed here\." aria-hidden="true">project folder<\/span>/);
   assert.match(html, /aria-label="claude\/modest-bose-26d946, [^",]+, [^",]+"/);
   assert.doesNotMatch(html, /aria-label="Remove worktree main"/);
 });
@@ -170,7 +170,7 @@ test('fifteen ungated rows and one unknown row: the project carries ungated once
   );
   assert.match(html, /class="gate-badge badge-dim project-badge"[^>]*>ungated<\/span>/);
   assert.equal(html.match(/class="wt-badge-line"/g)?.length, 1);
-  assert.match(html, /⎇ b7<\/span>.*?<span class="wt-badge-line" aria-hidden="true"><span class="gate-badge badge-dim"[^>]*>unknown<\/span>/);
+  assert.match(html, /<span class="wt-name">b7<\/span>.*?<span class="wt-badge-line" aria-hidden="true"><span class="gate-badge badge-dim"[^>]*>unknown<\/span>/);
   assert.equal(html.match(/gate: ungated"/g)?.length, 15);
 });
 
@@ -181,7 +181,8 @@ test('the project name shares its line only with the two buttons, and the badge 
   assert.match(css, /\.project-name \{\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n\}/);
   assert.match(css, /\.project-row \{[^}]*flex-wrap: wrap;/);
   assert.match(css, /\.project-toggle \{\n  flex: 1 1 0;[^}]*min-width: 0;/);
-  assert.match(css, /\.project-badge-line,\n\.project-selected \{\n  flex-basis: 100%;\n  min-width: 0;\n  padding-left: 10px;\n\}/);
+  assert.match(css, /\.project-badge-line,\n\.project-selected \{\n  flex-basis: 100%;\n  min-width: 0;\n  padding-left: 16px;\n\}/);
+  assert.ok(html.indexOf('aria-label="Remove project binnacle"') < html.indexOf('aria-label="New worktree in binnacle"'), 'the plus ends the row, under the header plus');
   assert.match(css, /\.project-badge \{\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;/);
   assert.doesNotMatch(css, /\.project-badge \{[^}]*flex-shrink: 0;/);
   assert.match(css, /\.project-row \.row-actions \{[^}]*flex-shrink: 0;[^}]*margin-left: auto;/);
@@ -285,7 +286,7 @@ test('a row whose folder is gone draws no gate badge and names no gate state, be
 
   const settledWithoutIt = sidebar(otherRowsRead);
   assert.doesNotMatch(settledWithoutIt, />checking…</);
-  assert.match(settledWithoutIt, /⎇ fix<\/span>(?:(?!worktree-line).)*class="wt-badge-line"/);
+  assert.match(settledWithoutIt, /<span class="wt-name">fix<\/span>(?:(?!worktree-line).)*class="wt-badge-line"/);
 
   const rail = (gates: Map<string, unknown>) =>
     renderToStaticMarkup(createElement(SidebarRail, { projects: [project], sessions: [], gates, keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore }));
@@ -346,11 +347,20 @@ test('a collapsed project holding the selection names the selected worktree on a
   const props = { projects: [PROJECT], sessions: [], worktreeTitles: {}, selectedWorktreeId: 'w2', addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onToggleProject: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore };
   const collapsed = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: ['/repo'] }));
   assert.match(collapsed, /aria-label="binnacle, holds the selected worktree claude\/modest-bose-26d946"/);
-  assert.match(collapsed, /<\/span><span class="project-selected" aria-hidden="true">⎇ claude\/modest-bose-26d946<\/span>/);
+  assert.match(collapsed, /<\/span><span class="project-selected" aria-hidden="true">claude\/modest-bose-26d946<\/span>/);
   const expanded = renderToStaticMarkup(createElement(Sidebar, { ...props, collapsedRoots: [] }));
   assert.doesNotMatch(expanded, /project-selected|holds the selected/);
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
   assert.match(css, /\.project-selected \{\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var\(--font-mono\);\n  font-size: 11px;\n  font-weight: 400;\n  color: var\(--text-muted\);\n\}/);
+});
+
+test('a rail gate code takes the colour of its badge only for needs fixes and needs approval', async () => {
+  const { GateRail } = await importTsx<{ GateRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const codeClass = (badge: string, folderGone = false) => /<span class="(rail-code[^"]*)"/.exec(renderToStaticMarkup(createElement(GateRail, { view: null, keelLessBadge: badge, folderGone, expanded: false, onToggle: () => {} })))?.[1];
+  assert.equal(codeClass('NEEDS_FIXES'), 'rail-code rail-code-rose');
+  assert.equal(codeClass('needs approval'), 'rail-code rail-code-amber');
+  for (const badge of ['approval recorded', 'push-ready*', 'not ready', 'ungated', 'unknown']) assert.equal(codeClass(badge), 'rail-code', badge);
+  assert.equal(codeClass('NEEDS_FIXES', true), 'rail-code');
 });
 
 test('a project with a problem offers no New worktree button; Remove project stays', () => {

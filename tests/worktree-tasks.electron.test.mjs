@@ -120,6 +120,21 @@ async function checkTasks({ window, evaluate, waitFor, load }) {
   assert.deepEqual(await startTops(), before);
   console.log('Start buttons stay in place when the card arrives');
 
+  const [choiceX, choiceY] = await evaluate("(() => { const box = document.querySelector('.session-choice button').getBoundingClientRect(); return [Math.round(box.left + 20), Math.round(box.top + 12)]; })()");
+  const hover = (x) => window.webContents.sendInputEvent({ type: 'mouseMove', x, y: choiceY });
+  const tipOpen = "document.querySelector('.tooltip').matches(':popover-open')";
+  hover(choiceX);
+  await waitFor("document.querySelector('.session-choice button').matches(':hover')");
+  await evaluate('new Promise(resolve => setTimeout(resolve, 900))');
+  assert.equal(await evaluate(tipOpen), false);
+  await evaluate("document.querySelector('.session-choice p').style.display = 'none'");
+  hover(5);
+  await waitFor("!document.querySelector('.session-choice button').matches(':hover')");
+  hover(choiceX);
+  await waitFor(tipOpen);
+  hover(5);
+  console.log('A start button opens its tip only while its description is hidden');
+
   assert.match(await evaluate("document.querySelector('.work-lead p').textContent"), /202E.*: Seats clamped/i);
   await press('.work-actions', 'Continue from note');
   await waitFor("/202E/i.test(document.querySelector('.task-sheet option')?.textContent)");

@@ -181,9 +181,9 @@ test('a staged deletion and the untracked file of the same path are two rows: ea
   const html = renderToStaticMarkup(createElement(DiffFileList, { files, expanded: { path: 'kept.txt', change: 'untracked', full: false, diff: untrackedBody }, wrapped: false, finderNote: null, rowRefs: new Map(), onToggleFile: () => {}, onShowFull: () => {}, onShowInFinder: () => {} }));
   assert.deepEqual([...html.matchAll(/aria-expanded="(true|false)"><span aria-hidden="true">.<\/span><span class="diff-file-path">kept\.txt<\/span>/g)].map(([, open]) => open), ['false', 'true']);
   assert.equal(html.split('class="diff-lines').length - 1, 1);
-  assert.match(html, /Untracked <span class="diff-group-count">1<\/span><\/h3><ul><li><button[^>]*aria-expanded="true"[\s\S]*kept on disk/);
+  assert.match(html, /Untracked <span class="diff-group-count">1<\/span><\/h3><ul><li><div class="diff-file-head"><button[^>]*aria-expanded="true"[\s\S]*kept on disk/);
   assert.ok(LIST.includes('    if (row === null) rowRefs.delete(key);\n    else rowRefs.set(key, row);\n'));
-  assert.match(LIST, /\n {14}const key = listedFileKey\(file\);\n {14}const isOpen = expanded !== null && listedFileKey\(expanded\) === key;\n {14}return \(\n {16}<li key=\{key\}>\n {18}<button ref=\{rememberRow\(key\)\}/);
+  assert.match(LIST, /\n {14}const key = listedFileKey\(file\);\n {14}const isOpen = expanded !== null && listedFileKey\(expanded\) === key;\n {14}return \(\n {16}<li key=\{key\}>\n {18}<div className="diff-file-head">\n {20}<button ref=\{rememberRow\(key\)\}/);
 });
 
 test('in All files a staged deletion and the untracked file of the same path are two sections with their own fold and body', async () => {
@@ -228,7 +228,7 @@ test('All files and the drawer find, observe, anchor, fold and focus a file by i
 test('the drawer opens, re-reads and shows in full the listed entry by its path and change, not by its path alone', () => {
   assert.equal(listedFileKey({ path: 'kept.txt', change: 'diffed' }), 'diffed:kept.txt');
   assert.equal(listedFileKey({ path: 'kept.txt', change: 'untracked' }), 'untracked:kept.txt');
-  assert.ok(SOURCE.includes('    if (isExpanded(file)) setExpanded(null);\n    else openFile(file);\n'));
+  assert.ok(SOURCE.includes('    if (!isExpanded(file)) {\n      openFile(file);\n      return;\n    }\n    setExpanded(null);\n    setFocusRequest({ key: listedFileKey(file) });\n'));
   assert.ok(SOURCE.includes('    if (isExpanded(file)) return;\n    setExpanded({ path: file.path, change: file.change, full: false, diff: null });\n    setFinderNote(null);\n    void readFile(file, false, latestRequest.current);\n'));
   assert.ok(SOURCE.includes('    const row = rowRefs.current.get(focusRequest.key);\n'));
   assert.match(SOURCE, /const isExpanded = \(file: ListedFile\) => expanded !== null && listedFileKey\(expanded\) === listedFileKey\(file\);/);

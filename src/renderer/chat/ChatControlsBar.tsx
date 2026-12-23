@@ -9,7 +9,7 @@ interface ChatControlsBarProps {
 }
 
 export function ChatControlsBar({ api, sessionId, controls }: ChatControlsBarProps) {
-  if (!controls || controls.models.length === 0) return <span className="chat-box-note">model: not read yet</span>;
+  if (!controls || controls.models.length === 0) return <span className="chat-meta">model: not read yet</span>;
   const efforts = effortLevelsFor(controls);
   return (
     <div className="chat-controls">

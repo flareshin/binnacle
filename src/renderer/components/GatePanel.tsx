@@ -54,8 +54,7 @@ export function GatePanel({ worktreeName, folderGone = false, view, openSessions
         <div className="placeholder-note">{CHECKING_TEXT}</div>
       ) : (
         <Checking value={view.checking}>
-          <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} />
-          {push && <PushRows standing={pushStanding(view.check, view.show)} push={push} />}
+          <GateRows view={view} check={view.check} openSessions={openSessions} onJumpToSession={onJumpToSession} push={push} />
         </Checking>
       )}
     </>
@@ -90,9 +89,10 @@ interface GateRowsProps {
   check: CheckReading;
   openSessions: SessionView[];
   onJumpToSession: (id: string) => void;
+  push?: PushControl;
 }
 
-function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps) {
+function GateRows({ view, check, openSessions, onJumpToSession, push }: GateRowsProps) {
   return (
     <>
       {check.kind === 'unknown' ? (
@@ -119,6 +119,7 @@ function GateRows({ view, check, openSessions, onJumpToSession }: GateRowsProps)
           {check.reasons.length > 0 && <WhyNotReady reasons={check.reasons} />}
         </>
       )}
+      {push && <PushRows standing={pushStanding(check, view.show)} push={push} />}
       {view.git && <GitRows git={view.git} />}
       <Denies denies={view.denies} openSessions={openSessions} onJumpToSession={onJumpToSession} />
       <div className="gp-group gp-footer">
@@ -185,7 +186,7 @@ function EvidenceRows({ view }: { view: GateView }) {
   const show = view.show;
   if (show.kind !== 'read') {
     return (
-      <div className="gp-group">
+      <div className="gp-group gp-tier">
         <Row label="approval" value="unknown" />
         <Row label="review" value="unknown" />
         {show.kind === 'unknown' && <div className="gp-detail">{show.detail}</div>}
@@ -194,10 +195,13 @@ function EvidenceRows({ view }: { view: GateView }) {
   }
   return (
     <>
-      <div className="gp-group" aria-label="Owner approval" {...describedTip(GATE_TERM_TIPS.signed)}>
-        <SignedRow chain={show.chain} />
+      <div className="gp-group gp-tier" aria-label="Owner approval" {...describedTip(GATE_TERM_TIPS.signed)}>
+        <div className="gp-row">
+          <span className="gp-label">approval</span>
+          <SignedRow chain={show.chain} />
+        </div>
       </div>
-      <div className="gp-group" aria-label="keel's judgment">
+      <div className="gp-group gp-tier" aria-label="keel's judgment">
         <Row label="review" value={show.chain?.verdict ?? 'none'} tone={show.chain?.verdict === 'NEEDS_FIXES' ? 'rose' : undefined} tip={GATE_TERM_TIPS.review} />
         {show.chain && <Row label="chain" value={show.chain.id} mono tip={GATE_TERM_TIPS.chain} />}
         <Row
@@ -207,9 +211,12 @@ function EvidenceRows({ view }: { view: GateView }) {
         />
       </div>
       {view.score !== null && (
-        <div className="gp-group" aria-label="Unverified">
-          <div className="gp-unverified">
-            score {view.score} <span className="unverified-tag">unverified</span>
+        <div className="gp-group gp-tier" aria-label="Unverified">
+          <div className="gp-row gp-unverified">
+            <span className="gp-label">score</span>
+            <span>
+              {view.score} <span className="unverified-tag">unverified</span>
+            </span>
           </div>
         </div>
       )}

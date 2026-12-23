@@ -88,11 +88,11 @@ export function ToolGroupCard({ calls, open, onToggle, actions, view }: { calls:
   return (
     <section className="tool-group" aria-label={toolGroupSummary(calls)}>
       <button type="button" className="tool-row tool-group-row" aria-expanded={open} onClick={onToggle}>
-        <span className="tool-name">{toolGroupSummary(calls)}</span>
-        <span className="tool-summary mono">{toolGroupNames(calls)}</span>
         <span className="tool-chevron" aria-hidden="true">
           {open ? '▾' : '▸'}
         </span>
+        <span className="tool-name">{toolGroupSummary(calls)}</span>
+        <span className="tool-summary mono">{toolGroupNames(calls)}</span>
       </button>
       {open && (
         <div className="tool-group-calls">
@@ -117,12 +117,12 @@ function ToolCallCard({ item, actions, view }: { item: Item<'tool_call'>; action
   return (
     <section ref={cardRef} className={`tool-card status-${item.status}${hitQuery === null ? '' : ' tool-card-hit'}`} aria-label={`tool ${item.tool}`}>
       <button type="button" className="tool-row" aria-expanded={open} onClick={() => view.toggleCall(item.id)}>
-        <span className="tool-name">tool · {item.tool}</span>
-        <span className="tool-summary mono">{item.edit ? <Shown text={item.edit.path} /> : item.summary}</span>
-        <span className="tool-status">{toolStatusText(item)}</span>
         <span className="tool-chevron" aria-hidden="true">
           {open ? '▾' : '▸'}
         </span>
+        <span className="tool-name">{item.tool}</span>
+        <span className="tool-summary mono">{item.edit ? <Shown text={item.edit.path} /> : item.summary}</span>
+        <span className="tool-status">{toolStatusText(item)}</span>
       </button>
       {open && (
         <div className="tool-body">
@@ -181,7 +181,7 @@ function PermissionCard({ item, actions, view, readOnly }: { item: Item<'permiss
       {item.detail && <p className="permission-detail">{item.detail}</p>}
       {item.edit ? (
         <>
-          <FileEditView edit={item.edit} tool={item.tool} actions={actions} />
+          <FileEditView edit={item.edit} tool={item.tool} actions={actions} showPath={false} />
           <RawInput input={item.input} preClassName="permission-input" open={false} />
         </>
       ) : (
@@ -201,14 +201,16 @@ function PermissionCard({ item, actions, view, readOnly }: { item: Item<'permiss
 
 const FILE_EDIT_ROW_CLASS: Record<FileEditRowKind, string> = { context: 'line-context', removed: 'line-deleted', added: 'line-added', heading: 'line-hunk' };
 
-function FileEditView({ edit, tool, actions }: { edit: FileEdit; tool: string; actions: ChatCardActions }) {
+function FileEditView({ edit, tool, actions, showPath = true }: { edit: FileEdit; tool: string; actions: ChatCardActions; showPath?: boolean }) {
   const preview = fileEditPreview(edit);
   const path = plainShownText(edit.path);
   return (
     <div className="chat-edit">
-      <p className="chat-edit-path mono">
-        <Shown text={edit.path} />
-      </p>
+      {showPath && (
+        <p className="chat-edit-path mono">
+          <Shown text={edit.path} />
+        </p>
+      )}
       {editHoldsUnseen(edit) && <p className="chat-edit-note">{UNSEEN_CHARS_NOTE}</p>}
       {edit.notes.map((note, index) => (
         <p key={index} className="chat-edit-note">
@@ -268,6 +270,12 @@ function QuestionCard({ item, actions, view, readOnly }: { item: Item<'question'
     else if (item.questions.length === 1) actions.answer(item.id, [label]);
     else setDraft(index, label);
   };
+  const isSingle = item.questions.length === 1;
+  const sendButton = (
+    <button type="button" className="btn-ui equal" disabled={readOnly || view.answersHeld || !ready} onClick={() => actions.answer(item.id, answers)}>
+      Send answer
+    </button>
+  );
 
   return (
     <section className="question-card" aria-label={QUESTION_HEADER}>
@@ -275,6 +283,18 @@ function QuestionCard({ item, actions, view, readOnly }: { item: Item<'question'
       {item.questions.map((question, index) => {
         const lengthProblem = answerLengthProblem(answers[index] ?? '');
         const problemId = `${cardId}-problem-${index}`;
+        const answerField = (
+          <input
+            className="answer-input"
+            aria-label={`Your answer to: ${question.question}`}
+            aria-invalid={lengthProblem === null ? undefined : true}
+            aria-describedby={lengthProblem === null ? undefined : problemId}
+            placeholder={question.multiSelect ? 'Or add an answer of your own' : 'Or type an answer'}
+            value={drafts[index] ?? ''}
+            disabled={readOnly}
+            onChange={(event) => setDraft(index, event.target.value)}
+          />
+        );
         return (
           <div key={index} className="question-block">
             {question.header && <div className="question-topic">{question.header}</div>}
@@ -308,16 +328,14 @@ function QuestionCard({ item, actions, view, readOnly }: { item: Item<'question'
                 );
               })}
             </div>
-            <input
-              className="answer-input"
-              aria-label={`Your answer to: ${question.question}`}
-              aria-invalid={lengthProblem === null ? undefined : true}
-              aria-describedby={lengthProblem === null ? undefined : problemId}
-              placeholder={question.multiSelect ? 'Or add an answer of your own' : 'Or type an answer'}
-              value={drafts[index] ?? ''}
-              disabled={readOnly}
-              onChange={(event) => setDraft(index, event.target.value)}
-            />
+            {isSingle ? (
+              <div className="answer-row">
+                {answerField}
+                {sendButton}
+              </div>
+            ) : (
+              answerField
+            )}
             {lengthProblem !== null && (
               <p className="inline-error" id={problemId}>
                 {lengthProblem}
@@ -326,9 +344,7 @@ function QuestionCard({ item, actions, view, readOnly }: { item: Item<'question'
           </div>
         );
       })}
-      <button type="button" className="btn-ui equal" disabled={readOnly || view.answersHeld || !ready} onClick={() => actions.answer(item.id, answers)}>
-        Send answer
-      </button>
+      {!isSingle && sendButton}
     </section>
   );
 }

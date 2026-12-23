@@ -174,7 +174,7 @@ test('consecutive rows share one group and prose between them starts a new one',
   assert.deepEqual(ownerWindowBlocks(), []);
 });
 
-test('the window height grows by 27 px a row, 16 px a row line wrapped between words or inside a long one, 19 px a prose line and 22 px a wrapped title line, between 180 and 770 px', () => {
+test('the window height grows by 27 px a row, 16 px a row line wrapped between words or inside a long one, 21 px a prose line, 26 px a wrapped title line and 22 px a badge that no longer fits beside the title, between 180 and 800 px', () => {
   const sized = (items: Parameters<typeof ownerWindowBlocks>, message = CONFIRM.message) => ownerWindowHeight({ ...CONFIRM, message, blocks: ownerWindowBlocks(...items) });
   const row = { key: 'value', value: '/bin/helper' };
   const four = [row, row, row, row];
@@ -183,12 +183,16 @@ test('the window height grows by 27 px a row, 16 px a row line wrapped between w
   assert.equal(sized([...four, { key: 'value', value: 'x'.repeat(62 * 3) }]) - sized([...four, row]), 2 * 16);
   assert.equal(sized([...four, { key: 'value', value: 'aaaaaaaaa '.repeat(13) }]) - sized([...four, row]), 2 * 16);
   assert.equal(sized([...four, { key: 'value', value: `short ${'x'.repeat(60)}` }]) - sized([...four, row]), 16);
-  assert.equal(sized([...four, 'x'.repeat(72 * 2)]) - sized([...four, 'short']), 19);
-  assert.equal(sized([...four, 'short', 'short']) - sized([...four, 'short']), 6 + 19);
-  assert.equal(sized(four, 'x'.repeat(57)) - sized(four), 22);
+  assert.equal(sized([...four, 'x'.repeat(72 * 2)]) - sized([...four, 'short']), 21);
+  assert.equal(sized([...four, 'short', 'short']) - sized([...four, 'short']), 6 + 21);
+  assert.equal(sized(four, 'x'.repeat(31)) - sized(four), 0);
+  assert.equal(sized(four, 'x'.repeat(32)) - sized(four), 22);
+  assert.equal(sized(four, 'x'.repeat(45)) - sized(four), 26 + 22);
+  assert.equal(sized(four, '가'.repeat(16)) - sized(four), 22);
+  assert.equal(sized(four, '가'.repeat(23)) - sized(four), 26 + 22);
   assert.ok(sized([...four, { key: 'a-much-longer-key-than-value', value: 'x'.repeat(200) }]) > sized([...four, { key: 'k', value: 'x'.repeat(200) }]));
   assert.ok(sized([...four, { key: 'k'.repeat(120), value: 'v' }]) > sized([...four, row]));
-  assert.equal(sized(Array(40).fill(row)), 770);
+  assert.equal(sized(Array(40).fill(row)), 800);
 });
 
 test('pressing a button answers with its index and closes the window once', async () => {
@@ -414,7 +418,7 @@ test('a long review row counts three lines and half of a fourth, which shows it 
   assert.equal(sized(...four, reviewRow('x'.repeat(3 * 62))) - sized(...four, reviewRow('/a')), 2 * 16);
   assert.equal(sized(...four, box('x'.repeat(66 * 2))) - sized(...four, box('x')), 16);
   assert.equal(sized(...four, box('x'.repeat(4096))) - sized(...four, box('x')), 7 * 16);
-  assert.equal(sized(...four, box('x')) - sized(...four), 46 + 16);
+  assert.equal(sized(...four, box('x')) - sized(...four), 48 + 16);
 });
 
 test('the height counts the lines a value wraps into: a run of spaces hangs at the end of its line, a line breaks where Chromium breaks after a hyphen or question mark, and a Hangul letter takes two cells', () => {
@@ -456,6 +460,16 @@ test('the height counts the lines a value wraps into: a run of spaces hangs at t
   assert.equal(sized(...four, box(`${'a'.repeat(60)}\ud55c\uae00\ud3f4\ub354\uc774\ub984`)) - sized(...four, box('x')), 16);
   assert.equal(sized(...four, box(`/Users/\uc0ac\uc6a9\uc790/${'\ud3f4\ub354'.repeat(40)}`)) - sized(...four, box('x')), 2 * 16);
   assert.equal(sized(...four, { key: 'file', value: `a${' '.repeat(400)}b` }) - sized(...four, { key: 'file', value: 'a b' }), 16);
+});
+
+test('a value with line breaks counts each of its lines, wrapped on its own, and one line break at its end adds none', () => {
+  const sized = (text: string) => ownerWindowHeight({ ...CONFIRM, blocks: ownerWindowBlocks({ kind: 'value', label: 'body', text }, 'x'.repeat(72 * 4)) });
+  assert.equal(sized('- one\n') - sized('- one'), 0);
+  assert.equal(sized('- one\n- two\n- three\n') - sized('- one'), 2 * 16);
+  assert.equal(sized(`- ${'x'.repeat(60)} ${'y'.repeat(30)}\n- two\n`) - sized('- one'), 2 * 16);
+  assert.equal(sized('- one\n'.repeat(50)) - sized('- one'), 7 * 16);
+  assert.equal(valueBoxHidesLines('- one\n'.repeat(8)), false);
+  assert.equal(valueBoxHidesLines('- one\n'.repeat(9)), true);
 });
 
 test('the wait is 600 ms', () => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ProjectView, SessionView } from '../src/shared/ipc.ts';
 import { MENU_ITEMS, shortcutText } from '../src/shared/menu.ts';
-import { matchingEntries, paletteEntries, shownEntries, steppedIndex } from '../src/renderer/state/palette.ts';
+import { matchingEntries, paletteEntries, shownEntries, steppedIndex, type PaletteEntry } from '../src/renderer/state/palette.ts';
 
 const PROJECTS: ProjectView[] = [
   { id: 'p1', name: 'web-app', root: '/repos/web-app', problem: null, worktrees: [{ id: 'w1', path: '/repos/web-app', branch: 'main', head: 'a' }, { id: 'w2', path: '/repos/web-app-detached', branch: null, head: 'b' }] },
@@ -13,9 +13,23 @@ const SESSIONS: SessionView[] = [
   { id: 's2', worktreeId: 'gone', kind: 'terminal', label: 'Terminal 1', state: { phase: 'ended', exitCode: 0 } },
 ];
 
+function shownText(entry: PaletteEntry): string {
+  return `${entry.verb ?? ''}${entry.label}`;
+}
+
+test('only a jump to a worktree or a tab carries its verb apart from the name, also when the name holds a colon', () => {
+  const projects: ProjectView[] = [{ id: 'p1', name: 'web: app', root: '/repos/web', problem: null, worktrees: [{ id: 'w1', path: '/repos/web', branch: 'main', head: 'a' }, { id: 'w2', path: '/repos/side', branch: 'side', head: 'b' }] }];
+  const verbs = paletteEntries(projects, [SESSIONS[0]!], [], undefined, undefined, 'w2').filter((entry) => entry.verb !== undefined).map((entry) => [entry.verb, entry.label]);
+  assert.deepEqual(verbs, [
+    ['Go to worktree: ', 'web: app / main'],
+    ['Go to worktree: ', 'web: app / side'],
+    ['Go to tab: ', 'Chat 1 in web: app / main'],
+  ]);
+});
+
 test('the palette lists menu commands with the menu shortcut, Add Project, every worktree and every tab of a listed worktree', () => {
   const entries = paletteEntries(PROJECTS, SESSIONS);
-  assert.deepEqual(entries.map((entry) => [entry.label, entry.hint]), [
+  assert.deepEqual(entries.map((entry) => [shownText(entry), entry.hint]), [
     ['New Agent Terminal', '⌘T'],
     ['New Chat', '⇧⌘T'],
     ['New Shell', '⌥⌘T'],
@@ -127,7 +141,7 @@ test('until the data folders are confirmed and keel has been read, the palette l
 
 test('every typed word must appear in the label, in any order and case', () => {
   const entries = paletteEntries(PROJECTS, SESSIONS);
-  assert.deepEqual(matchingEntries(entries, 'main WEB').map((entry) => entry.label), ['Go to worktree: web-app / main', 'Go to tab: Chat 1 in web-app / main']);
+  assert.deepEqual(matchingEntries(entries, 'main WEB').map(shownText), ['Go to worktree: web-app / main', 'Go to tab: Chat 1 in web-app / main']);
   assert.deepEqual(matchingEntries(entries, 'toggle').map((entry) => entry.label), ['Toggle Diff', 'Toggle Side Panel']);
   assert.equal(matchingEntries(entries, '').length, entries.length);
   assert.deepEqual(matchingEntries(entries, 'zzz'), []);
@@ -171,9 +185,9 @@ test('every match is returned, past any row count, so the arrow keys reach each 
 test('the Go to worktree entry of an archived worktree says archived, a project folder never does, and typing archived finds it', () => {
   const projects: ProjectView[] = [{ id: 'p1', name: 'alpha', root: '/repos/alpha', problem: null, worktrees: [{ id: 'w1', path: '/repos/alpha', branch: 'main', head: 'a' }, { id: 'w2', path: '/repos/alpha-feat-3', branch: 'feat-3', head: 'b' }, { id: 'w3', path: '/repos/alpha-feat-4', branch: 'feat-4', head: 'c' }] }];
   const entries = paletteEntries(projects, [], ['/repos/alpha-feat-3', '/repos/alpha']);
-  assert.deepEqual(entries.filter((entry) => entry.action.kind === 'worktree').map((entry) => entry.label), ['Go to worktree: alpha / main', 'Go to worktree: alpha / feat-3, archived', 'Go to worktree: alpha / feat-4']);
+  assert.deepEqual(entries.filter((entry) => entry.action.kind === 'worktree').map(shownText), ['Go to worktree: alpha / main', 'Go to worktree: alpha / feat-3, archived', 'Go to worktree: alpha / feat-4']);
   assert.deepEqual(matchingEntries(entries, 'archived').map((entry) => entry.id), ['worktree:w2']);
-  assert.equal(paletteEntries(projects, [{ id: 's1', worktreeId: 'w2', kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false } }], ['/repos/alpha-feat-3']).find((entry) => entry.id === 'session:s1')!.label, 'Go to tab: Chat 1 in alpha / feat-3');
+  assert.equal(paletteEntries(projects, [{ id: 's1', worktreeId: 'w2', kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false } }], ['/repos/alpha-feat-3']).filter((entry) => entry.id === 'session:s1').map(shownText)[0], 'Go to tab: Chat 1 in alpha / feat-3');
 });
 
 test('the window gives the palette the archived list', async () => {

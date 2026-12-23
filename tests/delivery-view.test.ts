@@ -137,7 +137,7 @@ test('Delivery keeps the Overview order, including approvals, without sessions f
     { session: { ...waiting, worktreeId: 'w2' }, reason: 'unseen' },
   ], queue), [
     { kind: 'session', sessionId: '2', text: 'Chat 2 · needs your decision' },
-    { kind: 'approval', chainId: 'rv-here', text: 'owner/app rv-here · approve in Terminal.app' },
+    { kind: 'approval', chainId: 'rv-here', ask: 'owner/app · approve in Terminal.app' },
     { kind: 'session', sessionId: '3', text: 'Chat 3 · error, unseen' },
   ]);
 });

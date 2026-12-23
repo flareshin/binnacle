@@ -12,7 +12,7 @@ export function AuthChip({ auth }: { auth: ChatAuth }) {
       <button type="button" className={`tb-chip auth-chip ${view.warning === null ? '' : 'warn'}`} aria-expanded={open} popoverTarget={popoverId}>
         {view.text}
       </button>
-      <ChipPopover id={popoverId} label="Claude sign-in" onOpenChange={setOpen}>
+      <ChipPopover id={popoverId} label="Claude sign-in" className="popover auth-popover" onOpenChange={setOpen}>
         <PopoverTitle popoverId={popoverId}>Claude sign-in · as claude reports it</PopoverTitle>
         {view.warning !== null && <p className="auth-warning">{view.warning}</p>}
         <AuthRow label="account" value={auth.email} />

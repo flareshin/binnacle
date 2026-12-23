@@ -48,7 +48,7 @@ test('the jump button reserves its own row outside the scrolling messages and th
   assert.doesNotMatch(jump, /position: (absolute|fixed)|bottom:/);
 });
 
-test('the working row is quiet muted text in the mono note style', () => {
+test('the working row is quiet muted text at the 11px meta size', () => {
   assert.match(rule('.chat-working'), /font-size: 11px;\n  color: var\(--text-muted\);/);
 });
 

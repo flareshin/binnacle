@@ -3,6 +3,7 @@ import test from 'node:test';
 import { crc32, inflateSync } from 'node:zlib';
 import { artifactTypeOf, isArtifactId, MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_TEXT_BYTES, MAX_LISTED_ARTIFACTS, type ArtifactMeta } from '../src/shared/artifacts.ts';
 import { BASES, SCENES, SNAPSHOT, WORKTREE } from '../scripts/showcase/fixtures.ts';
+import { binaryCandidates } from '../src/main/binaries.ts';
 import { isStartableBase } from '../src/main/worktreeOps.ts';
 import { showcaseApi } from '../scripts/showcase/showcaseApi.ts';
 
@@ -105,6 +106,34 @@ test('the showcase has a New worktree sheet for each state of the .worktreeinclu
   assert.ok(many?.kind === 'copy');
   assert.deepEqual([many.count, many.paths.length], [11, 8]);
   assert.deepEqual(await included('includeRefused'), { kind: 'refused', reason: '.worktreeinclude names more than 500 git-ignored files. None is copied.' });
+});
+
+test('the setup scene has no claude and names the paths binnacle looks in, and every other scene has claude', async () => {
+  sceneOrThrow('setup');
+  for (const [name, scene] of Object.entries(SCENES)) {
+    const { binaries } = await showcaseApi(scene).snapshot();
+    const claude = binaries.find((binary) => binary.name === 'claude')!;
+    assert.equal(claude.path === null, name === 'setup', name);
+    assert.deepEqual(binaries.map((binary) => binary.name), ['claude', 'keel', 'node']);
+    if (name === 'setup') assert.deepEqual(claude.searched, binaryCandidates('/Users/dev').claude);
+  }
+});
+
+test('the banners scene sends its notices once the window listens and offers an update, and other scenes do neither', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const heard = (name: string) => {
+    const texts: string[] = [];
+    const stop = showcaseApi(sceneOrThrow(name)).onNoticeBanner((notice) => texts.push(notice.text));
+    return { texts, stop };
+  };
+  const [banners, stopped, plain] = [heard('banners'), heard('banners'), heard('workspace')];
+  assert.deepEqual(banners.texts, []);
+  stopped.stop();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(banners.texts, ['web-app rv-20261207T101712Z-f58ac8: review PASS. Still needs your approval in Terminal.app.', 'fix-cart-total: finished a turn']);
+  assert.deepEqual([stopped.texts, plain.texts], [[], []]);
+  assert.equal((await showcaseApi(sceneOrThrow('banners')).updateView()).state.phase, 'ready');
+  assert.equal((await showcaseApi(workspace).updateView()).state.phase, 'off');
 });
 
 test('the showcase offers only base branches the New worktree sheet would list', () => {

@@ -50,33 +50,35 @@ export function CommandPalette({ entries, needingYou, onRun, onClose }: CommandP
         if (event.target === dialogRef.current) dialogRef.current.close();
       }}
     >
-      <input
-        ref={inputRef}
-        type="text"
-        role="combobox"
-        className="palette-input"
-        aria-label="Command"
-        aria-expanded="true"
-        aria-controls={listId}
-        aria-activedescendant={active ? `${listId}-${active.id}` : undefined}
-        placeholder={scope === 'all' ? 'Type a command, worktree or tab' : scope === 'worktree' ? 'Find a worktree' : 'Find a tab'}
-        autoFocus
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setActiveIndex(0);
-        }}
-        onKeyDown={(event) => {
-          if (isImeKey({ isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode })) return;
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            setActiveIndex((current) => steppedIndex(Math.min(current, shown.length - 1), shown.length, event.key === 'ArrowDown' ? 1 : -1));
-          } else if (event.key === 'Enter') {
-            event.preventDefault();
-            if (!event.repeat) run(active);
-          }
-        }}
-      />
+      <div className="palette-field">
+        <input
+          ref={inputRef}
+          type="text"
+          role="combobox"
+          className="palette-input"
+          aria-label="Command"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-activedescendant={active ? `${listId}-${active.id}` : undefined}
+          placeholder={scope === 'all' ? 'Type a command, worktree or tab' : scope === 'worktree' ? 'Find a worktree' : 'Find a tab'}
+          autoFocus
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActiveIndex(0);
+          }}
+          onKeyDown={(event) => {
+            if (isImeKey({ isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode })) return;
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              setActiveIndex((current) => steppedIndex(Math.min(current, shown.length - 1), shown.length, event.key === 'ArrowDown' ? 1 : -1));
+            } else if (event.key === 'Enter') {
+              event.preventDefault();
+              if (!event.repeat) run(active);
+            }
+          }}
+        />
+      </div>
       <div className="palette-scopes" role="group" aria-label="Search in">
         {scopes.map(({ id, label }) => (
           <button
@@ -97,7 +99,8 @@ export function CommandPalette({ entries, needingYou, onRun, onClose }: CommandP
       <ul ref={listRef} id={listId} role="listbox" aria-label="Commands" className="palette-list">
         {shown.map((entry) => (
           <li key={entry.id} id={`${listId}-${entry.id}`} role="option" aria-selected={entry === active} className="palette-option" onClick={() => run(entry)}>
-            <span>{entry.label}</span>
+            <span className="palette-icon" data-icon={paletteIcon(entry)} aria-hidden="true" />
+            <EntryLabel entry={entry} />
             {entry.hint !== '' && <kbd className="palette-hint">{entry.hint}</kbd>}
           </li>
         ))}
@@ -109,5 +112,18 @@ export function CommandPalette({ entries, needingYou, onRun, onClose }: CommandP
         <span>Esc Close</span>
       </div>
     </dialog>
+  );
+}
+
+function paletteIcon({ action, sessionKind }: PaletteEntry): string | undefined {
+  return action.kind === 'worktree' ? 'worktree' : sessionKind;
+}
+
+function EntryLabel({ entry }: { entry: PaletteEntry }) {
+  return (
+    <span>
+      {entry.verb !== undefined && <span className="palette-verb">{entry.verb}</span>}
+      {entry.label}
+    </span>
   );
 }
