@@ -50,6 +50,7 @@ interface SavedWorld {
   ids: Set<string>;
   history: ChatItem[];
   unreadable: boolean;
+  unreadableTranscripts: string[];
   listed: SavedSessionInfo[];
   listedFor: Array<[string, number]>;
 }
@@ -95,7 +96,7 @@ function controllerFor(
 ) {
   const codex: { path: string | null; turns: CodexTurnRequest[]; handlers: CodexTurnHandlers[] } = { path: '/opt/homebrew/bin/codex', turns: [], handlers: [] };
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
-  const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false, listed: [], listedFor: [] };
+  const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false, unreadableTranscripts: [], listed: [], listedFor: [] };
   const openedInMacOs: Array<readonly string[]> = [];
   const macOsOpen = { exitCode: 0 as number | null };
   const appliedThemes: ThemeChoice[] = [];
@@ -240,6 +241,9 @@ function controllerFor(
             if (saved.unreadable) throw new Error('transcript unreadable');
             saved.listedFor.push([cwd, limit]);
             return saved.listed;
+          },
+          requireReadable: async (_cwd, exceptIds) => {
+            if (saved.unreadableTranscripts.some((sessionId) => !exceptIds.has(sessionId))) throw new Error('transcript unreadable');
           },
         },
     openInMacOs: async (argv): Promise<CommandRun> => {
@@ -2190,6 +2194,24 @@ test('past chats of a worktree are listed newest first with one-line titles, wit
   assert.deepEqual(sessions.chatItems(older), saved.history);
   assert.deepEqual((await controller.pastChats(worktree.id)), { kind: 'read', chats: [{ sessionId: newer, title: PAST_CHAT_UNTITLED, lastModified: 2000 }] });
   assert.deepEqual(await controller.openPastChat(worktree.id, older), { ok: false, error: PAST_CHAT_NOT_LISTED_ERROR });
+});
+
+test('past chats left empty by the open tabs are an error when another transcript may not be read, and not when only an open tab has the unreadable one', async (t) => {
+  const { box, controller, saved } = controllerFor(t);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  const worktreeId = added.project.worktrees[0]!.id;
+  const open = '11111111-1111-4111-8111-111111111111';
+  const closed = '22222222-2222-4222-8222-222222222222';
+  saved.listed = [{ sessionId: open, summary: 'Fix the login redirect', lastModified: 1000 }];
+  saved.ids = new Set([open]);
+  assert.ok((await controller.openPastChat(worktreeId, open)).ok);
+  assert.deepEqual(await controller.pastChats(worktreeId), { kind: 'read', chats: [] });
+
+  saved.unreadableTranscripts = [open];
+  assert.deepEqual(await controller.pastChats(worktreeId), { kind: 'read', chats: [] });
+  saved.unreadableTranscripts = [open, closed];
+  assert.deepEqual(await controller.pastChats(worktreeId), { kind: 'failed', error: 'transcript unreadable' });
 });
 
 test('a past chat opens only if the fresh listing of that worktree names it; an unknown worktree, an unreadable listing and a config dir binnacle does not read all say so', async (t) => {
