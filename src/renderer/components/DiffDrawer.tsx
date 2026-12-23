@@ -420,7 +420,7 @@ export function DiffDrawer({ readInventory, jump, api, worktreeId, open, folderG
       {open && staleReview && (
         <div className="review-warning" role="alert">
           Review is out of date or the patch cannot be verified. Review current changes before using this line.
-          <button className="link-btn" onClick={() => setStaleReview(false)}>Dismiss</button>
+          <button type="button" className="link-btn" onClick={() => setStaleReview(false)}>Dismiss</button>
         </div>
       )}
       {filterVisible && <DiffFileFilter query={query} shown={shown.length} listed={listedCount} onQuery={setQuery} />}

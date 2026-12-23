@@ -65,7 +65,7 @@ test('the permission card shows the tool input below the target as plain wrapped
   assert.ok(target !== -1 && shown > target, markup);
   assert.match(markup, /\*\*bold\*\* &lt;b&gt;tag&lt;\/b&gt; \[link\]\(http:\/\/example\.com\)/);
   assert.doesNotMatch(markup, /<strong|<b>|<a |class="md/);
-  assert.match(rule('.permission-input'), /white-space: pre-wrap/);
+  assert.match(CSS, /\n\.permission-input,\n\.full-output-text \{[^}]*white-space: pre-wrap/);
 });
 
 test('a permission card with no target to show offers only Allow once and Deny', () => {

@@ -1,10 +1,17 @@
-import type { PastChatList } from '../../shared/ipc.ts';
+import type { BinnacleApi, PastChatList } from '../../shared/ipc.ts';
 
 export const PAST_CHATS_LABEL = 'Past chats';
 export const PAST_CHATS_READING_TEXT = 'reading saved chats…';
 export const NO_PAST_CHATS_TEXT = 'No saved chat for this worktree that is not already open.';
 export const PAST_CHATS_OFF_TEXT = 'Saved chats are not read: binnacle and its sessions use different Claude config dirs.';
 export const PAST_CHATS_NOTE = 'Claude sessions saved for this folder, newest first, including ones started outside binnacle. A chat opens as a tab with its history; Resume chat continues it. Do not resume a session that is still running somewhere else.';
+
+const PAST_CHATS_UNANSWERED = 'binnacle did not answer';
+export const PAST_CHAT_NOT_OPENED = 'binnacle could not open this chat. Try again.';
+
+export function readPastChats(api: Pick<BinnacleApi, 'pastChats'>, worktreeId: string): Promise<PastChatList> {
+  return api.pastChats(worktreeId).catch(() => ({ kind: 'failed', error: PAST_CHATS_UNANSWERED }));
+}
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

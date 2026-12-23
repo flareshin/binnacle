@@ -38,13 +38,13 @@ const fixture = `
 async function checkJump({ evaluate, waitFor }) {
   await waitFor("!!document.querySelector('.diff-file-row') && !!document.querySelector('.chat-message')");
   assert.equal(await evaluate("document.querySelector('.work-actions').innerText.includes('Review 3 files')"), true);
-  await evaluate("window.loginChanged = true; [...document.querySelectorAll('.work-actions button')].find(button => button.textContent === 'Compare').click()");
+  await evaluate("window.loginChanged = true; [...document.querySelectorAll('.work-actions button')].find(button => button.textContent === 'Compare reviews…').click()");
   const link = '.task-sheet .task-buttons button';
   await waitFor("document.querySelector('" + link + "')?.textContent.includes('src/auth/login.ts:14')");
   await evaluate("document.querySelector('" + link + "').click()");
   await waitFor("document.activeElement.dataset.new === '14' && document.activeElement.closest('.diff-lines').dataset.path === 'src/auth/login.ts'");
   console.log('Focused login.ts:14');
-  await evaluate("window.stale = true; [...document.querySelectorAll('.work-actions button')].find(button => button.textContent === 'Compare').click()");
+  await evaluate("window.stale = true; [...document.querySelectorAll('.work-actions button')].find(button => button.textContent === 'Compare reviews…').click()");
   await waitFor("!!document.querySelector('" + link + "')");
   await evaluate("document.querySelector('" + link + "').click()");
   await waitFor("document.querySelector('.diff-lines')?.textContent.includes('unrelated')");

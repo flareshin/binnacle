@@ -6,6 +6,11 @@ export function initialFocus(wanted = true): { autoFocus?: true; [INITIAL_FOCUS_
   return wanted ? { autoFocus: true, [INITIAL_FOCUS_ATTRIBUTE]: '' } : {};
 }
 
+export function focusInitialAround(element: HTMLElement): void {
+  const dialog = element.closest('dialog');
+  if (dialog !== null) focusInitial(dialog);
+}
+
 export function focusInitial(dialog: Pick<HTMLDialogElement, 'querySelector'>): void {
   dialog.querySelector<HTMLElement>(`[${INITIAL_FOCUS_ATTRIBUTE}]`)?.focus();
 }

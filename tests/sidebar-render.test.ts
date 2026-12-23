@@ -310,13 +310,13 @@ test('the collapsed gate rail draws no gate code and names no gate state for a w
   assert.match(rail({ view: null }), /<span class="rail-code" aria-hidden="true">…<\/span>/);
 });
 
-test('with no projects the sidebar says so and leaves the adding to its header button and the centre', () => {
+test('with no projects the sidebar says so and offers Add project… under it', () => {
   const ignore = () => {};
   const html = renderToStaticMarkup(
     createElement(Sidebar, { projects: [], sessions: [], worktreeTitles: {}, selectedWorktreeId: null, collapsedRoots: [], onToggleProject: ignore, addProjectError: null, gates: new Map(), keelLessBadge: null, queue: [], showUnread: [], approvalError: null, onOpenApproval: ignore, onSelectWorktree: ignore, onAddProject: ignore, onNewWorktree: ignore, onRemoveWorktree: ignore, onRemoveProject: ignore }),
   );
-  assert.match(html, /<div class="empty-state"><span>No projects<\/span><\/div>/);
-  assert.equal((html.match(/Add project/g) ?? []).length, 2);
+  assert.match(html, /<div class="empty-state"><span>No projects<\/span><button type="button" class="link-btn">Add project…<\/button><\/div>/);
+  assert.equal((html.match(/Add project/g) ?? []).length, 3);
   assert.match(html, /aria-label="Add project"/);
 });
 
@@ -495,14 +495,14 @@ test('archived worktrees are not drawn; one muted line counts them with a Show b
   assert.doesNotMatch(html, /Unarchive/);
   assert.match(html, /<div class="archived-line"><span aria-live="polite">2 archived<\/span><button type="button" class="link-btn" aria-expanded="false" aria-label="Show archived worktrees of binnacle" data-focus-key="archived-toggle:p1">Show<\/button><\/div>/);
   assert.equal(html.match(/aria-label="Archive worktree /g)?.length, 1);
-  assert.match(html, /<button type="button" class="icon-btn wt-remove" data-tip="Archive worktree" aria-label="Archive worktree live">↓<\/button><button type="button" class="icon-btn wt-remove" data-tip="Remove worktree" aria-label="Remove worktree live">×<\/button>/);
+  assert.match(html, /<button type="button" class="icon-btn wt-remove" data-tip="Archive worktree" aria-label="Archive worktree live"><span class="archive-glyph" aria-hidden="true"><\/span><\/button><button type="button" class="icon-btn wt-remove" data-tip="Remove worktree" aria-label="Remove worktree live">×<\/button>/);
   assert.doesNotMatch(html, /aria-label="Archive worktree binnacle|aria-label="Archive worktree main/);
   assert.doesNotMatch(html, /aria-label="Remove worktree main/);
 });
 
 test('a worktree that holds a tab shows Archive disabled with the reason as its tooltip and description, and one without a tab shows it enabled', () => {
   const held = renderArchive({ sessions: [{ id: 's1', worktreeId: 'w3', kind: 'shell', label: 'Shell 1', state: { phase: 'waiting', estimated: false } }] });
-  assert.match(held, /<button type="button" class="icon-btn wt-remove" disabled="" data-tip="Close this worktree&#x27;s tabs before archiving it" aria-description="Close this worktree&#x27;s tabs before archiving it" aria-label="Archive worktree live">↓<\/button><button type="button" class="icon-btn wt-remove" data-tip="Remove worktree"/);
+  assert.match(held, /<button type="button" class="icon-btn wt-remove" disabled="" data-tip="Close this worktree&#x27;s tabs before archiving it" aria-description="Close this worktree&#x27;s tabs before archiving it" aria-label="Archive worktree live"><span class="archive-glyph" aria-hidden="true"><\/span><\/button><button type="button" class="icon-btn wt-remove" data-tip="Remove worktree"/);
   assert.equal(held.match(/aria-label="Archive worktree /g)?.length, 1);
   assert.doesNotMatch(renderArchive(), /disabled=""[^>]*aria-label="Archive worktree/);
   const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
@@ -803,13 +803,33 @@ test('the narrow rail counts the archived worktrees it hides per project, with a
   const rail = (overrides: Record<string, unknown>) =>
     renderToStaticMarkup(createElement(SidebarRail, { projects: [ARCHIVE_PROJECT], sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], archivedPaths: OLD_AND_OLDER, onSelectWorktree: () => {}, onToggleProject: () => {}, onAddProject: () => {}, ...overrides }));
   const hidden = rail({});
-  assert.match(hidden, /<p class="rail-archived" data-tip="2 archived worktrees, shown in the wide sidebar"><span aria-hidden="true">↓2<\/span><span class="visually-hidden">2 archived worktrees, shown in the wide sidebar<\/span><\/p>/);
+  assert.match(hidden, /<p class="rail-archived" data-tip="2 archived worktrees, shown in the wide sidebar"><span class="rail-archived-count" aria-hidden="true"><span class="archive-glyph" aria-hidden="true"><\/span>2<\/span><span class="visually-hidden">2 archived worktrees, shown in the wide sidebar<\/span><\/p>/);
   assert.doesNotMatch(hidden, /Show|<button[^>]*archived/);
   assert.match(rail({ selectedWorktreeId: 'w2' }), /<span class="visually-hidden">1 archived worktree, shown in the wide sidebar<\/span>/);
   assert.doesNotMatch(rail({ archivedPaths: [] }), /rail-archived/);
   assert.doesNotMatch(rail({ archivedPaths: ['/repo'] }), /rail-archived/);
   assert.doesNotMatch(rail({ collapsedRoots: ['/repo'] }), /rail-archived/);
   assert.doesNotMatch(rail({ selectedWorktreeId: 'w2', archivedPaths: ['/repo-old'] }), /rail-archived/);
+});
+
+test('Remove project is hidden at rest and shown while its row is hovered or holds keyboard focus, and New worktree stays', () => {
+  const css = readFileSync(new URL('../src/renderer/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.project-remove \{\n  clip-path: inset\(50%\);\n  pointer-events: none;\n\}/);
+  assert.match(css, /\n\.project-row:hover \.project-remove,\n\.project-row:has\(:focus-visible\) \.project-remove \{\n  clip-path: none;\n  pointer-events: auto;\n\}/);
+  const html = renderArchive();
+  assert.match(html, /class="icon-btn project-remove" data-tip="Remove project" aria-label="Remove project binnacle"/);
+  assert.match(html, /class="icon-btn" data-tip="New worktree"/);
+});
+
+test('the narrow rail counts approvals in a button that opens them, and a ? button lists what every gate code means', async () => {
+  const { SidebarRail } = await importTsx<{ SidebarRail: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Rails.tsx');
+  const { GATE_BADGE_CODES } = await import('../src/renderer/state/viewModel.ts');
+  const html = renderToStaticMarkup(createElement(SidebarRail, { projects: [ARCHIVE_PROJECT], sessions: [], gates: new Map(), keelLessBadge: null, queue: [], selectedWorktreeId: 'w1', collapsedRoots: [], archivedPaths: [], onSelectWorktree: () => {}, onToggleProject: () => {}, onAddProject: () => {}, onOpenApprovals: () => {} }));
+  assert.match(html, /<button type="button" class="rail-queue" aria-haspopup="dialog" aria-label="Needs your approval in Terminal\.app \(0\)"[^>]*>NA 0<\/button>/);
+  const legend = html.slice(html.indexOf('<section'));
+  assert.match(html, /aria-label="What the gate codes mean"[^>]*>\?<\/button><section/);
+  for (const [badge, code] of Object.entries(GATE_BADGE_CODES)) assert.ok(legend.includes(`<span class="kv-k">${code}</span><span class="kv-v">${badge}</span>`), badge);
+  assert.doesNotMatch(legend, /✓|green/);
 });
 
 test('focus held in the sidebar when the window crosses to the rail, or back, is asked for again: the same row, the project\'s toggle for a project button, else the selected row', async () => {

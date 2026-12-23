@@ -60,6 +60,7 @@
   --icon-shell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4 7 8l-4.5 4M9 12h5'/%3E%3C/svg%3E");
   --icon-codex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 1.5 14.5 8 8 14.5 1.5 8ZM8 6v4M6 8h4'/%3E%3C/svg%3E");
   --icon-folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 13V3h5l1.5 2h6.5v8z'/%3E%3C/svg%3E");
+  --icon-archive: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 2.5h13v3h-13zM2.5 5.5v8h11v-8M6 8.5h4'/%3E%3C/svg%3E");
   --icon-diff: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M2 4h6M5 1v6M8 12h6'/%3E%3C/svg%3E");
   --icon-chat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z'/%3E%3C/svg%3E");
   --icon-lock-open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7.5' width='10' height='6.5' rx='1.5'/%3E%3Cpath d='M5.5 7.5V4.6a2.5 2.5 0 0 1 4.9-.8'/%3E%3C/svg%3E");
@@ -115,6 +116,7 @@ button:disabled {
 .artifact-list :focus-visible,
 .artifact-content:focus-visible,
 .rail-list :focus-visible,
+.rail-queue:focus-visible,
 .new-session-menu :focus-visible {
   outline-offset: -2px;
 }
@@ -258,26 +260,29 @@ dialog.sheet .overview > .inline-error,
 .welcome-title::before,
 .palette-launch::before {
   content: "";
+  flex-shrink: 0;
+  mask: var(--icon-compass) center / contain no-repeat;
+}
+
+.app-name::before {
   width: 18px;
   height: 18px;
-  flex-shrink: 0;
   background: var(--navigation);
-  mask: var(--icon-compass) center / contain no-repeat;
 }
 
 .dev-pill,
 .tb-chip {
   height: 22px;
-  display: inline-flex;
   align-items: center;
   border-radius: var(--radius-control);
   font-family: var(--font-mono);
   font-size: 11px;
-  line-height: 1;
   white-space: nowrap;
 }
 
 .dev-pill {
+  display: inline-flex;
+  line-height: 1;
   padding: 0 7px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -320,8 +325,7 @@ button.tb-chip.warn[aria-expanded='true'] {
   cursor: default;
 }
 
-.popover,
-.auth-popover {
+.popover {
   width: min(420px, 90vw);
   padding: 12px 14px;
   background: var(--bg-elevated);
@@ -332,6 +336,11 @@ button.tb-chip.warn[aria-expanded='true'] {
   -webkit-app-region: no-drag;
   margin: 4px 0 0;
   position-area: bottom span-left;
+}
+
+.popover.rail-legend {
+  margin: 0 0 4px;
+  position-area: top span-right;
 }
 
 .auth-warning {
@@ -357,6 +366,13 @@ button.tb-chip.warn[aria-expanded='true'] {
   max-width: 44ch;
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.diagnostics-heading {
+  margin: 10px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .popover-subtitle {
@@ -619,6 +635,16 @@ dialog.sheet .ignored-files .inline-error {
   transition: background-color var(--ease-quick), border-color var(--ease-quick), color var(--ease-quick);
 }
 
+.archive-glyph {
+  pointer-events: none;
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  background: currentColor;
+  mask: var(--icon-archive) center / contain no-repeat;
+}
+
 .icon-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--border);
@@ -706,6 +732,17 @@ dialog.sheet .ignored-files .inline-error {
   flex-shrink: 0;
   gap: 12px;
   margin-left: auto;
+}
+
+.project-remove {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.project-row:hover .project-remove,
+.project-row:has(:focus-visible) .project-remove {
+  clip-path: none;
+  pointer-events: auto;
 }
 
 .project-badge-line,
@@ -1348,6 +1385,7 @@ dialog.sheet .ignored-files .inline-error {
   margin: 0 auto 16px;
   width: 40px;
   height: 40px;
+  background: var(--navigation);
 }
 
 .welcome-title {
@@ -1487,15 +1525,11 @@ dialog.sheet .ignored-files .inline-error {
   border-radius: 5px 0 0 5px;
 }
 
-.session-tab.active,
-.panel-tab.active {
-  box-shadow: inset 0 -2px var(--navigation);
-}
-
 .session-tab.active {
   background: var(--bg-selected);
   border-color: var(--border-strong);
   color: var(--text-primary);
+  box-shadow: inset 0 -2px var(--navigation);
   font-weight: 600;
 }
 
@@ -2092,6 +2126,11 @@ dialog.sheet .ignored-files .inline-error {
   background: var(--bg-elevated);
 }
 
+.tool-pre {
+  max-height: 480px;
+  overflow: auto;
+}
+
 .md-code {
   padding: 1px 4px;
   border-radius: 4px;
@@ -2173,11 +2212,6 @@ dialog.sheet .ignored-files .inline-error {
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text-muted);
-}
-
-.tool-pre {
-  max-height: 480px;
-  overflow: auto;
 }
 
 .tool-body .btn-ui {
@@ -2289,7 +2323,6 @@ dialog.sheet .ignored-files .inline-error {
   max-height: 240px;
   margin: 8px 0 0;
   overflow: auto;
-  white-space: pre-wrap;
 }
 
 .permission-actions,
@@ -2993,7 +3026,6 @@ dialog.sheet .ignored-files .inline-error {
 .diff-note {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-muted);
 }
 
 .diff-file-count {
@@ -3004,6 +3036,7 @@ dialog.sheet .ignored-files .inline-error {
 }
 
 .diff-note {
+  color: var(--text-muted);
   padding: 4px 24px;
 }
 
@@ -3370,14 +3403,25 @@ dialog.sheet .ignored-files .inline-error {
   color: var(--text-muted);
 }
 
+.rail-archived-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .rail-queue {
-  padding-top: 8px;
+  flex-shrink: 0;
+  padding: 8px 0;
   width: 100%;
   text-align: center;
   border-top: 1px solid var(--border);
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--amber);
+}
+
+.rail-queue:hover {
+  background: var(--bg-hover);
 }
 
 .gate-overlay {
@@ -3660,8 +3704,9 @@ dialog.sheet > .sheet-actions {
   font-weight: 600;
 }
 
-.setup-screen > .btn-ui {
-  align-self: flex-start;
+.setup-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .setup-item {
@@ -3809,8 +3854,11 @@ dialog.sheet > .sheet-actions {
 
 .chat-row-match > *,
 .chat-row-current > * {
-  outline: 1px dashed var(--border-strong);
   outline-offset: 2px;
+}
+
+.chat-row-match:not(.chat-row-current) > * {
+  outline: 1px dashed var(--border-strong);
 }
 
 .chat-row-current > * {
@@ -3849,10 +3897,13 @@ dialog.sheet > .sheet-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
   padding: 8px 12px;
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+.palette-scopes {
+  gap: 6px;
 }
 
 .palette-scopes button {
@@ -4106,6 +4157,11 @@ body.owner-window {
   margin: 0;
 }
 
+.read-again {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+
 .progress-list {
   list-style: none;
   display: flex;
@@ -4275,7 +4331,7 @@ body.owner-window {
 
 .panel-tabs {
   display: grid;
-  grid-template-columns: 0.75fr 1fr 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 2px;
   position: sticky;
   top: -12px;
@@ -4288,7 +4344,6 @@ body.owner-window {
 
 .panel-tab,
 .view-toggle-btn {
-  padding: 3px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   font-size: 12px;
@@ -4297,6 +4352,10 @@ body.owner-window {
 
 .panel-tab {
   padding: 5px 2px;
+}
+
+.view-toggle-btn {
+  padding: 3px 10px;
 }
 
 .panel-tab:hover,
@@ -4311,6 +4370,10 @@ body.owner-window {
   border-color: var(--border-strong);
   color: var(--text-primary);
   font-weight: 600;
+}
+
+.panel-tab.active {
+  box-shadow: inset 0 -2px var(--navigation);
 }
 
 .dv-stage,
@@ -5283,6 +5346,10 @@ dialog.sheet:has(.overview) > .sheet-actions {
   min-width: 0;
 }
 
+.task-back {
+  justify-content: flex-end;
+}
+
 .work-actions {
   flex: none;
   padding: 5px 12px;
@@ -5290,17 +5357,6 @@ dialog.sheet:has(.overview) > .sheet-actions {
   border-bottom: 1px solid var(--border);
   max-height: max(36px, 28%);
   overflow: auto;
-}
-
-.work-actions button:not(.btn-ui) {
-  color: var(--text-secondary);
-  padding: 5px 7px;
-  border-radius: var(--radius-control);
-}
-
-.work-actions button:not(.btn-ui):hover {
-  background: var(--bg-hover);
-  color: var(--sky);
 }
 
 .work-actions.start-actions {
@@ -5357,11 +5413,15 @@ dialog.sheet:has(.task-compare) {
 .task-fields,
 .task-sheet label {
   display: grid;
-  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.task-sheet,
+.task-fields {
+  gap: 12px;
 }
 
 .task-fields {
@@ -5451,10 +5511,6 @@ dialog.sheet:has(.task-compare) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-}
-
-.task-back {
-  justify-content: flex-end;
 }
 
 .task-buttons .link-btn {

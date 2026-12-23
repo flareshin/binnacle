@@ -14,6 +14,7 @@ import { describedTip } from './Tooltip.tsx';
 interface OverviewSheetProps {
   api: BinnacleApi;
   rows: readonly OverviewRow[];
+  initialFilter: OverviewFilter;
   keelLessBadge: GateBadge | null;
   approvalError: string | null;
   onOpenSession: (worktreeId: string, sessionId: string) => void;
@@ -23,9 +24,9 @@ interface OverviewSheetProps {
   onDismiss: () => void;
 }
 
-export function OverviewSheet({ api, rows, keelLessBadge, approvalError, onOpenSession, onOpenWorktree, onOpenApproval, onOpenKeelSetup, onDismiss }: OverviewSheetProps) {
+export function OverviewSheet({ api, rows, initialFilter, keelLessBadge, approvalError, onOpenSession, onOpenWorktree, onOpenApproval, onOpenKeelSetup, onDismiss }: OverviewSheetProps) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<OverviewFilter>('all');
+  const [filter, setFilter] = useState(initialFilter);
   const overviewListRef = useRef<HTMLDivElement>(null);
   const { matches, visible } = overviewResults(rows, query, filter);
   const firstRowId = visible[0]?.worktreeId;
@@ -111,7 +112,7 @@ export function OverviewSheet({ api, rows, keelLessBadge, approvalError, onOpenS
       </div>
       <div className="sheet-actions">
         <span className="sheet-actions-note"><kbd>↑</kbd><kbd>↓</kbd> Move <kbd>↵</kbd> Open <kbd>Esc</kbd> Close</span>
-        <button type="button" className="btn-ui" {...initialFocus(rows.length === 0)} onClick={onDismiss}>
+        <button type="button" className="btn-ui" {...initialFocus(visible.length === 0)} onClick={onDismiss}>
           Close
         </button>
       </div>
@@ -119,23 +120,14 @@ export function OverviewSheet({ api, rows, keelLessBadge, approvalError, onOpenS
   );
 }
 
-const FILTER_LABELS: Record<OverviewFilter, string> = {
-  all: 'All worktrees',
-  'needs-you': 'Needs you',
-  'sent-back': 'Sent back',
-  'not-through': 'Gate pending',
-  'push-ready': 'Ready to push',
-  unchecked: 'Unchecked',
-};
-
 function Filters({ matches, selected, onSelect }: { matches: readonly OverviewRow[]; selected: OverviewFilter; onSelect: (group: OverviewFilter) => void }) {
-  const counts = [{ group: 'all' as const, count: matches.length }, ...overviewCounts(matches)];
+  const counts = [{ group: 'all' as const, title: 'All worktrees', count: matches.length }, ...overviewCounts(matches)];
   return (
     <div className="ov-filters" role="group" aria-label="Filter worktrees by what comes next">
-      {counts.map(({ group, count }) => (
+      {counts.map(({ group, title, count }) => (
         <button key={group} type="button" className="ov-option" {...(group === 'push-ready' ? describedTip(MERGE_READINESS_TOOLTIP) : {})} aria-pressed={selected === group} onClick={() => onSelect(group)}>
           <GroupIcon group={group} />
-          <span>{FILTER_LABELS[group]}{group === 'push-ready' && <ReadinessStar />}</span>
+          <span>{title}{group === 'push-ready' && <ReadinessStar />}</span>
           <span className={group === 'needs-you' && count > 0 ? 'ov-total ov-count-you' : 'ov-total'}>{count}</span>
         </button>
       ))}

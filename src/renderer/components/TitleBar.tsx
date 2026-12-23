@@ -1,17 +1,18 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import type { ChatAuth } from '../../shared/auth.ts';
 import type { AppMetrics, DataDirChange, DataDirUse, LoginShellState, MemoryLevel } from '../../shared/ipc.ts';
 import { keelChipText, type KeelSetupView } from '../../shared/keelSetup.ts';
 import { AuthChip } from './AuthChip.tsx';
+import { ChipPopover, PopoverTitle } from './ChipPopover.tsx';
+import { DataDirRows, LOGIN_SHELL_NOTE, MemoryRows, READING_LOGIN_SHELL } from './Diagnostics.tsx';
 import { tip } from './Tooltip.tsx';
-import { formatGb } from '../state/memory.ts';
-import { dataChipText, unsetDataDirText } from '../state/dataDirs.ts';
+import { memoryHeading } from '../state/memory.ts';
+import { dataDirsHeading, unsetDataDirText } from '../state/dataDirs.ts';
 import { KvRow } from './KvRow.tsx';
 import { MENU_ITEMS, shortcutText } from '../../shared/menu.ts';
 import { overviewButtonText } from '../state/overview.ts';
 
 const OVERVIEW_TIP = `Every worktree by what comes next (${shortcutText(MENU_ITEMS['show-overview'].accelerator)})`;
-const READING_LOGIN_SHELL = 'reading login shell…';
 
 interface TitleBarProps {
   isDevBuild: boolean;
@@ -33,7 +34,6 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
   const [changesOpen, setChangesOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const keelChip = keelChipText(keelSetup ?? undefined);
-  const dataChip = loginShell && loginShell.status !== 'reading' ? dataChipText(loginShell, dataDirs) : null;
 
   return (
     <header className="titlebar">
@@ -58,29 +58,14 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
             {READING_LOGIN_SHELL}
           </span>
         )}
-        {loginShell && loginShell.status !== 'reading' && dataChip !== null && (
+        {loginShell?.status === 'failed' && (
           <>
-            <button type="button" className={`tb-chip ${loginShell.status === 'failed' ? 'warn' : ''}`} aria-expanded={dataOpen} popoverTarget={dataId} {...tip(dataChip)}>
-              {dataChip}
+            <button type="button" className="tb-chip warn" aria-expanded={dataOpen} popoverTarget={dataId}>
+              data ! login shell unread
             </button>
             <ChipPopover id={dataId} label="Data directories from the login shell" onOpenChange={setDataOpen}>
-              <PopoverTitle popoverId={dataId}>
-                Data directories · login shell {loginShell.shell}
-                {loginShell.status === 'read' ? ` (${loginShell.startupFiles})` : ''}
-              </PopoverTitle>
-              <p className="popover-note">{LOGIN_SHELL_NOTE}</p>
-              {loginShell.status === 'failed' ? (
-                <KvRow label="login shell read failed">
-                  {loginShell.error}
-                </KvRow>
-              ) : (
-                dataDirs.map((use) => (
-                  <KvRow key={use.name} label={use.name} marked>
-                    {use.used ?? unsetDataDirText(use.name, use.dropped)}
-                    {use.dropped !== null && <span className="kv-dropped"> (dropped {use.dropped}: not an absolute path)</span>}
-                  </KvRow>
-                ))
-              )}
+              <PopoverTitle popoverId={dataId}>{dataDirsHeading(loginShell)}</PopoverTitle>
+              <DataDirRows loginShell={loginShell} dataDirs={dataDirs} />
             </ChipPopover>
           </>
         )}
@@ -100,11 +85,11 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
             </ChipPopover>
           </>
         )}
-        {metrics !== null && (
+        {metrics !== null && metrics.level !== 'normal' && (
           <>
             <button
               type="button"
-              className={`tb-chip memory-chip${metrics.level === 'normal' ? '' : ' warn'}`}
+              className="tb-chip memory-chip warn"
               aria-expanded={memoryOpen}
               {...tip(MEMORY_CHIP_TIP)}
               aria-label={`binnacle memory ${metrics.totalMb} MB${MEMORY_LEVEL_LABEL[metrics.level]}`}
@@ -113,7 +98,8 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
               {metrics.totalMb} MB
             </button>
             <ChipPopover id={memoryId} label="Memory per process" onOpenChange={setMemoryOpen}>
-              <MemoryRows metrics={metrics} popoverId={memoryId} />
+              <PopoverTitle popoverId={memoryId}>{memoryHeading(metrics)}</PopoverTitle>
+              <MemoryRows metrics={metrics} />
             </ChipPopover>
           </>
         )}
@@ -122,70 +108,5 @@ export function TitleBar({ isDevBuild, loginShell, dataDirs, dataDirChanges, met
   );
 }
 
-function ChipPopover({ id, label, onOpenChange, children }: { id: string; label: string; onOpenChange: (open: boolean) => void; children: ReactNode }) {
-  return (
-    <section
-      id={id}
-      popover="auto"
-      className="popover"
-      role="dialog"
-      aria-label={label}
-      onToggle={(event) => {
-        const open = event.newState === 'open';
-        onOpenChange(open);
-        if (open) event.currentTarget.querySelector<HTMLElement>('button')?.focus();
-      }}
-    >
-      {children}
-    </section>
-  );
-}
-
-function PopoverTitle({ popoverId, children }: { popoverId: string; children: ReactNode }) {
-  return (
-    <div className="popover-title">
-      <span>{children}</span>
-      <button type="button" className="link-btn" popoverTarget={popoverId} popoverTargetAction="hide">
-        Close
-      </button>
-    </div>
-  );
-}
-
-function MemoryRows({ metrics, popoverId }: { metrics: AppMetrics; popoverId: string }) {
-  const agents = metrics.agents;
-  return (
-    <>
-      <PopoverTitle popoverId={popoverId}>
-        binnacle processes · {metrics.totalMb} MB of the {formatGb(metrics.budgetMb)} budget
-      </PopoverTitle>
-      {metrics.app.map((entry) => (
-        <KvRow key={entry.pid} label={`${entry.label} (${entry.pid})`}>
-          {entry.mb} MB
-        </KvRow>
-      ))}
-      <div className="popover-title popover-subtitle">
-        <span>
-          Agent processes (PTY sessions, not in the budget){agents.kind === 'read' ? ` · ${agents.mb} MB` : ''}
-        </span>
-      </div>
-      {agents.kind === 'unread' ? (
-        <KvRow label="ps could not be read">
-          {agents.error}
-        </KvRow>
-      ) : agents.processes.length === 0 ? (
-        <div className="placeholder-note">No running sessions</div>
-      ) : (
-        agents.processes.map((entry) => (
-          <KvRow key={entry.pid} label={`${entry.label} (${entry.pid})`}>
-            {entry.mb} MB
-          </KvRow>
-        ))
-      )}
-    </>
-  );
-}
-
-export const LOGIN_SHELL_NOTE = "Read from your login shell's startup files, which any program can edit. binnacle shows what it read and cannot check it.";
 const MEMORY_CHIP_TIP = "Memory used by binnacle's own processes. Click for each one, and for what agent sessions use on top.";
-const MEMORY_LEVEL_LABEL: Record<MemoryLevel, string> = { normal: '', warning: ', near the budget', over: ', over budget' };
+const MEMORY_LEVEL_LABEL: Record<Exclude<MemoryLevel, 'normal'>, string> = { warning: ', near the budget', over: ', over budget' };

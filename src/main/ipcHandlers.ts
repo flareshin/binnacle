@@ -79,6 +79,7 @@ export interface AppServices {
   confirmDataDirs(): void;
   chooseClaude(): Promise<ChooseClaudeResult>;
   clearClaudeChoice(): ClearClaudeChoiceResult;
+  checkClaude(): Promise<boolean>;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: CredentialHelperKey): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): boolean;
@@ -199,6 +200,7 @@ export function registerIpc(
   handle(INVOKE_CHANNELS.confirmDataDirs, () => services.confirmDataDirs());
   handle(INVOKE_CHANNELS.chooseClaude, () => services.chooseClaude());
   handle(INVOKE_CHANNELS.clearClaudeChoice, () => services.clearClaudeChoice());
+  handle(INVOKE_CHANNELS.checkClaude, () => services.checkClaude());
   handle(INVOKE_CHANNELS.confirmPluginDirs, () => services.confirmPluginDirs());
   handle(INVOKE_CHANNELS.confirmCredentialHelper, (key) => isCredentialHelperKey(key) && services.confirmCredentialHelper(key));
   handle(INVOKE_CHANNELS.setPaneWidth, (side, px) => isPaneSide(side) && isStoredPaneWidth(side, px) && services.setPaneWidth(side, px));

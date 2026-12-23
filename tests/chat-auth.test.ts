@@ -252,7 +252,8 @@ test('the chip button carries the plan only; the email appears inside the popove
   const popover = html.slice(html.indexOf('<section'));
   assert.match(popover, /popover="auto"/);
   assert.match(popover, /owner@example\.com/);
-  assert.doesNotMatch(html, /title=|role="dialog"/);
+  assert.match(html, /popoverTargetAction="hide">Close<\/button>/i, 'the popover closes from the keyboard with its own button, as the other title bar popovers do');
+  assert.doesNotMatch(html, /title=/);
 });
 
 test('the chip turns amber for an ANTHROPIC_API_KEY source and names it in the popover', () => {

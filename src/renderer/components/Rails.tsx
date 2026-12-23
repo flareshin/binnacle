@@ -1,14 +1,17 @@
 import { registryRowChanged, rowShowsGate, worktreeBadge, type GateView, type QueueEntry } from '../../shared/gate.ts';
-import { useEffect, useLayoutEffect, useRef, type FocusEventHandler, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEventHandler, type Ref } from 'react';
 import { tip } from './Tooltip.tsx';
 import type { ProjectView, SessionView, WorktreeView } from '../../shared/ipc.ts';
 import type { GateBadge } from '../../shared/types.ts';
 import { FAILED_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_ROW_TEXT } from '../../shared/worktreeFolder.ts';
 import { shownWorktreeName, worktreeRailNames } from '../../shared/worktreeName.ts';
-import { gateBadgeLabel, OWN_FOLDER_LABEL, REGISTRY_MARK_LABEL, REGISTRY_RAIL_MARK } from '../state/gateText.ts';
+import { CHECKING_TEXT, gateBadgeLabel, MERGE_READINESS_TOOLTIP, OWN_FOLDER_LABEL, REGISTRY_MARK_LABEL, REGISTRY_RAIL_MARK } from '../state/gateText.ts';
 import { archivedRailText, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, ARCHIVED_ROW_TEXT, drawnWorktrees, focusFirstKeyed, moveRowFocus, GATE_BADGE_CODES, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectRailMarker, projectToggleLabel, railFocusKeys, sidebarFocusKey, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
+import { ArchiveGlyph } from './ArchiveGlyph.tsx';
+import { ChipPopover, PopoverTitle } from './ChipPopover.tsx';
+import { KvRow } from './KvRow.tsx';
 import { UnseenMark } from './UnseenMark.tsx';
 
 interface SidebarRailProps {
@@ -28,9 +31,10 @@ interface SidebarRailProps {
   onSelectWorktree: (worktreeId: string) => void;
   onToggleProject: (project: ProjectView, collapsed: boolean) => void;
   onAddProject: () => void;
+  onOpenApprovals: () => void;
 }
 
-export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, archivedPaths = NO_ARCHIVED_PATHS, focusRequest, onFocused, onFocus, onBlur, onSelectWorktree, onToggleProject, onAddProject }: SidebarRailProps) {
+export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates, keelLessBadge, queue, selectedWorktreeId, collapsedRoots, archivedPaths = NO_ARCHIVED_PATHS, focusRequest, onFocused, onFocus, onBlur, onSelectWorktree, onToggleProject, onAddProject, onOpenApprovals }: SidebarRailProps) {
   const railRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const keys = railFocusKeys(focusRequest, projects, archivedPaths);
@@ -61,7 +65,10 @@ export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates,
               )}
               {hiddenArchived > 0 && (
                 <p className="rail-archived" {...tip(archivedRailText(hiddenArchived))}>
-                  <span aria-hidden="true">↓{hiddenArchived}</span>
+                  <span className="rail-archived-count" aria-hidden="true">
+                    <ArchiveGlyph />
+                    {hiddenArchived}
+                  </span>
                   <span className="visually-hidden">{archivedRailText(hiddenArchived)}</span>
                 </p>
               )}
@@ -69,13 +76,40 @@ export function SidebarRail({ projects, sessions, unseen = NO_UNSEEN_IDS, gates,
           );
         })}
       </ul>
-      <p className="rail-queue" {...tip(queueText)}>
-        <span aria-hidden="true">NA {queue.length}</span>
-        <span className="visually-hidden">{queueText}</span>
-      </p>
+      <button type="button" className="rail-queue" aria-haspopup="dialog" aria-label={queueText} {...tip(queueText)} onClick={onOpenApprovals}>
+        NA {queue.length}
+      </button>
+      <RailLegend />
     </aside>
   );
 }
+
+function RailLegend() {
+  const legendId = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="icon-btn" aria-expanded={open} aria-label={LEGEND_LABEL} {...tip(LEGEND_LABEL)} popoverTarget={legendId}>
+        ?
+      </button>
+      <ChipPopover id={legendId} label={LEGEND_LABEL} className="popover rail-legend" onOpenChange={setOpen}>
+        <PopoverTitle popoverId={legendId}>{LEGEND_LABEL}</PopoverTitle>
+        {Object.entries(GATE_BADGE_CODES).map(([badge, code]) => (
+          <KvRow key={badge} label={code}>
+            {badge}
+          </KvRow>
+        ))}
+        <KvRow label={CHECKING_CODE}>
+          {CHECKING_TEXT}
+        </KvRow>
+        <p className="popover-note">* {MERGE_READINESS_TOOLTIP}</p>
+      </ChipPopover>
+    </>
+  );
+}
+
+const LEGEND_LABEL = 'What the gate codes mean';
+const CHECKING_CODE = '…';
 
 interface RailProjectToggleProps {
   project: ProjectView;
@@ -149,7 +183,7 @@ function RailWorktreeRow({ worktree, railName, actionName, isMain, archived, ses
           {railName}
         </span>
         <span className="rail-code" aria-hidden="true">
-          {showsGate && (badge === null ? '…' : GATE_BADGE_CODES[badge])}
+          {showsGate && (badge === null ? CHECKING_CODE : GATE_BADGE_CODES[badge])}
         </span>
       </button>
     </li>
@@ -175,7 +209,7 @@ export function GateRail({ view, keelLessBadge, folderGone, expanded, toggleRef,
       <button type="button" className="rail-toggle" ref={toggleRef} aria-expanded={expanded} aria-label={`Gate panel, ${label}`} {...tip(label)} onClick={onToggle}>
         <span aria-hidden="true">{expanded ? '›' : '‹'}</span>
         <span className="rail-code" aria-hidden="true">
-          {!folderGone && (badge === null ? '…' : GATE_BADGE_CODES[badge])}
+          {!folderGone && (badge === null ? CHECKING_CODE : GATE_BADGE_CODES[badge])}
         </span>
       </button>
     </aside>

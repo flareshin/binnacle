@@ -27,7 +27,7 @@ function updateView(state: UpdateState = IDLE, installFailure: string | null = n
 function renderSheet(preferences: Preferences, update: UpdateView | null = updateView(), runningSessions = 0, installFailure: string | null = null): string {
   const noop = () => {};
   return renderToStaticMarkup(
-    createElement(PreferencesSheet, { preferences, binaries: BINARIES, claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' as const }), onClearClaudeChoice: () => {}, onChange: noop, onDismiss: noop, update, runningSessions, installFailure, onCheckNow: noop, onRestartToUpdate: noop, onDismissInstallFailure: noop }),
+    createElement(PreferencesSheet, { preferences, binaries: BINARIES, claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' as const }), onClearClaudeChoice: () => {}, onChange: noop, onDismiss: noop, update, runningSessions, installFailure, onCheckNow: noop, onRestartToUpdate: noop, onDismissInstallFailure: noop, loginShell: null, dataDirs: [], metrics: null }),
   );
 }
 
@@ -155,7 +155,7 @@ test('the app opens the sheet on the open-preferences command and sends each cha
   assert.match(app, /const showPreferencesSheet = preferencesSheetOpen\(\{\n    requested: preferencesRequested,/);
   assert.match(
     app,
-    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          claudeChoice=\{snapshot\?\.claudeChoice \?\? NO_CLAUDE_CHOICE\}\n          onChooseClaude=\{\(\) => api\.chooseClaude\(\)\}\n          onClearClaudeChoice=\{\(\) => api\.clearClaudeChoice\(\)\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          installFailure=\{installFailure\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n          onDismissInstallFailure=\{dismissInstallFailure\}\n        \/>/,
+    /\{showPreferencesSheet && \(\n        <PreferencesSheet\n          preferences=\{preferences\}\n          binaries=\{snapshot\?\.binaries \?\? \[\]\}\n          claudeChoice=\{snapshot\?\.claudeChoice \?\? NO_CLAUDE_CHOICE\}\n          onChooseClaude=\{\(\) => api\.chooseClaude\(\)\}\n          onClearClaudeChoice=\{\(\) => api\.clearClaudeChoice\(\)\}\n          onChange=\{\(patch\) => void api\.setPreferences\(patch\)\}\n          onDismiss=\{\(\) => setPreferencesRequested\(false\)\}\n          update=\{updateView\}\n          runningSessions=\{runningSessions\}\n          installFailure=\{installFailure\}\n          onCheckNow=\{\(\) => void api\.updateCheck\(\)\}\n          onRestartToUpdate=\{restartToUpdate\}\n          onDismissInstallFailure=\{dismissInstallFailure\}\n          loginShell=\{snapshot\?\.loginShell \?\? null\}\n          dataDirs=\{snapshot\?\.dataDirs \?\? \[\]\}\n          metrics=\{metrics\}\n        \/>/,
   );
 });
 

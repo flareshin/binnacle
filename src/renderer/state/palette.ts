@@ -11,13 +11,19 @@ const MAX_LABEL_CHARS = 120;
 
 export const TASK_COMMANDS = {
   progress: 'Show Progress',
-  handoff: 'Hand off · Add Progress Note',
-  resume: 'Continue from Note',
-  review: 'Review Changes',
-  compare: 'Compare Reviews',
+  handoff: 'Hand off…',
+  resume: 'Continue from note…',
+  review: 'Review changes…',
+  compare: 'Compare reviews…',
 } as const;
 
 export type TaskCommand = keyof typeof TASK_COMMANDS;
+
+const TASK_SEARCH_WORDS: Partial<Record<TaskCommand, string>> = { handoff: 'add progress note' };
+
+export function taskSheetTitle(command: TaskCommand): string {
+  return TASK_COMMANDS[command].replace('…', '');
+}
 
 export type PaletteAction =
   | { kind: 'task'; command: TaskCommand; worktreeId: string }
@@ -64,7 +70,7 @@ function selectedWorktreeEntries(projects: readonly ProjectView[], sessions: rea
   const actions = worktreeRowActions(worktree.path === project.root, worktree.unlisted === true, isArchivedWorktree(worktree, project.root, archivedPaths), tabCount);
   const available: TaskCommand[] = worktree.folderGone ? ['progress'] : Object.keys(TASK_COMMANDS) as TaskCommand[];
   const offered = available.map((command): PaletteEntry => ({
-    ...textEntry(TASK_COMMANDS[command]),
+    ...textEntry(TASK_COMMANDS[command], TASK_SEARCH_WORDS[command]),
     id: 'task:' + command,
     hint: '',
     action: { kind: 'task', command, worktreeId: worktree.id },
@@ -130,8 +136,8 @@ export function steppedIndex(current: number, count: number, step: 1 | -1): numb
   return count === 0 ? 0 : (current + step + count) % count;
 }
 
-function textEntry(text: string, path?: string): Pick<PaletteEntry, 'label' | 'searchText'> {
-  const searched = path === undefined ? text : `${text} ${path}`;
+function textEntry(text: string, alsoSearched?: string): Pick<PaletteEntry, 'label' | 'searchText'> {
+  const searched = alsoSearched === undefined ? text : `${text} ${alsoSearched}`;
   return { label: singleLine(withStatusMarksEscaped(withUnseenEscaped(text)), MAX_LABEL_CHARS), searchText: singleLine(searched).toLowerCase() };
 }
 

@@ -12,6 +12,7 @@ import { REGISTRY_MARK, REGISTRY_MARK_TIP, badgeParts, CHECKING_TEXT, EMPTY_QUEU
 import { activityClass } from './Rails.tsx';
 import { ownedWorktree, worktreeRowActions, archivedLineText, archivedWorktreeCount, ARCHIVED_ROW_TEXT, ARCHIVED_ROW_TIP, COLLAPSED_WAITING_TEXT, collapsedProjectMarks, drawnWorktrees, focusFirstKeyed, moveRowFocus, hiddenArchivedCount, isArchivedWorktree, NO_ARCHIVED_PATHS, projectToggleLabel, sidebarFocusKey, sidebarFocusKeys, worktreeActionName, worktreeActivityMark, type SidebarFocusRequest } from '../state/viewModel.ts';
 import { anyUnseen, COLLAPSED_UNSEEN_TEXT, NO_UNSEEN_IDS, UNSEEN_WORKTREE_TEXT } from '../state/attention.ts';
+import { ArchiveGlyph } from './ArchiveGlyph.tsx';
 import { UnseenMark } from './UnseenMark.tsx';
 import { bulkArchivePlan, checkboxMarkPress, escapeClearsMarks, markableWorktreeIds, markedCountText, NO_MARKS, type MarkPress } from '../state/worktreeMarks.ts';
 
@@ -115,6 +116,9 @@ export function Sidebar(props: SidebarProps) {
         {projects.length === 0 ? (
           <div className="empty-state">
             <span>No projects</span>
+            <button type="button" className="link-btn" onClick={onAddProject}>
+              Add project…
+            </button>
           </div>
         ) : (
           projects.map((project) => (
@@ -296,7 +300,7 @@ function ProjectGroup({ project, projects, sessions, unseen, worktreeTitles, gat
               +
             </button>
           )}
-          <button type="button" className="icon-btn" {...tip('Remove project')} aria-label={`Remove project ${project.name}`} onClick={onRemoveProject}>
+          <button type="button" className="icon-btn project-remove" {...tip('Remove project')} aria-label={`Remove project ${project.name}`} onClick={onRemoveProject}>
             ×
           </button>
         </span>
@@ -481,12 +485,12 @@ function WorktreeRow({ worktree, actionName, focusKey, isMain, archived, session
           )}
           {actions.archive && (
             <button type="button" className="icon-btn wt-remove" {...tip('Archive worktree')} aria-label={`Archive worktree ${actionName}`} onClick={() => onArchive(true)}>
-              ↓
+              <ArchiveGlyph />
             </button>
           )}
           {actions.archiveHeldByTabs && (
             <button type="button" className="icon-btn wt-remove" disabled {...describedTip(OPEN_TABS_ARCHIVE_ERROR)} aria-label={`Archive worktree ${actionName}`}>
-              ↓
+              <ArchiveGlyph />
             </button>
           )}
           {actions.unarchive && (

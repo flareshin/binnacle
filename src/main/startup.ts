@@ -44,6 +44,7 @@ export interface StartedApp {
     | 'confirmDataDirs'
     | 'chooseClaudeAt'
     | 'clearClaudeChoice'
+    | 'checkClaude'
     | 'confirmPluginDirs'
     | 'confirmCredentialHelper'
     | 'setPaneWidth'
@@ -134,6 +135,7 @@ export function servicesWhileStarting(starting: Promise<StartedApp>, window: Win
       return file === null ? { status: 'cancelled' } : controller.chooseClaudeAt(file);
     },
     clearClaudeChoice: () => started?.controller.clearClaudeChoice() ?? { status: 'cleared' },
+    checkClaude: async () => (await ready()).controller.checkClaude(),
     confirmPluginDirs: async () => (await started?.controller.confirmPluginDirs()) ?? false,
     confirmCredentialHelper: async (key) => (await started?.controller.confirmCredentialHelper(key)) ?? false,
     setPaneWidth: (side, px) => started?.controller.setPaneWidth(side, px) ?? false,

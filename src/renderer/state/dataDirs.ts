@@ -1,4 +1,4 @@
-import type { DataDirName, DataDirUse, LoginShellView } from '../../shared/ipc.ts';
+import type { DataDirName, DataDirUse, DataDirValues, LoginShellView } from '../../shared/ipc.ts';
 
 export const KEEL_DEFAULT = 'keel default';
 
@@ -15,10 +15,10 @@ export function unsetDataDirText(name: DataDirName, dropped: string | null = nul
   return `${dropped === null ? 'not set' : 'not used'}: ${CLAUDE_CONFIG_FALLBACK}`;
 }
 
-export function dataChipText(loginShell: LoginShellView, dataDirs: readonly DataDirUse[]): string {
-  if (loginShell.status === 'failed') return 'data ! login shell unread';
-  const use = dataDirs.find((candidate) => candidate.name === 'KEEL_DATA_DIR');
-  if (!use?.used) return `◇ data: ${KEEL_DEFAULT}`;
-  const source = use.dropped === null && (loginShell.values.KEEL_DATA_DIR ?? '') !== '' ? 'login shell' : 'default';
-  return `◇ data: ${use.used} (${source})`;
+export function dataDirSource(values: DataDirValues, use: DataDirUse): 'login shell' | 'default' {
+  return use.dropped === null && (values[use.name] ?? '') !== '' ? 'login shell' : 'default';
+}
+
+export function dataDirsHeading(loginShell: LoginShellView): string {
+  return `Data directories · login shell ${loginShell.shell}${loginShell.status === 'read' ? ` (${loginShell.startupFiles})` : ''}`;
 }

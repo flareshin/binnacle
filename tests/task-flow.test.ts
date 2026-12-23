@@ -84,13 +84,22 @@ test('worktree actions are scoped to the current branch and provide a safe start
   const render = (command: string) => renderToStaticMarkup(createElement(TaskSheet, { api: {}, worktree, transcripts: [], activeItems: [], request: { command, worktreeId: 'w' } }));
   const start = actions({});
   assert.match(start, /fix\/oversold/);
-  assert.match(start, /Review 1 file/);
+  assert.match(start, />Review 1 file<\/button>/);
   assert.doesNotMatch(start, /Continue from note/);
   assert.equal(actions({ summary: { ...scope, files: [] } }), '', 'an empty worktree without changes or notes shows only the start buttons');
   assert.equal(actions({ summary: null }), '');
   const besideTabs = actions({ empty: false, summary: { ...scope, files: [] } });
-  assert.match(besideTabs, /<button type="button" class="btn-ui" disabled=""[^>]*>Review changes<\/button>/);
+  assert.match(besideTabs, /<button type="button" class="btn-ui" disabled=""[^>]*>Review changes…<\/button>/);
   assert.doesNotMatch(besideTabs, /Progress|primary/);
+  assert.match(besideTabs, /<button type="button" class="btn-ui">Hand off…<\/button><button type="button" class="btn-ui">Compare reviews…<\/button>/);
+  const { globSync, readFileSync } = await import('node:fs');
+  const renderer = new URL('../src/renderer/', import.meta.url);
+  const files = globSync('**/*.tsx', { cwd: renderer });
+  assert.ok(files.includes('App.tsx') && files.includes('components/WorktreeTasks.tsx'));
+  for (const file of files) {
+    const source = readFileSync(new URL(file, renderer), 'utf8');
+    assert.deepEqual(source.match(/<button(?![^>]*? type=)[^>]*/g), null, file + ' gives every button a type');
+  }
   assert.match(render('compare'), /Keep both tabs open/);
   assert.match(render('handoff'), /Reading changes/);
 });

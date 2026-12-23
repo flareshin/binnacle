@@ -164,7 +164,7 @@ export function TerminalView({ onCaptureTests, api, router, sessionId, state, re
         <div className="terminal-host" ref={hostRef} />
       </div>
       {selected && onCaptureTests && (
-          <button className="btn-ui capture-tests" onMouseDown={(event) => event.preventDefault()} onClick={() => {
+          <button type="button" className="btn-ui capture-tests" onMouseDown={(event) => event.preventDefault()} onClick={() => {
             const output = terminalRef.current?.getSelection();
             if (output) onCaptureTests(output);
           }}>Hand off selected results</button>

@@ -27,10 +27,11 @@ interface SessionEmptyStateProps {
   onOpenConfirmation?: () => void;
   onCreate: (kind: SessionKind) => void;
   onAddProject: () => void;
+  onOpenOverview: () => void;
   onRemoveWorktree?: () => void;
 }
 
-export function SessionEmptyState({ tasks, hasProjects, worktreeSelected, canCreate, refusedReason, pendingNote = null, goneFolder = null, onOpenConfirmation, onCreate, onAddProject, onRemoveWorktree }: SessionEmptyStateProps) {
+export function SessionEmptyState({ tasks, hasProjects, worktreeSelected, canCreate, refusedReason, pendingNote = null, goneFolder = null, onOpenConfirmation, onCreate, onAddProject, onOpenOverview, onRemoveWorktree }: SessionEmptyStateProps) {
   if (worktreeSelected && goneFolder !== null) {
     return (
       <div className="empty-state">
@@ -84,7 +85,7 @@ export function SessionEmptyState({ tasks, hasProjects, worktreeSelected, canCre
       </div>
     );
   }
-  if (hasProjects) return <div className="empty-state">Select a worktree</div>;
+  if (hasProjects) return <NoWorktreeSelected onOpenOverview={onOpenOverview} />;
   return (
     <div className="empty-state welcome">
       <h2 className="welcome-title">Add a project</h2>
@@ -92,6 +93,24 @@ export function SessionEmptyState({ tasks, hasProjects, worktreeSelected, canCre
       <button type="button" className="btn-ui primary" onClick={onAddProject}>
         Add project…
       </button>
+    </div>
+  );
+}
+
+function NoWorktreeSelected({ onOpenOverview }: { onOpenOverview: () => void }) {
+  const overviewShortcut = MENU_ITEMS['show-overview'].accelerator;
+  return (
+    <div className="empty-state">
+      <p className="session-start-text">Select a worktree</p>
+      <p className="placeholder-note">Pick one in the sidebar, or press {shortcutText(MENU_ITEMS['command-palette'].accelerator)} to search.</p>
+      <div className="empty-actions">
+        <button type="button" className="btn-ui" aria-keyshortcuts={ariaKeyShortcuts(overviewShortcut)} onClick={onOpenOverview}>
+          Open Overview
+          <kbd className="shortcut-hint" aria-hidden="true">
+            {shortcutText(overviewShortcut)}
+          </kbd>
+        </button>
+      </div>
     </div>
   );
 }

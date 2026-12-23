@@ -10,7 +10,7 @@ import { DATA_DIR_PURPOSE, unsetDataDirText } from '../state/dataDirs.ts';
 import { FIRST_MESSAGE_LABEL, FIRST_MESSAGE_NOTE, newWorktreeBlocked, newWorktreeBranchName, takenBranchNames } from '../state/newTask.ts';
 import { readShellHolds, rereadShellHold } from '../state/shellHoldReread.ts';
 import { closeTabReasonAfterReread, closeTabReasonShown, closeTabText, type CloseTabReason, goneWorktreeRemovalText, NO_BASE_TEXT, projectRemovalText, startingBase, stoppingSessionText, worktreeActionLabel, worktreeRemovalText } from '../state/sheetText.ts';
-import { focusInitial, initialFocus, Sheet } from './Sheet.tsx';
+import { focusInitial, focusInitialAround, initialFocus, Sheet } from './Sheet.tsx';
 import { worktreeName } from '../../shared/worktreeName.ts';
 import { KvRow } from './KvRow.tsx';
 
@@ -153,6 +153,7 @@ interface NewWorktreeSheetProps {
 
 export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated, onDone }: NewWorktreeSheetProps) {
   const [bases, setBases] = useState<BaseBranchList | null>(null);
+  const [basesAttempt, setBasesAttempt] = useState(0);
   const [base, setBase] = useState('');
   const [typedBranch, setTypedBranch] = useState<string | null>(null);
   const [firstMessage, setFirstMessage] = useState('');
@@ -163,7 +164,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
 
   useEffect(() => {
     let current = true;
-    void api.listBases(project.id).then((listed) => {
+    void readBases(api, project.id).then((listed) => {
       if (!current) return;
       setBases(listed);
       if (listed.ok) setBase(startingBase(listed));
@@ -171,7 +172,12 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
     return () => {
       current = false;
     };
-  }, [api, project.id]);
+  }, [api, project.id, basesAttempt]);
+
+  const listBasesAgain = () => {
+    setBases(null);
+    setBasesAttempt((attempt) => attempt + 1);
+  };
 
   useEffect(() => {
     if (busy || error === null || document.activeElement !== document.body) return;
@@ -209,7 +215,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
       >
         <fieldset className="sheet-form worktree-fields" disabled={busy}>
           <FirstMessageField value={firstMessage} refusal={chatRefusal} focused onChange={setFirstMessage} onSubmitShortcut={(form) => form?.requestSubmit()} />
-          {bases?.ok ? <BaseBranchField bases={bases} value={base} onChange={setBase} /> : <BasesNotListed error={bases?.error ?? null} />}
+          {bases?.ok ? <BaseBranchField bases={bases} value={base} onChange={setBase} /> : <BasesNotListed error={bases?.error ?? null} onListAgain={listBasesAgain} />}
           <BranchNameField value={branch} onChange={editBranch} />
         </fieldset>
         <div className="field">
@@ -235,7 +241,7 @@ export function NewWorktreeSheet({ api, project, firstMessageRefusal, onCreated,
   );
 }
 
-function BasesNotListed({ error }: { error: string | null }) {
+export function BasesNotListed({ error, onListAgain }: { error: string | null; onListAgain: () => void }) {
   return (
     <div className="field">
       <span>Base branch</span>
@@ -244,9 +250,21 @@ function BasesNotListed({ error }: { error: string | null }) {
           Fetching branches…
         </span>
       ) : (
-        <span className="inline-error" role="alert">
-          {error}
-        </span>
+        <>
+          <span className="inline-error" role="alert">
+            {error}
+          </span>
+          <button
+            type="button"
+            className="btn-ui read-again"
+            onClick={(event) => {
+              focusInitialAround(event.currentTarget);
+              onListAgain();
+            }}
+          >
+            Try again
+          </button>
+        </>
       )}
     </div>
   );
@@ -308,6 +326,16 @@ const ADDED_IGNORED_MARK = 'new';
 
 const NOT_FINISHED = { ok: false, error: 'binnacle could not finish this. Close the sheet and try again.' } as const;
 
+export const BASES_NOT_LISTED = 'binnacle could not list the branches.';
+
+export function readBases(api: Pick<BinnacleApi, 'listBases'>, projectId: string): Promise<BaseBranchList> {
+  return api.listBases(projectId).catch(() => ({ ok: false, error: BASES_NOT_LISTED }));
+}
+
+export function readRemovalPlan(api: Pick<BinnacleApi, 'removalPlan'>, worktreeId: string): Promise<WorktreeRemovalPlan> {
+  return api.removalPlan(worktreeId).catch(() => NOT_FINISHED);
+}
+
 export function submitHeldWhile(busy: boolean, blocked: boolean): { 'aria-disabled': true } | { disabled: boolean } {
   return busy ? { 'aria-disabled': true } : { disabled: blocked };
 }
@@ -333,7 +361,7 @@ export function RemoveWorktreeSheet({ api, worktree, onRemoved, onDone }: { api:
 
   useEffect(() => {
     let current = true;
-    void api.removalPlan(worktree.id).then((loaded) => current && setPlan(loaded));
+    void readRemovalPlan(api, worktree.id).then((loaded) => current && setPlan(loaded));
     return () => {
       current = false;
     };

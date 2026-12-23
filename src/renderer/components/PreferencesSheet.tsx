@@ -1,6 +1,6 @@
 import { createRef, useId, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
 import { CHAT_PERMISSION_MODE } from '../../shared/chat.ts';
-import type { BinaryView, ChooseClaudeResult, ClaudeChoiceView, ClearClaudeChoiceResult } from '../../shared/ipc.ts';
+import type { AppMetrics, BinaryView, ChooseClaudeResult, ClaudeChoiceView, ClearClaudeChoiceResult, DataDirUse, LoginShellState } from '../../shared/ipc.ts';
 import { THEME_CHOICES, THEME_LABELS } from '../../shared/menu.ts';
 import {
   DEFAULT_PREFERENCES,
@@ -17,6 +17,7 @@ import { fontFamilyCommit, resetLabel, resetPress, savedFontButtonLabel, selectP
 import { checkNowDisabled, installFailureText, restartWarningText, updateStatusText } from '../state/updateText.ts';
 import { ClaudeChoice } from './ClaudeChoice.tsx';
 import { Sheet } from './Sheet.tsx';
+import { Diagnostics } from './Diagnostics.tsx';
 import { KvRow } from './KvRow.tsx';
 
 interface PreferencesSheetProps {
@@ -33,9 +34,12 @@ interface PreferencesSheetProps {
   onCheckNow: () => void;
   onRestartToUpdate: () => void;
   onDismissInstallFailure: () => void;
+  loginShell: LoginShellState | null;
+  dataDirs: readonly DataDirUse[];
+  metrics: AppMetrics | null;
 }
 
-export function PreferencesSheet({ preferences, binaries, claudeChoice, onChooseClaude, onClearClaudeChoice, onChange, onDismiss, update, runningSessions, installFailure, onCheckNow, onRestartToUpdate, onDismissInstallFailure }: PreferencesSheetProps) {
+export function PreferencesSheet({ preferences, binaries, claudeChoice, onChooseClaude, onClearClaudeChoice, onChange, onDismiss, update, runningSessions, installFailure, onCheckNow, onRestartToUpdate, onDismissInstallFailure, loginShell, dataDirs, metrics }: PreferencesSheetProps) {
   const closeButton = createRef<HTMLButtonElement>();
   const claudeInUse = binaries.find((binary) => binary.name === 'claude')?.path ?? null;
   const fontField = createRef<FontFieldHandle>();
@@ -125,6 +129,7 @@ export function PreferencesSheet({ preferences, binaries, claudeChoice, onChoose
           onDismissInstallFailure={onDismissInstallFailure}
         />
       )}
+      <Diagnostics loginShell={loginShell} dataDirs={dataDirs} metrics={metrics} />
       <h2 className="sheet-section">claude</h2>
       <KvRow label="in use">
         {claudeInUse ?? 'not found'}

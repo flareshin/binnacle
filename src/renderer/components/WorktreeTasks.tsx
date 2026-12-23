@@ -5,9 +5,10 @@ import { listedFileKey, type DiffFile, type DiffSummary, type PatchLineKind } fr
 import type { BinnacleApi, WorktreeView } from '../../shared/ipc.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
 import { limitedDiffRead } from '../state/diffReads.ts';
+import { readProgressList } from '../state/progressRead.ts';
 import { ChangeLinks } from '../chat/ChangeLinks.tsx';
 import { attributedSummary, changeStamp, comparedLines, draftLines, draftReview, fittedReply, handoffChanged, handoffNote, handoffState, noteSummary, noteToContinue, preselectedKeys, resumeDraft, reviewPairs, selectedChanges, type ReviewPair } from '../state/taskFlow.ts';
-import { TASK_COMMANDS, type TaskCommand } from '../state/palette.ts';
+import { TASK_COMMANDS, taskSheetTitle, type TaskCommand } from '../state/palette.ts';
 import { Sheet } from './Sheet.tsx';
 import { describedTip } from './Tooltip.tsx';
 
@@ -21,7 +22,7 @@ function useProgress(api: BinnacleApi, worktreeId: string): ProgressList | null 
     let revision = 0;
     const load = async () => {
       const ticket = ++revision;
-      const progressList = await api.progressList(worktreeId).catch(() => ({ kind: 'failed' as const, error: 'Could not read Progress.' }));
+      const progressList = await readProgressList(api, worktreeId);
       if (ticket === revision) setProgress(progressList);
     };
     const stop = api.onProgressChanged((id) => {
@@ -52,7 +53,7 @@ export function WorktreeActions({ api, worktree, summary, restored, empty, onReq
   if (empty && !note && count === 0) return null;
 
   const reviewOffReason = summary?.kind === 'failed' ? 'Could not read the changes' : summary === null ? 'Reading changes…' : 'No changes to review';
-  const review = count ? 'Review ' + count + (count === 1 ? ' file' : ' files') : 'Review changes';
+  const review = count ? 'Review ' + count + (count === 1 ? ' file' : ' files') : TASK_COMMANDS.review;
   return (
     <section className={'work-actions' + (empty ? ' start-actions' : '')} aria-label="Worktree actions">
       {empty && (
@@ -63,10 +64,10 @@ export function WorktreeActions({ api, worktree, summary, restored, empty, onReq
         </div>
       )}
       {!empty && restored && note && <span className="work-recap">{withUnseenEscaped(attributedSummary(note))}</span>}
-      {note && <button type="button" className={empty ? 'btn-ui primary' : 'btn-ui'} onClick={() => onRequest('resume')}>Continue from note…</button>}
+      {note && <button type="button" className={empty ? 'btn-ui primary' : 'btn-ui'} onClick={() => onRequest('resume')}>{TASK_COMMANDS.resume}</button>}
       <button type="button" className={empty && !note ? 'btn-ui primary' : 'btn-ui'} disabled={count === 0} {...(count === 0 && describedTip(reviewOffReason))} onClick={() => onRequest('review')}>{review}</button>
-      <button type="button" onClick={() => onRequest('handoff')}>Hand off</button>
-      <button type="button" onClick={() => onRequest('compare')}>Compare</button>
+      <button type="button" className="btn-ui" onClick={() => onRequest('handoff')}>{TASK_COMMANDS.handoff}</button>
+      <button type="button" className="btn-ui" onClick={() => onRequest('compare')}>{TASK_COMMANDS.compare}</button>
     </section>
   );
 }
@@ -137,7 +138,7 @@ export function TaskSheet(props: TaskSheetProps) {
   const draft = { busy, refusal, onDraft: openDraft };
 
   return (
-    <Sheet title={TASK_COMMANDS[command]} onDismiss={onDismiss} dismissible={!busy}>
+    <Sheet title={taskSheetTitle(command)} onDismiss={onDismiss} dismissible={!busy}>
       <div className="task-sheet">
         <div className="task-branch">{withUnseenEscaped(worktree.branch ?? worktree.path)}</div>
         {prompt ? (
@@ -231,7 +232,7 @@ function SelectChanges({ files, review, selection, items, stamp, busy, chosen, o
         </div>
       ) : <p>No changes listed. You can still record a handoff or start a chat.</p>}
       {review ? (
-        <button className="btn-ui primary" disabled={!selected.length} onClick={() => onPrepare(selected)}>
+        <button type="button" className="btn-ui primary" disabled={!selected.length} onClick={() => onPrepare(selected)}>
           {busy ? 'Reading patches…' : 'Preview review · ' + selected.length + ' selected'}
         </button>
       ) : (
@@ -242,7 +243,7 @@ function SelectChanges({ files, review, selection, items, stamp, busy, chosen, o
           <p className="task-note">{withUnseenEscaped(noteSummary(text))}</p>
           <div className="task-save-bar">
             <small role="status">{text.length} / {MAX_PROGRESS_NOTE_CHARS} characters{tooLong && ' · Shorten the note to save it'} · {stamp ? 'Change metadata captured' : 'Change metadata unavailable'}</small>
-            <button className="btn-ui primary task-save" disabled={tooLong || !(summary.trim() || next.trim() || tests.trim())} onClick={() => onSave(text)}>
+            <button type="button" className="btn-ui primary task-save" disabled={tooLong || !(summary.trim() || next.trim() || tests.trim())} onClick={() => onSave(text)}>
               {busy ? 'Saving…' : 'Save handoff & continue'}
             </button>
           </div>
@@ -312,7 +313,7 @@ function CompareReviews({ pairs, onPreview, onReview, onDismiss }: { onDismiss: 
   if (!pair) return (
     <>
       <p>Start with Review changes. Send the draft in one chat, then return here to reuse the exact patch with the other provider. Keep both tabs open.</p>
-      <button className="btn-ui primary" onClick={onReview}>Review changes</button>
+      <button type="button" className="btn-ui primary" onClick={onReview}>Review changes</button>
     </>
   );
   return (
@@ -324,7 +325,7 @@ function CompareReviews({ pairs, onPreview, onReview, onDismiss }: { onDismiss: 
       {changes && (
         <div className="task-buttons" aria-label="Lines cited in the replies">
           {comparedLines(pair, changes.root, changes.files).map(({ path, line, by }) => (
-            <button key={path + ':' + line} className="link-btn" onClick={() => {
+            <button key={path + ':' + line} type="button" className="link-btn" onClick={() => {
               onDismiss();
               changes.jump({ path, line, reviewPrompt: pair.prompt });
             }}>{by} · {withUnseenEscaped(path)}:{line}</button>
@@ -336,7 +337,7 @@ function CompareReviews({ pairs, onPreview, onReview, onDismiss }: { onDismiss: 
           <section key={provider}><h3>{provider}</h3><pre tabIndex={0}>{previewText(pair[provider] ?? 'No reply for this patch yet.')}</pre></section>
         ))}
       </div>
-      <button className="btn-ui" onClick={() => onPreview(pair.prompt)}>Preview same patch in a new chat</button>
+      <button type="button" className="btn-ui" onClick={() => onPreview(pair.prompt)}>Preview same patch in a new chat</button>
     </>
   );
 }

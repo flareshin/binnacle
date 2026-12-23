@@ -268,7 +268,7 @@ test('a placeholder has the box of what replaces it: the margin, padding, border
   assert.match(placeholder, /\n  height: calc\(var\(--estimated-rows\) \* 1\.6 \* 12px \+ 10px\);\n  padding: 4px 6px;/, 'rows of 1.6 × 12px, plus 4px padding and 1px border above and below');
   assert.match(cssRule('.diff-truncated'), /\n  padding: 6px 12px;[\s\S]*\n  border-top: 1px solid/);
   assert.match(cssRule('.diff-section-placeholder.cut'), /\n  height: calc\(\(var\(--estimated-rows\) \+ 1\) \* 1\.6 \* 12px \+ 10px \+ 13px\);/, 'the cut note: one line, 6px padding above and below and a 1px rule');
-  assert.ok(CSS.includes('\n.diff-note {\n  padding: 4px 24px;\n}'));
+  assert.ok(CSS.includes('\n.diff-note {\n  color: var(--text-muted);\n  padding: 4px 24px;\n}'));
   assert.match(cssRule('.diff-section-placeholder.note'), /\n  height: calc\(1lh \+ 8px\);\n  margin: 0;\n  padding: 4px 24px;\n  border: 0;/);
 });
 
