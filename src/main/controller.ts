@@ -451,6 +451,7 @@ export class AppController {
       const open = new Set(sessions.views().map((view) => view.id));
       const listed = await savedSessions.list(location.worktree.path, PAST_CHATS_LIMIT);
       const chats = listed.filter((session) => !open.has(session.sessionId)).map(({ sessionId, summary, lastModified }) => ({ sessionId, title: shownTitle(summary) ?? PAST_CHAT_UNTITLED, lastModified }));
+      if (chats.length === 0) await savedSessions.requireReadable(location.worktree.path, open);
       return { kind: 'read', chats: chats.sort((one, other) => other.lastModified - one.lastModified) };
     } catch (error) {
       this.#deps.log('past_chats.unread', { worktreeId, message: error instanceof Error ? error.message : String(error) });

@@ -198,6 +198,8 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ### Fixed
 
+- Open Claude tabs are no longer forgotten when binnacle starts while the saved chats may not be read: they stay away in that run and come back at the next start that can read them. Before, they were dropped for good. `Resume session` and `Resume chat` no longer say that nothing was saved in that case; they start claude, which reports the problem itself.
+- Past chats says when it has no chat to list because the folder of saved chats or a transcript in it may not be read, and offers `Try again`. Before, it said there was no saved chat.
 - `wait_for_session` says when the other claude chat's process failed or binnacle stopped that chat. Before, it said the chat finished its turn or was not answering. A turn that fails while the chat stays open still reads as finished, with any notice about it in the text.
 - `read_shell_tabs`, `read_session` and `wait_for_session` say when older output or older items were left out. Before, a chat could take the newest part for all of it.
 - `send_to_session` tells the sending chat that a message to a claude chat may still wait or never be sent. Before, it always said the message was sent.
