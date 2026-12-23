@@ -32,7 +32,7 @@ function Scan({ api, rows, onOpen }: Props) {
   const risks = report?.overlaps.filter(item => item.risk).length ?? 0;
   return (
     <div className="overlap-report">
-      <button className="btn-ui overlap-refresh" disabled={!report} onClick={() => {
+      <button type="button" className="btn-ui overlap-refresh" disabled={!report} onClick={() => {
         setReport(null);
         setRevision(value => value + 1);
       }}>Refresh</button>
@@ -51,11 +51,11 @@ function Scan({ api, rows, onOpen }: Props) {
             <div>{risk ? <strong>Likely conflict · {risk}</strong> : 'Same file'}{partial && ' · Limited comparison'}</div>
             <code>{targets[0]!.projectName} / {withStatusMarksEscaped(withUnseenEscaped(path))}</code>
             <div className="task-buttons">
-              {targets.map(row => <button className="link-btn" key={row.worktreeId} onClick={() => onOpen(row.worktreeId)}>{row.name}</button>)}
+              {targets.map(row => <button type="button" className="link-btn" key={row.worktreeId} onClick={() => onOpen(row.worktreeId)}>{row.name}</button>)}
             </div>
           </div>
         ))}
-        {report && report.overlaps.length > shown && <button className="btn-ui" onClick={() => setShown(count => count + 50)}>Show more files</button>}
+        {report && report.overlaps.length > shown && <button type="button" className="btn-ui" onClick={() => setShown(count => count + 50)}>Show more files</button>}
       </details>
     </div>
   );

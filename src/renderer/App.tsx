@@ -49,7 +49,7 @@ import { readyBannerText, restartWarningText } from './state/updateText.ts';
 import { PaneSplitter } from './components/PaneSplitter.tsx';
 import { ElementWidthTracker } from './state/elementWidth.ts';
 import { fitPaneWidths, GATE_RAIL_BELOW_PX, layoutMode, neighborId, railErrorLines, SIDEBAR_RAIL_BELOW_PX, type LayoutMode, type PaneTracks, type SidebarErrorKind } from './state/layout.ts';
-import { overviewRows } from './state/overview.ts';
+import { overviewRows, type OverviewFilter } from './state/overview.ts';
 import { paneWidthActions } from './state/paneWidthActions.ts';
 import { withWorktreeText, worktreeText, type WorktreeTexts } from './state/worktreeTexts.ts';
 import { preferencesSheetOpen, sheetRequestedBy } from './state/preferencesSheet.ts';
@@ -122,8 +122,8 @@ export function App({ api }: { api: BinnacleApi }) {
   const [newCodexSignal, setNewCodexSignal] = useState(0);
   const [findSignal, setFindSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [overviewRequested, setOverviewRequested] = useState(false);
-  const closeOverview = useCallback(() => setOverviewRequested(false), []);
+  const [overviewRequested, setOverviewRequested] = useState<OverviewFilter | null>(null);
+  const closeOverview = useCallback(() => setOverviewRequested(null), []);
   const [noticeBanners, setNoticeBanners] = useState<Notice[]>([]);
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [gate, setGate] = useState<GateSnapshot>({ gates: [], queue: [], showUnread: [] });
@@ -377,7 +377,7 @@ export function App({ api }: { api: BinnacleApi }) {
     else if (command === 'new-codex-chat') setNewCodexSignal((count) => count + 1);
     else if (command === 'find-in-chat') setFindSignal((count) => count + 1);
     else if (command === 'command-palette') setPaletteOpen(paletteOpen || paletteList().length > 0);
-    else if (command === 'show-overview') setOverviewRequested(true);
+    else if (command === 'show-overview') setOverviewRequested('all');
     else if (command === 'focus-terminal') setFocusSignal((count) => count + 1);
     else if (command === 'close-tab') {
       const target = closeTabTarget(gateRegionsDrawn(gateInColumn, gateExpanded).includes('overlay-panel'), activeSessionId);
@@ -636,7 +636,7 @@ export function App({ api }: { api: BinnacleApi }) {
   }, [keelSheetOpenedUnasked]);
   const keelLessBadge = keelLessBadgeFor(keelSetup ?? undefined);
   const missing = snapshot ? missingRequiredBinaries(snapshot.binaries) : [];
-  const overviewOpen = overviewRequested && missing.length === 0 && sheet === null && !dataDirsSheetOpen && !pluginDirsSheetOpen && !credentialHelperSheetOpen;
+  const overviewOpen = overviewRequested !== null && missing.length === 0 && sheet === null && !dataDirsSheetOpen && !pluginDirsSheetOpen && !credentialHelperSheetOpen;
   const keelSheetView =
     snapshot?.firstLaunch.dataDirsConfirmed &&
     sheet === null &&
@@ -875,7 +875,7 @@ export function App({ api }: { api: BinnacleApi }) {
       auth={latestChatAuth(sessions)}
       keelSetup={keelSetup}
       onOpenKeelSetup={() => setKeelSheetRequested(true)}
-      overview={missing.length > 0 ? null : { needing: overview.filter((row) => row.group === 'needs-you').length, onOpen: () => setOverviewRequested(true) }}
+      overview={missing.length > 0 ? null : { needing: overview.filter((row) => row.group === 'needs-you').length, onOpen: () => setOverviewRequested('all') }}
     />
   );
 
@@ -946,7 +946,7 @@ export function App({ api }: { api: BinnacleApi }) {
       <div className="app-window">
         {titleBar}
         <TooltipLayer />
-        <SetupScreen missing={missing} claudeChoice={snapshot!.claudeChoice} onChooseClaude={() => api.chooseClaude()} onClearClaudeChoice={() => api.clearClaudeChoice()} onQuit={() => api.quit()} />
+        <SetupScreen missing={missing} claudeChoice={snapshot!.claudeChoice} onChooseClaude={() => api.chooseClaude()} onClearClaudeChoice={() => api.clearClaudeChoice()} onCheckAgain={() => api.checkClaude()} onQuit={() => api.quit()} />
       </div>
     );
   }
@@ -960,11 +960,11 @@ export function App({ api }: { api: BinnacleApi }) {
           <pre className="task-note" tabIndex={0}>{quote.text}</pre>
           <div className="task-buttons">
             {workTabs.filter((tab) => isTranscriptKind(tab.kind) && isLiveSession(tab.state)).map((tab) => (
-              <button key={tab.id} className={tab.id === noteChatId ? 'btn-ui primary' : 'btn-ui'} onClick={() => addDiffNoteToChat(tab.id, quote.text)}>
+              <button key={tab.id} type="button" className={tab.id === noteChatId ? 'btn-ui primary' : 'btn-ui'} onClick={() => addDiffNoteToChat(tab.id, quote.text)}>
                 {tab.kind === 'codex' ? 'Codex' : 'Claude'} · {tab.label}
               </button>
             ))}
-            <button className="btn-ui" onClick={() => setQuote(null)}>Cancel</button>
+            <button type="button" className="btn-ui" onClick={() => setQuote(null)}>Cancel</button>
           </div>
         </Sheet>
       )}
@@ -1004,6 +1004,9 @@ export function App({ api }: { api: BinnacleApi }) {
           onCheckNow={() => void api.updateCheck()}
           onRestartToUpdate={restartToUpdate}
           onDismissInstallFailure={dismissInstallFailure}
+          loginShell={snapshot?.loginShell ?? null}
+          dataDirs={snapshot?.dataDirs ?? []}
+          metrics={metrics}
         />
       )}
       {credentialHelperSheetOpen && pendingCredentialHelper && (
@@ -1069,6 +1072,7 @@ export function App({ api }: { api: BinnacleApi }) {
         <OverviewSheet
           api={api}
           rows={overview}
+          initialFilter={overviewRequested}
           keelLessBadge={keelLessBadge}
           approvalError={approvalError}
           onOpenSession={(worktreeId, sessionId) => {
@@ -1164,6 +1168,7 @@ export function App({ api }: { api: BinnacleApi }) {
             onSelectWorktree={selectWorktree}
             onToggleProject={toggleProject}
             onAddProject={() => void addProject()}
+            onOpenApprovals={() => setOverviewRequested('needs-you')}
           />
         ) : (
           <Sidebar
@@ -1229,6 +1234,7 @@ export function App({ api }: { api: BinnacleApi }) {
             router={router}
             hasProjects={(snapshot?.projects.length ?? 0) > 0}
             onAddProject={() => void addProject()}
+            onOpenOverview={() => setOverviewRequested('all')}
             selectedWorktreeId={selectedWorktreeId}
             sessions={sessions}
             unseen={unseen.ids}

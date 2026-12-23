@@ -25,6 +25,10 @@ export async function resolveBinaries(home: string, isExecutable: ExecutableChec
   return Promise.all(names.map((name) => resolveBinary(name, candidates[name], isExecutable)));
 }
 
+export function resolveClaude(home: string, isExecutable: ExecutableCheck, chosenClaude: string | null): Promise<BinaryView> {
+  return resolveBinary('claude', binaryCandidates(home, chosenClaude).claude, isExecutable);
+}
+
 async function resolveBinary(name: BinaryName, searched: string[], isExecutable: ExecutableCheck): Promise<BinaryView> {
   for (const candidate of searched) {
     if (await isExecutable(candidate)) return { name, path: candidate, searched };

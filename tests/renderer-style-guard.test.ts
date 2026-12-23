@@ -187,6 +187,23 @@ test('no selector list is declared twice, so no later block silently overrides a
   assert.deepEqual(repeated, []);
 });
 
+test('no selector gets the same property from two top-level rules', () => {
+  const topLevel = CSS.replace(/@(media|container|keyframes|supports)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+  const seen = new Set<string>();
+  const repeated: string[] = [];
+  for (const { selector, body } of innermostRules(topLevel)) {
+    for (const part of selector.split(/,(?![^(]*\))/)) {
+      for (const [, property] of body.matchAll(/(?:^|;)\s*([a-z-]+):/g)) {
+        const declaration = `${part.replace(/\s+/g, ' ').trim()} | ${property}`;
+        if (seen.has(declaration)) repeated.push(declaration);
+        seen.add(declaration);
+      }
+    }
+  }
+  assert.ok(seen.size > 1500, `${seen.size} declarations`);
+  assert.deepEqual(repeated, []);
+});
+
 test('no rule that targets the chat list, its rows, the composer or the message box sets a max-width', () => {
   const chatRules = innermostRules(CSS).filter((rule) => /\.chat-(rows?|input|composer|box|scroll|message|pane)\b/.test(rule.selector));
   assert.ok(chatRules.length >= 8, `${chatRules.length} chat rules`);

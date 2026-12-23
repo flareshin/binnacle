@@ -184,7 +184,7 @@ test('a row counts the recent denies and names the latest rule', () => {
 });
 
 const ignore = () => {};
-const PROPS = { rows: overviewRows(input()), keelLessBadge: null, approvalError: null, onOpenSession: ignore, onOpenWorktree: ignore, onOpenApproval: ignore, onOpenKeelSetup: ignore, onDismiss: ignore };
+const PROPS = { rows: overviewRows(input()), initialFilter: 'all', keelLessBadge: null, approvalError: null, onOpenSession: ignore, onOpenWorktree: ignore, onOpenApproval: ignore, onOpenKeelSetup: ignore, onDismiss: ignore };
 
 function render(props: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(createElement(OverviewSheet, { ...PROPS, ...props }));
@@ -253,8 +253,7 @@ test('the gate column draws done, failed and waiting steps apart, and one word w
 test('only push-ready carries the star that says it is not merge readiness', () => {
   assert.equal(rowHtml('ready').match(/<sup class="star"/g)?.length, 1);
   assert.doesNotMatch(rowHtml('approve'), /class="star"/);
-  assert.match(render(), /Ready to push<sup class="star"[^>]*>\*<\/sup><\/span>/);
-  assert.match(render(), /Ready to push, says keel<sup class="star"[^>]*>\*<\/sup><\/span>/);
+  assert.equal(render().match(/Ready to push, says keel<sup class="star"[^>]*>\*<\/sup><\/span>/g)?.length, 2, 'the filter and the group heading');
   assert.equal(render().match(/<sup class="star"/g)?.length, 3);
 });
 
@@ -277,11 +276,14 @@ test('the first count stands out only while something needs the owner, and a gro
   assert.deepEqual(filters.map((match) => match.slice(1)), [
     ['true', 'All worktrees', '10'],
     ['false', 'Needs you', '3'],
-    ['false', 'Sent back', '1'],
-    ['false', 'Gate pending', '2'],
-    ['false', 'Ready to push', '1'],
-    ['false', 'Unchecked', '3'],
+    ['false', 'Sent back by review', '1'],
+    ['false', 'Not through the gate yet', '2'],
+    ['false', 'Ready to push, says keel', '1'],
+    ['false', 'Not checked by keel', '3'],
   ]);
+  for (const [, , title] of filters.slice(1)) assert.ok(render().includes(`>${title}<`), title);
+  assert.match(render({ initialFilter: 'needs-you' }), /aria-pressed="true"[^>]*>(?:<[^>]+>)*Needs you</);
+  assert.deepEqual([...render({ initialFilter: 'needs-you' }).matchAll(/<section aria-labelledby="([^"]+)"/g)].map((match) => match[1]), ['ov-needs-you']);
   assert.match(render(), /type="search"[^>]*aria-label="Search projects or worktrees"/);
   const html = render({ rows: PROPS.rows.filter((row) => row.group === 'push-ready') });
   assert.doesNotMatch(html, /ov-count-you|No worktrees yet|role="alert"/);
@@ -303,12 +305,12 @@ test('a chain that could not be opened for approval is said in the overview, ove
 test('the window builds the overview from the list behind Next Session Needing You, opens it from the menu command and the title bar, and closes it before it moves on', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /overviewRows\(\{ projects, sessions, chatItems, needing: needingYou, gates: gatesByWorktree, queue: gate\.queue, archivedPaths, keelLessBadge \}\)/);
-  assert.match(app, /command === 'show-overview'\) setOverviewRequested\(true\);/);
-  assert.match(app, /overview=\{missing\.length > 0 \? null : \{ needing: overview\.filter\(\(row\) => row\.group === 'needs-you'\)\.length, onOpen: \(\) => setOverviewRequested\(true\) \}\}/);
+  assert.match(app, /command === 'show-overview'\) setOverviewRequested\('all'\);/);
+  assert.match(app, /overview=\{missing\.length > 0 \? null : \{ needing: overview\.filter\(\(row\) => row\.group === 'needs-you'\)\.length, onOpen: \(\) => setOverviewRequested\('all'\) \}\}/);
   assert.match(app, /const missing = snapshot \? missingRequiredBinaries\(snapshot\.binaries\) : \[\];/);
   assert.match(app, /\{overviewOpen && \(\n\s+<OverviewSheet/);
   assert.match(app, /<OverviewSheet[\s\S]*?onOpenKeelSetup=\{\(\) => \{\n\s+closeOverview\(\);\n\s+setKeelSheetRequested\(true\);/);
-  assert.match(app, /const overviewOpen = overviewRequested && missing\.length === 0 && sheet === null && !dataDirsSheetOpen && !pluginDirsSheetOpen && !credentialHelperSheetOpen;/);
+  assert.match(app, /const overviewOpen = overviewRequested !== null && missing\.length === 0 && sheet === null && !dataDirsSheetOpen && !pluginDirsSheetOpen && !credentialHelperSheetOpen;/);
   assert.match(app, /onOpenSession=\{\(worktreeId, sessionId\) => \{\n\s+closeOverview\(\);\n\s+showSessionForUse\(worktreeId, sessionId\);/);
   assert.match(app, /onOpenWorktree=\{\(worktreeId\) => \{\n\s+closeOverview\(\);\n\s+selectWorktree\(worktreeId\);/);
   assert.match(app, /<OverviewSheet[\s\S]*?onOpenApproval=\{\(chainId\) => void openApproval\(chainId\)\}[\s\S]*?onDismiss=\{closeOverview\}/);

@@ -23,6 +23,7 @@ test('the IPC allowlist is pinned; it names no approve or merge call, and its on
     'first-launch:confirm',
     'claude:choose',
     'claude:clear-choice',
+    'claude:check',
     'plugin-dirs:confirm',
     'credential-helper:confirm',
     'ui:pane-width',

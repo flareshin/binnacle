@@ -34,7 +34,7 @@ import { openOwnerWindow } from './ownerWindowElectron.ts';
 import { keepWindowBackgroundInTheme, windowBackground } from './windowBackground.ts';
 import { bringToFront, keepWindowBounds, MIN_WINDOW_SIZE, readStoredBounds, restoredPlacement, windowBoundsFile, writeStoredBounds, type Rect } from './windowBounds.ts';
 import type { OwnerWindowOptions } from './ownerWindowPage.ts';
-import { binaryDirs, binaryPath, resolveBinaries } from './binaries.ts';
+import { binaryDirs, binaryPath, resolveBinaries, resolveClaude } from './binaries.ts';
 import { pickedClaudeFile, readClaudeFileFacts, type PickedFileFacts } from './claudeChoice.ts';
 import { AppController, PROJECTS_REREAD_MIN_INTERVAL_MS, type Runtime } from './controller.ts';
 import { detectGate, execKeel } from './gateCheck.ts';
@@ -379,6 +379,7 @@ async function startServices(
     runGh: execGh(runtime.spawnEnv),
     applyTheme,
     claudeFileFacts,
+    resolveClaude: (chosenClaude) => resolveClaude(runtime.host.home, isExecutable, chosenClaude),
     savedSessions: restoresSessions ? sdkSavedSessions : null,
     openInMacOs,
   });

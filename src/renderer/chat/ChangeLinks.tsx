@@ -18,7 +18,7 @@ export function ReviewLinks({ text, reviewPrompt }: { text: string; reviewPrompt
   return (
     <div className="task-buttons" aria-label="Open in diff">
       {links.map((link) => (
-        <button className="link-btn" key={link.path + ':' + link.line} onClick={() => changes.jump({ ...link, reviewPrompt })}>
+        <button type="button" className="link-btn" key={link.path + ':' + link.line} onClick={() => changes.jump({ ...link, reviewPrompt })}>
           ↳ {withUnseenEscaped(link.path)}:{link.line}
         </button>
       ))}

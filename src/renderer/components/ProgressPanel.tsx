@@ -3,9 +3,13 @@ import type { BinnacleApi } from '../../shared/ipc.ts';
 import { PROGRESS_FILE_ENV, type ProgressList } from '../../shared/progress.ts';
 import { FOLDER_GONE_TEXT } from '../../shared/worktreeFolder.ts';
 import { modifiedText, READING_TEXT } from '../state/artifactsView.ts';
+import { readProgressList } from '../state/progressRead.ts';
+import { panelTabId } from './PanelTabs.tsx';
 import { PanelTitle } from './PanelTitle.tsx';
 
 export const NO_PROGRESS_NOTES_TEXT = 'No progress notes yet. A note you add here, or one a claude chat in this worktree adds, shows here for every session to see.';
+
+const NOTE_NOT_SAVED = 'binnacle could not save this note. Try again.';
 
 export function noteAddable(worktreeId: string | null, text: string, adding: boolean): boolean {
   return worktreeId !== null && text.trim() !== '' && !adding;
@@ -32,7 +36,7 @@ export function ProgressPanel({ api, worktreeId, worktreeName, folderGone, text,
 
   const load = useCallback(async () => {
     if (worktreeId === null) return;
-    const read = await api.progressList(worktreeId);
+    const read = await readProgressList(api, worktreeId);
     if (shownWorktree.current === worktreeId) setList(read);
   }, [api, worktreeId]);
 
@@ -53,7 +57,7 @@ export function ProgressPanel({ api, worktreeId, worktreeName, folderGone, text,
   const add = async () => {
     if (worktreeId === null || !noteAddable(worktreeId, text, adding)) return;
     setAdding(true);
-    const added = await api.progressAdd(worktreeId, text);
+    const added = await api.progressAdd(worktreeId, text).catch(() => ({ ok: false as const, error: NOTE_NOT_SAVED }));
     setAdding(false);
     if (added.ok) onText('');
     if (shownWorktree.current === worktreeId) setRefusal(added.ok ? null : added.error);
@@ -71,6 +75,11 @@ export function ProgressPanel({ api, worktreeId, worktreeName, folderGone, text,
       refusal={refusal}
       onText={onText}
       onAdd={() => void add()}
+      onReadAgain={() => {
+        document.getElementById(panelTabId('progress'))?.focus();
+        setList(null);
+        void load();
+      }}
       onClose={onClose}
     />
   );
@@ -87,6 +96,7 @@ interface ProgressNotesViewProps {
   refusal: string | null;
   onText: (text: string) => void;
   onAdd: () => void;
+  onReadAgain: () => void;
   onClose?: () => void;
 }
 
@@ -103,9 +113,14 @@ export function ProgressNotesView(props: ProgressNotesViewProps) {
       ) : list === null ? (
         <div className="placeholder-note">{READING_TEXT}</div>
       ) : list.kind === 'failed' ? (
-        <div className="inline-error progress-error" role="alert">
-          {list.error}
-        </div>
+        <>
+          <div className="inline-error progress-error" role="alert">
+            {list.error}
+          </div>
+          <button type="button" className="btn-ui read-again" onClick={props.onReadAgain}>
+            Try again
+          </button>
+        </>
       ) : (
         <>
           {list.notes.length === 0 ? (

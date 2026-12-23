@@ -91,7 +91,7 @@ function controllerFor(
   dataDirs: { CLAUDE_CONFIG_DIR?: string; KEEL_OVERLAY_DIR?: string } = {},
   dataDirsConfirmed = true,
   isPackaged = true,
-  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string; startChat?: ChatStarter; tabsStartedByChats?: boolean; keelApproves?: boolean } = {},
+  options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string; loginShellValues?: Record<string, string>; claudeLookup?: (chosenClaude: string | null) => string | null; startChat?: ChatStarter; tabsStartedByChats?: boolean; keelApproves?: boolean } = {},
 ) {
   const codex: { path: string | null; turns: CodexTurnRequest[]; handlers: CodexTurnHandlers[] } = { path: '/opt/homebrew/bin/codex', turns: [], handlers: [] };
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
@@ -200,9 +200,9 @@ function controllerFor(
     findCodex: async () => codex.path,
     runtime: {
       host,
-      binaries: [{ name: 'claude', path: '/bin/claude', searched: ['/bin/claude'] }, ...(options.keelApproves ? [{ name: 'keel' as const, path: '/opt/keel/bin/keel', searched: [] }] : [])],
+      binaries: [{ name: 'claude', path: options.claudeLookup ? null : '/bin/claude', searched: ['/bin/claude'] }, ...(options.keelApproves ? [{ name: 'keel' as const, path: '/opt/keel/bin/keel', searched: [] }] : [])],
       chosenClaudeAtStart: options.chosenClaudeAtStart ?? null,
-      loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} },
+      loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: options.loginShellValues ?? {} },
       spawnEnv,
     },
     projects: new ProjectRegistry(folderPresence),
@@ -247,6 +247,7 @@ function controllerFor(
       return { exitCode: macOsOpen.exitCode, stdout: '' };
     },
     applyTheme: (choice) => void appliedThemes.push(choice),
+    resolveClaude: async (chosenClaude) => ({ name: 'claude', path: options.claudeLookup?.(chosenClaude) ?? null, searched: ['/opt/homebrew/bin/claude'] }),
     claudeFileFacts: async (file) => options.claudeFiles?.[file] ?? { isFile: false, isExecutable: false },
   });
   return { codex, box, gitFault, dataDir, controller, sessions, killed, appState, dialog, keel, install, saved, openedInMacOs, macOsOpen, appliedThemes, changeNotices, shownWorktreeChanges, clock, ptys, foreground, events };
@@ -269,6 +270,32 @@ test('main refuses to create a session until the data directories are confirmed'
   controller.confirmDataDirs();
   const started = await controller.createSession(worktreeId, 80, 24);
   assert.ok(started.ok);
+});
+
+test('Check again takes a claude installed after start, puts its folder on the session PATH, and never replaces one already found', async (t) => {
+  let installed: string | null = null;
+  const { controller, changeNotices, ptys, box, events } = controllerFor(t, {}, true, true, { claudeLookup: () => installed, loginShellValues: { CLAUDE_CONFIG_DIR: '/owner/claude-config' } });
+  const claudeInUse = () => controller.snapshot().binaries.find((binary) => binary.name === 'claude')?.path;
+  const before = changeNotices.count;
+  assert.equal(await controller.checkClaude(), false);
+  assert.equal(claudeInUse(), null);
+  assert.equal(changeNotices.count, before, 'nothing to redraw while claude is still missing');
+
+  installed = '/opt/claude-folder/claude';
+  assert.equal(await controller.checkClaude(), true);
+  assert.equal(claudeInUse(), installed);
+  assert.equal(changeNotices.count, before + 1);
+  const added = await controller.addProjectFrom(box.initRepo('web-app'));
+  assert.ok(added.ok);
+  assert.ok((await controller.createSession(added.project.worktrees[0]!.id, 80, 24)).ok);
+  assert.equal(ptys[0]!.file, installed);
+  assert.ok(ptys[0]!.options.env.PATH!.split(':').includes('/opt/claude-folder'));
+  assert.equal(ptys[0]!.options.env.CLAUDE_CONFIG_DIR, '/owner/claude-config', 'the folders read from the login shell stay in the session environment');
+  assert.deepEqual(events.filter((event) => event.name === 'claude.check').map((event) => event.fields), [{ path: null }, { path: installed }]);
+
+  installed = '/usr/local/bin/claude';
+  assert.equal(await controller.checkClaude(), true);
+  assert.equal(claudeInUse(), '/opt/claude-folder/claude', 'the running app keeps the claude it has');
 });
 
 test('choosing claude saves only a file main accepts, shows it as waiting for a restart, and clearing drops it', async (t) => {

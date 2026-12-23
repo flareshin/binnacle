@@ -58,7 +58,9 @@ test('a chosen claude is tried before the usual paths, puts its folder on the se
 test('the note says when a choice waits for a restart, when it was cleared, and when it could not be run at start', () => {
   assert.equal(claudeChoiceNote({ saved: null, atStart: null }, '/opt/homebrew/bin/claude'), null);
   assert.equal(claudeChoiceNote({ saved: NVM_CLAUDE, atStart: NVM_CLAUDE }, NVM_CLAUDE), null);
-  assert.equal(claudeChoiceNote({ saved: NVM_CLAUDE, atStart: null }, null), `binnacle runs ${NVM_CLAUDE} from its next start. Quit binnacle and open it again.`);
+  assert.equal(claudeChoiceNote({ saved: NVM_CLAUDE, atStart: null }, '/opt/homebrew/bin/claude'), `binnacle runs ${NVM_CLAUDE} from its next start. Quit binnacle and open it again.`);
+  assert.equal(claudeChoiceNote({ saved: NVM_CLAUDE, atStart: null }, null), `binnacle runs ${NVM_CLAUDE} once you press Check again on the Setup needed screen.`);
+  assert.equal(claudeChoiceNote({ saved: null, atStart: NVM_CLAUDE }, null), 'binnacle looks in the usual paths once you press Check again on the Setup needed screen.');
   assert.equal(claudeChoiceNote({ saved: null, atStart: NVM_CLAUDE }, NVM_CLAUDE), 'binnacle looks in the usual paths from its next start. Quit binnacle and open it again.');
   assert.equal(claudeChoiceNote({ saved: NVM_CLAUDE, atStart: NVM_CLAUDE }, '/opt/homebrew/bin/claude'), `${NVM_CLAUDE} could not be run when binnacle started, so binnacle looked in the usual paths.`);
   assert.equal(chooseClaudeRefusal({ status: 'cancelled' }), null);
@@ -79,7 +81,7 @@ test('the control offers Choose claude…, and Use the usual paths only while a 
     /void onClear\(\)\.then\(\(cleared\) => \{\n\s+if \(cleared\.status === 'refused'\) setResult\(cleared\);\n\s+else chooseButton\.current\?\.focus\(\);/,
     'Use the usual paths removes itself once the choice is cleared, so focus goes to Choose claude…; a refused clear shows its reason and keeps the button',
   );
-  assert.match(waiting, /<p class="sheet-text" role="status">binnacle runs \/Users\/owner\/\.nvm\/versions\/node\/v24\.1\.0\/bin\/claude from its next start\. Quit binnacle and open it again\.<\/p>/);
+  assert.match(waiting, /<p class="sheet-text" role="status">binnacle runs \/Users\/owner\/\.nvm\/versions\/node\/v24\.1\.0\/bin\/claude once you press Check again on the Setup needed screen\.<\/p>/);
 });
 
 test('a cancelled or empty file dialog picks nothing, and a file that cannot be read counts as not a runnable file', async () => {

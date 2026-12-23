@@ -48,6 +48,7 @@ interface SessionAreaProps {
   onOpenWorktree: (opener: WorktreeOpener) => void;
   onShowPastChats: () => void;
   onAddProject: () => void;
+  onOpenOverview: () => void;
   onRemoveWorktree: () => void;
   onOpenConfirmation: () => void;
   onStartAgain: (sessionId: string, kind: SessionKind, size: TerminalSize) => void;
@@ -134,7 +135,7 @@ export function SessionArea(props: SessionAreaProps) {
           <div className="terminal-host" ref={measureRef} />
         </div>
         {(!worktreeSelected || tabs.length === 0) && (
-          <SessionEmptyState tasks={props.tasks} hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} canCreate={refusal === null} refusedReason={refusal ?? ''} pendingNote={pendingNote} goneFolder={props.goneFolder} onOpenConfirmation={props.onOpenConfirmation} onCreate={create} onAddProject={props.onAddProject} onRemoveWorktree={props.onRemoveWorktree} />
+          <SessionEmptyState tasks={props.tasks} hasProjects={props.hasProjects} worktreeSelected={worktreeSelected} canCreate={refusal === null} refusedReason={refusal ?? ''} pendingNote={pendingNote} goneFolder={props.goneFolder} onOpenConfirmation={props.onOpenConfirmation} onCreate={create} onAddProject={props.onAddProject} onOpenOverview={props.onOpenOverview} onRemoveWorktree={props.onRemoveWorktree} />
         )}
         {sessions.map((session) => {
           const visible = session.worktreeId === selectedWorktreeId && session.id === activeSessionId;

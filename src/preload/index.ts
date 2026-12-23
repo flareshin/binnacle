@@ -30,6 +30,7 @@ const api: BinnacleApi = {
   confirmDataDirs: () => ipcRenderer.invoke(INVOKE_CHANNELS.confirmDataDirs),
   chooseClaude: () => ipcRenderer.invoke(INVOKE_CHANNELS.chooseClaude),
   clearClaudeChoice: () => ipcRenderer.invoke(INVOKE_CHANNELS.clearClaudeChoice),
+  checkClaude: () => ipcRenderer.invoke(INVOKE_CHANNELS.checkClaude),
   confirmPluginDirs: () => ipcRenderer.invoke(INVOKE_CHANNELS.confirmPluginDirs),
   confirmCredentialHelper: (key) => ipcRenderer.invoke(INVOKE_CHANNELS.confirmCredentialHelper, key),
   setPaneWidth: (side, px) => ipcRenderer.invoke(INVOKE_CHANNELS.setPaneWidth, side, px),

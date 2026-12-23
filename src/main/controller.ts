@@ -39,7 +39,7 @@ import { shownTitle } from './worktreeTitles.ts';
 import { pushWorktree, type PushDeps } from './pushWorktree.ts';
 import { openPullRequest, type GhRunner } from './pullRequest.ts';
 import type { KeelRunner } from './gateCheck.ts';
-import { binaryPath } from './binaries.ts';
+import { binaryDirs, binaryPath } from './binaries.ts';
 import { CLAUDE_CLEAR_NOT_WRITTEN, chooseClaudeAt, type PickedFileFacts } from './claudeChoice.ts';
 import { CODEX_CANDIDATES } from './codex/codexTurn.ts';
 import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
@@ -58,7 +58,7 @@ import { restoredSelection, selectionToStore, worktreeIdAt, type KnownWorktree }
 import { isSettingsValue } from './ipcArgs.ts';
 import { CONFIRM_BUTTON, credentialHelperDialog, digestPrefix, pluginDirsDialog, type AskOwner, type OwnerDialogOptions } from './ownerConfirm.ts';
 import { claudeUserConfigDir, credentialHelperDigest, pendingCredentialHelper, permissionPromptsDeniedIn, scanSettings, settingsSources, type CredentialHelperKey, type SettingsPolicy } from './settingsEnv.ts';
-import { resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
+import { buildSpawnEnv, resolveDataDirs, type HostIdentity, type SpawnEnv } from './spawnEnv.ts';
 import { copyIncludedFiles, includePlan, readIncludedFiles } from './worktreeInclude.ts';
 import { createWorktree, fetchBaseBranches, lockRefusal, readWorktreeFolder, removalRefusal, removeWorktree, submoduleRefusal, UNREADABLE_STATUS_ERROR, type PathExists } from './worktreeOps.ts';
 
@@ -111,6 +111,7 @@ export interface ControllerDeps {
   openInMacOs: (argv: readonly string[]) => Promise<CommandRun>;
   applyTheme: (choice: ThemeChoice) => void;
   claudeFileFacts: (file: string) => Promise<PickedFileFacts>;
+  resolveClaude: (chosenClaude: string | null) => Promise<BinaryView>;
 }
 
 const NO_IGNORED_ENTRIES: IgnoredEntries = { kind: 'read', entries: [], cut: false };
@@ -617,6 +618,20 @@ export class AppController {
     if (!cleared) return { status: 'refused', reason: CLAUDE_CLEAR_NOT_WRITTEN };
     this.#deps.notifyChanged();
     return { status: 'cleared' };
+  }
+
+  async checkClaude(): Promise<boolean> {
+    const { runtime, appState, resolveClaude, log, notifyChanged } = this.#deps;
+    if (binaryPath(runtime.binaries, 'claude') !== null) return true;
+    const chosenClaude = appState.state().chosenClaudePath;
+    const claude = await resolveClaude(chosenClaude);
+    log('claude.check', { path: claude.path });
+    if (claude.path === null) return false;
+    runtime.binaries = runtime.binaries.map((binary) => (binary.name === 'claude' ? claude : binary));
+    runtime.spawnEnv = buildSpawnEnv(runtime.host, runtime.loginShell.status === 'read' ? runtime.loginShell.values : {}, binaryDirs(runtime.binaries));
+    runtime.chosenClaudeAtStart = chosenClaude;
+    notifyChanged();
+    return true;
   }
 
   async confirmPluginDirs(): Promise<boolean> {

@@ -12,13 +12,16 @@ const { PluginDirsSheet, CredentialHelperSheet } = await importTsx<{ PluginDirsS
 const emptyState = (props: { hasProjects: boolean; worktreeSelected: boolean; canCreate?: boolean; pendingNote?: string }) =>
   renderToStaticMarkup(createElement(SessionEmptyState, { canCreate: true, refusedReason: '8/8 running', onCreate: () => {}, onAddProject: () => {}, ...props }));
 
-test('with no project the centre says what a project is and offers the one next step; later empty states stay one line', () => {
+test('with no project the centre says what a project is and offers the one next step; with projects it says how to pick a worktree and offers the Overview', () => {
   const welcome = emptyState({ hasProjects: false, worktreeSelected: false });
   assert.match(welcome, /<h2[^>]*>Add a project<\/h2>/);
   assert.match(welcome, /Pick a git repository on this Mac\./);
   assert.deepEqual([...welcome.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Add project…']);
 
-  assert.equal(emptyState({ hasProjects: true, worktreeSelected: false }), '<div class="empty-state">Select a worktree</div>');
+  const pick = emptyState({ hasProjects: true, worktreeSelected: false });
+  assert.match(pick, />Select a worktree<\/p><p class="placeholder-note">Pick one in the sidebar, or press ⇧⌘P to search\.<\/p>/);
+  assert.match(pick, /<button type="button" class="btn-ui" aria-keyshortcuts="Meta\+Shift\+O">Open Overview<kbd class="shortcut-hint" aria-hidden="true">⇧⌘O<\/kbd><\/button>/);
+  assert.equal(pick.match(/<button/g)?.length, 1);
 });
 
 test('a worktree with no session offers New Agent Terminal, New Chat, New Shell and New Codex Chat as buttons with their menu shortcuts', () => {
@@ -146,14 +149,18 @@ test('a refusal over an unconfirmed value offers Start again once no value of th
   assert.equal(refusalNextStep({ kind: 'dev_build', gate: 'gated', detail: 'dev build' }, nothingPending), 'fix-first');
 });
 
-test('the data directory popovers say where the values come from in a sentence, not with the word untrusted', async () => {
+test('the data directory change popover and the Diagnostics section say where the values come from in a sentence, not with the word untrusted', async () => {
   const { TitleBar } = await importTsx<{ TitleBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/TitleBar.tsx');
+  const { Diagnostics } = await importTsx<{ Diagnostics: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/Diagnostics.tsx');
+  const loginShell = { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} };
+  const dataDirs = [{ name: 'KEEL_DATA_DIR', used: '/Users/o/.claude', dropped: null }, { name: 'CLAUDE_CONFIG_DIR', used: null, dropped: null }];
+  const diagnostics = renderToStaticMarkup(createElement(Diagnostics, { loginShell, dataDirs, metrics: null }));
   const note = '<p class="popover-note">Read from your login shell&#x27;s startup files, which any program can edit. binnacle shows what it read and cannot check it.</p>';
   const html = renderToStaticMarkup(
     createElement(TitleBar, {
       isDevBuild: false,
-      loginShell: { status: 'read', shell: '/bin/zsh', startupFiles: 'login and interactive', values: {} },
-      dataDirs: [{ name: 'KEEL_DATA_DIR', used: '/Users/o/.claude', dropped: null }, { name: 'CLAUDE_CONFIG_DIR', used: null, dropped: null }],
+      loginShell,
+      dataDirs,
       dataDirChanges: [{ name: 'KEEL_DATA_DIR', previous: null, current: '/Users/o/.claude' }, { name: 'CLAUDE_CONFIG_DIR', previous: '/Users/o/alt', current: null }],
       metrics: null,
       auth: null,
@@ -162,9 +169,11 @@ test('the data directory popovers say where the values come from in a sentence, 
       overview: null,
     }),
   );
-  assert.equal(html.split(note).length - 1, 2);
-  assert.doesNotMatch(html, /untrusted/);
-  assert.match(html, /CLAUDE_CONFIG_DIR<\/span><span class="kv-v">not set: Claude Code uses ~\/.claude</);
+  assert.equal(html.split(note).length - 1, 1);
+  assert.equal(diagnostics.split(note).length - 1, 1);
+  assert.doesNotMatch(html + diagnostics, /untrusted/);
+  assert.match(diagnostics, /KEEL_DATA_DIR<\/span><span class="kv-v">\/Users\/o\/.claude \(default\)</);
+  assert.match(diagnostics, /CLAUDE_CONFIG_DIR<\/span><span class="kv-v">not set: Claude Code uses ~\/.claude</);
   assert.match(html, /keel default → \/Users\/o\/.claude/);
   assert.match(html, /\/Users\/o\/alt → not set: Claude Code uses ~\/.claude/);
 });
@@ -259,7 +268,7 @@ test('the first project added, from the empty window whose Add project button th
   assert.ok(app.includes("      const firstListedId = result.project.worktrees[0]?.id ?? null;\n      setSelectedWorktreeId(firstListedId);\n      if (projects.length === 0 && firstListedId !== null) setSidebarFocusRequest({ worktreeId: firstListedId, archived: false });\n    } else if (result.error === 'Cancelled') {\n"));
   assert.ok(app.includes('  }, [api, projects]);\n\n  const selectWorktree = useCallback(\n'));
   assert.doesNotMatch(app, /mode === 'compact'\) setSidebarFocusRequest/);
-  assert.ok(app.includes('            archivedPaths={archivedPaths}\n            focusRequest={sidebarFocusRequest}\n            onFocused={clearSidebarFocusRequest}\n            {...holdSidebarFocus}\n            onSelectWorktree={selectWorktree}\n            onToggleProject={toggleProject}\n            onAddProject={() => void addProject()}\n          />\n        ) : (\n          <Sidebar\n'));
+  assert.ok(app.includes('            archivedPaths={archivedPaths}\n            focusRequest={sidebarFocusRequest}\n            onFocused={clearSidebarFocusRequest}\n            {...holdSidebarFocus}\n            onSelectWorktree={selectWorktree}\n            onToggleProject={toggleProject}\n            onAddProject={() => void addProject()}\n            onOpenApprovals={() => setOverviewRequested(\'needs-you\')}\n          />\n        ) : (\n          <Sidebar\n'));
   assert.equal(app.split('            focusRequest={sidebarFocusRequest}\n            onFocused={clearSidebarFocusRequest}\n').length, 3);
 });
 
@@ -539,9 +548,9 @@ test('the empty approval queue says what will be listed there, the memory chip s
   const { EMPTY_QUEUE_TEXT } = await import('../src/renderer/state/gateText.ts');
   const { TitleBar } = await importTsx<{ TitleBar: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/TitleBar.tsx');
   assert.equal(EMPTY_QUEUE_TEXT, 'Nothing needs your approval. A review that passed and waits for your approval is listed here.');
-  const metrics = { totalMb: 476, budgetMb: 4096, level: 'normal', app: [], agents: { kind: 'read', mb: 0, processes: [] } };
+  const metrics = { totalMb: 476, budgetMb: 512, level: 'warning', app: [], agents: { kind: 'read', mb: 0, processes: [] } };
   const titleBar = renderToStaticMarkup(createElement(TitleBar, { isDevBuild: false, loginShell: null, dataDirs: [], dataDirChanges: [], metrics, auth: null, keelSetup: null, onOpenKeelSetup: () => {}, overview: null }));
-  assert.match(titleBar, /<button[^>]*data-tip="Memory used by binnacle&#x27;s own processes\. Click for each one, and for what agent sessions use on top\."[^>]*>476 MB<\/button>/);
+  assert.match(titleBar, /<button[^>]*data-tip="Memory used by binnacle&#x27;s own processes\. Click for each one, and for what agent sessions use on top\."[^>]*>476 MB[^<]*<\/button>/);
 });
 
 test('the project row keeps Remove project apart from New worktree, and a listed path breaks at its own breaks before it breaks inside a word', async () => {
@@ -618,14 +627,16 @@ test('main reads the chosen claude only after the confirmation key is in use, an
   assert.match(main, /properties: \['openFile', 'showHiddenFiles', 'noResolveAliases'\]/, 'an installed claude is a symlink to a file with another name, so the dialog must hand back the link');
 });
 
-test('the setup screen says binnacle looks only at start and offers Quit', async () => {
-  const { SetupScreen } = await importTsx<{ SetupScreen: FunctionComponent<Record<string, unknown>> }>('src/renderer/components/SetupScreen.tsx');
-  const html = renderToStaticMarkup(createElement(SetupScreen, { missing: [{ name: 'claude', path: null, searched: ['/opt/homebrew/bin/claude'] }], claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' }), onClearClaudeChoice: () => {}, onQuit: () => {} }));
-  assert.match(html, /then quit and open binnacle again\. binnacle looks for it only when it starts, so this screen does not change while it is open\./);
-  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Choose claude…', 'Quit binnacle']);
+test('the setup screen offers Check again beside Quit, says that binnacle does not look by itself, and says when claude is still missing', async () => {
+  const { SetupScreen, CLAUDE_CHECK_TEXT } = await importTsx<{ SetupScreen: FunctionComponent<Record<string, unknown>>; CLAUDE_CHECK_TEXT: Record<string, string> }>('src/renderer/components/SetupScreen.tsx');
+  const html = renderToStaticMarkup(createElement(SetupScreen, { missing: [{ name: 'claude', path: null, searched: ['/opt/homebrew/bin/claude'] }], claudeChoice: { saved: null, atStart: null }, onChooseClaude: async () => ({ status: 'cancelled' }), onClearClaudeChoice: () => {}, onCheckAgain: async () => false, onQuit: () => {} }));
+  assert.match(html, /then press Check again\. binnacle does not look by itself while this screen is open\./);
+  assert.match(html, /<p role="status"><\/p>/);
+  assert.equal(CLAUDE_CHECK_TEXT.still_missing, 'claude is still not in any of these paths.');
+  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]), ['Choose claude…', 'Check again', 'Quit binnacle']);
   assert.match(html, /If claude is installed somewhere else, choose the file\./);
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /<SetupScreen missing=\{missing\} claudeChoice=\{snapshot!\.claudeChoice\} onChooseClaude=\{\(\) => api\.chooseClaude\(\)\} onClearClaudeChoice=\{\(\) => api\.clearClaudeChoice\(\)\} onQuit=\{\(\) => api\.quit\(\)\} \/>/);
+  assert.match(app, /<SetupScreen missing=\{missing\} claudeChoice=\{snapshot!\.claudeChoice\} onChooseClaude=\{\(\) => api\.chooseClaude\(\)\} onClearClaudeChoice=\{\(\) => api\.clearClaudeChoice\(\)\} onCheckAgain=\{\(\) => api\.checkClaude\(\)\} onQuit=\{\(\) => api\.quit\(\)\} \/>/);
 });
 
 test('the palette opens the new worktree sheet for the named project', () => {

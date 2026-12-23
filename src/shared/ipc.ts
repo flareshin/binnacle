@@ -33,6 +33,7 @@ export const INVOKE_CHANNELS = {
   confirmDataDirs: 'first-launch:confirm',
   chooseClaude: 'claude:choose',
   clearClaudeChoice: 'claude:clear-choice',
+  checkClaude: 'claude:check',
   confirmPluginDirs: 'plugin-dirs:confirm',
   confirmCredentialHelper: 'credential-helper:confirm',
   setPaneWidth: 'ui:pane-width',
@@ -374,6 +375,7 @@ export interface BinnacleApi {
   confirmDataDirs(): Promise<void>;
   chooseClaude(): Promise<ChooseClaudeResult>;
   clearClaudeChoice(): Promise<ClearClaudeChoiceResult>;
+  checkClaude(): Promise<boolean>;
   confirmPluginDirs(): Promise<boolean>;
   confirmCredentialHelper(key: string): Promise<boolean>;
   setPaneWidth(side: PaneSide, px: number | null): Promise<boolean>;
