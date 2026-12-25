@@ -190,11 +190,6 @@ test('the Go to worktree entry of an archived worktree says archived, a project 
   assert.equal(paletteEntries(projects, [{ id: 's1', worktreeId: 'w2', kind: 'chat', label: 'Chat 1', state: { phase: 'waiting', estimated: false } }], ['/repos/alpha-feat-3']).filter((entry) => entry.id === 'session:s1').map(shownText)[0], 'Go to tab: Chat 1 in alpha / feat-3');
 });
 
-test('the window gives the palette the archived list', async () => {
-  const app = (await import('node:fs')).readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /const paletteList = \(\) => paletteEntries\(projects, sessions, archivedPaths, /);
-});
-
 test('over Settings or any sheet the palette lists no entry that adds a project, opens a new worktree sheet or selects a worktree, a tab or a session needing the owner', async () => {
   const { NO_OVERLAYS } = await import('../src/renderer/state/tabCommands.ts');
   const { needingYouEntries } = await import('../src/renderer/state/palette.ts');

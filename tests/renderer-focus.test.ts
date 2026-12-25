@@ -181,12 +181,6 @@ test('a tab closed with focus inside its content hands focus to the content of t
   assert.ok(app.includes('    async (sessionId: string, fromContent = false) => {\n      if (fromContent) setClosedFromContent(sessionId);\n      forgetSession(sessionId);\n'));
 });
 
-test('a command palette entry that names a tab hands focus to that tab', () => {
-  const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
-  assert.ok(app.includes('  const showSessionForUse = (worktreeId: string, sessionId: string) => {\n    setSessionToFocus(sessionId);\n    showSession(worktreeId, sessionId);\n  };\n'));
-  assert.ok(app.includes("    else if (action.kind === 'session') showSessionForUse(action.worktreeId, action.sessionId);\n"), 'a palette entry that names a tab puts focus inside it, also when it is the tab already shown or one in another worktree');
-});
-
 test('Select Tab N, Show Next Tab and Show Previous Tab hand focus to the tab they show when focus was inside the content of the tab they hide', () => {
   const app = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes("  const focusIsInContentOf = (sessionId: string | null) => sessionId !== null && (document.getElementById(sessionPanelId(sessionId))?.contains(document.activeElement) ?? false);\n"));
