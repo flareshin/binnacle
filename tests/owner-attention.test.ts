@@ -34,14 +34,16 @@ test('closing a tab asks first while its session works or waits on a card, and n
   assert.equal(closeTabWarning(WAITING, [OPEN_QUESTION]), 'awaiting_owner');
   assert.equal(closeTabWarning(WAITING, [ANSWERED_PERMISSION, MESSAGE]), null);
   assert.equal(closeTabWarning({ phase: 'waiting', estimated: true }, []), null);
+  assert.equal(closeTabWarning({ phase: 'waiting', estimated: false, decision: true }, []), 'awaiting_owner');
   assert.equal(closeTabWarning(ENDED, [OPEN_PERMISSION]), null);
   assert.equal(closeTabWarning({ phase: 'starting' }, []), null);
 });
 
 test('the Dock count is the approval queue plus each session with an unanswered card, counted once per session', () => {
-  assert.equal(ownerWaitingCount(0, []), 0);
-  assert.equal(ownerWaitingCount(2, []), 2);
-  assert.equal(ownerWaitingCount(1, [[OPEN_PERMISSION, OPEN_QUESTION], [MESSAGE], [ANSWERED_PERMISSION, OPEN_QUESTION]]), 3);
+  assert.equal(ownerWaitingCount(0, [], 0), 0);
+  assert.equal(ownerWaitingCount(2, [], 0), 2);
+  assert.equal(ownerWaitingCount(1, [[OPEN_PERMISSION, OPEN_QUESTION], [MESSAGE], [ANSWERED_PERMISSION, OPEN_QUESTION]], 0), 3);
+  assert.equal(ownerWaitingCount(1, [[OPEN_QUESTION]], 2), 4);
 });
 
 test('the Dock badge shows the count and is cleared at zero', () => {

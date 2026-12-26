@@ -2,10 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   canCreateSession,
-  cardHasUserActions,
-  classifyTrustTier,
   GATE_BADGE_CODES,
-  hasChangedDataDir,
   refusalText,
   settingsNextStepText,
   sessionTabMark,
@@ -115,23 +112,6 @@ test('canCreateSession refuses at the cap and refuses gated repos in a dev build
   assert.deepEqual(canCreateSession(8, 8, false, false), { allowed: false, reason: '8/8 running' });
   assert.equal(canCreateSession(0, 8, true, true).allowed, false);
   assert.deepEqual(canCreateSession(7, 8, false, true), { allowed: true });
-});
-
-test('only permission and question cards carry user actions', () => {
-  assert.equal(cardHasUserActions('blocked'), false);
-  assert.equal(cardHasUserActions('message'), false);
-  assert.equal(cardHasUserActions('permission'), true);
-  assert.equal(cardHasUserActions('question'), true);
-});
-
-test('trust tiers, data dir changes and the memory warning follow their thresholds', () => {
-  assert.equal(classifyTrustTier('approval'), 'signed');
-  assert.equal(classifyTrustTier('verdict'), 'keel_judgment');
-  assert.equal(classifyTrustTier('count'), 'unverified');
-
-  assert.equal(hasChangedDataDir([{ name: 'KEEL_DATA_DIR', current: null }]), false);
-  assert.equal(hasChangedDataDir([{ name: 'KEEL_DATA_DIR', current: null, previous: null }]), false);
-  assert.equal(hasChangedDataDir([{ name: 'KEEL_DATA_DIR', current: '/a', previous: null }]), true);
 });
 
 test('a session refused over unconfirmed plugin directories says to confirm the value, not to fix the file, and does not claim an earlier confirmation', () => {

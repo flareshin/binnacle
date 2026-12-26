@@ -461,3 +461,13 @@ test('a waiting banner dropped because its session is on screen leaves the banne
   const shown = [finishedBanner(OTHER_SESSION)];
   assert.deepEqual(bannersWith(shown, finishedBanner(SESSION), SESSION), shown);
 });
+
+test('an agent terminal that asks for permission sends a decision notice, also when it was already waiting, and repeats none in that episode', () => {
+  const ASKING: SessionState = { phase: 'waiting', estimated: false, decision: true };
+  const notices = new WaitingNotices();
+  notices.onState(waitingEvent(WORKING, 0));
+  assert.equal(notices.onState(waitingEvent(FINISHED, 1_000))?.text, 'feat-login: finished a turn');
+  assert.equal(notices.onState(waitingEvent(ASKING, 2_000, false, true))?.text, 'feat-login: needs your decision');
+  assert.equal(notices.onState(waitingEvent(WAITING, 3_000)), null);
+  assert.equal(notices.onState(waitingEvent(ASKING, 90_000, false, true)), null);
+});

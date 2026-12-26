@@ -3,7 +3,7 @@ import type { ChatAuth } from '../shared/auth.ts';
 import type { ChatControls, ChatItem, ChatUsage } from '../shared/chat.ts';
 import type { SessionDelivery } from '../shared/delivery.ts';
 import { shellIsBusy, type CloseHold, type CreateSessionResult, type OpenTabKind, type SessionKind, type SessionState, type SessionView, type SettingsFinding, type StartRefusal } from '../shared/ipc.ts';
-import { ActivityEstimate } from './activity.ts';
+import { sameLiveState, TerminalActivity } from './activity.ts';
 import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from './chat/chatSession.ts';
 import { readableItems, readTarget, type ReadTarget, type SessionRead, type SessionsAccess, type SessionSummary, type SessionWait } from './chat/sessionReport.ts';
 import { codexAnsweringRefusal, startOutcome, unreachableTarget, type SendOutcome, type SendTarget, type SessionCoordination, type StartableKind, type StartOutcome, type TargetNow } from './chat/sessionSend.ts';
@@ -19,6 +19,7 @@ import type { PtyProcess, PtySpawner } from './pty.ts';
 import type { SettingsWatchHandlers } from './settingsEnv.ts';
 import { ShellOutput, type ShellTabReading } from './shellOutput.ts';
 import type { SpawnEnv } from './spawnEnv.ts';
+import type { TerminalHook, TerminalHooks } from './terminalHooks.ts';
 
 export const SESSION_CAP = 8;
 const QUITTING_ERROR = 'binnacle is quitting';
@@ -44,6 +45,7 @@ export interface SessionManagerDeps {
   readForeground?: ForegroundReader;
   progress?: Pick<WorktreeProgress, 'view' | 'add' | 'file'>;
   startTabForChat?: TabStarter;
+  terminalHooks?: Pick<TerminalHooks, 'listen'>;
 }
 
 export interface OpenTab {
@@ -137,7 +139,8 @@ interface Session {
   codexThreadId: string | null;
   mayHaveConversation: boolean;
   size: [number, number] | null;
-  activity: ActivityEstimate;
+  activity: TerminalActivity;
+  hook: TerminalHook | null;
   stopWatching: (() => void) | null;
   shellOutput: ShellOutput | null;
   shellBusy: ShellBusyWatch | null;
@@ -264,7 +267,7 @@ export class SessionManager {
   resume(request: ResumeSessionRequest): CreateSessionResult {
     const session = this.#resumableSession(request.sessionId, 'terminal');
     if (typeof session === 'string') return { ok: false, error: session };
-    session.activity = new ActivityEstimate();
+    session.activity = new TerminalActivity();
     this.#setState(request.sessionId, session, { phase: 'starting' });
     this.#spawnTerminal(session, request, ['--resume', request.sessionId]);
     if (!session.pty) {
@@ -307,7 +310,17 @@ export class SessionManager {
   }
 
   #spawnTerminal(session: Session, request: CreateSessionRequest, claudeArgs: string[]): void {
-    if (!this.#spawnInPty(session, request.claudePath, claudeArgs, request)) return;
+    const id = session.view.id;
+    session.hook = this.#deps.terminalHooks?.listen((event) => {
+      session.activity.noteEvent(event);
+      this.#deps.log('session.hook', { sessionId: id, kind: event.kind });
+      this.#refreshLivePhase(id);
+    }) ?? null;
+    const hookArgs = session.hook === null ? [] : ['--settings', session.hook.settings];
+    if (!this.#spawnInPty(session, request.claudePath, [...claudeArgs, ...hookArgs], request)) {
+      this.#stopHook(session);
+      return;
+    }
     this.#watchSettings(session.view.id, session, request.settingsFiles, { keelPluginFiles: request.keelPluginFiles ?? [], keelUserSettingsFile: request.keelUserSettingsFile ?? null });
   }
 
@@ -629,7 +642,8 @@ export class SessionManager {
       codexThreadId: null,
       mayHaveConversation: kind === 'terminal',
       size: null,
-      activity: new ActivityEstimate(),
+      activity: new TerminalActivity(),
+      hook: null,
       stopWatching: null,
       shellOutput: kind === 'shell' ? new ShellOutput() : null,
       shellBusy: kind === 'shell' ? new ShellBusyWatch() : null,
@@ -668,7 +682,13 @@ export class SessionManager {
     return kill;
   }
 
+  #stopHook(session: Session): void {
+    session.hook?.stop();
+    session.hook = null;
+  }
+
   #releasePty(session: Session): number | null {
+    this.#stopHook(session);
     session.stopWatching?.();
     session.stopWatching = null;
     const pid = session.pty?.pid ?? session.chat?.pid ?? null;
@@ -736,9 +756,8 @@ export class SessionManager {
   #refreshLivePhase(sessionId: string): void {
     const session = this.#sessions.get(sessionId);
     if (!session?.pty || session.view.kind === 'shell') return;
-    const phase = session.activity.phaseAt(this.#deps.now());
-    if (phase === session.view.state.phase) return;
-    this.#setState(sessionId, session, phase === 'waiting' ? { phase, estimated: true } : { phase });
+    const state = session.activity.stateAt(this.#deps.now());
+    if (!sameLiveState(session.view.state, state)) this.#setState(sessionId, session, state);
   }
 
   #setState(sessionId: string, session: Session, state: SessionState): void {

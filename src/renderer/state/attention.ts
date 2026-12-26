@@ -1,6 +1,6 @@
 import type { ChatItem } from '../../shared/chat.ts';
 import type { ProjectView, SessionPhase, SessionView } from '../../shared/ipc.ts';
-import { isAwaitingOwner } from '../../shared/ownerAttention.ts';
+import { asksInTerminal, isAwaitingOwner } from '../../shared/ownerAttention.ts';
 
 export { UNSEEN_MARK } from '../../shared/statusMarks.ts';
 export const UNSEEN_TEXT = 'unseen';
@@ -92,6 +92,7 @@ export function needText({ session, reason }: SessionNeedingYou): string {
 }
 
 function needReason(session: SessionView, items: readonly ChatItem[], unseen: ReadonlySet<string>): NeedReason | null {
+  if (asksInTerminal(session.state)) return 'decision';
   if (session.state.phase === 'waiting' && items.some(isAwaitingOwner)) return 'decision';
   if (session.state.phase === 'refused' || session.state.phase === 'stopped') return 'refused';
   return unseen.has(session.id) ? 'unseen' : null;

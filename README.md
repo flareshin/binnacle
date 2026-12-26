@@ -290,7 +290,7 @@ Known limits and how to report a vulnerability: [SECURITY.md](SECURITY.md). Full
 | Updates | Active only from the first published release built with a release key. |
 | keel only | Gates come from keel. An agent terminal and a chat run Claude Code; Codex runs only as a Codex Chat tab, in its read-only sandbox. |
 | Session cap | At most eight sessions run at once. |
-| Terminal state | "Waiting for input" in an agent terminal is estimated from output silence and marked "(estimated)". A resumed terminal starts with an empty screen until claude redraws. |
+| Terminal state | An agent terminal takes its state from the hooks claude reports to binnacle. Before the first message, after a key that may have answered a prompt or interrupted a turn, and when hooks are switched off, waiting is estimated from output silence and marked "(estimated)". A resumed terminal starts with an empty screen until claude redraws. |
 | Agent-writable settings | Allow rules and hooks in a worktree's `.claude/settings.json` and `.claude/settings.local.json` bypass the permission cards. binnacle shows a banner when they change; it does not stop the session. |
 | `/clear` | Refused in chat, because it starts a new conversation the tab cannot follow. Open a new chat instead. |
 

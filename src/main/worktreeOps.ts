@@ -110,17 +110,9 @@ export async function createWorktree(git: GitRunner, exists: PathExists, request
   return { ok: true, path: folder, baseRef };
 }
 
-export async function countChangedFiles(git: GitRunner, worktreePath: string): Promise<number | null> {
-  return (await listChangedFiles(git, worktreePath))?.length ?? null;
-}
-
 export async function listChangedFiles(git: GitRunner, worktreePath: string): Promise<string[] | null> {
   const status = await git('changedFiles', worktreePath);
   return status.ok ? parseStatusPaths(status.stdout) : null;
-}
-
-export function parseStatusEntries(porcelainZ: string): number {
-  return parseStatusPaths(porcelainZ).length;
 }
 
 const STATUS_CODE_CHARS = 3;

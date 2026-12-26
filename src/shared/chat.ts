@@ -150,8 +150,6 @@ export type ChatItem =
   | { kind: 'blocked'; id: string; hook: string; ruleId: string; command: string }
   | { kind: 'notice'; id: string; text: string };
 
-export type ChatItemKind = ChatItem['kind'];
-
 export function isWithdrawnMessage(item: ChatItem): boolean {
   return item.kind === 'message' && item.delivery === 'withdrawn';
 }

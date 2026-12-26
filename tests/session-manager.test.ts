@@ -5,46 +5,11 @@ import type { SessionState } from '../src/shared/ipc.ts';
 import type { Transcript } from '../src/main/chat/transcript.ts';
 import type { CodexSessionRequest } from '../src/main/codex/codexSession.ts';
 import type { KillReport } from '../src/main/processTree.ts';
-import type { PtyExit, PtyProcess, PtySpawnOptions } from '../src/main/pty.ts';
 import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { fakeChatStarter, flush } from './helpers/fakeChat.ts';
+import { FakePty } from './helpers/fakePty.ts';
 import type { ForegroundRead, ForegroundReader } from '../src/main/processControl.ts';
-
-class FakePty implements PtyProcess {
-  readonly written: string[] = [];
-  readonly sizes: Array<[number, number]> = [];
-  #data: Array<(data: string) => void> = [];
-  #exit: Array<(exit: PtyExit) => void> = [];
-  readonly pid: number;
-  readonly file: string;
-  readonly args: readonly string[];
-  readonly options: PtySpawnOptions;
-  constructor(pid: number, file: string, args: readonly string[], options: PtySpawnOptions) {
-    this.pid = pid;
-    this.file = file;
-    this.args = args;
-    this.options = options;
-  }
-  onData(listener: (data: string) => void) {
-    this.#data.push(listener);
-  }
-  onExit(listener: (exit: PtyExit) => void) {
-    this.#exit.push(listener);
-  }
-  write(data: string) {
-    this.written.push(data);
-  }
-  resize(cols: number, rows: number) {
-    this.sizes.push([cols, rows]);
-  }
-  emit(data: string) {
-    for (const listener of this.#data) listener(data);
-  }
-  exit(exitCode: number) {
-    for (const listener of this.#exit) listener({ exitCode });
-  }
-}
 
 const ENV = buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
 

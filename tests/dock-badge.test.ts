@@ -13,7 +13,7 @@ test('the badge is set to the waiting count, only when it changes, and cleared w
   let queue = 1;
   let chats: ChatItem[][] = [[OPEN_QUESTION]];
   const set: string[] = [];
-  const refresh = dockBadgeRefresher({ queueLength: () => queue, liveChatItems: () => chats, setBadge: (text) => set.push(text) });
+  const refresh = dockBadgeRefresher({ queueLength: () => queue, liveChatItems: () => chats, terminalsAsking: () => 0, setBadge: (text) => set.push(text) });
   refresh();
   refresh();
   assert.deepEqual(set, ['2']);

@@ -1,11 +1,8 @@
 import type { ChatAuth } from '../../shared/auth.ts';
 import { REGISTRY_MARK_LABEL } from './gateText.ts';
-import type { ChatItemKind } from '../../shared/chat.ts';
 import { shellIsBusy, type ProjectView, type SessionState, type SessionView, type SettingsFinding, type StartRefusal, type WorktreeView } from '../../shared/ipc.ts';
 import type {
-  DataDirEntry,
   GateBadge,
-  TrustTier,
 } from '../../shared/types.ts';
 import { ENDED_MARK, FAILED_MARK, OPEN_SHELL_MARK, WAITING_MARK, WORKING_MARK } from '../../shared/statusMarks.ts';
 import { FOLDER_GONE_TEXT, UNLISTED_WORKTREE_NOTE, worktreeRemovable } from '../../shared/worktreeFolder.ts';
@@ -62,7 +59,7 @@ export function sessionTabMark(state: SessionState): { mark: string; label: stri
     case 'open':
       return shellIsBusy(state) ? { mark: WORKING_MARK, label: SHELL_BUSY_TEXT } : { mark: OPEN_SHELL_MARK, label: 'open' };
     case 'waiting':
-      return { mark: WAITING_MARK, label: state.estimated ? ESTIMATED_WAITING_TEXT : 'waiting for input' };
+      return { mark: WAITING_MARK, label: state.decision ? 'waiting for your decision' : state.estimated ? ESTIMATED_WAITING_TEXT : 'waiting for input' };
     case 'ended':
       return { mark: ENDED_MARK, label: `ended (exit ${state.exitCode})` };
     case 'error':
@@ -76,10 +73,6 @@ export function sessionTabMark(state: SessionState): { mark: string; label: stri
 
 export function tabPhaseClass(state: SessionState): string {
   return `phase-${shellIsBusy(state) ? 'working' : state.phase}`;
-}
-
-export function isFailedSession(state: SessionState): boolean {
-  return state.phase === 'error' || state.phase === 'refused' || state.phase === 'stopped';
 }
 
 export function isLiveSession(state: SessionState): boolean {
@@ -518,18 +511,4 @@ export function movedSelectionFocusRequest(targetWorktreeId: string, selectedWor
   if (targetWorktreeId === selectedWorktreeId) return null;
   const row = rowFocusRequest(projects, targetWorktreeId, archivedPaths);
   return row === null ? null : { ...row, carried: true };
-}
-
-export function hasChangedDataDir(entries: readonly DataDirEntry[]): boolean {
-  return entries.some((entry) => entry.previous !== undefined && entry.previous !== entry.current);
-}
-
-export function classifyTrustTier(field: 'approval' | 'verdict' | 'readiness' | 'deny' | 'score' | 'count'): TrustTier {
-  if (field === 'approval') return 'signed';
-  if (field === 'score' || field === 'count') return 'unverified';
-  return 'keel_judgment';
-}
-
-export function cardHasUserActions(kind: ChatItemKind): boolean {
-  return kind === 'permission' || kind === 'question';
 }

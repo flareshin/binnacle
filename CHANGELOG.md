@@ -4,6 +4,16 @@ All notable changes to binnacle are recorded here. The format follows [Keep a Ch
 
 For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
+## Unreleased
+
+### Changed
+
+- An agent terminal shows what claude reports, not a guess from silence: working for the whole turn, `finished a turn` when it ends, and `needs your decision` when claude asks for permission or puts a question, with the notice, the Dock badge, `⌘J` and the close warning a chat has. `(estimated)` stays where claude has not reported, such as before the first message.
+
+### Removed
+
+- Helpers no code in the app used, and the tests that only covered them.
+
 ## [0.1.0](https://github.com/flareshin/binnacle/releases/tag/v0.1.0)
 
 ### Added

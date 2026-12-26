@@ -283,7 +283,7 @@ test('Settings has a switch for the sound of an in-app notice, on by default, an
   assert.equal(DEFAULT_PREFERENCES.noticeSound, true);
   const notes = renderSheet(DEFAULT_PREFERENCES);
   assert.match(notes, /<p class="sheet-text">Adds Open in &lt;editor&gt; beside Open in Terminal for the selected worktree\. The editor may run tasks and extensions the folder configures, outside binnacle and keel\.<\/p>/);
-  assert.match(notes, /<p class="sheet-text">A chat in a tab you are not looking at shows a notice in the window when it finishes a turn or needs a decision, and plays the system alert sound\. An agent terminal shows the notice without the sound, because its waiting is estimated\. While binnacle is not in front, macOS shows the notification and decides its sound\.<\/p>/);
+  assert.match(notes, /<p class="sheet-text">A chat in a tab you are not looking at shows a notice in the window when it finishes a turn or needs a decision, and plays the system alert sound\. An agent terminal does the same, but without the sound while its waiting is only estimated\. While binnacle is not in front, macOS shows the notification and decides its sound\.<\/p>/);
   const sent: PreferencesPatch[] = [];
   const checkbox = checkboxLabelled(sheetElements(DEFAULT_PREFERENCES, (patch) => sent.push(patch)), 'Play a sound when a chat needs you while binnacle is in front');
   (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: false } });
