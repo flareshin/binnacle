@@ -1,6 +1,7 @@
 import { sessionOnScreen } from '../shared/onScreen.ts';
 import { awaitsApproval, type GateView, type Verdict } from '../shared/gate.ts';
 import type { SessionState } from '../shared/ipc.ts';
+import { asksInTerminal } from '../shared/ownerAttention.ts';
 import type { KeelUpdateResult } from '../shared/keelSetup.ts';
 import { keelUpdateNoticeText, needsFixesNoticeText, passNoticeText, waitingNoticeText, type Notice, type WaitingKind } from '../shared/notice.ts';
 
@@ -34,6 +35,7 @@ export function chimesInApp({ windowFocused, state, noticeSound }: ChimeQuestion
 
 export class WaitingNotices {
   readonly #inWaitingEpisode = new Set<string>();
+  readonly #askedInEpisode = new Set<string>();
   readonly #lastNotice = new Map<string, { at: number; kind: WaitingKind }>();
   readonly #ranATurn = new Set<string>();
   readonly #waitedSinceStart = new Set<string>();
@@ -45,9 +47,12 @@ export class WaitingNotices {
     if (state.phase === 'starting') this.#forgetRun(sessionId);
     if (state.phase !== 'waiting') {
       this.#inWaitingEpisode.delete(sessionId);
+      this.#askedInEpisode.delete(sessionId);
       return null;
     }
-    if (this.#inWaitingEpisode.has(sessionId)) return null;
+    const asksNow = asksInTerminal(state) && !this.#askedInEpisode.has(sessionId);
+    if (asksNow) this.#askedInEpisode.add(sessionId);
+    if (this.#inWaitingEpisode.has(sessionId) && !asksNow) return null;
     this.#inWaitingEpisode.add(sessionId);
     const firstWaitSinceStart = !this.#waitedSinceStart.has(sessionId);
     this.#waitedSinceStart.add(sessionId);

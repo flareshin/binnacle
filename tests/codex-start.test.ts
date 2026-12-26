@@ -42,7 +42,7 @@ function managerWithCodex(withCodex = true) {
                   startTurn: (turnRequest, handlers) => {
                     const turn = { request: turnRequest, handlers, stopped: false };
                     turns.push(turn);
-                    return { pid: 9000 + turns.length, stop: () => void (turn.stopped = true) };
+                    return { pid: 9000 + turns.length, deny: () => false, interrupt: () => void (turn.stopped = true), kill: () => void (turn.stopped = true) };
                   },
                   log: () => {},
                 },
@@ -59,7 +59,7 @@ function managerWithCodex(withCodex = true) {
 
 test('a Codex chat is a codex session named Codex 1 that waits for the owner, starts no process, and is not saved as a tab to restore', () => {
   const { manager, turns, openedTabs, recorded } = managerWithCodex();
-  const result = manager.createCodexChat(REQUEST);
+  const result = manager.start('codex', REQUEST);
   assert.equal(result.ok, true);
   assert.equal(result.ok && result.session.kind, 'codex');
   assert.equal(result.ok && result.session.label, 'Codex 1');
@@ -73,7 +73,7 @@ test('a Codex chat is a codex session named Codex 1 that waits for the owner, st
 
 test('a message goes to the session through chat(), its items reach the window under the session id, and the turn pid is recorded', () => {
   const { manager, turns, items, recorded } = managerWithCodex();
-  const result = manager.createCodexChat(REQUEST);
+  const result = manager.start('codex', REQUEST);
   assert.ok(result.ok);
   const id = result.session.id;
   assert.equal(manager.chat(id)?.send('hello'), true);
@@ -86,27 +86,27 @@ test('a message goes to the session through chat(), its items reach the window u
 
 test('Codex chats count toward the session cap, and one over the cap is refused', () => {
   const { manager } = managerWithCodex();
-  for (let count = 0; count < SESSION_CAP; count++) assert.equal(manager.createCodexChat(REQUEST).ok, true);
-  assert.deepEqual(manager.createCodexChat(REQUEST), { ok: false, error: `Session cap reached (${SESSION_CAP}/${SESSION_CAP} running)` });
+  for (let count = 0; count < SESSION_CAP; count++) assert.equal(manager.start('codex', REQUEST).ok, true);
+  assert.deepEqual(manager.start('codex', REQUEST), { ok: false, error: `Session cap reached (${SESSION_CAP}/${SESSION_CAP} running)` });
 });
 
 test('without a Codex starter the chat is refused and no session is added', () => {
   const { manager } = managerWithCodex(false);
-  assert.deepEqual(manager.createCodexChat(REQUEST), { ok: false, error: 'Codex is not available' });
+  assert.deepEqual(manager.start('codex', REQUEST), { ok: false, error: 'Codex is not available' });
   assert.deepEqual(manager.views(), []);
 });
 
 test('opening a Codex chat is logged with its session and folder', () => {
   const { manager, logged } = managerWithCodex();
-  const created = manager.createCodexChat(REQUEST);
+  const created = manager.start('codex', REQUEST);
   assert.ok(created.ok);
   assert.deepEqual(logged.filter(([logEvent]) => logEvent === 'codex.created'), [['codex.created', { sessionId: created.session.id, cwd: '/repo/wt' }]]);
 });
 
 test('closing a Codex chat while a turn runs stops the turn, ends its process tree and releases its record; an idle one has no process to end', async () => {
   const { manager, turns, killed, released, openedTabs } = managerWithCodex();
-  const running = manager.createCodexChat(REQUEST);
-  const idle = manager.createCodexChat(REQUEST);
+  const running = manager.start('codex', REQUEST);
+  const idle = manager.start('codex', REQUEST);
   assert.ok(running.ok && idle.ok);
   manager.chat(running.session.id)?.send('hello');
   assert.deepEqual(openedTabs, [], 'a live Codex chat is still not saved as a tab to restore');
@@ -123,7 +123,7 @@ test('closing a Codex chat while a turn runs stops the turn, ends its process tr
 
 test('a turn that ends on its own releases its process record', () => {
   const { manager, turns, released } = managerWithCodex();
-  const created = manager.createCodexChat(REQUEST);
+  const created = manager.start('codex', REQUEST);
   assert.ok(created.ok);
   manager.chat(created.session.id)?.send('hello');
   turns[0]?.handlers.done({ exitCode: 0, stderrTail: '' });
@@ -132,7 +132,7 @@ test('a turn that ends on its own releases its process record', () => {
 
 test('a Codex turn is logged as a codex spawn, and a Codex chat stays out of the claude bookkeeping: it is never a prompted claude chat and never resumable', () => {
   const { manager, turns, logged } = managerWithCodex();
-  const created = manager.createCodexChat(REQUEST);
+  const created = manager.start('codex', REQUEST);
   assert.ok(created.ok);
   manager.chat(created.session.id)?.send('hello');
   assert.deepEqual(logged.filter(([logEvent]) => logEvent === 'session.spawned'), [['session.spawned', { sessionId: created.session.id, pid: 9001, kind: 'codex' }]]);

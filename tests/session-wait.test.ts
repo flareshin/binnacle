@@ -9,6 +9,7 @@ import { sessionAllowKey } from '../src/main/chat/chatItems.ts';
 import { sessionWaitResult, transcriptHeading, type SessionWait } from '../src/main/chat/sessionReport.ts';
 import { SHELL_TOOL_SERVER, WAIT_FOR_SESSION_TOOL } from '../src/main/chat/shellTool.ts';
 import { waitForTurnEnd } from '../src/main/chat/sessionWait.ts';
+import type { CodexEvent } from '../src/main/codex/codexEvents.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
 import type { CodexTurnHandlers, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
 import type { KillReport } from '../src/main/processTree.ts';
@@ -22,7 +23,7 @@ const CLAUDE_PATH = '/Users/owner/.local/bin/claude';
 const HEADING = transcriptHeading('Codex 1');
 const SENT_BY_CHAT_1 =
   "Chat 1 (a claude chat, sent with the owner's approval): [Sent by the tab \"Chat 1\", a claude chat in this worktree, through binnacle with the owner's approval. It is not typed by the owner.]\n\nRun the tests.";
-const CODEX_REPLY = '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"The tests pass."}}';
+const CODEX_REPLY: CodexEvent = { type: 'item', completed: true, item: { id: 'item_0', type: 'agentMessage', text: 'The tests pass.' } };
 const STILL_ANSWERING_2 = '"Codex 1" is still answering after 2 seconds; call wait_for_session again or read_session.';
 
 class QuietPty implements PtyProcess {
@@ -60,7 +61,7 @@ function waitingWorld() {
           {
             startTurn: (turn, handlers) => {
               turns.push({ request: turn, handlers });
-              return { pid: null, stop: () => undefined };
+              return { pid: null, deny: () => false, interrupt: () => undefined, kill: () => undefined };
             },
             log: () => undefined,
           },
@@ -72,9 +73,9 @@ function waitingWorld() {
   );
   const idOf = (result: CreateSessionResult) => (result.ok ? result.session.id : assert.fail(result.error));
   const open = {
-    chat: (worktreeId: string) => idOf(manager.createChat({ worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV })),
-    codex: (worktreeId: string) => idOf(manager.createCodexChat({ worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV })),
-    shell: (worktreeId: string) => idOf(manager.createShell({ worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 })),
+    chat: (worktreeId: string) => idOf(manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV })),
+    codex: (worktreeId: string) => idOf(manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV })),
+    shell: (worktreeId: string) => idOf(manager.start('shell', { worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 })),
   };
   return { manager, chats, turns, clock, open };
 }
@@ -122,7 +123,7 @@ test('wait_for_session waits while the tab is working and returns its reply once
   const { world, codexId, client, wait } = await chatWithAnsweringCodex();
   world.clock.onSleep = async (count) => {
     if (count === 3) {
-      world.turns[0]!.handlers.line(CODEX_REPLY);
+      world.turns[0]!.handlers.event(CODEX_REPLY);
       world.turns[0]!.handlers.done({ exitCode: 0, stderrTail: '' });
     }
   };
@@ -135,7 +136,7 @@ test('wait_for_session waits while the tab is working and returns its reply once
 
 test('a wait says how many older items its read leaves out', async () => {
   const { world, caller, client } = await chatWithAnsweringCodex();
-  world.turns[0]!.handlers.line(CODEX_REPLY);
+  world.turns[0]!.handlers.event(CODEX_REPLY);
   world.turns[0]!.handlers.done({ exitCode: 0, stderrTail: '' });
   const waited = await caller.query.request.sessions!.wait('Codex 1', 1, 5);
   assert.ok(waited.ok);
@@ -249,10 +250,10 @@ test('wait_for_session refuses a tab the way read_session does', async () => {
   world.open.codex('w1');
   world.open.shell('w1');
   world.open.codex('w2');
-  world.manager.createChat({ worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV });
+  world.manager.start('chat', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV });
   world.manager.restore({ sessionId: '00000000-0000-4000-8000-0000000000a1', worktreeId: 'w1', kind: 'chat', label: 'Chat 7', history: [] });
   world.manager.restore({ sessionId: '00000000-0000-4000-8000-0000000000a2', worktreeId: 'w1', kind: 'chat', label: 'Chat 7', history: [] });
-  world.manager.create({ worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV, cols: 80, rows: 24 });
+  world.manager.start('terminal', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV, cols: 80, rows: 24 });
   await flush();
   const client = await connectedClient(world.chats.started[0]!.query.request);
   const refusals: Array<[string, string]> = [

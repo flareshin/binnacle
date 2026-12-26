@@ -31,7 +31,8 @@ import { ProjectStore } from '../src/main/projectStore.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
 import type { KeelRun } from '../src/main/gateCheck.ts';
 import type { CodexTurnHandlers, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
-import { SessionManager, type ChatStarter } from '../src/main/sessionManager.ts';
+import type { ChatStarter } from '../src/main/agents/agentAdapter.ts';
+import { SessionManager } from '../src/main/sessionManager.ts';
 import type { StartableKind } from '../src/main/chat/sessionSend.ts';
 import { claudeUserConfigDir, hooksDisabledIn, keelPluginDisabledIn, projectSettingsFiles } from '../src/main/settingsEnv.ts';
 import { sessionIsOnScreen } from '../src/main/notices.ts';
@@ -137,7 +138,7 @@ function controllerFor(
             startTurn: (turn, handlers) => {
               codex.turns.push(turn);
               codex.handlers.push(handlers);
-              return { pid: null, stop: () => {} };
+              return { pid: null, deny: () => false, interrupt: () => {}, kill: () => {} };
             },
             log: () => {},
           },
@@ -2078,7 +2079,7 @@ test('a Codex chat is recorded in the state file with its thread id once the fir
   assert.equal(sessions.chat(started.session.id)?.send('hello'), true);
   assert.deepEqual(appState.state().openSessions, []);
 
-  codex.handlers[0]!.line(`{"type":"thread.started","thread_id":"${CODEX_THREAD}"}`);
+  codex.handlers[0]!.event({ type: 'thread', threadId: CODEX_THREAD });
   assert.deepEqual(appState.state().openSessions, [{ sessionId: started.session.id, worktreePath: worktree.path, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD }]);
 });
 

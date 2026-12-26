@@ -284,7 +284,7 @@ function FontFamilyField({ family, onCommit, ref }: { family: string; onCommit: 
 
 const SCREEN_READER_NOTE = 'Lets VoiceOver read the text of each terminal. Applies to open terminals at once.';
 const EDITOR_NOTE = 'Adds Open in <editor> beside Open in Terminal for the selected worktree. The editor may run tasks and extensions the folder configures, outside binnacle and keel.';
-const NOTICE_SOUND_NOTE = 'A chat in a tab you are not looking at shows a notice in the window when it finishes a turn or needs a decision, and plays the system alert sound. An agent terminal shows the notice without the sound, because its waiting is estimated. While binnacle is not in front, macOS shows the notification and decides its sound.';
+const NOTICE_SOUND_NOTE = 'A chat in a tab you are not looking at shows a notice in the window when it finishes a turn or needs a decision, and plays the system alert sound. An agent terminal does the same, but without the sound while its waiting is only estimated. While binnacle is not in front, macOS shows the notification and decides its sound.';
 
 const FONT_FAMILY_RULE = `Use one installed font name: letters, digits, spaces, dots, hyphens and underscores, up to ${TERMINAL_FONT_FAMILY_MAX_CHARS} characters.`;
 

@@ -145,12 +145,10 @@ export function isQueuedChoice(value: unknown): value is QueuedChoice {
 export type ChatItem =
   | { kind: 'message'; id: string; author: 'Claude' | 'Codex' | 'You'; text: string; imageCount?: number; delivery?: MessageDelivery; sentBy?: string }
   | { kind: 'tool_call'; id: string; tool: string; summary: string; input: string; edit?: FileEdit; status: ToolCallStatus; durationMs: number | null; output: string | null }
-  | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; input: string; edit?: FileEdit; allowSession: boolean; resolution: PermissionResolution | null }
+  | { kind: 'permission'; id: string; tool: string; target: string; detail: string | null; input: string; edit?: FileEdit; allowSession: boolean; denyOnly?: true; resolution: PermissionResolution | null }
   | { kind: 'question'; id: string; questions: ChatQuestion[]; resolution: QuestionResolution | null }
   | { kind: 'blocked'; id: string; hook: string; ruleId: string; command: string }
   | { kind: 'notice'; id: string; text: string };
-
-export type ChatItemKind = ChatItem['kind'];
 
 export function isWithdrawnMessage(item: ChatItem): boolean {
   return item.kind === 'message' && item.delivery === 'withdrawn';

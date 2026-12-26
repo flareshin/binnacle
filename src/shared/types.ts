@@ -1,5 +1,3 @@
-export type TrustTier = 'signed' | 'keel_judgment' | 'unverified';
-
 export const GATE_BADGES = [
   'unknown',
   'ungated',
@@ -14,9 +12,3 @@ export const GATE_BADGES = [
 ] as const;
 
 export type GateBadge = (typeof GATE_BADGES)[number];
-
-export interface DataDirEntry {
-  name: 'KEEL_DATA_DIR' | 'KEEL_OVERLAY_DIR' | 'CLAUDE_CONFIG_DIR';
-  current: string | null;
-  previous?: string | null;
-}

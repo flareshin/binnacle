@@ -11,6 +11,7 @@ import { readTarget, sessionTranscriptReport, transcriptHeading, type ReadTarget
 import { sentResultText, startOutcome, unreachableTarget, type SendOutcome, type SendTarget, type SessionCoordination, type StartableKind, type StartOutcome } from '../src/main/chat/sessionSend.ts';
 import { OWNER_CONFIRMED_TOOLS, SEND_TO_SESSION_TOOL, SHELL_TOOL_SERVER, START_SESSION_TOOL } from '../src/main/chat/shellTool.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
+import type { CodexEvent } from '../src/main/codex/codexEvents.ts';
 import type { CodexTurnEnd, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
 import type { KillReport } from '../src/main/processTree.ts';
 import type { PtyExit, PtyProcess } from '../src/main/pty.ts';
@@ -629,7 +630,7 @@ class QuietPty implements PtyProcess {
 
 function coordinatingManager(options: { tabStarter?: boolean } = {}) {
   const chats = fakeChatStarter(7700);
-  const codexTurns: Array<{ request: CodexTurnRequest; done: (end: CodexTurnEnd) => void }> = [];
+  const codexTurns: Array<{ request: CodexTurnRequest; done: (end: CodexTurnEnd) => void; event: (event: CodexEvent) => void }> = [];
   const tabsStarted: Array<[string, StartableKind]> = [];
   const logs: Array<[string, Record<string, unknown>]> = [];
   let startResult: CreateSessionResult = { ok: false, error: 'unset' };
@@ -646,8 +647,8 @@ function coordinatingManager(options: { tabStarter?: boolean } = {}) {
         new CodexSession(
           {
             startTurn: (turn, handlers) => {
-              codexTurns.push({ request: turn, done: handlers.done });
-              return { pid: null, stop: () => undefined };
+              codexTurns.push({ request: turn, done: handlers.done, event: handlers.event });
+              return { pid: null, deny: () => false, interrupt: () => undefined, kill: () => undefined };
             },
             log: () => undefined,
           },
@@ -666,9 +667,9 @@ function coordinatingManager(options: { tabStarter?: boolean } = {}) {
     { data: () => undefined, state: () => undefined },
   );
   const open = {
-    chat: (worktreeId: string, byTool?: boolean) => manager.createChat({ worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV, ...(byTool ? { byTool } : {}) }),
-    codex: (worktreeId: string) => manager.createCodexChat({ worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV }),
-    shell: (worktreeId: string) => manager.createShell({ worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 }),
+    chat: (worktreeId: string, byTool?: boolean) => manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV, ...(byTool ? { byTool } : {}) }),
+    codex: (worktreeId: string) => manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV }),
+    shell: (worktreeId: string) => manager.start('shell', { worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 }),
   };
   const idOf = (result: CreateSessionResult) => (result.ok ? result.session.id : assert.fail(result.error));
   return { manager, chats, codexTurns, tabsStarted, logs, open, idOf, setStartResult: (result: CreateSessionResult) => (startResult = result) };
@@ -696,6 +697,8 @@ test('main sends to a Codex chat of the same worktree: the prompt and the transc
   assert.deepEqual(coordination.target('Codex 1'), { ok: false, error: answering });
   assert.deepEqual(coordination.send(target.target, 'again'), { ok: false, error: answering });
   assert.equal(world.codexTurns.length, 1);
+  world.codexTurns[0]!.event({ type: 'asks', ask: { id: '0', wants: 'command', itemId: null, command: 'touch x', reason: null, input: {} } });
+  assert.deepEqual(coordination.target('Codex 1'), { ok: false, error: answering });
   world.codexTurns[0]!.done({ exitCode: 0, stderrTail: '' });
   assert.deepEqual(coordination.target('Codex 1'), target);
 
@@ -835,7 +838,7 @@ test('depth 1: only a chat the owner started fresh can start or message tabs; a 
   world.open.chat('w1');
   world.open.chat('w1', true);
   world.manager.restore({ sessionId: '00000000-0000-4000-8000-0000000000a1', worktreeId: 'w1', kind: 'chat', label: 'Chat 9', history: [] });
-  assert.equal(world.manager.resumeChat({ sessionId: '00000000-0000-4000-8000-0000000000a1', worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV }).ok, true);
+  assert.equal(world.manager.resume('chat', '00000000-0000-4000-8000-0000000000a1', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV }).ok, true);
   const [ownerStarted, toolStarted, resumed] = world.chats.started;
   assert.notEqual(ownerStarted!.request.coordination, undefined);
   assert.equal(toolStarted!.request.coordination, undefined);

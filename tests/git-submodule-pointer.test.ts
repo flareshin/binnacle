@@ -7,7 +7,7 @@ import { ArtifactReader } from '../src/main/artifacts.ts';
 import { DiffReader } from '../src/main/diff.ts';
 import { GIT_ENV_OVERRIDES, gitArgv, gitRunnerFor, hardenedGitArgv } from '../src/main/git.ts';
 import { readGitStatus } from '../src/main/gitStatus.ts';
-import { countChangedFiles, removeWorktree } from '../src/main/worktreeOps.ts';
+import { listChangedFiles, removeWorktree } from '../src/main/worktreeOps.ts';
 import { changedFilesMessage } from '../src/shared/worktreeFolder.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 
@@ -131,7 +131,7 @@ test('real git: with ignore-submodules=dirty and the submodule=short pin, binnac
   const reading = await readGitStatus(git, fixture.superproject);
   assert.equal(reading.kind === 'read' && reading.unstaged, 5);
   assert.equal(reading.kind === 'read' && reading.untracked, 0);
-  assert.equal(await countChangedFiles(git, fixture.superproject), 5);
+  assert.equal((await listChangedFiles(git, fixture.superproject))?.length, 5);
   const reader = diffReader(fixture, git);
   const summary = await reader.summary('w1');
   assert.deepEqual(summary.kind === 'read' && summary.files.map((file) => [file.path, file.change, file.added, file.deleted]), [['README.md', 'diffed', 1, 0], [SUBMODULE, 'diffed', 1, 1], ...SUPERPROJECT_FILES.map((file) => [file, 'diffed', 1, 0])]);
@@ -230,7 +230,7 @@ test('real git: a staged pointer, a pointer committed on the branch, a submodule
   box.fixtureGit(superproject, ...QUIET, 'commit', '-q', '-m', 'move lib');
   const committed = await readGitStatus(box.git, superproject);
   assert.deepEqual(committed.kind === 'read' && [committed.staged, committed.unstaged, committed.untracked], [0, 0, 0]);
-  assert.equal(await countChangedFiles(box.git, superproject), 0);
+  assert.equal((await listChangedFiles(box.git, superproject))?.length, 0);
   assert.deepEqual(await listed(), [[SUBMODULE, 'committed', 1, 1]]);
 
   const other = box.initRepo('other');
@@ -245,7 +245,7 @@ test('real git: a staged pointer, a pointer committed on the branch, a submodule
   box.fixtureGit(box.dir, 'clone', '-q', '--no-recurse-submodules', superproject, clone);
   const cloned = await readGitStatus(box.git, clone);
   assert.deepEqual(cloned.kind === 'read' && [cloned.staged, cloned.unstaged, cloned.untracked], [0, 0, 0]);
-  assert.equal(await countChangedFiles(box.git, clone), 0);
+  assert.equal((await listChangedFiles(box.git, clone))?.length, 0);
   rmSync(path.join(superproject, 'other'), { recursive: true, force: true });
   const missing = await readGitStatus(box.git, superproject);
   assert.deepEqual(missing.kind === 'read' && [missing.staged, missing.unstaged, missing.untracked], [2, 1, 0]);

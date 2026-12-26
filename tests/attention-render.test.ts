@@ -102,9 +102,9 @@ test('the window feeds session states, window focus and the selected tab into th
   assert.match(app, /useEffect\(\(\) => setNothingNeedsYouShown\(false\), \[selectedWorktreeId, activeSessionId\]\);/);
 });
 
-test('main tells the waiting notice whether the chat holds an open card, read from the same items the window shows', () => {
+test('main tells the waiting notice whether the session waits for a decision: an agent terminal by its state, a chat by the items the window shows', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-  assert.match(main, /const awaitsDecision = sessions\.chatItems\(sessionId\)\.some\(isAwaitingOwner\);\n {8}const notice = waitingNotices\.onState\(\{[^}]*awaitsDecision,/);
+  assert.match(main, /const awaitsDecision = asksInTerminal\(state\) \|\| sessions\.chatItems\(sessionId\)\.some\(isAwaitingOwner\);\n {8}const notice = waitingNotices\.onState\(\{[^}]*awaitsDecision,/);
 });
 
 test('main sends a waiting notice for a session that is not the selected tab of the focused window, to the window while it is focused, and sounds only when the chime rule says so', () => {

@@ -4,6 +4,21 @@ All notable changes to binnacle are recorded here. The format follows [Keep a Ch
 
 For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.md).
 
+## Unreleased
+
+### Changed
+
+- An agent terminal shows what claude reports, not a guess from silence: working for the whole turn, `finished a turn` when it ends, and `needs your decision` when claude asks for permission or puts a question, with the notice, the Dock badge, `⌘J` and the close warning a chat has. `(estimated)` stays where claude has not reported, such as before the first message.
+- Codex Chat runs `codex app-server` instead of `codex exec`. When Codex asks to do something its read-only sandbox does not allow, a card shows the request and offers `Deny` only, and the chat counts as waiting for you. `Stop` asks Codex to interrupt the turn and ends its process if it does not. Your Codex config now applies apart from the limits binnacle sets, so the model you chose there is used; its MCP servers, hooks and `notify` command stay off. A turn starts only once Codex reports those limits as set, so a Codex too old to do so is refused with a line that says to update it.
+
+### Removed
+
+- Helpers no code in the app used, and the tests that only covered them.
+
+### Security
+
+- An `allow` rule in your Codex rules (`~/.codex/rules`) no longer lets a command in a Codex Chat run outside the read-only sandbox. With `codex exec` such a rule could write files.
+
 ## [0.1.0](https://github.com/flareshin/binnacle/releases/tag/v0.1.0)
 
 ### Added

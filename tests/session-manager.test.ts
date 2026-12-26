@@ -5,46 +5,11 @@ import type { SessionState } from '../src/shared/ipc.ts';
 import type { Transcript } from '../src/main/chat/transcript.ts';
 import type { CodexSessionRequest } from '../src/main/codex/codexSession.ts';
 import type { KillReport } from '../src/main/processTree.ts';
-import type { PtyExit, PtyProcess, PtySpawnOptions } from '../src/main/pty.ts';
 import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 import { fakeChatStarter, flush } from './helpers/fakeChat.ts';
+import { FakePty } from './helpers/fakePty.ts';
 import type { ForegroundRead, ForegroundReader } from '../src/main/processControl.ts';
-
-class FakePty implements PtyProcess {
-  readonly written: string[] = [];
-  readonly sizes: Array<[number, number]> = [];
-  #data: Array<(data: string) => void> = [];
-  #exit: Array<(exit: PtyExit) => void> = [];
-  readonly pid: number;
-  readonly file: string;
-  readonly args: readonly string[];
-  readonly options: PtySpawnOptions;
-  constructor(pid: number, file: string, args: readonly string[], options: PtySpawnOptions) {
-    this.pid = pid;
-    this.file = file;
-    this.args = args;
-    this.options = options;
-  }
-  onData(listener: (data: string) => void) {
-    this.#data.push(listener);
-  }
-  onExit(listener: (exit: PtyExit) => void) {
-    this.#exit.push(listener);
-  }
-  write(data: string) {
-    this.written.push(data);
-  }
-  resize(cols: number, rows: number) {
-    this.sizes.push([cols, rows]);
-  }
-  emit(data: string) {
-    for (const listener of this.#data) listener(data);
-  }
-  exit(exitCode: number) {
-    for (const listener of this.#exit) listener({ exitCode });
-  }
-}
 
 const ENV = buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
 
@@ -79,7 +44,7 @@ function harness({ holdKills = false, readForeground }: { holdKills?: boolean; r
     { data: (id, chunk) => data.push([id, chunk]), state: (id, state) => states.push([id, state]) },
   );
   const create = (worktreeId = 'w1') =>
-    manager.create({ worktreeId, cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV, cols: 120, rows: 32 });
+    manager.start('terminal', { worktreeId, cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV, cols: 120, rows: 32 });
   return { manager, ptys, killed, heldKills, states, data, logs, create, advance: (ms: number) => (clock += ms) };
 }
 
@@ -193,9 +158,9 @@ test('quitting kills each live tree once and waits for kills already in flight',
     { data: () => {}, state: () => {} },
   );
   const request = { worktreeId: 'w1', cwd: '/x', claudePath: '/c', env: ENV, cols: 80, rows: 24 };
-  const first = manager.create(request);
-  manager.create(request);
-  manager.create(request);
+  const first = manager.start('terminal', request);
+  manager.start('terminal', request);
+  manager.start('terminal', request);
   assert.ok(first.ok);
   void manager.close(first.session.id);
   ptys[1]!.exit(0);
@@ -234,8 +199,8 @@ test('one failing kill does not stop closeAll from killing and waiting for the r
     { data: () => {}, state: () => {} },
   );
   const request = { worktreeId: 'w1', cwd: '/x', claudePath: '/c', env: ENV, cols: 80, rows: 24 };
-  manager.create(request);
-  manager.create(request);
+  manager.start('terminal', request);
+  manager.start('terminal', request);
   await manager.closeAll();
   assert.deepEqual(killed, [1, 2]);
   assert.equal(manager.runningCount(), 0);
@@ -254,7 +219,7 @@ test('a spawn failure becomes an error session that holds no slot', () => {
     },
     { data: () => {}, state: () => {} },
   );
-  const result = manager.create({ worktreeId: 'w1', cwd: '/x', claudePath: '/missing/claude', env: ENV, cols: 80, rows: 24 });
+  const result = manager.start('terminal', { worktreeId: 'w1', cwd: '/x', claudePath: '/missing/claude', env: ENV, cols: 80, rows: 24 });
   assert.ok(result.ok);
   assert.deepEqual(result.session.state, { phase: 'error', message: 'posix_spawnp failed' });
   assert.equal(manager.runningCount(), 0);
@@ -303,7 +268,7 @@ function chatManager(pid: number) {
     },
     { data: () => undefined, state: () => undefined },
   );
-  const result = manager.createChat({ worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
+  const result = manager.start('chat', { worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
   assert.ok(result.ok);
   return { manager, killed, id: result.session.id, query: () => chats.started[0]!.query };
 }
@@ -345,7 +310,7 @@ test('a chat\'s claude process group is killed when the tab closes, when the app
 
 function shellHarness(readForeground?: ForegroundReader) {
   const base = harness({ readForeground });
-  const createShell = (worktreeId = 'w1') => base.manager.createShell({ worktreeId, cwd: '/repos/scratch', shellPath: '/bin/zsh', env: ENV, cols: 100, rows: 30 });
+  const createShell = (worktreeId = 'w1') => base.manager.start('shell', { worktreeId, cwd: '/repos/scratch', shellPath: '/bin/zsh', env: ENV, cols: 100, rows: 30 });
   return { ...base, createShell };
 }
 
@@ -382,7 +347,7 @@ test('a shell tab never reads as working or waiting: its output and keys leave i
   ptys[0]!.exit(0);
   assert.deepEqual(states, [[id, { phase: 'ended', exitCode: 0 }]]);
   assert.equal(manager.views()[0]!.resumable, undefined);
-  assert.deepEqual(manager.resume({ sessionId: id, worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/c', env: ENV, cols: 1, rows: 1 }), { ok: false, error: 'This session cannot be resumed' });
+  assert.deepEqual(manager.resume('terminal', id, { worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/c', env: ENV, cols: 1, rows: 1 }), { ok: false, error: 'This session cannot be resumed' });
 });
 
 test('a shell tab counts toward the session cap, its close kills its process tree, and none starts while quitting', async () => {
@@ -399,12 +364,12 @@ test('a shell tab counts toward the session cap, its close kills its process tre
 
 test('the running Shell tabs are counted apart, so the quit question can name them; an ended one is not counted', () => {
   const { manager, ptys, create, createShell } = shellHarness();
-  assert.equal(manager.liveShellCount(), 0);
+  assert.equal(manager.liveCount('shell'), 0);
   assert.equal(create().ok && createShell().ok && createShell('w2').ok, true);
-  assert.equal(manager.liveShellCount(), 2);
+  assert.equal(manager.liveCount('shell'), 2);
   assert.equal(manager.liveCount(), 3);
   ptys[1]!.exit(0);
-  assert.equal(manager.liveShellCount(), 1);
+  assert.equal(manager.liveCount('shell'), 1);
 });
 
 test('a shell tab is not written to the open tabs record, so a relaunch brings none back', () => {
@@ -420,14 +385,14 @@ test('a shell tab is not written to the open tabs record, so a relaunch brings n
     },
     { data: () => {}, state: () => {} },
   );
-  assert.equal(manager.createShell({ worktreeId: 'w1', cwd: '/repos/scratch', shellPath: '/bin/zsh', env: ENV, cols: 100, rows: 30 }).ok, true);
+  assert.equal(manager.start('shell', { worktreeId: 'w1', cwd: '/repos/scratch', shellPath: '/bin/zsh', env: ENV, cols: 100, rows: 30 }).ok, true);
   assert.deepEqual(opened, []);
 });
 
 test('the shell tabs of one worktree are read with their output and exit code; agent terminals and other worktrees are left out', () => {
   const { manager, ptys } = shellHarness();
-  const shell = manager.createShell({ worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repo', env: ENV, cols: 80, rows: 24 });
-  manager.createShell({ worktreeId: 'w2', shellPath: '/bin/zsh', cwd: '/other', env: ENV, cols: 80, rows: 24 });
+  const shell = manager.start('shell', { worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repo', env: ENV, cols: 80, rows: 24 });
+  manager.start('shell', { worktreeId: 'w2', shellPath: '/bin/zsh', cwd: '/other', env: ENV, cols: 80, rows: 24 });
   assert.ok(shell.ok);
   ptys[0]!.emit('$ echo hi\r\nhi\r\n');
   ptys[1]!.emit('other worktree\r\n');
@@ -463,14 +428,14 @@ test('a chat is handed a reader for the shell tabs of its own worktree only, and
     },
     { data: () => undefined, state: () => undefined },
   );
-  const shellIn = (worktreeId: string) => manager.createShell({ worktreeId, shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 });
+  const shellIn = (worktreeId: string) => manager.start('shell', { worktreeId, shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 });
   shellIn('w1');
   shellIn('w2');
   ptys[0]!.emit('in w1\r\n');
   ptys[1]!.emit('in w2\r\n');
   spawnFails = true;
   shellIn('w2');
-  for (const worktreeId of ['w1', 'w2']) manager.createChat({ worktreeId, cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
+  for (const worktreeId of ['w1', 'w2']) manager.start('chat', { worktreeId, cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
   assert.deepEqual(readers.map((read) => read(10)), [[{ label: 'Shell 1', exitCode: null, text: 'in w1' }], [{ label: 'Shell 1', exitCode: null, text: 'in w2' }]]);
 });
 
@@ -544,7 +509,7 @@ test('a new Shell tab takes the lowest number no Shell tab of its worktree holds
   assert.equal(labelOf(createShell()), 'Shell 5');
 
   const mixed = shellHarness();
-  const terminal = mixed.manager.create({ worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV, cols: 120, rows: 32 });
+  const terminal = mixed.manager.start('terminal', { worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: ENV, cols: 120, rows: 32 });
   assert.equal(terminal.ok && terminal.session.label, 'Agent terminal 1');
   assert.equal(labelOf(mixed.createShell()), 'Shell 1');
 });
@@ -658,15 +623,15 @@ test('an ended Shell starts again in its own tab: same id and label, a new login
   const id = shell.session.id;
   const again = { sessionId: id, worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 90, rows: 30 };
 
-  assert.deepEqual(manager.restartShell(again), { ok: false, error: 'This session cannot be resumed' }, 'a live Shell is not started twice');
+  assert.deepEqual(manager.resume('shell', again.sessionId, again), { ok: false, error: 'This session cannot be resumed' }, 'a live Shell is not started twice');
   assert.equal(ptys.length, 1);
 
   ptys[0]!.exit(3);
-  assert.deepEqual(manager.restartShell({ ...again, sessionId: 'unknown' }), { ok: false, error: 'This session cannot be resumed' });
-  assert.deepEqual(manager.restartShell({ ...again, worktreeId: 'w2' }), { ok: false, error: 'This session cannot be resumed' }, 'the worktree must be the tab’s own');
+  assert.deepEqual(manager.resume('shell', 'unknown', again), { ok: false, error: 'This session cannot be resumed' });
+  assert.deepEqual(manager.resume('shell', id, { ...again, worktreeId: 'w2' }), { ok: false, error: 'This session cannot be resumed' }, 'the worktree must be the tab’s own');
   assert.equal(ptys.length, 1);
 
-  const restarted = manager.restartShell(again);
+  const restarted = manager.resume('shell', again.sessionId, again);
   assert.ok(restarted.ok);
   assert.deepEqual([restarted.session.id, restarted.session.label, restarted.session.kind, restarted.session.state], [id, shell.session.label, 'shell', { phase: 'open' }]);
   assert.equal(ptys.length, 2);
@@ -688,7 +653,7 @@ test('an ended Shell starts again in its own tab: same id and label, a new login
   const terminal = terminals.create();
   assert.ok(terminal.ok);
   terminals.ptys[0]!.exit(0);
-  assert.deepEqual(terminals.manager.restartShell({ ...again, sessionId: terminal.session.id }), { ok: false, error: 'This session cannot be resumed' }, 'an agent terminal is never restarted as a shell');
+  assert.deepEqual(terminals.manager.resume('shell', terminal.session.id, again), { ok: false, error: 'This session cannot be resumed' }, 'an agent terminal is never restarted as a shell');
 });
 
 test('an ended Shell is not started again at the session cap or while quitting, a start that fails sends the error state, and each start is logged', async () => {
@@ -699,16 +664,16 @@ test('an ended Shell is not started again at the session cap or while quitting, 
   ptys[0]!.exit(0);
   await flush();
   for (let count = 0; count < 8; count += 1) assert.equal(createShell().ok, true);
-  assert.deepEqual(manager.restartShell(again), { ok: false, error: 'Session cap reached (8/8 running)' });
+  assert.deepEqual(manager.resume('shell', again.sessionId, again), { ok: false, error: 'Session cap reached (8/8 running)' });
   assert.equal(ptys.length, 9);
   ptys[8]!.exit(0);
   await flush();
-  assert.equal(manager.restartShell(again).ok, true, 'seven running leaves room for one');
+  assert.equal(manager.resume('shell', again.sessionId, again).ok, true, 'seven running leaves room for one');
   assert.deepEqual(logs.at(-1), ['shell.restarted', { sessionId: first.session.id, cwd: '/repos/scratch', started: true }]);
 
   ptys[9]!.exit(0);
   await manager.closeAll();
-  const refused = manager.restartShell(again);
+  const refused = manager.resume('shell', again.sessionId, again);
   assert.deepEqual([refused.ok, ptys.length], [false, 10], 'nothing starts while the app quits');
   assert.match(refused.ok ? '' : refused.error, /quit/i);
 
@@ -731,17 +696,17 @@ test('an ended Shell is not started again at the session cap or while quitting, 
     },
     { data: () => undefined, state: (id, state) => sent.push([id, state]) },
   );
-  const shell = fragile.createShell({ worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 });
+  const shell = fragile.start('shell', { worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 });
   assert.ok(shell.ok);
   failing[0]!.exit(0);
   await flush();
   spawnFails = true;
-  const failed = fragile.restartShell({ ...again, sessionId: shell.session.id });
+  const failed = fragile.resume('shell', shell.session.id, again);
   assert.ok(failed.ok);
   assert.deepEqual(failed.session.state, { phase: 'error', message: 'no pty' });
   assert.deepEqual(sent.at(-1), [shell.session.id, { phase: 'error', message: 'no pty' }], 'the tab is told the start failed');
   assert.deepEqual(logged.at(-1), ['shell.restarted', { sessionId: shell.session.id, cwd: '/repos/scratch', started: false }]);
-  assert.deepEqual(fragile.restartShell({ ...again, sessionId: shell.session.id }), { ok: false, error: 'This session cannot be resumed' }, 'a Shell that failed to start is closed, not started again');
+  assert.deepEqual(fragile.resume('shell', shell.session.id, again), { ok: false, error: 'This session cannot be resumed' }, 'a Shell that failed to start is closed, not started again');
 });
 
 test('a Shell started again is read at once: the two seconds since the ended shell’s last read do not hold the new shell’s first read back', async () => {
@@ -758,7 +723,7 @@ test('a Shell started again is read at once: the two seconds since the ended she
   ptys[0]!.exit(0);
   await flush();
 
-  assert.equal(manager.restartShell({ sessionId: shell.session.id, worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 }).ok, true);
+  assert.equal(manager.resume('shell', shell.session.id, { worktreeId: 'w1', shellPath: '/bin/zsh', cwd: '/repos/scratch', env: ENV, cols: 80, rows: 24 }).ok, true);
   manager.refreshEstimates();
   await flush();
   assert.deepEqual(reads, [ptys[0]!.pid, ptys[1]!.pid], 'no time has passed since the first read');
@@ -796,15 +761,15 @@ test('a chat signs the progress notes it adds with its own tab name, in its own 
     },
     { data: () => undefined, state: () => undefined },
   );
-  for (const worktreeId of ['w1', 'w1', 'w2']) manager.createChat({ worktreeId, cwd: `/repos/${worktreeId}`, claudePath: '/Users/owner/.local/bin/claude', env: ENV });
+  for (const worktreeId of ['w1', 'w1', 'w2']) manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: '/Users/owner/.local/bin/claude', env: ENV });
   const progressOf = (index: number) => chats.started[index]!.query.request.progress!;
   progressOf(1).add('second chat in w1');
   progressOf(2).add('first chat in w2');
   assert.deepEqual(progressOf(0).read(), { kind: 'read', notes: [], file: '/data/progress/w1.md' });
   assert.deepEqual(calls, ['add w1 Chat 2: second chat in w1', 'add w2 Chat 1: first chat in w2', 'view w1']);
 
-  manager.createCodexChat({ worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV });
-  manager.createCodexChat({ worktreeId: 'w9', cwd: '/repos/w9', codexPath: '/opt/homebrew/bin/codex', env: ENV });
+  manager.start('codex', { worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV });
+  manager.start('codex', { worktreeId: 'w9', cwd: '/repos/w9', codexPath: '/opt/homebrew/bin/codex', env: ENV });
   assert.equal(codexRequests[0]?.progressFile, '/data/progress/f0bc43e8d428ce97.md');
   assert.equal('progressFile' in codexRequests[1]!, false);
   assert.equal(codexRequests[0]?.env, ENV);
@@ -829,8 +794,8 @@ test('without progress notes a chat gets no progress tools and a Codex chat no n
     },
     { data: () => undefined, state: () => undefined },
   );
-  manager.createChat({ worktreeId: 'w1', cwd: '/repos/w1', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
-  manager.createCodexChat({ worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV });
+  manager.start('chat', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
+  manager.start('codex', { worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV });
   assert.equal('progress' in chats.started[0]!.query.request, false);
   assert.equal('progressFile' in codexRequests[0]!, false);
 });

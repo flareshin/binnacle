@@ -6,7 +6,7 @@ import { filterDriverOverrides, GIT_ENV_OVERRIDES, GIT_HARDENING_CONFIG, GIT_OUT
 import { readGitStatus } from '../src/main/gitStatus.ts';
 import { DiffReader } from '../src/main/diff.ts';
 import { checkKeelUpdate } from '../src/main/keelUpdate.ts';
-import { countChangedFiles, createWorktree, fetchBaseBranches, removeWorktree } from '../src/main/worktreeOps.ts';
+import { createWorktree, fetchBaseBranches, listChangedFiles, removeWorktree } from '../src/main/worktreeOps.ts';
 import { gitSandbox, type GitSandbox } from './helpers/gitFixture.ts';
 
 const HOOKS_PATH_KEY = 'core.hooksPath';
@@ -91,7 +91,7 @@ test('real git: a clean filter the repo config sets does not run when binnacle r
 
   const reading = await readGitStatus(box.git, repo);
   assert.equal(reading.kind === 'read' && reading.unstaged, 1);
-  assert.equal(await countChangedFiles(box.git, repo), 1);
+  assert.equal((await listChangedFiles(box.git, repo))?.length, 1);
   const reader = new DiffReader(box.git, () => ({ worktreePath: repo, projectRoot: repo, mainBranch: 'main', recordedBase: null }));
   const summary = await reader.summary('w1');
   assert.deepEqual(summary.kind === 'read' && summary.files.map((file) => [file.path, file.added]), [['notes.txt', 1]]);
@@ -242,7 +242,7 @@ test('real git: a clean filter a submodule\'s own config sets does not run when 
 
   const reading = await readGitStatus(box.git, superproject);
   assert.equal(reading.kind === 'read' && reading.unstaged, 1);
-  assert.equal(await countChangedFiles(box.git, superproject), 1);
+  assert.equal((await listChangedFiles(box.git, superproject))?.length, 1);
   const reader = new DiffReader(box.git, () => ({ worktreePath: superproject, projectRoot: superproject, mainBranch: 'main', recordedBase: null }));
   const summary = await reader.summary('w1');
   assert.deepEqual(summary.kind === 'read' && summary.files.map((file) => [file.path, file.added]), [['README.md', 1]]);

@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { createWorktree, fetchBaseBranches, isStartableBase, listBaseBranches, parseStatusEntries, parseStatusPaths, preferredBase, removeWorktree } from '../src/main/worktreeOps.ts';
+import { createWorktree, fetchBaseBranches, isStartableBase, listBaseBranches, parseStatusPaths, preferredBase, removeWorktree } from '../src/main/worktreeOps.ts';
 import { isRefArg, MAX_REF_ARG_CHARS } from '../src/main/ipcArgs.ts';
 import { longestBaseName, notListedBasesText } from '../src/shared/refName.ts';
 import { worktreeFolder } from '../src/shared/worktreeFolder.ts';
@@ -249,10 +249,8 @@ test('a clean worktree is removed and its branch stays', async (t) => {
 });
 
 test('status -z entries count renames once', () => {
-  assert.equal(parseStatusEntries(''), 0);
-  assert.equal(parseStatusEntries(' M a.txt\0?? b.txt\0'), 2);
+  assert.deepEqual(parseStatusPaths(''), []);
   assert.deepEqual(parseStatusPaths(' M a.txt\0R  new name.txt\0old.txt\0?? dir/b.txt\0'), ['a.txt', 'new name.txt', 'dir/b.txt']);
-  assert.equal(parseStatusEntries('R  new.txt\0old.txt\0 M c.txt\0'), 2);
 });
 
 test('the folder preview sits next to the repo with slashes flattened', () => {

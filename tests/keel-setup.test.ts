@@ -7,7 +7,6 @@ import { isKeelMissing, keelChipText, keelLessBadge, KEEL_README_COMMANDS, type 
 import {
   detectKeel,
   JQ_CANDIDATES,
-  KEEL_SETUP_COMMANDS,
   LINK_CHECK_EXIT_MEANINGS,
   linkCheckArgv,
   nodeVersionArgv,
@@ -64,12 +63,7 @@ function byId(checks: KeelCheckView[]): Record<string, { ok: boolean; detail: st
   return Object.fromEntries(checks.map((check) => [check.id, { ok: check.ok, detail: check.detail }]));
 }
 
-test('the setup command table is pinned: link --check from the fixed checkout, node --version, and open -a Terminal on the bundled script', () => {
-  assert.deepEqual(KEEL_SETUP_COMMANDS, {
-    linkCheck: ['<home>/git/keel/bin/link', '--check'],
-    nodeVersion: ['<pinned node>', '--version'],
-    openTerminal: ['/usr/bin/open', '-a', 'Terminal', '<bundled keel-install.command or keel-update.command>'],
-  });
+test('the setup commands are pinned: link --check from the fixed checkout, node --version, and open -a Terminal on the bundled script', () => {
   assert.deepEqual(linkCheckArgv(HOME), ['/Users/owner/git/keel/bin/link', '--check']);
   assert.deepEqual(nodeVersionArgv('/opt/homebrew/bin/node'), ['/opt/homebrew/bin/node', '--version']);
   assert.deepEqual(openTerminalArgv('/Applications/binnacle.app/Contents/Resources/keel-install.command'), [

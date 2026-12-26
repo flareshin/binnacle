@@ -285,7 +285,7 @@ test('a question cancelled by Stop reads as cancelled, so it no longer waits on 
   await flush();
   const shown = [...new Map(chat.items.map((item) => [item.id, item])).values()];
   assert.deepEqual(chat.latest('q2'), { kind: 'question', id: 'q2', questions: [{ header: 'Base', question: 'Which base?', options: ['main'] }], resolution: { kind: 'cancelled' } });
-  assert.equal(ownerWaitingCount(0, [shown]), 0);
+  assert.equal(ownerWaitingCount(0, [shown], 0), 0);
   assert.notEqual(closeTabWarning(chat.states.at(-1)!, shown), 'awaiting_owner');
   assert.equal(chat.session.answerQuestion('q2', ['main']), false);
 });
@@ -298,7 +298,7 @@ test('closing a chat while a question is open leaves it cancelled in the items a
   chat.session.close();
   const question = chat.session.items().find((item) => item.kind === 'question');
   assert.deepEqual(question?.kind === 'question' && question.resolution, { kind: 'cancelled' });
-  assert.equal(ownerWaitingCount(0, [chat.session.items()]), 0);
+  assert.equal(ownerWaitingCount(0, [chat.session.items()], 0), 0);
 });
 
 test('the SDK abort signal cancels its pending card', async () => {

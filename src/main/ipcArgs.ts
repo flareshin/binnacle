@@ -1,8 +1,8 @@
 import { FILE_CHANGES, type FileChange } from '../shared/diff.ts';
-import { isTerminalDimension, MAX_INPUT_CHARS, MAX_TERMINAL_DIMENSION } from '../shared/ipc.ts';
+import { isTerminalDimension, MAX_INPUT_CHARS } from '../shared/ipc.ts';
 import { isRepoFilePath } from './git.ts';
 
-export { isTerminalDimension, MAX_INPUT_CHARS, MAX_TERMINAL_DIMENSION };
+export { isTerminalDimension, MAX_INPUT_CHARS };
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WORKTREE_ID_PATTERN = /^w[0-9]{1,9}$/;
 

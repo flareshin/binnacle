@@ -286,7 +286,7 @@ test('the session manager puts a chat\'s auth on its view and tells the window t
     },
     { data: () => undefined, state: () => undefined, chatAuth: (sessionId) => changed.push(sessionId) },
   );
-  const created = manager.createChat({ worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []) });
+  const created = manager.start('chat', { worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []) });
   assert.ok(created.ok);
   chats.started[0]!.query.emit(INIT('none'));
   await flush();

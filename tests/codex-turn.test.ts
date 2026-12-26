@@ -2,23 +2,104 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { CODEX_CANDIDATES, codexTurnArgs, codexTurnStarter, findCodex, type CodexTurnEnd } from '../src/main/codex/codexTurn.ts';
+import type { CodexEvent } from '../src/main/codex/codexEvents.ts';
+import { codexServerArgs } from '../src/main/codex/codexLimits.ts';
+import { CODEX_CANDIDATES, CODEX_NO_THREAD_TEXT, CODEX_NOT_LIMITED_TEXT, CODEX_UNREADABLE_CONFIG_TEXT, codexTurnStarter, findCodex, mcpStartedText, type CodexTurnEnd } from '../src/main/codex/codexTurn.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 
 const ENV = { HOME: '/home/owner', PATH: '/usr/bin' } as never;
+const THREAD = '01a26d9e-9e66-7263-a188-580142d3960d';
+const PROFILE = 'binnacle_test';
+const GRACE_MS = 20;
 
-test('a turn runs codex read-only, without the user config and its MCP servers, with the account connectors, plugins and image generation off, never asking for approval, with web search off, in the worktree', () => {
-  assert.deepEqual(codexTurnArgs('/repo/wt', null), ['exec', '--json', '--ignore-user-config', '--disable', 'apps', '--disable', 'plugins', '--disable', 'image_generation', '--sandbox', 'read-only', '--config', 'approval_policy="never"', '--config', 'web_search="disabled"', '--cd', '/repo/wt']);
-});
+type Message = { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { code: number } };
+type Answers = Record<string, unknown>;
 
-test('a later turn resumes the thread with the same limits', () => {
-  assert.deepEqual(codexTurnArgs('/repo/wt', 'thread-9'), ['exec', '--json', '--ignore-user-config', '--disable', 'apps', '--disable', 'plugins', '--disable', 'image_generation', '--sandbox', 'read-only', '--config', 'approval_policy="never"', '--config', 'web_search="disabled"', '--cd', '/repo/wt', 'resume', 'thread-9']);
-});
+const LIMITED_THREAD = { thread: { id: THREAD }, sandbox: { type: 'readOnly', networkAccess: false }, activePermissionProfile: { id: PROFILE }, approvalPolicy: 'on-request', approvalsReviewer: 'user' };
+const ANSWERS: Answers = {
+  initialize: { codexHome: '/home/owner/.codex' },
+  'config/read': { config: { mcp_servers: { notion: {} } } },
+  'thread/start': LIMITED_THREAD,
+  'thread/resume': LIMITED_THREAD,
+  'turn/start': { turn: { id: 'turn-1' } },
+  'turn/interrupt': {},
+};
 
-test('no turn argument loosens the sandbox, skips approvals, trusts the project or makes a worktree', () => {
-  const args = codexTurnArgs('/repo/wt', 'thread-9').join(' ');
-  for (const refused of ['dangerously', 'workspace-write', 'danger-full-access', '--trust', '--worktree', '--approve', '--add-dir']) assert.equal(args.includes(refused), false, refused);
-});
+class FakeServer extends EventEmitter {
+  pid: number | undefined = 77;
+  stdin = new PassThrough();
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  killedWith: string[] = [];
+  received: Message[] = [];
+  #unread = '';
+
+  constructor(answers: Answers = ANSWERS) {
+    super();
+    this.stdin.on('data', (chunk: Buffer) => {
+      const lines = (this.#unread + chunk.toString()).split('\n');
+      this.#unread = lines.pop() ?? '';
+      for (const line of lines) {
+        const message = JSON.parse(line) as Message;
+        this.received.push(message);
+        const answer = message.method === undefined ? undefined : answers[message.method];
+        if (message.id === undefined || answer === undefined) continue;
+        this.say(answer instanceof Error ? { id: message.id, error: { code: -32600, message: answer.message } } : { id: message.id, result: answer });
+      }
+    });
+  }
+
+  say(message: unknown): void {
+    this.stdout.write(`${JSON.stringify(message)}\n`);
+  }
+
+  notify(method: string, params: Record<string, unknown> = {}): void {
+    this.say({ method, params: { threadId: THREAD, ...params } });
+  }
+
+  methods(): (string | undefined)[] {
+    return this.received.map((message) => message.method);
+  }
+
+  sent(method: string): Record<string, unknown> | undefined {
+    return this.received.find((message) => message.method === method)?.params;
+  }
+
+  kill(signal: string): boolean {
+    this.killedWith.push(signal);
+    return true;
+  }
+}
+
+function startedTurn(server = new FakeServer(), { threadId = null as string | null, groupGone = false, progressFile = undefined as string | undefined, env = ENV, newProfile = (): string => PROFILE } = {}) {
+  const spawned: { command: string; args: readonly string[]; options: Record<string, unknown> }[] = [];
+  const events: CodexEvent[] = [];
+  const ends: CodexTurnEnd[] = [];
+  const signalled: [number, string][] = [];
+  const start = codexTurnStarter({
+    spawnChild: (command, args, options) => {
+      spawned.push({ command, args, options: options as Record<string, unknown> });
+      return server as never;
+    },
+    signalGroup: (pid, signal) => {
+      if (groupGone) throw new Error('kill ESRCH');
+      signalled.push([pid, signal]);
+    },
+    graceMs: GRACE_MS,
+    newProfile,
+  });
+  const turn = start(
+    { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env, threadId, prompt: 'hello codex', ...(progressFile !== undefined && { progressFile }) },
+    { event: (event) => events.push(event), done: (end) => ends.push(end) },
+  );
+  return { server, turn, spawned, events, ends, signalled };
+}
+
+async function settled(): Promise<void> {
+  for (let round = 0; round < 20; round += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+const pastGrace = () => new Promise((resolve) => setTimeout(resolve, GRACE_MS * 3));
 
 test('codex is looked for in the two install folders, in order', async () => {
   assert.deepEqual([...CODEX_CANDIDATES], ['/opt/homebrew/bin/codex', '/usr/local/bin/codex']);
@@ -27,167 +108,235 @@ test('codex is looked for in the two install folders, in order', async () => {
   assert.equal(await findCodex(async () => false), null);
 });
 
-class FakeChild extends EventEmitter {
-  pid: number | undefined = 77;
-  stdin = new PassThrough();
-  stdout = new PassThrough();
-  stderr = new PassThrough();
-  killedWith: string | null = null;
-  kill(signal: string): boolean {
-    this.killedWith = signal;
-    return true;
-  }
-}
-
-function startedTurn(child: FakeChild, groupGone = false) {
-  const spawned: { command: string; args: readonly string[]; options: Record<string, unknown> }[] = [];
-  const lines: string[] = [];
-  const ends: CodexTurnEnd[] = [];
-  const signalled: [number, string][] = [];
-  const start = codexTurnStarter(
-    (command, args, options) => {
-      spawned.push({ command, args, options: options as Record<string, unknown> });
-      return child as never;
-    },
-    (pid, signal) => {
-      if (groupGone) throw new Error('kill ESRCH');
-      signalled.push([pid, signal]);
-    },
-  );
-  const turn = start({ codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'hello codex' }, { line: (line) => lines.push(line), done: (end) => ends.push(end) });
-  return { turn, spawned, lines, ends, signalled };
-}
-
-function settled(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
-}
-
-test('the turn starts the pinned codex in the worktree with the pinned environment and writes the prompt to its input', async () => {
-  const child = new FakeChild();
-  let written = '';
-  child.stdin.on('data', (chunk: Buffer) => (written += chunk.toString()));
-  const { turn, spawned } = startedTurn(child);
+test('a first turn starts the pinned codex in the worktree, asks for a limited thread, and only then sends the prompt', async () => {
+  const { server, turn, spawned, events } = startedTurn();
   await settled();
-  assert.equal(spawned.length, 1);
-  assert.equal(spawned[0]?.command, '/opt/homebrew/bin/codex');
-  assert.deepEqual(spawned[0]?.args, codexTurnArgs('/repo/wt', null));
-  assert.deepEqual(spawned[0]?.options, { cwd: '/repo/wt', env: { HOME: '/home/owner', PATH: '/usr/bin' }, stdio: ['pipe', 'pipe', 'pipe'], detached: true });
-  assert.equal(written, 'hello codex');
-  assert.equal(child.stdin.writableEnded, true);
+  assert.deepEqual(spawned, [{ command: '/opt/homebrew/bin/codex', args: codexServerArgs(), options: { cwd: '/repo/wt', env: { HOME: '/home/owner', PATH: '/usr/bin' }, stdio: ['pipe', 'pipe', 'pipe'], detached: true } }]);
   assert.equal(turn.pid, 77);
+  assert.deepEqual(server.methods(), ['initialize', 'initialized', 'config/read', 'thread/start', 'turn/start']);
+  assert.deepEqual(server.sent('config/read'), { cwd: '/repo/wt', includeLayers: false });
+  const thread = server.sent('thread/start')!;
+  assert.deepEqual((thread.config as Record<string, unknown>).mcp_servers, { notion: { enabled: false } });
+  assert.equal((thread.config as Record<string, unknown>).default_permissions, PROFILE);
+  assert.deepEqual(server.sent('turn/start'), { threadId: THREAD, input: [{ type: 'text', text: 'hello codex', text_elements: [] }] });
+  assert.deepEqual(events, [{ type: 'thread', threadId: THREAD }]);
+});
+
+test('a later turn resumes the thread and asks for the same limits again', async () => {
+  const first = startedTurn();
+  const later = startedTurn(new FakeServer(), { threadId: THREAD });
+  await settled();
+  assert.deepEqual(later.server.sent('thread/resume'), { ...first.server.sent('thread/start'), threadId: THREAD, excludeTurns: true });
+  assert.equal(later.server.sent('thread/start'), undefined);
+});
+
+test('each turn names its permission profile anew, so a project config cannot add to it', async () => {
+  const names = new Set<unknown>();
+  for (const _turn of [1, 2]) {
+    const server = new FakeServer();
+    codexTurnStarter({ spawnChild: () => server as never, signalGroup: () => {} })({ codexPath: '/c', cwd: '/w', env: ENV, threadId: null, prompt: 'x' }, { event: () => {}, done: () => {} });
+    await settled();
+    const { default_permissions: name } = server.sent('thread/start')!.config as Record<string, unknown>;
+    assert.match(String(name), /^binnacle_[0-9a-f]{24}$/);
+    names.add(name);
+    server.emit('close', 0);
+  }
+  assert.equal(names.size, 2);
+});
+
+test('a turn whose limits cannot be confirmed is ended before the prompt is sent, and says why', async () => {
+  const cases: [string, Answers][] = [
+    [CODEX_NOT_LIMITED_TEXT, { 'thread/start': { ...LIMITED_THREAD, sandbox: { type: 'workspaceWrite', networkAccess: false } } }],
+    [CODEX_NOT_LIMITED_TEXT, { 'thread/start': { ...LIMITED_THREAD, approvalsReviewer: 'auto_review' } }],
+    [CODEX_NOT_LIMITED_TEXT, { initialize: {} }],
+    [CODEX_UNREADABLE_CONFIG_TEXT, { 'config/read': {} }],
+    [CODEX_NO_THREAD_TEXT, { 'thread/start': { ...LIMITED_THREAD, thread: { id: '--last' } } }],
+    ['no rollout found', { 'thread/start': new Error('no rollout found') }],
+  ];
+  for (const [text, changed] of cases) {
+    const { server, events, signalled } = startedTurn(new FakeServer({ ...ANSWERS, ...changed }));
+    await settled();
+    assert.deepEqual(events, [{ type: 'failure', text }]);
+    assert.deepEqual(signalled[0], [77, 'SIGTERM']);
+    assert.equal(server.methods().includes('turn/start'), false);
+    server.emit('close', null);
+  }
+});
+
+test('an MCP server that starts anyway ends the turn; one codex reports as off does not', async () => {
+  const { server, events, signalled } = startedTurn();
+  await settled();
+  server.say({ method: 'mcpServer/startupStatus/updated', params: { name: 'notion', status: 'cancelled' } });
+  await settled();
+  assert.deepEqual(signalled, []);
+  server.say({ method: 'mcpServer/startupStatus/updated', params: { name: 'notion', status: 'starting' } });
+  await settled();
+  assert.deepEqual(events.at(-1), { type: 'failure', text: mcpStartedText('notion') });
+  assert.deepEqual(signalled, [[77, 'SIGTERM']]);
+  server.emit('close', null);
+});
+
+test('what this thread reports is handed on, what another thread reports is not, and the server is let go when the turn completes', async () => {
+  const { server, events, ends, signalled } = startedTurn();
+  await settled();
+  const item = { id: 'i', type: 'agentMessage', text: `before${String.fromCharCode(0x2028)}after` };
+  server.notify('item/completed', { threadId: 'another', item });
+  server.notify('turn/completed', { threadId: 'another', turn: { status: 'completed' } });
+  server.notify('item/completed', { item });
+  await settled();
+  assert.deepEqual(events.slice(1), [{ type: 'item', completed: true, item }]);
+  assert.equal(server.stdin.writableEnded, false);
+  server.notify('turn/completed', { turn: { status: 'completed', error: null } });
+  await settled();
+  assert.equal(server.stdin.writableEnded, true);
+  server.emit('close', 0);
+  await pastGrace();
+  assert.deepEqual(ends, [{ exitCode: 0, stderrTail: '' }]);
+  assert.deepEqual(signalled, []);
+});
+
+test('a server that does not leave after its turn is ended, then killed', async () => {
+  const { server, signalled } = startedTurn();
+  await settled();
+  server.notify('turn/completed', { turn: { status: 'completed' } });
+  await pastGrace();
+  await pastGrace();
+  assert.deepEqual(signalled, [[77, 'SIGTERM'], [77, 'SIGKILL']]);
+  server.emit('close', null);
+});
+
+test('a request waits for the owner, and Deny declines it once', async () => {
+  const { server, turn, events } = startedTurn();
+  await settled();
+  server.say({ id: 0, method: 'item/commandExecution/requestApproval', params: { threadId: THREAD, itemId: 'i', command: 'touch x' } });
+  await settled();
+  assert.deepEqual(events.at(-1), { type: 'asks', ask: { id: '0', wants: 'command', itemId: 'i', command: 'touch x', reason: null, input: { command: 'touch x' } } });
+  assert.equal(server.received.some((message) => message.id === 0), false);
+  assert.equal(turn.deny('9'), false);
+  assert.equal(turn.deny('0'), true);
+  assert.equal(turn.deny('0'), false);
+  await settled();
+  assert.deepEqual(server.received.at(-1), { id: 0, result: { decision: 'decline' } });
+});
+
+test('a turn has no way to grant a request', async () => {
+  const { server, turn } = startedTurn();
+  assert.deepEqual(Object.getOwnPropertyNames(Object.getPrototypeOf(turn)).sort(), ['constructor', 'deny', 'interrupt', 'kill']);
+  await settled();
+  const methods = ['item/commandExecution/requestApproval', 'item/fileChange/requestApproval', 'item/permissions/requestApproval'];
+  methods.forEach((method, id) => server.say({ id: `ask-${id}`, method, params: { itemId: 'i' } }));
+  await settled();
+  methods.forEach((_method, id) => turn.deny(`ask-${id}`));
+  await settled();
+  assert.deepEqual(server.received.slice(-3).map((message) => message.result), [{ decision: 'decline' }, { decision: 'decline' }, { permissions: {}, scope: 'turn' }]);
+});
+
+test('a request binnacle has no card for is refused at once, and one codex resolves itself can no longer be denied', async () => {
+  const { server, turn, events } = startedTurn();
+  await settled();
+  server.say({ id: 'x', method: 'mcpServer/elicitation/request', params: { threadId: THREAD } });
+  await settled();
+  assert.equal(server.received.at(-1)?.error?.code, -32601);
+  server.say({ id: 3, method: 'item/fileChange/requestApproval', params: { threadId: THREAD, itemId: 'i' } });
+  server.notify('serverRequest/resolved', { requestId: 3 });
+  await settled();
+  assert.deepEqual(events.at(-1), { type: 'settled', askId: '3' });
+  assert.equal(turn.deny('3'), false);
+});
+
+test('interrupting asks codex to stop the turn, and signals nothing when codex does', async () => {
+  const { server, turn, signalled } = startedTurn();
+  await settled();
+  turn.interrupt();
+  await settled();
+  assert.deepEqual(server.sent('turn/interrupt'), { threadId: THREAD, turnId: 'turn-1' });
+  server.notify('turn/completed', { turn: { status: 'interrupted' } });
+  await settled();
+  server.emit('close', 0);
+  await pastGrace();
+  assert.deepEqual(signalled, []);
+});
+
+test('interrupting ends the process group when the turn has not begun, codex refuses, or codex does not answer in time', async () => {
+  const early = startedTurn();
+  early.turn.interrupt();
+  assert.deepEqual(early.signalled, [[77, 'SIGTERM']]);
+  early.server.emit('close', null);
+
+  const refused = startedTurn(new FakeServer({ ...ANSWERS, 'turn/interrupt': new Error('no active turn') }));
+  await settled();
+  refused.turn.interrupt();
+  await settled();
+  assert.deepEqual(refused.signalled[0], [77, 'SIGTERM']);
+  refused.server.emit('close', null);
+
+  const silent = startedTurn(new FakeServer({ ...ANSWERS, 'turn/interrupt': undefined }));
+  await settled();
+  silent.turn.interrupt();
+  await settled();
+  await pastGrace();
+  assert.deepEqual(silent.signalled[0], [77, 'SIGTERM']);
+  silent.server.emit('close', null);
 });
 
 test('a turn is told the worktree\'s progress notes file in BINNACLE_PROGRESS_FILE, on a copy of the pinned environment, with the same arguments', () => {
   const pinned = buildSpawnEnv({ home: '/home/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
-  const spawned: { args: readonly string[]; options: Record<string, unknown> }[] = [];
-  const start = codexTurnStarter((_command, args, options) => {
-    spawned.push({ args, options: options as Record<string, unknown> });
-    return new FakeChild() as never;
-  });
   const progressFile = '/Users/owner/Library/Application Support/binnacle/progress/f0bc43e8d428ce97.md';
-  start({ codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: pinned, threadId: null, prompt: 'hi', progressFile }, { line: () => {}, done: () => {} });
-  assert.deepEqual(spawned[0]?.args, codexTurnArgs('/repo/wt', null));
+  const { spawned } = startedTurn(new FakeServer(), { env: pinned as never, progressFile });
+  assert.deepEqual(spawned[0]?.args, codexServerArgs());
   assert.deepEqual(spawned[0]?.options.env, { ...pinned, BINNACLE_PROGRESS_FILE: progressFile });
   assert.equal('BINNACLE_PROGRESS_FILE' in pinned, false);
   assert.equal(Object.isFrozen(pinned), true);
 });
 
-test('each output line is handed on, and the end carries the exit code and the tail of what codex wrote to stderr', async () => {
-  const child = new FakeChild();
-  const { lines, ends } = startedTurn(child);
-  child.stdout.write('{"type":"thread.started","thread_id":"t"}\n{"type":"turn.started"}\n');
-  child.stderr.write('Reading prompt from stdin...\n');
-  child.stdout.end();
-  await settled();
-  child.emit('close', 1);
-  assert.deepEqual(lines, ['{"type":"thread.started","thread_id":"t"}', '{"type":"turn.started"}']);
-  assert.deepEqual(ends, [{ exitCode: 1, stderrTail: 'Reading prompt from stdin...\n' }]);
-});
-
 test('a codex that cannot be started ends the turn once with the reason, and stopping it afterwards signals nothing', async () => {
-  const child = new FakeChild();
-  child.pid = undefined;
-  const { turn, ends, signalled } = startedTurn(child);
-  child.emit('error', new Error('spawn /opt/homebrew/bin/codex ENOENT'));
-  child.emit('close', null);
+  const server = new FakeServer({});
+  server.pid = undefined;
+  const { turn, ends, signalled } = startedTurn(server);
+  server.emit('error', new Error('spawn /opt/homebrew/bin/codex ENOENT'));
+  server.emit('close', null);
   await settled();
   assert.equal(turn.pid, null);
   assert.deepEqual(ends, [{ exitCode: null, stderrTail: 'spawn /opt/homebrew/bin/codex ENOENT' }]);
-  turn.stop();
+  turn.interrupt();
+  turn.kill();
   assert.deepEqual(signalled, []);
-  assert.equal(child.killedWith, null);
+  assert.deepEqual(server.killedWith, []);
 });
 
-test('stop sends SIGTERM to the process group codex leads, so the commands it started end too; once the turn has ended it signals nothing', () => {
-  const child = new FakeChild();
-  const { turn, signalled } = startedTurn(child);
-  turn.stop();
+test('kill signals the process group codex leads, so the commands it started end too; once the turn has ended it signals nothing', () => {
+  const { server, turn, signalled } = startedTurn();
+  turn.kill();
   assert.deepEqual(signalled, [[77, 'SIGTERM']]);
-  assert.equal(child.killedWith, null);
-  child.emit('close', null);
-  turn.stop();
+  server.emit('close', null);
+  turn.kill();
   assert.deepEqual(signalled, [[77, 'SIGTERM']]);
 });
 
-test('when the group cannot be signalled, stop signals codex itself', () => {
-  const child = new FakeChild();
-  const { turn } = startedTurn(child, true);
-  turn.stop();
-  assert.equal(child.killedWith, 'SIGTERM');
+test('when the group cannot be signalled, kill signals codex itself', () => {
+  const { server, turn } = startedTurn(new FakeServer(), { groupGone: true });
+  turn.kill();
+  assert.deepEqual(server.killedWith, ['SIGTERM']);
+  server.emit('close', null);
 });
 
-test('only the last 2000 characters of stderr are kept', async () => {
-  const child = new FakeChild();
-  const { ends } = startedTurn(child);
-  child.stderr.write('a'.repeat(1500));
-  child.stderr.write('b'.repeat(1500));
+test('only the last 2000 characters of stderr are kept, read as UTF-8 also when a character is split across two chunks', async () => {
+  const { server, ends } = startedTurn(new FakeServer({}));
+  const bytes = Buffer.from('é', 'utf8');
+  server.stderr.write('a'.repeat(1500));
+  server.stderr.write(bytes.subarray(0, 1));
+  server.stderr.write(bytes.subarray(1));
+  server.stderr.write('b'.repeat(1499));
   await settled();
-  child.emit('close', 3);
-  assert.equal(ends[0]?.stderrTail, 'a'.repeat(500) + 'b'.repeat(1500));
+  server.emit('close', 3);
+  assert.deepEqual(ends, [{ exitCode: 3, stderrTail: `${'a'.repeat(500)}é${'b'.repeat(1499)}` }]);
 });
 
-test('a spawn error with no close after it still ends the turn once', async () => {
-  const child = new FakeChild();
-  const { ends } = startedTurn(child);
-  child.emit('error', new Error('spawn EACCES'));
+test('a codex that closes its input early, or prints a line that is not a message, does not throw in the app', async () => {
+  const { server, events } = startedTurn();
+  assert.doesNotThrow(() => server.stdin.emit('error', new Error('write EPIPE')));
   await settled();
-  assert.deepEqual(ends, [{ exitCode: null, stderrTail: 'spawn EACCES' }]);
-});
-
-test('a codex that closes its input early does not throw in the app', () => {
-  const child = new FakeChild();
-  startedTurn(child);
-  assert.doesNotThrow(() => child.stdin.emit('error', new Error('write EPIPE')));
-});
-
-test('a turn with no pid that has not ended signals no process group on stop', () => {
-  const child = new FakeChild();
-  child.pid = undefined;
-  const { turn, signalled } = startedTurn(child);
-  turn.stop();
-  assert.deepEqual(signalled, []);
-});
-
-test('the stderr tail is read as UTF-8 text, also when a character arrives split across two chunks', async () => {
-  const child = new FakeChild();
-  const { ends } = startedTurn(child);
-  const bytes = Buffer.from('café', 'utf8');
-  child.stderr.write(bytes.subarray(0, 4));
-  child.stderr.write(bytes.subarray(4));
+  server.stdout.write('not json\n[1,2]\nnull\n{"id":99,"result":{}}\n');
   await settled();
-  child.emit('close', 1);
-  assert.deepEqual(ends, [{ exitCode: 1, stderrTail: 'café' }]);
-});
-
-test('only a newline ends an output line: U+2028 and U+2029 stay inside it, and a last line without a newline is handed on before the end', async () => {
-  const child = new FakeChild();
-  const { lines, ends } = startedTurn(child);
-  const reply = JSON.stringify({ type: 'item.completed', text: `before${String.fromCharCode(0x2028)}middle${String.fromCharCode(0x2029)}after` });
-  child.stdout.write('{"type":"turn.started"}\r\n' + reply.slice(0, 40));
-  child.stdout.write(reply.slice(40));
-  child.stdout.end();
-  await settled();
-  child.emit('close', 0);
-  assert.deepEqual(lines, ['{"type":"turn.started"}', reply]);
-  assert.equal(ends.length, 1);
+  assert.deepEqual(events, [{ type: 'thread', threadId: THREAD }]);
 });

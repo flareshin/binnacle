@@ -254,7 +254,7 @@ test('the question names only the kinds of tab that run: only Shell tabs, none, 
   assert.equal(quitPrompt(2, 0).detail, '2 running sessions will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch.');
   assert.equal(quitPrompt(2, 1).detail, '2 running sessions will stop. A Chat or Agent Terminal tab comes back ended and read-only at the next launch; a Shell tab does not come back.');
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-  assert.ok(main.includes('    askToQuit: (count) => askToQuit(currentWindow(), count, sessions.liveShellCount()),\n'));
+  assert.ok(main.includes('    askToQuit: (count) => askToQuit(currentWindow(), count, sessions.liveCount(\'shell\')),\n'));
   assert.ok(main.includes('async function askToQuit(window: BrowserWindow | null, sessions: number, shells: number): Promise<boolean> {\n  const prompt = quitPrompt(sessions, shells);\n'));
 });
 

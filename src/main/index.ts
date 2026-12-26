@@ -5,14 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, protocol, screen, session as electronSession, shell } from 'electron';
 import { APP_INDEX_URL, APP_SCHEME, appAssetHeaders, resolveAppAsset } from './appProtocol.ts';
-import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
+import { EVENT_CHANNELS, isTranscriptKind, type AppMetrics } from '../shared/ipc.ts';
 import type { ShownRemovals, ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate, ShownFact, type FinderPlace } from './appMenu.ts';
 import { aboutPanelOptions } from './aboutPanel.ts';
 import { denyEveryPermission } from './permissions.ts';
 import { dockBadgeRefresher } from './dockBadge.ts';
-import { isAwaitingOwner } from '../shared/ownerAttention.ts';
+import { asksInTerminal, isAwaitingOwner } from '../shared/ownerAttention.ts';
 import { devDockIconPath } from './devDockIcon.ts';
 import { problemReportUrl } from './problemReport.ts';
 import { resetZoomOnFirstLoad, zoomMainWindow } from './windowZoom.ts';
@@ -77,6 +77,7 @@ import { runSmoke, SMOKE_PATH_ENABLED, smokeRequest, type SmokeOutput } from './
 import { sdkLatestSessionTitle } from './sdkSessionTitle.ts';
 import { readsSessionConfigDir, WorktreeTitleReader } from './worktreeTitles.ts';
 import { buildSpawnEnv, hostIdentityFrom, KEEL_OVERLAY_DIR_DEFAULT } from './spawnEnv.ts';
+import { TerminalHooks } from './terminalHooks.ts';
 import { canWrite, installOnExit, spawnDetachedHelper, tidyUpdatesAtStart, updatePlace, updaterDeps, type UpdateRequestOptions } from './update/electronUpdater.ts';
 import { startsFromHere } from './moveFirst.ts';
 import { reloadMainWindow, rendererGoneHandler } from './windowReload.ts';
@@ -233,7 +234,8 @@ async function startServices(
   };
   const refreshDockBadge = dockBadgeRefresher({
     queueLength: () => gate?.snapshot().queue.length ?? 0,
-    liveChatItems: () => sessions.views().filter((view) => view.kind === 'chat' && sessions.isRunning(view.id)).map((view) => sessions.chatItems(view.id)),
+    liveChatItems: () => sessions.views().filter((view) => isTranscriptKind(view.kind) && sessions.isRunning(view.id)).map((view) => sessions.chatItems(view.id)),
+    terminalsAsking: () => sessions.views().filter((view) => asksInTerminal(view.state)).length,
     setBadge: (text) => app.dock?.setBadge(text),
   });
   const worktreeListWatch = new WorktreeListWatch({
@@ -254,6 +256,8 @@ async function startServices(
   const verdictNotices = new VerdictNotices();
   const keelUpdateNotices = new KeelUpdateNotices();
   const smokeOutput: SmokeOutput = new Map();
+  const terminalHooks = await TerminalHooks.start(log);
+  app.on('will-quit', () => terminalHooks?.close());
   const sessions: SessionManager = new SessionManager(
     {
       spawnPty: spawnNodePty,
@@ -269,6 +273,7 @@ async function startServices(
       },
       ...(restoresSessions ? { openTabs: openTabsIn(appState) } : {}),
       progress,
+      ...(terminalHooks !== null && { terminalHooks }),
       startTabForChat: (worktreeId, kind) => controller.startTabForChat(worktreeId, kind),
       startCodex: (request, events) => new CodexSession({ startTurn: codexTurnStarter(), log }, events, request),
       startChat: (request, events) =>
@@ -307,7 +312,7 @@ async function startServices(
         const worktree = projects.locate(worktreeId)?.worktree;
         const windowFocused = currentWindow()?.isFocused() ?? false;
         const onScreen = sessionIsOnScreen(sessionId, appState.state().selection?.sessionId ?? null, windowFocused);
-        const awaitsDecision = sessions.chatItems(sessionId).some(isAwaitingOwner);
+        const awaitsDecision = asksInTerminal(state) || sessions.chatItems(sessionId).some(isAwaitingOwner);
         const notice = waitingNotices.onState({ sessionId, worktreeId, worktreeName: waitingNoticeName(worktree?.path ?? worktreeId), state, awaitsDecision, onScreen, windowFocused, ownerTyped: sessions.ownerTypedInto(sessionId), now: performance.now() });
         if (notice === null) return;
         void noticeCenter.sendWhereTheOwnerLooks(notice, windowFocused);
@@ -686,7 +691,7 @@ function quitAfterClosingSessions(started: Services, currentWindow: () => Browse
   const unattended = smoke !== null && SMOKE_PATH_ENABLED;
   const guard = quitGuard({
     sessionsToEnd: () => sessionsToAskAbout({ liveSessions: sessions.liveCount(), installRequested: updates.installRequested(), unattended }),
-    askToQuit: (count) => askToQuit(currentWindow(), count, sessions.liveShellCount()),
+    askToQuit: (count) => askToQuit(currentWindow(), count, sessions.liveCount('shell')),
     requestQuit: () => app.quit(),
     whenQuitting: () => {
       gate.stop();

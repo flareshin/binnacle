@@ -17,7 +17,7 @@ import { applyPick, commandDetail, commandInsert, composerTrigger, fileInsert, f
 import { steppedIndex } from '../state/palette.ts';
 import type { WorktreeFiles } from '../../shared/worktreeFiles.ts';
 import { useFocusOnSignal } from '../useFocusOnSignal.ts';
-import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, draftAfterWithdraw, messageLengthRefusal, textAfterSend, withAnswerDraft, withAnswerPick, withdrawnImagesText, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, composerPlaceholder, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView, idsSettled, jumpPill, rowAwaitingOwnerOutside, startAnswerHold, workingText, type ChatAgent, type AnswerDrafts, type AnswerPicks, type EndFollowing, type JumpPill } from './chatView.ts';
+import { attachmentProblem, chatRows, composerKeyAction, draftsOfOpenQuestions, elapsedText, emptyChatText, imageDataUrl, imageFromDataUrl, imagesAfterSend, startTicking, draftAfterWithdraw, messageLengthRefusal, textAfterSend, withAnswerDraft, withAnswerPick, withdrawnImagesText, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, CODEX_MODE_NOTE, codexSendRefusal, showsStop, composerPlaceholder, followingAfterItems, followingAfterScroll, idsAwaitingOwnerInView, idsSettled, jumpPill, rowAwaitingOwnerOutside, startAnswerHold, workingText, type ChatAgent, type AnswerDrafts, type AnswerPicks, type EndFollowing, type JumpPill } from './chatView.ts';
 
 const ESTIMATED_ROW_PX = 72;
 
@@ -237,7 +237,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
       setSendError(tooLong);
       return;
     }
-    const busy = codexSendRefusal(agent, state.phase);
+    const busy = codexSendRefusal(agent, state.phase, items);
     if (busy !== null) {
       setSendError(busy);
       return;
@@ -421,7 +421,7 @@ export function ChatView({ api, sessionId, agent, worktreeId, state, auth, contr
                     </span>
                   )}
                   {auth ? <AuthChip auth={auth} /> : <span className="chat-meta">{agent === 'codex' ? CODEX_LIMITS_TEXT : AUTH_NOT_READ_TEXT}</span>}
-                  {state.phase === 'working' && (
+                  {showsStop(agent, state.phase, items) && (
                     <button type="button" className="btn-ui" onClick={() => void api.chatStop(sessionId)}>
                       Stop
                     </button>

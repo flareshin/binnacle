@@ -136,3 +136,8 @@ test('with an empty query the palette lists sessions needing you first, in the s
   assert.equal(shownEntries(entries, needingYouEntries(PROJECTS, needing), '  ').length, entries.length + 4);
   assert.deepEqual(shownEntries(entries, needingYouEntries(PROJECTS, needing), 'chat 3').map((entry) => [entry.verb, entry.label]), [['Go to tab: ', 'Chat 3 in api / main']]);
 });
+
+test('an agent terminal that claude reports as asking needs a decision, seen or not', () => {
+  const terminal = session('Agent terminal 1', 'w2', { phase: 'waiting', estimated: false, decision: true }, 'terminal');
+  assert.deepEqual(sessionsNeedingYou(PROJECTS, [terminal], {}, new Set()).map(needText), ['needs your decision']);
+});

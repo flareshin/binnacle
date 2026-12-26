@@ -30,12 +30,6 @@ const LINK_REPORT_MAX_LINES = 6;
 const LINK_REPORT_MAX_LINE_CHARS = 300;
 const LINK_REPORT_UNSHOWN_CHARS = /[\p{C}\p{Zl}\p{Zp}]/gu;
 
-export const KEEL_SETUP_COMMANDS = {
-  linkCheck: ['<home>/git/keel/bin/link', '--check'],
-  nodeVersion: ['<pinned node>', '--version'],
-  openTerminal: [OPEN_BINARY, '-a', 'Terminal', `<bundled ${INSTALL_SCRIPT_NAME} or ${UPDATE_SCRIPT_NAME}>`],
-} as const;
-
 export const LINK_CHECK_EXIT_MEANINGS: Readonly<Record<number, string>> = { 0: 'no drift', 1: 'drift', 2: 'usage error', 3: 'refused', 70: 'internal error' };
 const LINK_DRIFT_EXIT = 1;
 

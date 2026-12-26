@@ -117,7 +117,8 @@ test('every transcript item kind is drawn as one plain-text block, without tool 
 
 test('a command a Codex chat ran and a command a claude chat ran are read as the tool name and status only, never the command', () => {
   const codexCommand = chatItemFor(
-    { type: 'item.completed', item: { id: 'c1', type: 'command_execution', command: 'curl -H "Authorization: SECRET_HEADER" https://example.com\necho SECRET_SECOND_LINE', aggregated_output: 'SECRET_OUTPUT', exit_code: 0, status: 'completed' } },
+    { id: 'c1', type: 'commandExecution', command: 'curl -H "Authorization: SECRET_HEADER" https://example.com\necho SECRET_SECOND_LINE', aggregatedOutput: 'SECRET_OUTPUT', exitCode: 0, status: 'completed' },
+    true,
     'turn1',
   );
   const claudeCommand = toolCallItem({ kind: 'tool_use', toolUseId: 'u1', tool: 'Bash', input: { command: 'echo SECRET_CLAUDE_COMMAND' } });
@@ -346,10 +347,10 @@ function worktreeManager(codexItems: Record<string, ChatItem[]>) {
     { data: () => undefined, state: () => undefined },
   );
   const open = {
-    terminal: (worktreeId: string) => manager.create({ worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV, cols: 80, rows: 24 }),
-    chat: (worktreeId: string) => manager.createChat({ worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV }),
-    shell: (worktreeId: string) => manager.createShell({ worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 }),
-    codex: (worktreeId: string) => manager.createCodexChat({ worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV }),
+    terminal: (worktreeId: string) => manager.start('terminal', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV, cols: 80, rows: 24 }),
+    chat: (worktreeId: string) => manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV }),
+    shell: (worktreeId: string) => manager.start('shell', { worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 }),
+    codex: (worktreeId: string) => manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV }),
   };
   return { manager, chats, open };
 }
@@ -425,7 +426,7 @@ test('a restored chat gets the session tools when resumed, its history can be re
   assert.deepEqual(fresh.read('Chat 3', 20), { ok: true, tab: 'Chat 3', items: history });
   assert.deepEqual(fresh.read('Chat 7', 20), { ok: false, error: 'More than one tab in this worktree is named "Chat 7", so binnacle cannot tell which one to read.' });
 
-  assert.equal(manager.resumeChat({ sessionId: '00000000-0000-4000-8000-0000000000a1', worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV }).ok, true);
+  assert.equal(manager.resume('chat', '00000000-0000-4000-8000-0000000000a1', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV }).ok, true);
   const resumed = chats.started[1]!.query.request.sessions!;
   assert.deepEqual(resumed.read('Chat 3', 20), { ok: false, error: '"Chat 3" is this chat itself; read_session reads another tab.' });
   assert.deepEqual(

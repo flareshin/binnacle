@@ -13,7 +13,7 @@ test('the badge is set to the waiting count, only when it changes, and cleared w
   let queue = 1;
   let chats: ChatItem[][] = [[OPEN_QUESTION]];
   const set: string[] = [];
-  const refresh = dockBadgeRefresher({ queueLength: () => queue, liveChatItems: () => chats, setBadge: (text) => set.push(text) });
+  const refresh = dockBadgeRefresher({ queueLength: () => queue, liveChatItems: () => chats, terminalsAsking: () => 0, setBadge: (text) => set.push(text) });
   refresh();
   refresh();
   assert.deepEqual(set, ['2']);
@@ -31,7 +31,7 @@ test('main sets the Dock badge in one place, from the approval queue and the liv
   assert.deepEqual(setters, ['index.ts']);
   assert.match(MAIN_SOURCE, /setBadge: \(text\) => app\.dock\?\.setBadge\(text\)/);
   assert.match(MAIN_SOURCE, /queueLength: \(\) => gate\?\.snapshot\(\)\.queue\.length \?\? 0/);
-  assert.match(MAIN_SOURCE, /liveChatItems: \(\) => sessions\.views\(\)\.filter\(\(view\) => view\.kind === 'chat' && sessions\.isRunning\(view\.id\)\)\.map\(\(view\) => sessions\.chatItems\(view\.id\)\)/);
+  assert.match(MAIN_SOURCE, /liveChatItems: \(\) => sessions\.views\(\)\.filter\(\(view\) => isTranscriptKind\(view\.kind\) && sessions\.isRunning\(view\.id\)\)\.map\(\(view\) => sessions\.chatItems\(view\.id\)\)/);
 });
 
 test('the badge is refreshed when a card arrives or is answered, a session changes state, the gate changes or the app changes', () => {

@@ -243,7 +243,7 @@ test('the session manager forwards a chat\'s delivery with its session id', asyn
     },
     { data: () => undefined, state: () => undefined, chatDelivery: (sessionId, delivery) => forwarded.push([sessionId, delivery.plan]) },
   );
-  const created = manager.createChat({ worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []) });
+  const created = manager.start('chat', { worktreeId: 'w1', cwd: '/repos/scratch', claudePath: '/Users/owner/.local/bin/claude', env: buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []) });
   assert.ok(created.ok);
   chats.started[0]!.query.emit(toolCall('t1', 'TodoWrite', { todos: [{ content: 'Run the review', status: 'in_progress' }] }));
   await flush();

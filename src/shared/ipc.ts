@@ -101,10 +101,6 @@ export const EVENT_CHANNELS = {
   progressChanged: 'progress:changed',
 } as const;
 
-export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS];
-export type SendChannel = (typeof SEND_CHANNELS)[keyof typeof SEND_CHANNELS];
-export type EventChannel = (typeof EVENT_CHANNELS)[keyof typeof EVENT_CHANNELS];
-
 export const MAX_INPUT_CHARS = 64 * 1024;
 export const MAX_TERMINAL_DIMENSION = 1000;
 
@@ -180,7 +176,7 @@ export type SessionState =
   | { phase: 'starting' }
   | { phase: 'working' }
   | { phase: 'open'; busy?: true }
-  | { phase: 'waiting'; estimated: boolean }
+  | { phase: 'waiting'; estimated: boolean; decision?: true }
   | { phase: 'ended'; exitCode: number }
   | { phase: 'error'; message: string }
   | { phase: 'refused'; refusal: StartRefusal }

@@ -32,7 +32,7 @@ function harness() {
           {
             startTurn: (request, handlers) => {
               turns.push({ request, handlers });
-              return { pid: null, stop: () => {} };
+              return { pid: null, deny: () => false, interrupt: () => {}, kill: () => {} };
             },
             log: () => {},
           },
@@ -53,26 +53,26 @@ function restoredCodexTab(manager: SessionManager, codexThreadId?: string) {
 
 test('a Codex tab is recorded as open only once its first turn reports the thread id, with its label and that id', () => {
   const { manager, turns, opened, codex } = harness();
-  const created = manager.createCodexChat(codex);
+  const created = manager.start('codex', codex);
   assert.ok(created.ok);
   assert.deepEqual(opened, []);
 
   manager.chat(created.session.id)!.send('hello');
   assert.deepEqual(opened, []);
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(opened, [{ sessionId: created.session.id, cwd: '/repos/scratch', kind: 'codex', label: 'Codex 1', codexThreadId: THREAD }]);
 
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: THREAD });
   assert.equal(opened.length, 1);
 });
 
 test('a Codex tab whose thread id changes is recorded again with the new id', () => {
   const { manager, turns, opened, codex } = harness();
-  const created = manager.createCodexChat(codex);
+  const created = manager.start('codex', codex);
   assert.ok(created.ok);
   manager.chat(created.session.id)!.send('hello');
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${OTHER_THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: THREAD });
+  turns[0]!.handlers.event({ type: 'thread', threadId: OTHER_THREAD });
   assert.deepEqual(opened.map((tab) => tab.codexThreadId), [THREAD, OTHER_THREAD]);
 });
 
@@ -91,7 +91,7 @@ test('a restored Codex tab without a thread id is not resumable and cannot be re
   const restored = restoredCodexTab(manager);
   assert.deepEqual(restored, { id: RESTORED_ID, worktreeId: 'w1', kind: 'codex', label: 'Codex 3', state: { phase: 'ended', exitCode: 0 } });
   assert.equal(view(RESTORED_ID)?.resumable, undefined);
-  assert.deepEqual(manager.resumeCodexChat({ ...codex, sessionId: RESTORED_ID }), { ok: false, error: NOT_RESUMABLE_ERROR });
+  assert.deepEqual(manager.resume('codex', RESTORED_ID, codex), { ok: false, error: NOT_RESUMABLE_ERROR });
   assert.equal(turns.length, 0);
 });
 
@@ -99,7 +99,7 @@ test('resuming a restored Codex tab starts a Codex session that runs its first t
   const { manager, view, codex, turns, states, opened } = harness();
   restoredCodexTab(manager, THREAD);
 
-  const resumed = manager.resumeCodexChat({ ...codex, sessionId: RESTORED_ID });
+  const resumed = manager.resume('codex', RESTORED_ID, codex);
   assert.ok(resumed.ok);
   assert.equal(resumed.session.id, RESTORED_ID);
   assert.equal(resumed.session.label, 'Codex 3');
@@ -111,37 +111,37 @@ test('resuming a restored Codex tab starts a Codex session that runs its first t
 
   assert.equal(manager.chat(RESTORED_ID)!.send('and then?'), true);
   assert.deepEqual([turns[0]!.request.threadId, turns[0]!.request.cwd, turns[0]!.request.codexPath], [THREAD, '/repos/scratch', '/opt/homebrew/bin/codex']);
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(opened, []);
 });
 
 test('a resumed Codex tab whose thread turns out to be another one is recorded with that thread', () => {
   const { manager, codex, turns, opened } = harness();
   restoredCodexTab(manager, THREAD);
-  assert.ok(manager.resumeCodexChat({ ...codex, sessionId: RESTORED_ID }).ok);
+  assert.ok(manager.resume('codex', RESTORED_ID, codex).ok);
   manager.chat(RESTORED_ID)!.send('first');
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${OTHER_THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: OTHER_THREAD });
   assert.deepEqual(opened.map((tab) => tab.codexThreadId), [OTHER_THREAD]);
 });
 
 test('a resume of a Codex tab is refused at the session cap, for a running tab, for an unknown tab and for a tab of another kind', () => {
   const { manager, codex, turns, view } = harness();
   restoredCodexTab(manager, THREAD);
-  for (let index = 0; index < SESSION_CAP; index++) assert.ok(manager.createCodexChat(codex).ok);
-  assert.deepEqual(manager.resumeCodexChat({ ...codex, sessionId: RESTORED_ID }), { ok: false, error: `Session cap reached (${SESSION_CAP}/${SESSION_CAP} running)` });
+  for (let index = 0; index < SESSION_CAP; index++) assert.ok(manager.start('codex', codex).ok);
+  assert.deepEqual(manager.resume('codex', RESTORED_ID, codex), { ok: false, error: `Session cap reached (${SESSION_CAP}/${SESSION_CAP} running)` });
   assert.deepEqual(view(RESTORED_ID)?.state, { phase: 'ended', exitCode: 0 });
   assert.equal(view(RESTORED_ID)?.resumable, true);
   assert.equal(turns.length, 0);
 
   const running = manager.views().find((candidate) => candidate.id !== RESTORED_ID)!;
-  assert.deepEqual(manager.resumeCodexChat({ ...codex, sessionId: running.id }), { ok: false, error: NOT_RESUMABLE_ERROR });
-  assert.deepEqual(manager.resumeCodexChat({ ...codex, sessionId: '99999999-9999-4999-8999-999999999999' }), { ok: false, error: NOT_RESUMABLE_ERROR });
+  assert.deepEqual(manager.resume('codex', running.id, codex), { ok: false, error: NOT_RESUMABLE_ERROR });
+  assert.deepEqual(manager.resume('codex', '99999999-9999-4999-8999-999999999999', codex), { ok: false, error: NOT_RESUMABLE_ERROR });
 });
 
 test('a resume is refused for a restored tab of another kind', () => {
   const { manager, codex } = harness();
   manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 1', history: [] });
-  assert.deepEqual(manager.resumeCodexChat({ ...codex, sessionId: RESTORED_ID }), { ok: false, error: NOT_RESUMABLE_ERROR });
+  assert.deepEqual(manager.resume('codex', RESTORED_ID, codex), { ok: false, error: NOT_RESUMABLE_ERROR });
 });
 
 test('closing a Codex tab forgets its record, whether it was resumed or not', async () => {
@@ -151,7 +151,7 @@ test('closing a Codex tab forgets its record, whether it was resumed or not', as
   assert.deepEqual(closed, [RESTORED_ID]);
   assert.deepEqual(manager.views(), []);
 
-  const created = manager.createCodexChat(codex);
+  const created = manager.start('codex', codex);
   assert.ok(created.ok);
   await manager.close(created.session.id);
   assert.deepEqual(closed, [RESTORED_ID, created.session.id]);
@@ -161,7 +161,7 @@ test('no Codex tab can be resumed once the app is quitting', async () => {
   const { manager, codex } = harness();
   restoredCodexTab(manager, THREAD);
   await manager.closeAll();
-  assert.deepEqual(manager.resumeCodexChat({ ...codex, sessionId: RESTORED_ID }), { ok: false, error: 'binnacle is quitting' });
+  assert.deepEqual(manager.resume('codex', RESTORED_ID, codex), { ok: false, error: 'binnacle is quitting' });
 });
 
 test('a restored Codex tab cannot be resumed in an app that has no Codex starter', () => {
@@ -178,7 +178,7 @@ test('a restored Codex tab cannot be resumed in an app that has no Codex starter
     { data: () => {}, state: () => {} },
   );
   restoredCodexTab(manager, THREAD);
-  const resumed = manager.resumeCodexChat({ sessionId: RESTORED_ID, worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV });
+  const resumed = manager.resume('codex', RESTORED_ID, { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV });
   assert.deepEqual(resumed, { ok: false, error: 'Codex is not available' });
   assert.equal(manager.views()[0]!.state.phase, 'ended');
 });
