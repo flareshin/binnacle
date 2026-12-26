@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/flareshin/binnacle/releases/download/v0.1.0/binnacle-0.1.0-arm64.dmg"><img src="https://img.shields.io/badge/Download_for_macOS-Apple_silicon-235BCD?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download binnacle for macOS on Apple silicon (DMG)" /></a><br />
-  <sub>v0.1.0 · Apple silicon only · <a href="#first-launch">First launch</a> · <a href="https://github.com/flareshin/binnacle/releases/latest">Release notes</a></sub>
+  <a href="#build-from-source"><img src="https://img.shields.io/badge/Build_from_source-macOS_on_Apple_silicon-235BCD?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Build binnacle from source for macOS on Apple silicon" /></a><br />
+  <sub>v0.1.0 · Apple silicon only · No published download yet · <a href="#first-launch">First launch</a> · <a href="CHANGELOG.md">Changelog</a></sub>
 </p>
 
 <p align="center">
@@ -166,15 +166,15 @@ With keel, a branch goes through these steps. The Delivery tab's Stages rows (Te
 
 ### Download
 
-[Download binnacle 0.1.0 for Apple silicon](https://github.com/flareshin/binnacle/releases/download/v0.1.0/binnacle-0.1.0-arm64.dmg) or [build from source](#build-from-source). For future versions, visit [GitHub Releases](https://github.com/flareshin/binnacle/releases/latest). This version does not check for updates automatically.
+There is no published download yet. To install binnacle, clone this repository as shown in [Build from source](#build-from-source), then run `npm install` and `npm run dist` in the clone. That writes `binnacle-0.1.0-arm64.dmg` to `out/dist/`. Once a version is published, it will appear on [GitHub Releases](https://github.com/flareshin/binnacle/releases). A build from the current source does not check for updates automatically.
 
 ### First launch
 
 This build is ad-hoc signed and has not been notarized by Apple. Only install it if you trust the source.
 
-1. Open `binnacle-0.1.0-arm64.dmg` and drag **binnacle** to **Applications**.
+1. Open `out/dist/binnacle-0.1.0-arm64.dmg` in your clone and drag **binnacle** to **Applications**.
 2. Open **binnacle** from Applications. If macOS says it cannot verify the app, close the alert. macOS shows no message when the copy is done; if you open the copy in the disk image instead, binnacle asks you to move it to Applications first.
-3. If you trust the download, go to **System Settings → Privacy & Security**, find the message about binnacle and choose **Open Anyway**.
+3. If macOS stopped it and you trust the build, go to **System Settings → Privacy & Security**, find the message about binnacle and choose **Open Anyway**.
 
 On first run binnacle asks you to confirm the three data directories it read from your login shell (`KEEL_DATA_DIR`, `KEEL_OVERLAY_DIR`, `CLAUDE_CONFIG_DIR`). The keel setup sheet follows only when keel is missing or one of its checks failed; with a healthy keel it stays in the app menu. A packaged app asks once and remembers the answer; a build from source (`npm run dev`) asks at every launch, because it keeps no confirmation key. If the `env` block of a user settings file (`settings.json` in `~/.claude`, and in the folder `CLAUDE_CONFIG_DIR` names when it is set to an absolute path) sets `CLAUDE_CODE_PLUGIN_DIRS`, a second sheet asks about it, and no Chat or Agent Terminal starts until you confirm. binnacle does not read this value from your login shell, which it asks only for the three data directories, and a project or local settings file that sets it makes the session refuse to start. Then add a project: any folder that is a git repository.
 
