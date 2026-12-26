@@ -117,7 +117,8 @@ test('every transcript item kind is drawn as one plain-text block, without tool 
 
 test('a command a Codex chat ran and a command a claude chat ran are read as the tool name and status only, never the command', () => {
   const codexCommand = chatItemFor(
-    { type: 'item.completed', item: { id: 'c1', type: 'command_execution', command: 'curl -H "Authorization: SECRET_HEADER" https://example.com\necho SECRET_SECOND_LINE', aggregated_output: 'SECRET_OUTPUT', exit_code: 0, status: 'completed' } },
+    { id: 'c1', type: 'commandExecution', command: 'curl -H "Authorization: SECRET_HEADER" https://example.com\necho SECRET_SECOND_LINE', aggregatedOutput: 'SECRET_OUTPUT', exitCode: 0, status: 'completed' },
+    true,
     'turn1',
   );
   const claudeCommand = toolCallItem({ kind: 'tool_use', toolUseId: 'u1', tool: 'Bash', input: { command: 'echo SECRET_CLAUDE_COMMAND' } });

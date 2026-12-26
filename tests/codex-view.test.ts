@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { CODEX_BUSY_REFUSAL, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, codexSendRefusal, composerPlaceholder, workingText } from '../src/renderer/chat/chatView.ts';
+import { CODEX_ASKING_REFUSAL, CODEX_BUSY_REFUSAL, CODEX_IMAGE_REFUSAL, CODEX_LIMITS_TEXT, codexSendRefusal, composerPlaceholder, showsStop, workingText } from '../src/renderer/chat/chatView.ts';
 import { startSessionOfKind } from '../src/renderer/state/newTask.ts';
+import type { ChatItem } from '../src/shared/chat.ts';
 import { isTranscriptKind } from '../src/shared/ipc.ts';
 
 const CHAT_VIEW = readFileSync(new URL('../src/renderer/chat/ChatView.tsx', import.meta.url), 'utf8');
@@ -10,10 +11,23 @@ const APP = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'u
 const SESSION_AREA = readFileSync(new URL('../src/renderer/components/SessionArea.tsx', import.meta.url), 'utf8');
 
 test('a Codex chat refuses a message while Codex answers and says why; a claude chat never does, since it queues', () => {
-  assert.equal(codexSendRefusal('codex', 'working'), CODEX_BUSY_REFUSAL);
-  assert.equal(codexSendRefusal('codex', 'waiting'), null);
-  assert.equal(codexSendRefusal('claude', 'working'), null);
-  assert.match(CHAT_VIEW, /const busy = codexSendRefusal\(agent, state\.phase\);\n    if \(busy !== null\) \{\n      setSendError\(busy\);\n      return;\n    \}\n    sendingRef\.current = true;/);
+  assert.equal(codexSendRefusal('codex', 'working', []), CODEX_BUSY_REFUSAL);
+  assert.equal(codexSendRefusal('codex', 'waiting', []), null);
+  assert.equal(codexSendRefusal('claude', 'working', []), null);
+  assert.match(CHAT_VIEW, /const busy = codexSendRefusal\(agent, state\.phase, items\);\n    if \(busy !== null\) \{\n      setSendError\(busy\);\n      return;\n    \}\n    sendingRef\.current = true;/);
+});
+
+test('while a Codex request waits for the owner its turn is still running: a message is refused and Stop stays; a claude chat queues as before', () => {
+  const open: ChatItem = { kind: 'permission', id: 'p', tool: 'Shell', target: 'touch x', detail: null, input: '{}', allowSession: false, denyOnly: true, resolution: null };
+  const denied: ChatItem = { ...open, resolution: 'deny' };
+  assert.equal(codexSendRefusal('codex', 'waiting', [open]), CODEX_ASKING_REFUSAL);
+  assert.equal(codexSendRefusal('codex', 'waiting', [denied]), null);
+  assert.equal(codexSendRefusal('claude', 'waiting', [open]), null);
+  assert.equal(showsStop('codex', 'waiting', [open]), true);
+  assert.equal(showsStop('codex', 'waiting', [denied]), false);
+  assert.equal(showsStop('claude', 'waiting', [open]), false);
+  assert.equal(showsStop('claude', 'working', []), true);
+  assert.match(CHAT_VIEW, /\{showsStop\(agent, state\.phase, items\) && \(\n\s+<button type="button" className="btn-ui" onClick=\{\(\) => void api\.chatStop\(sessionId\)\}>/);
 });
 
 test('a Codex chat attaches no image and says so; its footer states its limits in place of the model controls', () => {

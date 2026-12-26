@@ -11,6 +11,7 @@ import { readTarget, sessionTranscriptReport, transcriptHeading, type ReadTarget
 import { sentResultText, startOutcome, unreachableTarget, type SendOutcome, type SendTarget, type SessionCoordination, type StartableKind, type StartOutcome } from '../src/main/chat/sessionSend.ts';
 import { OWNER_CONFIRMED_TOOLS, SEND_TO_SESSION_TOOL, SHELL_TOOL_SERVER, START_SESSION_TOOL } from '../src/main/chat/shellTool.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
+import type { CodexEvent } from '../src/main/codex/codexEvents.ts';
 import type { CodexTurnEnd, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
 import type { KillReport } from '../src/main/processTree.ts';
 import type { PtyExit, PtyProcess } from '../src/main/pty.ts';
@@ -629,7 +630,7 @@ class QuietPty implements PtyProcess {
 
 function coordinatingManager(options: { tabStarter?: boolean } = {}) {
   const chats = fakeChatStarter(7700);
-  const codexTurns: Array<{ request: CodexTurnRequest; done: (end: CodexTurnEnd) => void }> = [];
+  const codexTurns: Array<{ request: CodexTurnRequest; done: (end: CodexTurnEnd) => void; event: (event: CodexEvent) => void }> = [];
   const tabsStarted: Array<[string, StartableKind]> = [];
   const logs: Array<[string, Record<string, unknown>]> = [];
   let startResult: CreateSessionResult = { ok: false, error: 'unset' };
@@ -646,8 +647,8 @@ function coordinatingManager(options: { tabStarter?: boolean } = {}) {
         new CodexSession(
           {
             startTurn: (turn, handlers) => {
-              codexTurns.push({ request: turn, done: handlers.done });
-              return { pid: null, stop: () => undefined };
+              codexTurns.push({ request: turn, done: handlers.done, event: handlers.event });
+              return { pid: null, deny: () => false, interrupt: () => undefined, kill: () => undefined };
             },
             log: () => undefined,
           },
@@ -696,6 +697,8 @@ test('main sends to a Codex chat of the same worktree: the prompt and the transc
   assert.deepEqual(coordination.target('Codex 1'), { ok: false, error: answering });
   assert.deepEqual(coordination.send(target.target, 'again'), { ok: false, error: answering });
   assert.equal(world.codexTurns.length, 1);
+  world.codexTurns[0]!.event({ type: 'asks', ask: { id: '0', wants: 'command', itemId: null, command: 'touch x', reason: null, input: {} } });
+  assert.deepEqual(coordination.target('Codex 1'), { ok: false, error: answering });
   world.codexTurns[0]!.done({ exitCode: 0, stderrTail: '' });
   assert.deepEqual(coordination.target('Codex 1'), target);
 

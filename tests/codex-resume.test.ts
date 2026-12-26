@@ -32,7 +32,7 @@ function harness() {
           {
             startTurn: (request, handlers) => {
               turns.push({ request, handlers });
-              return { pid: null, stop: () => {} };
+              return { pid: null, deny: () => false, interrupt: () => {}, kill: () => {} };
             },
             log: () => {},
           },
@@ -59,10 +59,10 @@ test('a Codex tab is recorded as open only once its first turn reports the threa
 
   manager.chat(created.session.id)!.send('hello');
   assert.deepEqual(opened, []);
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(opened, [{ sessionId: created.session.id, cwd: '/repos/scratch', kind: 'codex', label: 'Codex 1', codexThreadId: THREAD }]);
 
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: THREAD });
   assert.equal(opened.length, 1);
 });
 
@@ -71,8 +71,8 @@ test('a Codex tab whose thread id changes is recorded again with the new id', ()
   const created = manager.start('codex', codex);
   assert.ok(created.ok);
   manager.chat(created.session.id)!.send('hello');
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${OTHER_THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: THREAD });
+  turns[0]!.handlers.event({ type: 'thread', threadId: OTHER_THREAD });
   assert.deepEqual(opened.map((tab) => tab.codexThreadId), [THREAD, OTHER_THREAD]);
 });
 
@@ -111,7 +111,7 @@ test('resuming a restored Codex tab starts a Codex session that runs its first t
 
   assert.equal(manager.chat(RESTORED_ID)!.send('and then?'), true);
   assert.deepEqual([turns[0]!.request.threadId, turns[0]!.request.cwd, turns[0]!.request.codexPath], [THREAD, '/repos/scratch', '/opt/homebrew/bin/codex']);
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(opened, []);
 });
 
@@ -120,7 +120,7 @@ test('a resumed Codex tab whose thread turns out to be another one is recorded w
   restoredCodexTab(manager, THREAD);
   assert.ok(manager.resume('codex', RESTORED_ID, codex).ok);
   manager.chat(RESTORED_ID)!.send('first');
-  turns[0]!.handlers.line(`{"type":"thread.started","thread_id":"${OTHER_THREAD}"}`);
+  turns[0]!.handlers.event({ type: 'thread', threadId: OTHER_THREAD });
   assert.deepEqual(opened.map((tab) => tab.codexThreadId), [OTHER_THREAD]);
 });
 

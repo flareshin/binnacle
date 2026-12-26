@@ -42,7 +42,7 @@ function managerWithCodex(withCodex = true) {
                   startTurn: (turnRequest, handlers) => {
                     const turn = { request: turnRequest, handlers, stopped: false };
                     turns.push(turn);
-                    return { pid: 9000 + turns.length, stop: () => void (turn.stopped = true) };
+                    return { pid: 9000 + turns.length, deny: () => false, interrupt: () => void (turn.stopped = true), kill: () => void (turn.stopped = true) };
                   },
                   log: () => {},
                 },

@@ -1,33 +1,65 @@
 import type { ChatItem, ToolCallStatus } from '../../shared/chat.ts';
+import { isPlainObject } from '../settingsEnv.ts';
+import type { Params, RequestId } from './appServerClient.ts';
 
 export const CODEX_AUTHOR = 'Codex';
 const FAILURE_ITEM = 'failure';
+const RETRY_ITEM = 'retry';
 const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export type CodexEvent = { type: string } & Record<string, unknown>;
-
-export function parseCodexLine(line: string): CodexEvent | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  return isRecord(parsed) && typeof parsed.type === 'string' ? (parsed as CodexEvent) : null;
+export interface CodexAsk {
+  id: string;
+  wants: 'command' | 'edit' | 'permissions';
+  itemId: string | null;
+  command: string | null;
+  reason: string | null;
+  input: Params;
 }
+
+export type CodexEvent =
+  | { type: 'thread'; threadId: string }
+  | { type: 'item'; item: Params; completed: boolean }
+  | { type: 'retrying'; text: string }
+  | { type: 'failure'; text: string }
+  | { type: 'asks'; ask: CodexAsk }
+  | { type: 'settled'; askId: string };
 
 export function isCodexThreadId(value: unknown): value is string {
   return typeof value === 'string' && THREAD_ID.test(value);
 }
 
-export function threadIdOf(event: CodexEvent): string | null {
-  return event.type === 'thread.started' && isCodexThreadId(event.thread_id) ? event.thread_id : null;
+export function eventFrom(method: string, params: Params): CodexEvent | null {
+  switch (method) {
+    case 'item/started':
+    case 'item/completed':
+      return isPlainObject(params.item) ? { type: 'item', item: params.item, completed: method === 'item/completed' } : null;
+    case 'error': {
+      const text = isPlainObject(params.error) ? textOf(params.error.message) : null;
+      if (text === null) return null;
+      return { type: params.willRetry === true ? 'retrying' : 'failure', text };
+    }
+    case 'turn/completed': {
+      const turn = params.turn;
+      const text = isPlainObject(turn) && turn.status === 'failed' && isPlainObject(turn.error) ? textOf(turn.error.message) : null;
+      return text === null ? null : { type: 'failure', text };
+    }
+    default:
+      return null;
+  }
 }
 
-export function failureTextOf(event: CodexEvent): string | null {
-  if (event.type === 'error') return textOf(event.message);
-  if (event.type === 'turn.failed') return isRecord(event.error) ? textOf(event.error.message) : null;
-  return null;
+const ASKS: Readonly<Record<string, { wants: CodexAsk['wants']; denial: Params }>> = {
+  'item/commandExecution/requestApproval': { wants: 'command', denial: { decision: 'decline' } },
+  'item/fileChange/requestApproval': { wants: 'edit', denial: { decision: 'decline' } },
+  'item/permissions/requestApproval': { wants: 'permissions', denial: { permissions: {}, scope: 'turn' } },
+};
+
+export function askFrom(id: RequestId, method: string, params: Params): { ask: CodexAsk; denial: Params } | null {
+  const known = ASKS[method];
+  if (known === undefined) return null;
+  const { command, cwd, permissions, grantRoot } = params;
+  const input = Object.fromEntries(Object.entries({ command, cwd, permissions, grantRoot }).filter(([, value]) => value !== undefined && value !== null));
+  return { ask: { id: String(id), wants: known.wants, itemId: textOf(params.itemId), command: textOf(command), reason: textOf(params.reason), input }, denial: known.denial };
 }
 
 export function failureItemId(turnKey: string): string {
@@ -38,41 +70,44 @@ export function failureNotice(turnKey: string, text: string): ChatItem {
   return { kind: 'notice', id: failureItemId(turnKey), text };
 }
 
-export function chatItemFor(event: CodexEvent, turnKey: string): ChatItem | null {
-  if (!event.type.startsWith('item.') || !isRecord(event.item)) return null;
-  const item = event.item;
+export function retryNotice(turnKey: string, text: string): ChatItem {
+  return { kind: 'notice', id: `${turnKey}:${RETRY_ITEM}`, text };
+}
+
+export function chatItemFor(item: Params, completed: boolean, turnKey: string): ChatItem | null {
   const itemId = textOf(item.id);
   if (itemId === null) return null;
   const id = `${turnKey}:${itemId}`;
+  const durationMs = typeof item.durationMs === 'number' ? item.durationMs : null;
   switch (item.type) {
-    case 'agent_message':
-      return { kind: 'message', id, author: CODEX_AUTHOR, text: textOf(item.text) ?? '' };
-    case 'command_execution': {
+    case 'agentMessage':
+      return completed ? { kind: 'message', id, author: CODEX_AUTHOR, text: textOf(item.text) ?? '' } : null;
+    case 'commandExecution': {
       const command = textOf(item.command) ?? '';
-      const output = textOf(item.aggregated_output);
-      return toolCall(id, 'Shell', command, command, commandStatus(item), output === '' ? null : output);
+      const output = textOf(item.aggregatedOutput);
+      return { ...toolCall(id, 'Shell', command, command, commandStatus(item)), durationMs, output: output === '' ? null : output };
     }
-    case 'file_change':
-      return toolCall(id, 'Edit', changedPaths(item.changes).join(', '), JSON.stringify(item.changes ?? []), progressStatus(item.status), null);
-    case 'mcp_tool_call':
-      return toolCall(id, `${textOf(item.server) ?? 'mcp'}.${textOf(item.tool) ?? 'tool'}`, '', JSON.stringify(item.arguments ?? null), progressStatus(item.status), null);
-    case 'web_search':
-      return toolCall(id, 'Web search', textOf(item.query) ?? '', textOf(item.query) ?? '', event.type === 'item.completed' ? 'ok' : 'running', null);
-    case 'error':
-      return { kind: 'notice', id, text: textOf(item.message) ?? 'Codex reported an error.' };
+    case 'fileChange': {
+      const changes = changesOf(item.changes);
+      return toolCall(id, 'Edit', changes.map((change) => change.path).join(', '), JSON.stringify(changes), progressStatus(item.status));
+    }
+    case 'mcpToolCall':
+      return { ...toolCall(id, `${textOf(item.server) ?? 'mcp'}.${textOf(item.tool) ?? 'tool'}`, '', JSON.stringify(item.arguments ?? null), progressStatus(item.status)), durationMs };
+    case 'webSearch':
+      return toolCall(id, 'Web search', textOf(item.query) ?? '', textOf(item.query) ?? '', completed ? 'ok' : 'running');
     default:
       return null;
   }
 }
 
-function toolCall(id: string, tool: string, summary: string, input: string, status: ToolCallStatus, output: string | null): ChatItem {
-  return { kind: 'tool_call', id, tool, summary, input, status, durationMs: null, output };
+function toolCall(id: string, tool: string, summary: string, input: string, status: ToolCallStatus): Extract<ChatItem, { kind: 'tool_call' }> {
+  return { kind: 'tool_call', id, tool, summary, input, status, durationMs: null, output: null };
 }
 
-function commandStatus(item: Record<string, unknown>): ToolCallStatus {
+function commandStatus(item: Params): ToolCallStatus {
   const status = progressStatus(item.status);
   if (status !== 'ok') return status;
-  return typeof item.exit_code === 'number' && item.exit_code !== 0 ? 'error' : 'ok';
+  return typeof item.exitCode === 'number' && item.exitCode !== 0 ? 'error' : 'ok';
 }
 
 function progressStatus(status: unknown): ToolCallStatus {
@@ -81,15 +116,11 @@ function progressStatus(status: unknown): ToolCallStatus {
   return 'running';
 }
 
-function changedPaths(changes: unknown): string[] {
+function changesOf(changes: unknown): { path: string; kind: string | null }[] {
   if (!Array.isArray(changes)) return [];
-  return changes.flatMap((change) => (isRecord(change) && typeof change.path === 'string' ? [change.path] : []));
+  return changes.flatMap((change: unknown) => (isPlainObject(change) && typeof change.path === 'string' ? [{ path: change.path, kind: isPlainObject(change.kind) ? textOf(change.kind.type) : null }] : []));
 }
 
 function textOf(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

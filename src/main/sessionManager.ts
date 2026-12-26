@@ -2,6 +2,7 @@ import { setTimeout as sleepFor } from 'node:timers/promises';
 import type { ChatItem } from '../shared/chat.ts';
 import type { SessionDelivery } from '../shared/delivery.ts';
 import type { CloseHold, CreateSessionResult, OpenTabKind, SessionKind, SessionState, SessionView, SettingsFinding, StartRefusal } from '../shared/ipc.ts';
+import { isAwaitingOwner } from '../shared/ownerAttention.ts';
 import type { Agent, AgentAdapters, AgentDeps, AgentRequests, AgentTab, OpenPlace } from './agents/agentAdapter.ts';
 import { agentAdapters } from './agents/agentAdapters.ts';
 import { readableItems, readTarget, type ReadTarget, type SessionRead, type SessionsAccess, type SessionSummary, type SessionWait } from './chat/sessionReport.ts';
@@ -208,7 +209,8 @@ export class SessionManager {
     const session = this.#sessions.get(sessionId);
     if (!session) return null;
     const { worktreeId, label, kind, state } = session.view;
-    return { worktreeId, label, running: session.agent.isLive(), answering: this.#agents[kind].takesOneTurnAtATime && state.phase === 'working' };
+    const inTurn = state.phase === 'working' || this.chatItems(sessionId).some(isAwaitingOwner);
+    return { worktreeId, label, running: session.agent.isLive(), answering: this.#agents[kind].takesOneTurnAtATime && inTurn };
   }
 
   #viewsIn(worktreeId: string): SessionView[] {

@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { SessionState } from '../src/shared/ipc.ts';
 import { CODEX_NO_REPLY_TEXT, CODEX_STOPPED_TEXT, CodexSession } from '../src/main/codex/codexSession.ts';
+import type { CodexAsk, CodexEvent } from '../src/main/codex/codexEvents.ts';
 import type { CodexTurnHandlers, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
 
 const ENV = { HOME: '/home/owner', PATH: '/usr/bin' } as never;
@@ -11,6 +12,7 @@ interface StartedTurn {
   request: CodexTurnRequest;
   handlers: CodexTurnHandlers;
   stopped: boolean;
+  denied: string[];
 }
 
 function codexSession(pid: number | null = 4242, threadId?: string) {
@@ -24,9 +26,9 @@ function codexSession(pid: number | null = 4242, threadId?: string) {
   const session = new CodexSession(
     {
       startTurn: (request, handlers) => {
-        const turn: StartedTurn = { request, handlers, stopped: false };
+        const turn: StartedTurn = { request, handlers, stopped: false, denied: [] };
         turns.push(turn);
-        return { pid, stop: () => void (turn.stopped = true) };
+        return { pid, deny: (askId) => turn.denied.push(askId) > 0, interrupt: () => void (turn.stopped = true), kill: () => void (turn.stopped = true) };
       },
       log: (event, fields) => void logged.push([event, fields ?? {}]),
     },
@@ -71,8 +73,8 @@ test('nothing is sent while a turn runs, with an image, with only spaces, or aft
 test('the reply is shown as it arrives, the turn ends in waiting, and the next message resumes the same thread', () => {
   const { session, turns, states, exitedPids } = codexSession();
   session.send('hi');
-  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d"}');
-  turns[0]?.handlers.line('{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Hello."}}');
+  turns[0]?.handlers.event({ type: 'thread', threadId: '01a26d9e-9e66-7263-a188-580142d3960d' });
+  turns[0]?.handlers.event({ type: 'item', completed: true, item: { id: 'item_0', type: 'agentMessage', text: 'Hello.' } });
   assert.deepEqual(exitedPids, []);
   turns[0]?.handlers.done({ exitCode: 0, stderrTail: 'Reading prompt from stdin...\n' });
   assert.deepEqual(exitedPids, [4242]);
@@ -84,18 +86,17 @@ test('the reply is shown as it arrives, the turn ends in waiting, and the next m
   assert.equal(session.pid, null);
   assert.equal(session.send('and then?'), true);
   assert.equal(turns[1]?.request.threadId, '01a26d9e-9e66-7263-a188-580142d3960d');
-  turns[1]?.handlers.line('{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"More."}}');
+  turns[1]?.handlers.event({ type: 'item', completed: true, item: { id: 'item_0', type: 'agentMessage', text: 'More.' } });
   assert.deepEqual(session.items().map((item) => item.id), ['codex-1:you', 'codex-1:item_0', 'codex-2:you', 'codex-2:item_0']);
 });
 
-test('a turn codex fails shows its reason once, though codex prints it as an error and again as turn.failed', () => {
+test('a turn codex fails shows its reason once, though codex reports it as an error and again with the turn', () => {
   const { session, turns, states } = codexSession();
   session.send('hi');
   const reason = 'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.';
-  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d"}');
-  turns[0]?.handlers.line('{"type":"turn.started"}');
-  turns[0]?.handlers.line(`{"type":"error","message":"${reason}"}`);
-  turns[0]?.handlers.line(`{"type":"turn.failed","error":{"message":"${reason}"}}`);
+  turns[0]?.handlers.event({ type: 'thread', threadId: '01a26d9e-9e66-7263-a188-580142d3960d' });
+  turns[0]?.handlers.event({ type: 'failure', text: reason });
+  turns[0]?.handlers.event({ type: 'failure', text: reason });
   turns[0]?.handlers.done({ exitCode: 1, stderrTail: 'Reading prompt from stdin...\n' });
   assert.deepEqual(session.items().slice(1), [{ kind: 'notice', id: 'codex-1:failure', text: reason }]);
   assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
@@ -131,7 +132,7 @@ test('Stop ends the running turn and says Stopped once; with no turn running it 
   session.send('hi');
   await session.stop();
   assert.equal(turns[0]?.stopped, true);
-  turns[0]?.handlers.line('{"type":"turn.failed","error":{"message":"interrupted"}}');
+  turns[0]?.handlers.event({ type: 'failure', text: 'interrupted' });
   turns[0]?.handlers.done({ exitCode: null, stderrTail: '' });
   assert.deepEqual(session.items().slice(1), [{ kind: 'notice', id: 'codex-1:failure', text: CODEX_STOPPED_TEXT }]);
   assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
@@ -143,19 +144,19 @@ test('closing stops the running turn, and what it prints afterwards is not shown
   const statesBefore = states.length;
   session.close();
   assert.equal(turns[0]?.stopped, true);
-  turns[0]?.handlers.line('{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"late"}}');
+  turns[0]?.handlers.event({ type: 'item', completed: true, item: { id: 'item_0', type: 'agentMessage', text: 'late' } });
   turns[0]?.handlers.done({ exitCode: null, stderrTail: '' });
   assert.equal(shown.length, 1);
   assert.equal(states.length, statesBefore);
 });
 
-test('a Codex chat has no queue, model, effort, permission card or question to answer, and an empty delivery', async () => {
+test('a Codex chat has no queue, model, effort, open card or question to answer, and an empty delivery', async () => {
   const { session } = codexSession();
   assert.equal(session.withdrawQueued(), false);
   assert.equal(session.sendQueuedNow(), false);
   assert.equal(await session.setModel(), false);
   assert.equal(await session.setEffort(), false);
-  assert.equal(session.answerPermission(), false);
+  assert.equal(session.answerPermission('codex-1:ask-0', 'deny'), false);
   assert.equal(session.answerQuestion(), false);
   assert.deepEqual(session.delivery(), { plan: [], agents: [] });
 });
@@ -163,8 +164,8 @@ test('a Codex chat has no queue, model, effort, permission card or question to a
 test('a message after a failed turn resumes the thread that turn started', () => {
   const { session, turns } = codexSession();
   session.send('hi');
-  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d"}');
-  turns[0]?.handlers.line('{"type":"turn.failed","error":{"message":"out of credits"}}');
+  turns[0]?.handlers.event({ type: 'thread', threadId: '01a26d9e-9e66-7263-a188-580142d3960d' });
+  turns[0]?.handlers.event({ type: 'failure', text: 'out of credits' });
   turns[0]?.handlers.done({ exitCode: 1, stderrTail: '' });
   session.send('again');
   assert.equal(turns[1]?.request.threadId, '01a26d9e-9e66-7263-a188-580142d3960d');
@@ -173,7 +174,7 @@ test('a message after a failed turn resumes the thread that turn started', () =>
 test('each turn is logged when it starts and when it ends, with its pid, exit code and whether it resumed, and without the message', () => {
   const { session, turns, logged } = codexSession();
   session.send('secret words');
-  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"01a26d9e-9e66-7263-a188-580142d3960d"}');
+  turns[0]?.handlers.event({ type: 'thread', threadId: '01a26d9e-9e66-7263-a188-580142d3960d' });
   turns[0]?.handlers.done({ exitCode: 1, stderrTail: '' });
   session.send('again');
   assert.deepEqual(logged, [
@@ -196,7 +197,7 @@ test('every turn of a Codex chat is handed the notes file the chat was started w
     {
       startTurn: (request) => {
         turns.push(request);
-        return { pid: 1, stop: () => {} };
+        return { pid: 1, deny: () => false, interrupt: () => {}, kill: () => {} };
       },
       log: () => {},
     },
@@ -210,34 +211,26 @@ test('every turn of a Codex chat is handed the notes file the chat was started w
 const THREAD = '01a26d9e-9e66-7263-a188-580142d3960d';
 const OTHER_THREAD = '01a26d9e-9e66-7263-a188-580142d3960e';
 
-test('the thread event fires once with the id of thread.started, not again for the same id, and again for a different id', () => {
+test('the thread event fires once with the id of the thread, not again for the same id, and again for a different id', () => {
   const { session, turns, threads } = codexSession();
   session.send('hi');
-  turns[0]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]?.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(threads, [THREAD]);
-  turns[0]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]?.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(threads, [THREAD]);
   turns[0]?.handlers.done({ exitCode: 0, stderrTail: '' });
   session.send('again');
-  turns[1]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[1]?.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(threads, [THREAD]);
-  turns[1]?.handlers.line(`{"type":"thread.started","thread_id":"${OTHER_THREAD}"}`);
+  turns[1]?.handlers.event({ type: 'thread', threadId: OTHER_THREAD });
   assert.deepEqual(threads, [THREAD, OTHER_THREAD]);
-});
-
-test('a thread.started line without a valid id fires no thread event', () => {
-  const { session, turns, threads } = codexSession();
-  session.send('hi');
-  turns[0]?.handlers.line('{"type":"thread.started","thread_id":"--last"}');
-  turns[0]?.handlers.line('{"type":"thread.started"}');
-  assert.deepEqual(threads, []);
 });
 
 test('no thread event fires after the tab closed', () => {
   const { session, turns, threads } = codexSession();
   session.send('hi');
   session.close();
-  turns[0]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]?.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(threads, []);
 });
 
@@ -245,7 +238,7 @@ test('a session started with a thread id resumes that thread on its first turn a
   const { session, turns, threads } = codexSession(4242, THREAD);
   session.send('hi');
   assert.equal(turns[0]?.request.threadId, THREAD);
-  turns[0]?.handlers.line(`{"type":"thread.started","thread_id":"${THREAD}"}`);
+  turns[0]?.handlers.event({ type: 'thread', threadId: THREAD });
   assert.deepEqual(threads, []);
 });
 
@@ -259,11 +252,11 @@ test('a thread id that is not a lower-case UUID is not passed to the first turn'
 
 test('a command still running when its turn is stopped reads as failed, and one that finished stays as it was', async () => {
   const { session, turns, shown } = codexSession();
-  const command = (event: string, id: string, status: string, output: string) => JSON.stringify({ type: event, item: { id, type: 'command_execution', command: 'npm test', aggregated_output: output, status, ...(status === 'completed' && { exit_code: 0 }) } });
+  const command = (completed: boolean, id: string, status: string, aggregatedOutput: string): CodexEvent => ({ type: 'item', completed, item: { id, type: 'commandExecution', command: 'npm test', aggregatedOutput, status, ...(completed && { exitCode: 0 }) } });
   session.send('run the tests');
-  turns[0]?.handlers.line(command('item.completed', 'item_0', 'completed', 'done'));
-  turns[0]?.handlers.line(command('item.started', 'item_1', 'in_progress', ''));
-  turns[0]?.handlers.line(command('item.started', 'item_2', 'in_progress', 'half a log'));
+  turns[0]?.handlers.event(command(true, 'item_0', 'completed', 'done'));
+  turns[0]?.handlers.event(command(false, 'item_1', 'inProgress', ''));
+  turns[0]?.handlers.event(command(false, 'item_2', 'inProgress', 'half a log'));
   await session.stop();
   turns[0]?.handlers.done({ exitCode: null, stderrTail: '' });
   const calls = (items: readonly ChatItem[]) => items.flatMap((item) => (item.kind === 'tool_call' ? [[item.id, item.status, item.output]] : []));
@@ -273,4 +266,70 @@ test('a command still running when its turn is stopped reads as failed, and one 
     ['codex-1:item_2', 'error', 'half a log'],
   ]);
   assert.deepEqual(calls(shown).slice(-2).map(([id]) => id), ['codex-1:item_1', 'codex-1:item_2']);
+});
+
+const ASK: CodexAsk = { id: '0', wants: 'command', itemId: 'item_0', command: 'touch x', reason: 'need it', input: { command: 'touch x' } };
+const CARD = { kind: 'permission', id: 'codex-1:ask-0', tool: 'Shell', target: 'touch x', detail: 'need it', input: '{\n  "command": "touch x"\n}', allowSession: false, denyOnly: true };
+
+test('a Codex request is a deny-only card the chat waits on; Allow is refused, and Deny goes to codex and lets the turn go on', () => {
+  const { session, turns, states } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.event({ type: 'asks', ask: ASK });
+  assert.deepEqual(session.items().at(-1), { ...CARD, resolution: null });
+  assert.deepEqual(states.at(-1), { phase: 'waiting', estimated: false });
+  assert.equal(session.send('meanwhile'), false);
+  assert.equal(session.answerPermission(CARD.id, 'allow_once'), false);
+  assert.equal(session.answerPermission(CARD.id, 'allow_session'), false);
+  assert.deepEqual(turns[0]?.denied, []);
+  assert.equal(session.answerPermission(CARD.id, 'deny'), true);
+  assert.deepEqual(turns[0]?.denied, ['0']);
+  assert.deepEqual(session.items().at(-1), { ...CARD, resolution: 'deny' });
+  assert.deepEqual(states.at(-1), { phase: 'working' });
+  assert.equal(session.answerPermission(CARD.id, 'deny'), false);
+  turns[0]?.handlers.event({ type: 'settled', askId: '0' });
+  assert.deepEqual(session.items().at(-1), { ...CARD, resolution: 'deny' });
+});
+
+test('the chat waits until its last open request is answered', () => {
+  const { session, turns, states } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.event({ type: 'asks', ask: ASK });
+  turns[0]?.handlers.event({ type: 'asks', ask: { ...ASK, id: '1' } });
+  session.answerPermission('codex-1:ask-0', 'deny');
+  assert.equal(states.at(-1)?.phase, 'waiting');
+  session.answerPermission('codex-1:ask-1', 'deny');
+  assert.equal(states.at(-1)?.phase, 'working');
+});
+
+test('an edit request names the files of the change it belongs to', () => {
+  const { session, turns } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.event({ type: 'item', completed: false, item: { id: 'item_0', type: 'fileChange', status: 'inProgress', changes: [{ path: 'a.ts', kind: { type: 'update' } }, { path: 'b.ts', kind: { type: 'add' } }] } });
+  turns[0]?.handlers.event({ type: 'asks', ask: { id: '0', wants: 'edit', itemId: 'item_0', command: null, reason: null, input: {} } });
+  const card = session.items().at(-1);
+  assert.deepEqual(card?.kind === 'permission' && [card.tool, card.target], ['Edit', 'a.ts, b.ts']);
+});
+
+test('a request left open when codex withdraws it or the turn ends reads as cancelled', () => {
+  for (const end of ['settled', 'done'] as const) {
+    const { session, turns, states } = codexSession();
+    session.send('hi');
+    turns[0]?.handlers.event({ type: 'asks', ask: ASK });
+    if (end === 'settled') turns[0]?.handlers.event({ type: 'settled', askId: '0' });
+    else turns[0]?.handlers.done({ exitCode: 0, stderrTail: '' });
+    assert.deepEqual(session.items().at(-1), { ...CARD, resolution: 'cancelled' });
+    assert.equal(states.at(-1)?.phase, end === 'settled' ? 'working' : 'waiting');
+  }
+});
+
+test('a retry is one notice that is replaced, and it does not count as an answer', () => {
+  const { session, turns } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.event({ type: 'retrying', text: 'Reconnecting 1/5' });
+  turns[0]?.handlers.event({ type: 'retrying', text: 'Reconnecting 2/5' });
+  turns[0]?.handlers.done({ exitCode: 0, stderrTail: '' });
+  assert.deepEqual(session.items().slice(1), [
+    { kind: 'notice', id: 'codex-1:retry', text: 'Reconnecting 2/5' },
+    { kind: 'notice', id: 'codex-1:failure', text: CODEX_NO_REPLY_TEXT },
+  ]);
 });

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, protocol, screen, session as electronSession, shell } from 'electron';
 import { APP_INDEX_URL, APP_SCHEME, appAssetHeaders, resolveAppAsset } from './appProtocol.ts';
-import { EVENT_CHANNELS, type AppMetrics } from '../shared/ipc.ts';
+import { EVENT_CHANNELS, isTranscriptKind, type AppMetrics } from '../shared/ipc.ts';
 import type { ShownRemovals, ThemeChoice } from '../shared/menu.ts';
 import { settingsChangedNoticeText, waitingNoticeName, type Notice, type NoticeTarget } from '../shared/notice.ts';
 import { appMenuTemplate, ShownFact, type FinderPlace } from './appMenu.ts';
@@ -234,7 +234,7 @@ async function startServices(
   };
   const refreshDockBadge = dockBadgeRefresher({
     queueLength: () => gate?.snapshot().queue.length ?? 0,
-    liveChatItems: () => sessions.views().filter((view) => view.kind === 'chat' && sessions.isRunning(view.id)).map((view) => sessions.chatItems(view.id)),
+    liveChatItems: () => sessions.views().filter((view) => isTranscriptKind(view.kind) && sessions.isRunning(view.id)).map((view) => sessions.chatItems(view.id)),
     terminalsAsking: () => sessions.views().filter((view) => asksInTerminal(view.state)).length,
     setBadge: (text) => app.dock?.setBadge(text),
   });

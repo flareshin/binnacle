@@ -1,15 +1,16 @@
-import type { ChatImage, ChatItem } from '../../shared/chat.ts';
+import type { ChatImage, ChatItem, PermissionChoice, PermissionResolution } from '../../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../../shared/delivery.ts';
 import type { ChatSessionEvents } from '../chat/chatSession.ts';
-import { toolCallsCutOff } from '../chat/chatItems.ts';
+import { permissionInputPreview, toolCallsCutOff } from '../chat/chatItems.ts';
 import { sentMessageText } from '../chat/sessionSend.ts';
 import type { Transcript } from '../chat/transcript.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
-import { chatItemFor, failureItemId, failureNotice, failureTextOf, isCodexThreadId, parseCodexLine, threadIdOf } from './codexEvents.ts';
+import { chatItemFor, failureItemId, failureNotice, isCodexThreadId, retryNotice, type CodexAsk, type CodexEvent } from './codexEvents.ts';
 import type { CodexTurn, CodexTurnEnd, CodexTurnStarter } from './codexTurn.ts';
 
 export const CODEX_STOPPED_TEXT = 'Stopped.';
 export const CODEX_NO_REPLY_TEXT = 'Codex ended the turn without a reply.';
+const ASK_TOOLS: Record<CodexAsk['wants'], string> = { command: 'Shell', edit: 'Edit', permissions: 'More permissions' };
 
 export interface CodexSessionRequest {
   sessionId: string;
@@ -32,6 +33,7 @@ export class CodexSession implements Transcript {
   readonly #events: CodexSessionEvents;
   readonly #request: CodexSessionRequest;
   readonly #items = new Map<string, ChatItem>();
+  readonly #openAsks = new Map<string, string>();
   #threadId: string | null;
   #turn: CodexTurn | null = null;
   #turnCount = 0;
@@ -78,7 +80,7 @@ export class CodexSession implements Transcript {
     this.#events.state({ phase: 'working' });
     const turn = this.#deps.startTurn(
       { codexPath: this.#request.codexPath, cwd: this.#request.cwd, env: this.#request.env, threadId: this.#threadId, prompt: text, ...progressFileOf(this.#request) },
-      { line: (line) => this.#readLine(turnKey, line), done: (end) => this.#endTurn(turnKey, turn, end) },
+      { event: (event) => this.#read(turnKey, event), done: (end) => this.#endTurn(turnKey, turn, end) },
     );
     this.#turn = turn;
     this.#deps.log('codex.turn_started', { sessionId: this.#request.sessionId, turn: this.#turnCount, pid: turn.pid, resumed: this.#threadId !== null });
@@ -88,12 +90,12 @@ export class CodexSession implements Transcript {
   async stop(): Promise<void> {
     if (this.#turn === null) return;
     this.#showReply(failureNotice(this.#turnKey(), CODEX_STOPPED_TEXT));
-    this.#turn.stop();
+    this.#turn.interrupt();
   }
 
   close(): void {
     this.#closed = true;
-    this.#turn?.stop();
+    this.#turn?.kill();
   }
 
   withdrawQueued(): boolean {
@@ -112,8 +114,11 @@ export class CodexSession implements Transcript {
     return Promise.resolve(false);
   }
 
-  answerPermission(): boolean {
-    return false;
+  answerPermission(itemId: string, choice: PermissionChoice): boolean {
+    const askId = [...this.#openAsks].find(([, openItemId]) => openItemId === itemId)?.[0];
+    if (askId === undefined || choice !== 'deny' || !this.#turn?.deny(askId)) return false;
+    this.#settle(askId, 'deny');
+    return true;
   }
 
   answerQuestion(): boolean {
@@ -124,19 +129,51 @@ export class CodexSession implements Transcript {
     return `codex-${this.#turnCount}`;
   }
 
-  #readLine(turnKey: string, line: string): void {
+  #read(turnKey: string, event: CodexEvent): void {
     if (this.#closed) return;
-    const event = parseCodexLine(line);
-    if (event === null) return;
-    this.#keepThread(threadIdOf(event));
-    const failure = failureTextOf(event);
-    if (failure !== null && !this.#items.has(failureItemId(turnKey))) this.#showReply(failureNotice(turnKey, failure));
-    const item = chatItemFor(event, turnKey);
-    if (item !== null) this.#showReply(item);
+    switch (event.type) {
+      case 'thread':
+        this.#keepThread(event.threadId);
+        return;
+      case 'item': {
+        const item = chatItemFor(event.item, event.completed, turnKey);
+        if (item !== null) this.#showReply(item);
+        return;
+      }
+      case 'retrying':
+        this.#show(retryNotice(turnKey, event.text));
+        return;
+      case 'failure':
+        if (!this.#items.has(failureItemId(turnKey))) this.#showReply(failureNotice(turnKey, event.text));
+        return;
+      case 'asks':
+        this.#showAsk(turnKey, event.ask);
+        return;
+      case 'settled':
+        this.#settle(event.askId, 'cancelled');
+    }
   }
 
-  #keepThread(threadId: string | null): void {
-    if (threadId === null || threadId === this.#threadId) return;
+  #showAsk(turnKey: string, ask: CodexAsk): void {
+    const call = this.#items.get(`${turnKey}:${ask.itemId}`);
+    const target = ask.command ?? (call?.kind === 'tool_call' ? call.summary : '');
+    const id = `${turnKey}:ask-${ask.id}`;
+    this.#openAsks.set(ask.id, id);
+    this.#showReply({ kind: 'permission', id, tool: ASK_TOOLS[ask.wants], target, detail: ask.reason, input: permissionInputPreview(ask.input), allowSession: false, denyOnly: true, resolution: null });
+    this.#events.state({ phase: 'waiting', estimated: false });
+  }
+
+  #settle(askId: string, resolution: PermissionResolution): void {
+    const itemId = this.#openAsks.get(askId);
+    const card = itemId === undefined ? undefined : this.#items.get(itemId);
+    if (card?.kind !== 'permission') return;
+    this.#openAsks.delete(askId);
+    this.#show({ ...card, resolution });
+    if (this.#openAsks.size === 0) this.#events.state({ phase: 'working' });
+  }
+
+  #keepThread(threadId: string): void {
+    if (threadId === this.#threadId) return;
     this.#threadId = threadId;
     this.#events.thread(threadId);
   }
@@ -147,6 +184,7 @@ export class CodexSession implements Transcript {
     if (turn.pid !== null) this.#events.exited?.(turn.pid);
     this.#deps.log('codex.turn_ended', { sessionId: this.#request.sessionId, turn: this.#turnCount, exitCode: end.exitCode, threadId: this.#threadId !== null });
     if (this.#closed) return;
+    for (const askId of [...this.#openAsks.keys()]) this.#settle(askId, 'cancelled');
     for (const call of toolCallsCutOff(this.items())) this.#show(call);
     if (!this.#turnShowedSomething) this.#show(failureNotice(turnKey, silentEndText(end)));
     this.#events.state({ phase: 'waiting', estimated: false });

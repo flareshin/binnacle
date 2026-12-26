@@ -70,15 +70,23 @@ export function imagesAfterSend(submitted: readonly ChatImage[], current: readon
 
 export type ChatAgent = 'claude' | 'codex';
 
-export const CODEX_MODE_NOTE = 'Read-only mode requested, without approvals, web search, user config or MCP servers. Binnacle cannot verify these limits. No keel checks.';
+export const CODEX_MODE_NOTE = 'Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A request to leave it can only be denied. Binnacle cannot verify these limits. No keel checks.';
 
 export const CODEX_LIMITS_TEXT = 'Codex · Read-only requested · No MCP servers';
 
+export const DENY_ONLY_TEXT = 'binnacle keeps Codex read-only, and an allowed request would run outside that limit, so it can only be denied.';
+export const CODEX_ASKING_REFUSAL = 'Not sent: Codex waits for your answer on a card above. Answer it or press Stop.';
 export const CODEX_BUSY_REFUSAL = 'Not sent: Codex is still answering. Wait for it or press Stop.';
 export const CODEX_IMAGE_REFUSAL = 'Not attached: Codex Chat takes text only.';
 
-export function codexSendRefusal(agent: ChatAgent, phase: SessionPhase): string | null {
-  return agent === 'codex' && phase === 'working' ? CODEX_BUSY_REFUSAL : null;
+export function codexSendRefusal(agent: ChatAgent, phase: SessionPhase, items: readonly ChatItem[]): string | null {
+  if (agent !== 'codex') return null;
+  if (phase === 'working') return CODEX_BUSY_REFUSAL;
+  return phase === 'waiting' && items.some(isAwaitingOwner) ? CODEX_ASKING_REFUSAL : null;
+}
+
+export function showsStop(agent: ChatAgent, phase: SessionPhase, items: readonly ChatItem[]): boolean {
+  return phase === 'working' || codexSendRefusal(agent, phase, items) !== null;
 }
 
 export function composerPlaceholder(agent: ChatAgent): string {

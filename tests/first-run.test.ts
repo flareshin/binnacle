@@ -718,7 +718,7 @@ test('each start button describes the mode it starts, while disabled buttons ann
     'Run Claude Code as in Terminal.app. Delivery cannot show its plan or agents.',
     'Review permission requests and blocked calls as cards. See plans and agents in Delivery.',
     'Run your own commands in this worktree. keel does not check what you type here.',
-    'Ask Codex to review code. Read-only mode requested, without approvals, web search, user config or MCP servers. Binnacle cannot verify these limits. No keel checks.',
+    'Ask Codex to review code. Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A request to leave it can only be denied. Binnacle cannot verify these limits. No keel checks.',
   ]);
   assert.doesNotMatch(emptyState({ ...start, canCreate: false }), /aria-describedby/);
 });
@@ -732,7 +732,7 @@ test('at the session cap the four start buttons are disabled, their descriptions
       'Run Claude Code as in Terminal.app. Delivery cannot show its plan or agents.',
       'Review permission requests and blocked calls as cards. See plans and agents in Delivery.',
       'Run your own commands in this worktree. keel does not check what you type here.',
-      'Ask Codex to review code. Read-only mode requested, without approvals, web search, user config or MCP servers. Binnacle cannot verify these limits. No keel checks.',
+      'Ask Codex to review code. Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A request to leave it can only be denied. Binnacle cannot verify these limits. No keel checks.',
     ],
   );
   assert.equal(html.split('>8/8 running<').length - 1, 1);

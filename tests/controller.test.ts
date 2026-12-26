@@ -138,7 +138,7 @@ function controllerFor(
             startTurn: (turn, handlers) => {
               codex.turns.push(turn);
               codex.handlers.push(handlers);
-              return { pid: null, stop: () => {} };
+              return { pid: null, deny: () => false, interrupt: () => {}, kill: () => {} };
             },
             log: () => {},
           },
@@ -2079,7 +2079,7 @@ test('a Codex chat is recorded in the state file with its thread id once the fir
   assert.equal(sessions.chat(started.session.id)?.send('hello'), true);
   assert.deepEqual(appState.state().openSessions, []);
 
-  codex.handlers[0]!.line(`{"type":"thread.started","thread_id":"${CODEX_THREAD}"}`);
+  codex.handlers[0]!.event({ type: 'thread', threadId: CODEX_THREAD });
   assert.deepEqual(appState.state().openSessions, [{ sessionId: started.session.id, worktreePath: worktree.path, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD }]);
 });
 
