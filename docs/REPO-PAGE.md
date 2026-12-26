@@ -32,7 +32,28 @@ Social preview image: none is prepared. `docs/images/hero-workspace.png` is 2880
 
 ## Manual downloads
 
-Version 0.1.0 ships as a standalone Apple silicon DMG. Attach `binnacle-0.1.0-arm64.dmg` to the `v0.1.0` release and check the README download link while signed out. Compare the downloaded file's SHA-256 with the local DMG. Keep the version in the README button and text link in sync with each release.
+Version 0.1.0 is meant to ship as a standalone Apple silicon DMG, built without a release key. Until its release is published, the README offers no download and points to building from source.
+
+To publish it, on an Apple silicon Mac with Node.js 24 or later and `gh` signed in to an account that can write to this repository:
+
+1. Start from a clean, current `main`: `git switch main && git pull --ff-only`. `git status --short` must print nothing.
+2. Install and test: `npm ci && npm test && npx tsc --noEmit`.
+3. Build: `npm run dist`. It writes `out/dist/binnacle-0.1.0-arm64.dmg`. Open it, drag the app to Applications and start it once.
+4. Write the release notes to a plain text file outside the repository.
+5. Create the tag and the release from the commit you built:
+
+   ```bash
+   gh release create v0.1.0 out/dist/binnacle-0.1.0-arm64.dmg --repo flareshin/binnacle --target "$(git rev-parse HEAD)" --title "binnacle 0.1.0" --notes-file <notes file>
+   ```
+
+6. Check the download without signing in. The two SHA-256 values must match:
+
+   ```bash
+   curl -fL -o /tmp/binnacle-0.1.0-arm64.dmg https://github.com/flareshin/binnacle/releases/download/v0.1.0/binnacle-0.1.0-arm64.dmg
+   shasum -a 256 out/dist/binnacle-0.1.0-arm64.dmg /tmp/binnacle-0.1.0-arm64.dmg
+   ```
+
+7. Only then put the download button and the text link back in the README, in one pull request, and undo the source-build wording under "Download" and "First launch". A test keeps the button, the text link and the version in `package.json` in step.
 
 ## Future releases with in-app updates
 

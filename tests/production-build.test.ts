@@ -112,12 +112,20 @@ test('packaged fuses: run-as-node, NODE_OPTIONS, inspect and file:// extra privi
   });
 });
 
-test('the public download button points to the versioned Apple silicon dmg', () => {
+test('the README offers this version of the dmg as a button and a text link, or no download and the source build', () => {
   const { version } = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8'));
   const readme = readFileSync(path.join(REPO, 'README.md'), 'utf8');
   const asset = `https://github.com/flareshin/binnacle/releases/download/v${version}/binnacle-${version}-arm64.dmg`;
+  const downloads = readme.match(/https:\/\/github\.com\/flareshin\/binnacle\/releases\/(latest\/)?download\/[^\s")]+/g) ?? [];
+  if (downloads.length === 0) {
+    assert.ok(readme.includes('<a href="#build-from-source">'), 'link the button to the source build');
+    assert.ok(readme.includes('There is no published download yet.'), 'say that there is no download');
+    return;
+  }
+  assert.deepEqual(downloads.filter((address) => address !== asset), [], 'offer no other version');
   assert.ok(readme.includes(`<a href="${asset}">`), 'link the button to this version of the dmg');
   assert.ok(readme.includes(`](${asset})`), 'offer the same download as a text link');
+  assert.ok(!readme.includes('There is no published download yet.'), 'do not deny the download it offers');
 });
 
 test('every address of the binnacle repository names its public owner', () => {
