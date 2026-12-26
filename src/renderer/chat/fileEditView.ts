@@ -1,7 +1,6 @@
-import type { FileEdit, FileEditHunk, FileEditLine, FileEditLineKind } from '../../shared/fileEdit.ts';
+import { FILE_EDIT_PREVIEW_LINES, type FileEdit, type FileEditHunk, type FileEditLine, type FileEditLineKind } from '../../shared/fileEdit.ts';
 import { codePointName, holdsUnseen, plainShownText, type ShownPart, type ShownText } from '../../shared/shownText.ts';
 
-export const FILE_EDIT_PREVIEW_LINES = 200;
 export const SHOW_RAW_INPUT_TEXT = 'Show raw input';
 export const UNSEEN_CHARS_NOTE = 'This edit holds invisible or direction-changing characters. Each is drawn as its code point, such as U+202E, in a box.';
 
@@ -37,7 +36,7 @@ function fileEditRows(edit: FileEdit): FileEditRow[] {
   return edit.hunks.flatMap((hunk, index) => {
     const heading = hunkHeading(hunk, index, edit.hunks.length);
     const lines = hunk.lines.length === 0 ? [headingRow(EMPTY_HUNK_TEXT)] : hunk.lines.map((line) => ({ kind: line.kind, text: signed(LINE_SIGN[line.kind], drawnLineText(line)) }));
-    return heading === null ? lines : [headingRow(heading), ...lines];
+    return heading === null ? lines : [{ kind: 'heading', text: heading }, ...lines];
   });
 }
 
@@ -55,7 +54,8 @@ function signed(sign: string, text: ShownText): ShownText {
   return [{ kind: 'text', text: sign }, ...text];
 }
 
-function hunkHeading(hunk: FileEditHunk, index: number, count: number): string | null {
+function hunkHeading(hunk: FileEditHunk, index: number, count: number): ShownText | null {
+  if (hunk.title !== undefined) return hunk.title;
   const parts = [count > 1 ? `edit ${index + 1} of ${count}` : null, hunk.replaceAll ? 'replaces every occurrence' : null].filter((part) => part !== null);
-  return parts.length === 0 ? null : parts.join(' · ');
+  return parts.length === 0 ? null : [{ kind: 'text', text: parts.join(' · ') }];
 }

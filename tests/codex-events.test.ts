@@ -27,6 +27,7 @@ test('only item notifications with an item object are item events', () => {
   assert.deepEqual(eventFrom('item/started', { item: { id: 'i' } }), { type: 'item', item: { id: 'i' }, completed: false });
   assert.deepEqual(eventFrom('item/completed', { item: { id: 'i' } }), { type: 'item', item: { id: 'i' }, completed: true });
   assert.equal(eventFrom('item/completed', { item: null }), null);
+  assert.deepEqual(eventFrom('item/fileChange/patchUpdated', { itemId: 'i', changes: [] }), { type: 'rewritten', itemId: 'i' });
   assert.equal(eventFrom('item/agentMessage/delta', { item: { id: 'i' } }), null);
 });
 
@@ -76,12 +77,18 @@ test('a file change lists only the entries that carry a path, and none when code
   assert.equal(summaryOf(undefined), '');
 });
 
-test('each request codex can ask the owner about has one answer, and it grants nothing', () => {
-  const command = askFrom(4, 'item/commandExecution/requestApproval', { itemId: 'i', command: 'touch x', cwd: '/repo/wt', reason: 'need it', proposedExecpolicyAmendment: ['touch'] });
-  assert.deepEqual(command, { ask: { id: '4', wants: 'command', itemId: 'i', command: 'touch x', reason: 'need it', input: { command: 'touch x', cwd: '/repo/wt' } }, denial: { decision: 'decline' } });
-  const edit = askFrom('e', 'item/fileChange/requestApproval', { itemId: 'i', grantRoot: '/repo' });
-  assert.deepEqual(edit, { ask: { id: 'e', wants: 'edit', itemId: 'i', command: null, reason: null, input: { grantRoot: '/repo' } }, denial: { decision: 'decline' } });
+const THREAD = '01a26d9e-9e66-7263-a188-580142d3960d';
+
+test('each request codex can ask the owner about has a denial, and only a plain file change of this thread has a grant', () => {
+  const command = askFrom(4, 'item/commandExecution/requestApproval', { itemId: 'i', command: 'touch x', cwd: '/repo/wt', reason: 'need it', proposedExecpolicyAmendment: ['touch'], threadId: THREAD }, THREAD);
+  assert.deepEqual(command, { ask: { id: '4', wants: 'command', itemId: 'i', command: 'touch x', reason: 'need it', input: { command: 'touch x', cwd: '/repo/wt' }, grantable: false }, denial: { decision: 'decline' }, grant: null });
+  const edit = askFrom('e', 'item/fileChange/requestApproval', { itemId: 'i', grantRoot: '/repo', threadId: THREAD }, THREAD);
+  assert.deepEqual(edit, { ask: { id: 'e', wants: 'edit', itemId: 'i', command: null, reason: null, input: { grantRoot: '/repo' }, grantable: false }, denial: { decision: 'decline' }, grant: null });
+  const plain = askFrom('e', 'item/fileChange/requestApproval', { itemId: 'i', grantRoot: null, threadId: THREAD }, THREAD);
+  assert.deepEqual([plain?.ask.grantable, plain?.grant], [true, { decision: 'accept' }]);
+  for (const [asked, own] of [['other', THREAD], [undefined, THREAD], [undefined, null]] as const) assert.equal(askFrom('e', 'item/fileChange/requestApproval', { itemId: 'i', threadId: asked }, own)?.grant, null);
   const permissions = { fileSystem: { write: ['/repo'] } };
-  assert.deepEqual(askFrom(5, 'item/permissions/requestApproval', { itemId: 'i', permissions })?.denial, { permissions: {}, scope: 'turn' });
-  for (const method of ['item/tool/requestUserInput', 'mcpServer/elicitation/request', 'item/tool/call', 'execCommandApproval']) assert.equal(askFrom(6, method, {}), null, method);
+  assert.deepEqual(askFrom(5, 'item/permissions/requestApproval', { itemId: 'i', permissions, threadId: THREAD }, THREAD)?.denial, { permissions: {}, scope: 'turn' });
+  assert.equal(askFrom(5, 'item/permissions/requestApproval', { itemId: 'i', permissions, threadId: THREAD }, THREAD)?.grant, null);
+  for (const method of ['item/tool/requestUserInput', 'mcpServer/elicitation/request', 'item/tool/call', 'execCommandApproval']) assert.equal(askFrom(6, method, {}, THREAD), null, method);
 });

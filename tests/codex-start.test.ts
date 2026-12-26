@@ -8,7 +8,7 @@ import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 
 const ENV = buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
-const REQUEST = { worktreeId: 'w1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV };
+const REQUEST = { worktreeId: 'w1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null };
 
 function managerWithCodex(withCodex = true) {
   const turns: { request: CodexTurnRequest; handlers: CodexTurnHandlers; stopped: boolean }[] = [];
@@ -42,7 +42,7 @@ function managerWithCodex(withCodex = true) {
                   startTurn: (turnRequest, handlers) => {
                     const turn = { request: turnRequest, handlers, stopped: false };
                     turns.push(turn);
-                    return { pid: 9000 + turns.length, deny: () => false, interrupt: () => void (turn.stopped = true), kill: () => void (turn.stopped = true) };
+                    return { pid: 9000 + turns.length, allow: () => false, deny: () => false, interrupt: () => void (turn.stopped = true), kill: () => void (turn.stopped = true) };
                   },
                   log: () => {},
                 },

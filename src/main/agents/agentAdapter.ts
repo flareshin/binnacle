@@ -35,7 +35,7 @@ export interface WatchedSettings {
 export type TerminalRequest = AgentPlace & PtySize & WatchedSettings & { claudePath: string };
 export type ShellRequest = AgentPlace & PtySize & { shellPath: string };
 export type ChatRequest = AgentPlace & WatchedSettings & { claudePath: string; byTool?: boolean };
-export type CodexRequest = AgentPlace & { codexPath: string };
+export type CodexRequest = AgentPlace & { codexPath: string; writesRefused: string | null; byTool?: boolean };
 
 export interface AgentRequests {
   terminal: TerminalRequest;
@@ -69,6 +69,7 @@ export interface OpenPlace {
   cwd: string;
   kind: OpenTabKind;
   codexThreadId?: string;
+  byTool?: true;
 }
 
 export interface AgentTab {
@@ -99,6 +100,7 @@ export interface AgentTab {
 
 export interface SavedAgent {
   codexThreadId: string | null;
+  byTool: boolean;
 }
 
 export interface Agent<Request> {

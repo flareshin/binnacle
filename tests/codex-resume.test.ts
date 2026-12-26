@@ -32,7 +32,7 @@ function harness() {
           {
             startTurn: (request, handlers) => {
               turns.push({ request, handlers });
-              return { pid: null, deny: () => false, interrupt: () => {}, kill: () => {} };
+              return { pid: null, allow: () => false, deny: () => false, interrupt: () => {}, kill: () => {} };
             },
             log: () => {},
           },
@@ -42,13 +42,13 @@ function harness() {
     },
     { data: () => {}, state: (id, state) => states.push([id, state]) },
   );
-  const codex = { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV };
+  const codex = { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null };
   const view = (sessionId: string) => manager.views().find((candidate) => candidate.id === sessionId);
   return { manager, turns, opened, closed, states, codex, view };
 }
 
-function restoredCodexTab(manager: SessionManager, codexThreadId?: string) {
-  return manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'codex', label: 'Codex 3', history: [], ...(codexThreadId !== undefined && { codexThreadId }) });
+function restoredCodexTab(manager: SessionManager, codexThreadId?: string, byTool = false) {
+  return manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'codex', label: 'Codex 3', history: [], ...(codexThreadId !== undefined && { codexThreadId }), ...(byTool && { byTool }) });
 }
 
 test('a Codex tab is recorded as open only once its first turn reports the thread id, with its label and that id', () => {
@@ -178,7 +178,7 @@ test('a restored Codex tab cannot be resumed in an app that has no Codex starter
     { data: () => {}, state: () => {} },
   );
   restoredCodexTab(manager, THREAD);
-  const resumed = manager.resume('codex', RESTORED_ID, { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV });
+  const resumed = manager.resume('codex', RESTORED_ID, { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null });
   assert.deepEqual(resumed, { ok: false, error: 'Codex is not available' });
   assert.equal(manager.views()[0]!.state.phase, 'ended');
 });

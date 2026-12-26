@@ -210,7 +210,7 @@ test('a request waits for the owner, and Deny declines it once', async () => {
   await settled();
   server.say({ id: 0, method: 'item/commandExecution/requestApproval', params: { threadId: THREAD, itemId: 'i', command: 'touch x' } });
   await settled();
-  assert.deepEqual(events.at(-1), { type: 'asks', ask: { id: '0', wants: 'command', itemId: 'i', command: 'touch x', reason: null, input: { command: 'touch x' } } });
+  assert.deepEqual(events.at(-1), { type: 'asks', ask: { id: '0', wants: 'command', itemId: 'i', command: 'touch x', reason: null, input: { command: 'touch x' }, grantable: false } });
   assert.equal(server.received.some((message) => message.id === 0), false);
   assert.equal(turn.deny('9'), false);
   assert.equal(turn.deny('0'), true);
@@ -219,16 +219,41 @@ test('a request waits for the owner, and Deny declines it once', async () => {
   assert.deepEqual(server.received.at(-1), { id: 0, result: { decision: 'decline' } });
 });
 
-test('a turn has no way to grant a request', async () => {
+const FILE_CHANGE_ASK = 'item/fileChange/requestApproval';
+
+test('a turn can allow a file change of its own thread once, and no other request', async () => {
   const { server, turn } = startedTurn();
-  assert.deepEqual(Object.getOwnPropertyNames(Object.getPrototypeOf(turn)).sort(), ['constructor', 'deny', 'interrupt', 'kill']);
+  assert.deepEqual(Object.getOwnPropertyNames(Object.getPrototypeOf(turn)).sort(), ['allow', 'constructor', 'deny', 'interrupt', 'kill']);
   await settled();
-  const methods = ['item/commandExecution/requestApproval', 'item/fileChange/requestApproval', 'item/permissions/requestApproval'];
-  methods.forEach((method, id) => server.say({ id: `ask-${id}`, method, params: { itemId: 'i' } }));
+  const asks: [string, Record<string, unknown>][] = [
+    ['item/commandExecution/requestApproval', { threadId: THREAD }],
+    ['item/permissions/requestApproval', { threadId: THREAD }],
+    [FILE_CHANGE_ASK, { threadId: 'another-thread' }],
+    [FILE_CHANGE_ASK, { threadId: THREAD, grantRoot: '/repo' }],
+  ];
+  asks.forEach(([method, params], id) => server.say({ id: `ask-${id}`, method, params: { itemId: 'i', ...params } }));
+  server.say({ id: 'edit', method: FILE_CHANGE_ASK, params: { threadId: THREAD, itemId: 'i' } });
   await settled();
-  methods.forEach((_method, id) => turn.deny(`ask-${id}`));
+  asks.forEach((_ask, id) => assert.equal(turn.allow(`ask-${id}`), false, String(id)));
+  assert.equal(turn.allow('unknown'), false);
+  assert.equal(turn.allow('edit'), true);
+  assert.equal(turn.allow('edit'), false);
+  assert.equal(turn.deny('edit'), false);
+  asks.forEach((_ask, id) => turn.deny(`ask-${id}`));
   await settled();
-  assert.deepEqual(server.received.slice(-3).map((message) => message.result), [{ decision: 'decline' }, { decision: 'decline' }, { permissions: {}, scope: 'turn' }]);
+  assert.deepEqual(server.received.slice(-5).map((message) => message.result), [{ decision: 'accept' }, { decision: 'decline' }, { permissions: {}, scope: 'turn' }, { decision: 'decline' }, { decision: 'decline' }]);
+});
+
+test('nothing can be allowed once the owner has pressed Stop', async () => {
+  const { server, turn } = startedTurn();
+  await settled();
+  server.say({ id: 'edit', method: FILE_CHANGE_ASK, params: { threadId: THREAD, itemId: 'i' } });
+  await settled();
+  turn.interrupt();
+  assert.equal(turn.allow('edit'), false);
+  await settled();
+  assert.equal(server.received.some((message) => message.id === 'edit'), false);
+  server.emit('close', 0);
 });
 
 test('a request binnacle has no card for is refused at once, and one codex resolves itself can no longer be denied', async () => {

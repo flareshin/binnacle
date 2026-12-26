@@ -648,7 +648,7 @@ function coordinatingManager(options: { tabStarter?: boolean } = {}) {
           {
             startTurn: (turn, handlers) => {
               codexTurns.push({ request: turn, done: handlers.done, event: handlers.event });
-              return { pid: null, deny: () => false, interrupt: () => undefined, kill: () => undefined };
+              return { pid: null, allow: () => false, deny: () => false, interrupt: () => undefined, kill: () => undefined };
             },
             log: () => undefined,
           },
@@ -668,7 +668,7 @@ function coordinatingManager(options: { tabStarter?: boolean } = {}) {
   );
   const open = {
     chat: (worktreeId: string, byTool?: boolean) => manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV, ...(byTool ? { byTool } : {}) }),
-    codex: (worktreeId: string) => manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV }),
+    codex: (worktreeId: string) => manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null }),
     shell: (worktreeId: string) => manager.start('shell', { worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 }),
   };
   const idOf = (result: CreateSessionResult) => (result.ok ? result.session.id : assert.fail(result.error));
@@ -697,7 +697,7 @@ test('main sends to a Codex chat of the same worktree: the prompt and the transc
   assert.deepEqual(coordination.target('Codex 1'), { ok: false, error: answering });
   assert.deepEqual(coordination.send(target.target, 'again'), { ok: false, error: answering });
   assert.equal(world.codexTurns.length, 1);
-  world.codexTurns[0]!.event({ type: 'asks', ask: { id: '0', wants: 'command', itemId: null, command: 'touch x', reason: null, input: {} } });
+  world.codexTurns[0]!.event({ type: 'asks', ask: { id: '0', wants: 'command', itemId: null, command: 'touch x', reason: null, input: {}, grantable: false } });
   assert.deepEqual(coordination.target('Codex 1'), { ok: false, error: answering });
   world.codexTurns[0]!.done({ exitCode: 0, stderrTail: '' });
   assert.deepEqual(coordination.target('Codex 1'), target);
