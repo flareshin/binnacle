@@ -29,7 +29,9 @@ import { folderPresence, type GitCommandName } from '../src/main/git.ts';
 import { ProjectRegistry } from '../src/main/projects.ts';
 import { ProjectStore } from '../src/main/projectStore.ts';
 import { CodexSession } from '../src/main/codex/codexSession.ts';
-import { GATED_REPO_TEXT, gateUnreadText, STARTED_BY_CHAT_TEXT } from '../src/main/codex/codexWrites.ts';
+import { gatedWithoutHookText, gateUnreadText, noHookText, noWrites, STARTED_BY_CHAT_TEXT } from '../src/main/codex/codexWrites.ts';
+import type { CodexWrites } from '../src/main/codex/codexWrites.ts';
+import type { CodexGuard, GuardReading } from '../src/main/codex/codexGuard.ts';
 import type { GateDetection } from '../src/main/gateCheck.ts';
 import type { KeelRun } from '../src/main/gateCheck.ts';
 import type { CodexTurnHandlers, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
@@ -97,7 +99,7 @@ function controllerFor(
   isPackaged = true,
   options: { realKeel?: boolean; savedSessionsOff?: boolean; loginShell?: string; claudeFiles?: Record<string, { isFile: boolean; isExecutable: boolean }>; chosenClaudeAtStart?: string; loginShellValues?: Record<string, string>; claudeLookup?: (chosenClaude: string | null) => string | null; startChat?: ChatStarter; tabsStartedByChats?: boolean; keelApproves?: boolean } = {},
 ) {
-  const codex: { path: string | null; turns: CodexTurnRequest[]; handlers: CodexTurnHandlers[]; writesRefused: (string | null)[]; gate: GateDetection } = { path: '/opt/homebrew/bin/codex', turns: [], handlers: [], writesRefused: [], gate: { kind: 'ungated' } };
+  const codex: { path: string | null; turns: CodexTurnRequest[]; handlers: CodexTurnHandlers[]; writes: CodexWrites[]; gate: GateDetection; guard: GuardReading } = { path: '/opt/homebrew/bin/codex', turns: [], handlers: [], writes: [], gate: { kind: 'ungated' }, guard: { ok: false, detail: 'not installed' } };
   const dialog: FakeDialog = { shown: [], answer: () => Promise.resolve(0) };
   const saved: SavedWorld = { ids: new Set(), history: [], unreadable: false, unreadableTranscripts: [], listed: [], listedFor: [] };
   const openedInMacOs: Array<readonly string[]> = [];
@@ -139,7 +141,7 @@ function controllerFor(
           {
             startTurn: (turn, handlers) => {
               codex.turns.push(turn);
-              codex.writesRefused.push(request.writesRefused);
+              codex.writes.push(request.writes);
               codex.handlers.push(handlers);
               return { pid: null, allow: () => false, deny: () => false, interrupt: () => {}, kill: () => {} };
             },
@@ -218,6 +220,7 @@ function controllerFor(
     git: (command, ...rest) => (gitFault.command === command ? Promise.resolve({ ok: false, code: 128, stderr: 'fatal: fixture fault\n' }) : box.git(command, ...rest)),
     pathExists: existsSync,
     detectGate: async () => codex.gate,
+    readCodexGuard: async () => codex.guard,
     runKeel: async (_keelPath, args) => (options.keelApproves ? approvingKeel(args) : { exitCode: 1, stdout: JSON.stringify({ gated: false, ok: false, risk: null, root_run_id: null, reasons: [] }), stderr: '' }),
     ghPath: () => (options.keelApproves ? '/opt/homebrew/bin/gh' : null),
     runGh: async () => (options.keelApproves ? { exitCode: 0, stdout: 'https://github.com/owner/web-app/pull/12\n', stderr: '' } : { exitCode: 1, stdout: '', stderr: '' }),
@@ -2117,45 +2120,53 @@ test('a tab a chat starts goes through the controller\'s own start checks and th
   assert.deepEqual(await coordination.start('claude'), { ok: false, error: 'The folder is not there' });
 });
 
-test('a Codex chat may be allowed edits only where keel does not gate the repository, checked again when it is resumed, and never when a chat started it', async (t) => {
+test('what a Codex chat may be allowed follows the gate and the keel hook for Codex, both read again when it is resumed, and never when a chat started it', async (t) => {
   const chats = fakeChatStarter(7900);
   const { box, controller, sessions, appState, codex } = controllerFor(t, {}, true, true, { startChat: chats.starter, tabsStartedByChats: true });
   const added = await controller.addProjectFrom(box.initRepo('web-app'));
   assert.ok(added.ok);
   const worktree = added.project.worktrees[0]!;
-  const writesRefusedOf = (label: string): string | null => {
+  const GUARD: CodexGuard = { hooksFile: '/h/.codex/hooks.json', hooksText: '{}', scripts: [] };
+  const READY: GuardReading = { ok: true, guard: GUARD };
+  const withHook = { editsRefused: null, commandsRefused: null, guard: GUARD };
+  const withoutHook = { editsRefused: null, commandsRefused: noHookText('not installed'), guard: null };
+  const writesOf = (label: string): CodexWrites => {
     assert.equal(sessions.chat(sessions.views().find((view) => view.label === label)!.id)?.send('hello'), true);
-    return codex.writesRefused.at(-1)!;
+    return codex.writes.at(-1)!;
   };
   assert.ok((await controller.createCodexChat(worktree.id)).ok);
   codex.gate = { kind: 'gated' };
   assert.ok((await controller.createCodexChat(worktree.id)).ok);
   codex.gate = { kind: 'unknown', detail: 'keel timed out' };
   assert.ok((await controller.createCodexChat(worktree.id)).ok);
-  assert.deepEqual(['Codex 1', 'Codex 2', 'Codex 3'].map(writesRefusedOf), [null, GATED_REPO_TEXT, gateUnreadText('keel timed out')]);
+  codex.gate = { kind: 'gated' };
+  codex.guard = READY;
+  assert.ok((await controller.createCodexChat(worktree.id)).ok);
+  assert.deepEqual(['Codex 1', 'Codex 2', 'Codex 3', 'Codex 4'].map(writesOf), [withoutHook, noWrites(gatedWithoutHookText('not installed')), noWrites(gateUnreadText('keel timed out')), withHook]);
 
   codex.gate = { kind: 'ungated' };
   assert.ok((await controller.createChat(worktree.id)).ok);
   assert.ok((await chats.started[0]!.request.coordination!.start('codex')).ok);
-  assert.equal(writesRefusedOf('Codex 4'), STARTED_BY_CHAT_TEXT);
+  assert.deepEqual(writesOf('Codex 5'), noWrites(STARTED_BY_CHAT_TEXT));
   codex.handlers.at(-1)!.event({ type: 'thread', threadId: CODEX_THREAD });
-  const record = appState.state().openSessions.find((tab) => tab.label === 'Codex 4');
+  const record = appState.state().openSessions.find((tab) => tab.label === 'Codex 5');
   assert.equal(record?.byTool, true);
 
-  const restart = async (byTool: boolean, gate: GateDetection): Promise<string | null> => {
+  const restart = async (byTool: boolean, gate: GateDetection, guard: GuardReading): Promise<CodexWrites> => {
     const next = controllerFor(t);
     const project = await next.controller.addProjectFrom(next.box.initRepo('web-app'));
     assert.ok(project.ok);
     next.appState.rememberOpenSession({ sessionId: CODEX_TAB, worktreePath: project.project.worktrees[0]!.path, kind: 'codex', label: 'Codex 1', codexThreadId: CODEX_THREAD, ...(byTool && { byTool }) });
     await next.controller.restoreSessions();
     next.codex.gate = gate;
+    next.codex.guard = guard;
     assert.ok((await next.controller.resumeSession(CODEX_TAB, 80, 24)).ok);
     assert.equal(next.sessions.chat(CODEX_TAB)?.send('go on'), true);
-    return next.codex.writesRefused.at(-1)!;
+    return next.codex.writes.at(-1)!;
   };
-  assert.equal(await restart(false, { kind: 'ungated' }), null);
-  assert.equal(await restart(false, { kind: 'gated' }), GATED_REPO_TEXT);
-  assert.equal(await restart(true, { kind: 'ungated' }), STARTED_BY_CHAT_TEXT);
+  assert.deepEqual(await restart(false, { kind: 'gated' }, READY), withHook);
+  assert.deepEqual(await restart(false, { kind: 'ungated' }, { ok: false, detail: 'not installed' }), withoutHook);
+  assert.deepEqual(await restart(true, { kind: 'ungated' }, READY), noWrites(STARTED_BY_CHAT_TEXT));
 });
 
 test('a shell tab is refused for a worktree binnacle does not know and for a login shell outside the supported list, and nothing is spawned', async (t) => {

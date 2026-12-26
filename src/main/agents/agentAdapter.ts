@@ -6,6 +6,7 @@ import type { ChatSession, ChatSessionEvents, ChatSessionRequest } from '../chat
 import type { SessionsAccess } from '../chat/sessionReport.ts';
 import type { SessionCoordination } from '../chat/sessionSend.ts';
 import type { Transcript } from '../chat/transcript.ts';
+import type { CodexWrites } from '../codex/codexWrites.ts';
 import type { CodexSessionEvents, CodexSessionRequest } from '../codex/codexSession.ts';
 import type { ForegroundReader } from '../processControl.ts';
 import type { WorktreeProgress } from '../progressNotes.ts';
@@ -35,7 +36,7 @@ export interface WatchedSettings {
 export type TerminalRequest = AgentPlace & PtySize & WatchedSettings & { claudePath: string };
 export type ShellRequest = AgentPlace & PtySize & { shellPath: string };
 export type ChatRequest = AgentPlace & WatchedSettings & { claudePath: string; byTool?: boolean };
-export type CodexRequest = AgentPlace & { codexPath: string; writesRefused: string | null; byTool?: boolean };
+export type CodexRequest = AgentPlace & { codexPath: string; writes: CodexWrites; byTool?: boolean };
 
 export interface AgentRequests {
   terminal: TerminalRequest;

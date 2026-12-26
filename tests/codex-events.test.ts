@@ -79,11 +79,11 @@ test('a file change lists only the entries that carry a path, and none when code
 
 const THREAD = '01a26d9e-9e66-7263-a188-580142d3960d';
 
-test('each request codex can ask the owner about has a denial, and only a plain file change of this thread has a grant', () => {
+test('each request codex can ask the owner about has a denial, and only a plain file change or command of this thread has a grant', () => {
   const command = askFrom(4, 'item/commandExecution/requestApproval', { itemId: 'i', command: 'touch x', cwd: '/repo/wt', reason: 'need it', proposedExecpolicyAmendment: ['touch'], threadId: THREAD }, THREAD);
-  assert.deepEqual(command, { ask: { id: '4', wants: 'command', itemId: 'i', command: 'touch x', reason: 'need it', input: { command: 'touch x', cwd: '/repo/wt' }, grantable: false }, denial: { decision: 'decline' }, grant: null });
+  assert.deepEqual(command, { ask: { id: '4', wants: 'command', itemId: 'i', command: 'touch x', cwd: '/repo/wt', reason: 'need it', input: { command: 'touch x', cwd: '/repo/wt' }, grantable: false }, denial: { decision: 'decline' }, grant: null });
   const edit = askFrom('e', 'item/fileChange/requestApproval', { itemId: 'i', grantRoot: '/repo', threadId: THREAD }, THREAD);
-  assert.deepEqual(edit, { ask: { id: 'e', wants: 'edit', itemId: 'i', command: null, reason: null, input: { grantRoot: '/repo' }, grantable: false }, denial: { decision: 'decline' }, grant: null });
+  assert.deepEqual(edit, { ask: { id: 'e', wants: 'edit', itemId: 'i', command: null, cwd: null, reason: null, input: { grantRoot: '/repo' }, grantable: false }, denial: { decision: 'decline' }, grant: null });
   const plain = askFrom('e', 'item/fileChange/requestApproval', { itemId: 'i', grantRoot: null, threadId: THREAD }, THREAD);
   assert.deepEqual([plain?.ask.grantable, plain?.grant], [true, { decision: 'accept' }]);
   for (const [asked, own] of [['other', THREAD], [undefined, THREAD], [undefined, null]] as const) assert.equal(askFrom('e', 'item/fileChange/requestApproval', { itemId: 'i', threadId: asked }, own)?.grant, null);
@@ -91,4 +91,22 @@ test('each request codex can ask the owner about has a denial, and only a plain 
   assert.deepEqual(askFrom(5, 'item/permissions/requestApproval', { itemId: 'i', permissions, threadId: THREAD }, THREAD)?.denial, { permissions: {}, scope: 'turn' });
   assert.equal(askFrom(5, 'item/permissions/requestApproval', { itemId: 'i', permissions, threadId: THREAD }, THREAD)?.grant, null);
   for (const method of ['item/tool/requestUserInput', 'mcpServer/elicitation/request', 'item/tool/call', 'execCommandApproval']) assert.equal(askFrom(6, method, {}, THREAD), null, method);
+});
+
+test('a command is grantable only when codex says it is a first request for a plain command and offers a single accept', () => {
+  const plain = { kind: 'command', itemId: 'i', command: 'touch x', cwd: '/repo/wt', threadId: THREAD, proposedExecpolicyAmendment: ['touch'], availableDecisions: ['accept', 'cancel'] };
+  const grantOf = (changed: Record<string, unknown>) => askFrom(4, 'item/commandExecution/requestApproval', { ...plain, ...changed }, THREAD)?.grant;
+  assert.deepEqual(grantOf({}), { decision: 'accept' });
+  assert.deepEqual(grantOf({ availableDecisions: null, approvalId: null }), { decision: 'accept' });
+  const refused: Record<string, unknown>[] = [
+    { kind: 'writeStdin', approvalId: 'a' },
+    { kind: 'humanCommand' },
+    { kind: undefined },
+    { approvalId: 'a' },
+    { networkApprovalContext: { host: 'example.com', protocol: 'https' } },
+    { additionalPermissions: { network: { enabled: true } } },
+    { availableDecisions: ['acceptForSession', 'cancel'] },
+    { threadId: 'other' },
+  ];
+  for (const changed of refused) assert.equal(grantOf(changed), null, JSON.stringify(changed));
 });

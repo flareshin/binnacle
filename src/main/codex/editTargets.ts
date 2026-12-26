@@ -52,7 +52,7 @@ function isRefusedName(name: string): boolean {
   return REFUSED_NAMES.has(name.normalize('NFKC').replace(FORMAT_CHARS, '').toLowerCase());
 }
 
-function realPathOf(file: string): string | null {
+export function realPathOf(file: string): string | null {
   try {
     return realpathSync(file);
   } catch (error) {

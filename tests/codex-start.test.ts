@@ -8,7 +8,7 @@ import { SESSION_CAP, SessionManager } from '../src/main/sessionManager.ts';
 import { buildSpawnEnv } from '../src/main/spawnEnv.ts';
 
 const ENV = buildSpawnEnv({ home: '/Users/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
-const REQUEST = { worktreeId: 'w1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null };
+const REQUEST = { worktreeId: 'w1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV, writes: { editsRefused: null, commandsRefused: null, guard: null } };
 
 function managerWithCodex(withCodex = true) {
   const turns: { request: CodexTurnRequest; handlers: CodexTurnHandlers; stopped: boolean }[] = [];
@@ -77,7 +77,7 @@ test('a message goes to the session through chat(), its items reach the window u
   assert.ok(result.ok);
   const id = result.session.id;
   assert.equal(manager.chat(id)?.send('hello'), true);
-  assert.deepEqual(turns[0]?.request, { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'hello' });
+  assert.deepEqual(turns[0]?.request, { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'hello', guard: null });
   assert.deepEqual(items, [[id, { kind: 'message', id: 'codex-1:you', author: 'You', text: 'hello' }]]);
   assert.deepEqual(manager.views()[0]?.state, { phase: 'working' });
   assert.deepEqual(recorded, [9001]);

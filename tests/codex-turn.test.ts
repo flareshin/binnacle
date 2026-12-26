@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
+import { configChangedText, HOOK_FAILED_TEXT, HOOK_NOT_REGISTERED_TEXT, unexpectedHookText, type CodexGuard } from '../src/main/codex/codexGuard.ts';
 import type { CodexEvent } from '../src/main/codex/codexEvents.ts';
 import { codexServerArgs } from '../src/main/codex/codexLimits.ts';
 import { CODEX_CANDIDATES, CODEX_NO_THREAD_TEXT, CODEX_NOT_LIMITED_TEXT, CODEX_UNREADABLE_CONFIG_TEXT, codexTurnStarter, findCodex, mcpStartedText, type CodexTurnEnd } from '../src/main/codex/codexTurn.ts';
@@ -71,7 +75,7 @@ class FakeServer extends EventEmitter {
   }
 }
 
-function startedTurn(server = new FakeServer(), { threadId = null as string | null, groupGone = false, progressFile = undefined as string | undefined, env = ENV, newProfile = (): string => PROFILE } = {}) {
+function startedTurn(server = new FakeServer(), { threadId = null as string | null, groupGone = false, progressFile = undefined as string | undefined, env = ENV, guard = null as CodexGuard | null, cwd = '/repo/wt', newProfile = (): string => PROFILE } = {}) {
   const spawned: { command: string; args: readonly string[]; options: Record<string, unknown> }[] = [];
   const events: CodexEvent[] = [];
   const ends: CodexTurnEnd[] = [];
@@ -86,10 +90,11 @@ function startedTurn(server = new FakeServer(), { threadId = null as string | nu
       signalled.push([pid, signal]);
     },
     graceMs: GRACE_MS,
+    configPollMs: GRACE_MS,
     newProfile,
   });
   const turn = start(
-    { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env, threadId, prompt: 'hello codex', ...(progressFile !== undefined && { progressFile }) },
+    { codexPath: '/opt/homebrew/bin/codex', cwd, env, threadId, prompt: 'hello codex', guard, ...(progressFile !== undefined && { progressFile }) },
     { event: (event) => events.push(event), done: (end) => ends.push(end) },
   );
   return { server, turn, spawned, events, ends, signalled };
@@ -111,7 +116,7 @@ test('codex is looked for in the two install folders, in order', async () => {
 test('a first turn starts the pinned codex in the worktree, asks for a limited thread, and only then sends the prompt', async () => {
   const { server, turn, spawned, events } = startedTurn();
   await settled();
-  assert.deepEqual(spawned, [{ command: '/opt/homebrew/bin/codex', args: codexServerArgs(), options: { cwd: '/repo/wt', env: { HOME: '/home/owner', PATH: '/usr/bin' }, stdio: ['pipe', 'pipe', 'pipe'], detached: true } }]);
+  assert.deepEqual(spawned, [{ command: '/opt/homebrew/bin/codex', args: codexServerArgs({ hooks: false }), options: { cwd: '/repo/wt', env: { HOME: '/home/owner', PATH: '/usr/bin' }, stdio: ['pipe', 'pipe', 'pipe'], detached: true } }]);
   assert.equal(turn.pid, 77);
   assert.deepEqual(server.methods(), ['initialize', 'initialized', 'config/read', 'thread/start', 'turn/start']);
   assert.deepEqual(server.sent('config/read'), { cwd: '/repo/wt', includeLayers: false });
@@ -134,7 +139,7 @@ test('each turn names its permission profile anew, so a project config cannot ad
   const names = new Set<unknown>();
   for (const _turn of [1, 2]) {
     const server = new FakeServer();
-    codexTurnStarter({ spawnChild: () => server as never, signalGroup: () => {} })({ codexPath: '/c', cwd: '/w', env: ENV, threadId: null, prompt: 'x' }, { event: () => {}, done: () => {} });
+    codexTurnStarter({ spawnChild: () => server as never, signalGroup: () => {} })({ codexPath: '/c', cwd: '/w', env: ENV, threadId: null, prompt: 'x', guard: null }, { event: () => {}, done: () => {} });
     await settled();
     const { default_permissions: name } = server.sent('thread/start')!.config as Record<string, unknown>;
     assert.match(String(name), /^binnacle_[0-9a-f]{24}$/);
@@ -210,7 +215,7 @@ test('a request waits for the owner, and Deny declines it once', async () => {
   await settled();
   server.say({ id: 0, method: 'item/commandExecution/requestApproval', params: { threadId: THREAD, itemId: 'i', command: 'touch x' } });
   await settled();
-  assert.deepEqual(events.at(-1), { type: 'asks', ask: { id: '0', wants: 'command', itemId: 'i', command: 'touch x', reason: null, input: { command: 'touch x' }, grantable: false } });
+  assert.deepEqual(events.at(-1), { type: 'asks', ask: { id: '0', wants: 'command', itemId: 'i', command: 'touch x', cwd: null, reason: null, input: { command: 'touch x' }, grantable: false } });
   assert.equal(server.received.some((message) => message.id === 0), false);
   assert.equal(turn.deny('9'), false);
   assert.equal(turn.deny('0'), true);
@@ -221,12 +226,12 @@ test('a request waits for the owner, and Deny declines it once', async () => {
 
 const FILE_CHANGE_ASK = 'item/fileChange/requestApproval';
 
-test('a turn can allow a file change of its own thread once, and no other request', async () => {
+test('a turn without a guard can allow a file change of its own thread once, and no other request', async () => {
   const { server, turn } = startedTurn();
   assert.deepEqual(Object.getOwnPropertyNames(Object.getPrototypeOf(turn)).sort(), ['allow', 'constructor', 'deny', 'interrupt', 'kill']);
   await settled();
   const asks: [string, Record<string, unknown>][] = [
-    ['item/commandExecution/requestApproval', { threadId: THREAD }],
+    ['item/commandExecution/requestApproval', { threadId: THREAD, kind: 'command' }],
     ['item/permissions/requestApproval', { threadId: THREAD }],
     [FILE_CHANGE_ASK, { threadId: 'another-thread' }],
     [FILE_CHANGE_ASK, { threadId: THREAD, grantRoot: '/repo' }],
@@ -308,7 +313,7 @@ test('a turn is told the worktree\'s progress notes file in BINNACLE_PROGRESS_FI
   const pinned = buildSpawnEnv({ home: '/home/owner', user: 'owner', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []);
   const progressFile = '/Users/owner/Library/Application Support/binnacle/progress/f0bc43e8d428ce97.md';
   const { spawned } = startedTurn(new FakeServer(), { env: pinned as never, progressFile });
-  assert.deepEqual(spawned[0]?.args, codexServerArgs());
+  assert.deepEqual(spawned[0]?.args, codexServerArgs({ hooks: false }));
   assert.deepEqual(spawned[0]?.options.env, { ...pinned, BINNACLE_PROGRESS_FILE: progressFile });
   assert.equal('BINNACLE_PROGRESS_FILE' in pinned, false);
   assert.equal(Object.isFrozen(pinned), true);
@@ -364,4 +369,100 @@ test('a codex that closes its input early, or prints a line that is not a messag
   server.stdout.write('not json\n[1,2]\nnull\n{"id":99,"result":{}}\n');
   await settled();
   assert.deepEqual(events, [{ type: 'thread', threadId: THREAD }]);
+});
+
+function guardedTurn(t: TestContext, change: (keel: Record<string, unknown>) => unknown[] = (keel) => [keel]) {
+  const cwd = mkdtempSync(path.join(os.tmpdir(), 'binnacle-turn-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const guard: CodexGuard = { hooksFile: path.join(cwd, 'hooks.json'), hooksText: '{}', scripts: [] };
+  writeFileSync(guard.hooksFile, guard.hooksText);
+  const keel = { key: 'keel', sourcePath: guard.hooksFile, eventName: 'preToolUse', handlerType: 'command', matcher: 'Bash|apply_patch', enabled: true, currentHash: 'sha256:1' };
+  const answers: Answers = { ...ANSWERS, 'hooks/list': { data: [{ hooks: change(keel) }] } };
+  const started = startedTurn(new FakeServer(answers), { guard, cwd });
+  t.after(() => started.server.emit('close', null));
+  const hookRan = (callId: string, changed: Record<string, unknown> = {}) =>
+    started.server.notify('hook/completed', { run: { id: `pre-tool-use:0:${guard.hooksFile}:${callId}`, eventName: 'preToolUse', sourcePath: guard.hooksFile, displayOrder: 0, status: 'completed', entries: [], ...changed } });
+  const ask = (id: string, itemId: string, method = COMMAND_ASK) => started.server.say({ id, method, params: { threadId: THREAD, kind: 'command', itemId, command: 'touch x', cwd } });
+  return { ...started, guard, answers, hookRan, ask };
+}
+
+const COMMAND_ASK = 'item/commandExecution/requestApproval';
+
+test("a guarded turn turns hooks on, trusts only keel's, and sends the prompt after codex has listed it twice", async (t) => {
+  const { server, spawned } = guardedTurn(t, (keel) => [keel, { ...keel, key: 'mine', sourcePath: '/elsewhere' }]);
+  await settled();
+  assert.deepEqual(spawned[0]?.args, codexServerArgs({ hooks: true }));
+  assert.deepEqual(server.methods(), ['initialize', 'initialized', 'config/read', 'hooks/list', 'thread/start', 'hooks/list', 'turn/start']);
+  assert.deepEqual((server.sent('thread/start')!.config as Record<string, unknown>).hooks, { state: { keel: { enabled: true, trusted_hash: 'sha256:1' }, mine: { enabled: false } } });
+});
+
+test("a guarded turn is ended before the prompt when keel's hook is not listed, or the list changes while the thread opens", async (t) => {
+  const missing = guardedTurn(t, () => []);
+  const changing = guardedTurn(t);
+  changing.server.stdin.on('data', (chunk: Buffer) => {
+    if (chunk.toString().includes('"thread/start"')) changing.answers['hooks/list'] = { data: [{ hooks: [] }] };
+  });
+  await settled();
+  for (const { server, events, signalled } of [missing, changing]) {
+    assert.deepEqual(events, [{ type: 'failure', text: HOOK_NOT_REGISTERED_TEXT }]);
+    assert.deepEqual(signalled[0], [77, 'SIGTERM']);
+    assert.equal(server.methods().includes('turn/start'), false);
+  }
+});
+
+test('a guarded turn can allow only a request whose own call the hook let pass, once for each pass', async (t) => {
+  const { server, turn, hookRan, ask, events } = guardedTurn(t);
+  await settled();
+  hookRan('call_1');
+  hookRan('call_2');
+  ask('judged', 'call_1');
+  ask('again', 'call_1');
+  ask('unjudged', 'call_3');
+  ask('edit', 'call_2', FILE_CHANGE_ASK);
+  ask('unjudged-edit', 'call_4', FILE_CHANGE_ASK);
+  await settled();
+  assert.deepEqual(events.flatMap((event) => (event.type === 'asks' ? [event.ask.grantable] : [])), [true, false, false, true, false]);
+  assert.deepEqual(['judged', 'again', 'unjudged', 'edit', 'unjudged-edit'].map((id) => turn.allow(id)), [true, false, false, true, false]);
+  await settled();
+  assert.deepEqual(server.received.slice(-2), [{ id: 'judged', result: { decision: 'accept' } }, { id: 'edit', result: { decision: 'accept' } }]);
+});
+
+test('what the hook blocks is handed on and the turn goes on; a hook that fails or is not keel’s ends the turn', async (t) => {
+  const blocked = guardedTurn(t);
+  await settled();
+  blocked.hookRan('call_1', { status: 'blocked', entries: [{ kind: 'feedback', text: '[F-hookskip] git-guard: blocked' }] });
+  await settled();
+  assert.deepEqual(blocked.events.at(-1), { type: 'blocked', id: `pre-tool-use:0:${blocked.guard.hooksFile}:call_1`, hook: 'git-guard', ruleId: 'F-hookskip', reason: '[F-hookskip] git-guard: blocked' });
+  assert.deepEqual(blocked.signalled, []);
+
+  for (const [changed, text] of [[{ status: 'failed' }, HOOK_FAILED_TEXT], [{ sourcePath: '/elsewhere' }, unexpectedHookText('/elsewhere')]] as const) {
+    const { turn, hookRan, ask, events, signalled } = guardedTurn(t);
+    await settled();
+    hookRan('call_1', changed);
+    ask('0', 'call_1');
+    await settled();
+    assert.deepEqual(events.at(-1), { type: 'failure', text });
+    assert.deepEqual(signalled[0], [77, 'SIGTERM']);
+    assert.equal(turn.allow('0'), false);
+  }
+});
+
+test('a guarded turn ends when the hook or the Codex config changes, at the latest when Allow is pressed', async (t) => {
+  const pressed = guardedTurn(t);
+  await settled();
+  pressed.hookRan('call_1');
+  pressed.ask('0', 'call_1');
+  await settled();
+  writeFileSync(pressed.guard.hooksFile, '{ }');
+  assert.equal(pressed.turn.allow('0'), false);
+  assert.deepEqual(pressed.events.at(-1), { type: 'failure', text: configChangedText(pressed.guard.hooksFile) });
+  assert.equal(pressed.server.received.some((message) => message.id === '0'), false);
+
+  const idle = guardedTurn(t);
+  await settled();
+  const config = path.join(path.dirname(idle.guard.hooksFile), 'config.toml');
+  writeFileSync(config, 'model = "x"\n');
+  await pastGrace();
+  assert.deepEqual(idle.events.at(-1), { type: 'failure', text: configChangedText(config) });
+  assert.deepEqual(idle.signalled[0], [77, 'SIGTERM']);
 });

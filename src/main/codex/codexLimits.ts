@@ -1,14 +1,16 @@
 import path from 'node:path';
 import { isPlainObject } from '../settingsEnv.ts';
 import type { Params } from './appServerClient.ts';
+import type { HookState } from './codexGuard.ts';
 
-export const CODEX_FEATURES_OFF = ['apps', 'plugins', 'image_generation', 'hooks'] as const;
+export const CODEX_FEATURES_OFF = ['apps', 'plugins', 'image_generation'] as const;
+const GUARDED_FEATURES = ['hooks', 'write_stdin_approval'] as const;
 export const CODEX_APPROVAL_POLICY = 'on-request';
 export const CODEX_APPROVALS_REVIEWER = 'user';
 const CREDENTIALS_FILE = 'auth.json';
 
-export function codexServerArgs(): string[] {
-  return ['app-server', ...CODEX_FEATURES_OFF.flatMap((feature) => ['--disable', feature]), '--config', 'web_search="disabled"', '--config', 'notify=[]'];
+export function codexServerArgs({ hooks }: { hooks: boolean }): string[] {
+  return ['app-server', ...CODEX_FEATURES_OFF.flatMap((feature) => ['--disable', feature]), ...(hooks ? GUARDED_FEATURES.flatMap((feature) => ['--enable', feature]) : ['--disable', 'hooks']), '--config', 'web_search="disabled"', '--config', 'notify=[]'];
 }
 
 export interface CodexLimits {
@@ -16,9 +18,10 @@ export interface CodexLimits {
   codexHome: string;
   profile: string;
   mcpServers: readonly string[];
+  hookState: HookState | null;
 }
 
-export function limitedThread({ cwd, codexHome, profile, mcpServers }: CodexLimits): Params {
+export function limitedThread({ cwd, codexHome, profile, mcpServers, hookState }: CodexLimits): Params {
   return {
     cwd,
     approvalPolicy: CODEX_APPROVAL_POLICY,
@@ -27,6 +30,7 @@ export function limitedThread({ cwd, codexHome, profile, mcpServers }: CodexLimi
       default_permissions: profile,
       permissions: { [profile]: { filesystem: { ':root': 'read', [path.join(codexHome, CREDENTIALS_FILE)]: 'deny' } } },
       mcp_servers: Object.fromEntries(mcpServers.map((name) => [name, { enabled: false }])),
+      ...(hookState !== null && { hooks: { state: hookState } }),
     },
   };
 }

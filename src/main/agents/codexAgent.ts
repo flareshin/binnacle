@@ -1,5 +1,5 @@
 import type { Transcript } from '../chat/transcript.ts';
-import { STARTED_BY_CHAT_TEXT } from '../codex/codexWrites.ts';
+import { noWrites, STARTED_BY_CHAT_TEXT } from '../codex/codexWrites.ts';
 import { endedWhereItCanResume, type Agent, type AgentAdapter, type AgentDeps, type AgentTab, type CodexRequest, type SavedAgent } from './agentAdapter.ts';
 
 const CODEX_UNAVAILABLE = 'Codex is not available';
@@ -69,13 +69,13 @@ class CodexAgent implements Agent<CodexRequest> {
     return this.#transcript;
   }
 
-  #open({ cwd, codexPath, env, writesRefused }: CodexRequest): void {
+  #open({ cwd, codexPath, env, writes }: CodexRequest): void {
     const { startCodex, progress, log } = this.#deps;
     if (!startCodex) throw new Error(CODEX_UNAVAILABLE);
     const tab = this.#tab;
     const progressFile = progress?.file(tab.worktreeId) ?? null;
     this.#running = this.#transcript = startCodex(
-      { sessionId: tab.id, cwd, codexPath, env, writesRefused: this.#byTool ? STARTED_BY_CHAT_TEXT : writesRefused, ...(progressFile !== null && { progressFile }), ...(this.#threadId !== null && { threadId: this.#threadId }) },
+      { sessionId: tab.id, cwd, codexPath, env, writes: this.#byTool ? noWrites(STARTED_BY_CHAT_TEXT) : writes, ...(progressFile !== null && { progressFile }), ...(this.#threadId !== null && { threadId: this.#threadId }) },
       {
         item: (item) => tab.item(item),
         state: (state) => tab.setState(state),

@@ -718,7 +718,7 @@ test('each start button describes the mode it starts, while disabled buttons ann
     'Run Claude Code as in Terminal.app. Delivery cannot show its plan or agents.',
     'Review permission requests and blocked calls as cards. See plans and agents in Delivery.',
     'Run your own commands in this worktree. keel does not check what you type here.',
-    'Ask Codex to review code. Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A file change inside this worktree can be allowed once on its card, unless keel gates the repository; any other request can only be denied. Binnacle cannot verify these limits. No keel checks run on what Codex does.',
+    'Ask Codex to review code. Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A file change inside this worktree can be allowed once on its card. So can a command, where the keel hook for Codex is installed and checks it first; a repository keel gates needs that hook for both. Any other request can only be denied. Binnacle cannot verify these limits.',
   ]);
   assert.doesNotMatch(emptyState({ ...start, canCreate: false }), /aria-describedby/);
 });
@@ -732,7 +732,7 @@ test('at the session cap the four start buttons are disabled, their descriptions
       'Run Claude Code as in Terminal.app. Delivery cannot show its plan or agents.',
       'Review permission requests and blocked calls as cards. See plans and agents in Delivery.',
       'Run your own commands in this worktree. keel does not check what you type here.',
-      'Ask Codex to review code. Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A file change inside this worktree can be allowed once on its card, unless keel gates the repository; any other request can only be denied. Binnacle cannot verify these limits. No keel checks run on what Codex does.',
+      'Ask Codex to review code. Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A file change inside this worktree can be allowed once on its card. So can a command, where the keel hook for Codex is installed and checks it first; a repository keel gates needs that hook for both. Any other request can only be denied. Binnacle cannot verify these limits.',
     ],
   );
   assert.equal(html.split('>8/8 running<').length - 1, 1);
