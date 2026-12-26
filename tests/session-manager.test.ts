@@ -768,8 +768,8 @@ test('a chat signs the progress notes it adds with its own tab name, in its own 
   assert.deepEqual(progressOf(0).read(), { kind: 'read', notes: [], file: '/data/progress/w1.md' });
   assert.deepEqual(calls, ['add w1 Chat 2: second chat in w1', 'add w2 Chat 1: first chat in w2', 'view w1']);
 
-  manager.start('codex', { worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null });
-  manager.start('codex', { worktreeId: 'w9', cwd: '/repos/w9', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null });
+  manager.start('codex', { worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV, writes: { editsRefused: null, commandsRefused: null, guard: null } });
+  manager.start('codex', { worktreeId: 'w9', cwd: '/repos/w9', codexPath: '/opt/homebrew/bin/codex', env: ENV, writes: { editsRefused: null, commandsRefused: null, guard: null } });
   assert.equal(codexRequests[0]?.progressFile, '/data/progress/f0bc43e8d428ce97.md');
   assert.equal('progressFile' in codexRequests[1]!, false);
   assert.equal(codexRequests[0]?.env, ENV);
@@ -795,7 +795,7 @@ test('without progress notes a chat gets no progress tools and a Codex chat no n
     { data: () => undefined, state: () => undefined },
   );
   manager.start('chat', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: '/Users/owner/.local/bin/claude', env: ENV });
-  manager.start('codex', { worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null });
+  manager.start('codex', { worktreeId: 'w1', cwd: '/repos/w1', codexPath: '/opt/homebrew/bin/codex', env: ENV, writes: { editsRefused: null, commandsRefused: null, guard: null } });
   assert.equal('progress' in chats.started[0]!.query.request, false);
   assert.equal('progressFile' in codexRequests[0]!, false);
 });

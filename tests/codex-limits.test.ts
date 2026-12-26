@@ -4,12 +4,13 @@ import { codexServerArgs, isLimited, limitedThread, mcpServersIn } from '../src/
 
 const LIMITED = { sandbox: { type: 'readOnly', networkAccess: false }, activePermissionProfile: { id: 'p1', extends: null }, approvalPolicy: 'on-request', approvalsReviewer: 'user' };
 
-test('codex is started as an app server with the account connectors, plugins, image generation, hooks, web search and the notify command off', () => {
-  assert.deepEqual(codexServerArgs(), ['app-server', '--disable', 'apps', '--disable', 'plugins', '--disable', 'image_generation', '--disable', 'hooks', '--config', 'web_search="disabled"', '--config', 'notify=[]']);
+test('codex is started as an app server with the account connectors, plugins, image generation, web search and the notify command off, and hooks on only for a turn with a guard', () => {
+  assert.deepEqual(codexServerArgs({ hooks: false }), ['app-server', '--disable', 'apps', '--disable', 'plugins', '--disable', 'image_generation', '--disable', 'hooks', '--config', 'web_search="disabled"', '--config', 'notify=[]']);
+  assert.deepEqual(codexServerArgs({ hooks: true }), ['app-server', '--disable', 'apps', '--disable', 'plugins', '--disable', 'image_generation', '--enable', 'hooks', '--enable', 'write_stdin_approval', '--config', 'web_search="disabled"', '--config', 'notify=[]']);
 });
 
 test('a thread is asked for read-only access under a profile that denies the credentials file, with the owner answering approvals and every configured MCP server off', () => {
-  assert.deepEqual(limitedThread({ cwd: '/repo/wt', codexHome: '/home/owner/.codex', profile: 'p1', mcpServers: ['notion', 'a.b'] }), {
+  assert.deepEqual(limitedThread({ cwd: '/repo/wt', codexHome: '/home/owner/.codex', profile: 'p1', mcpServers: ['notion', 'a.b'], hookState: null }), {
     cwd: '/repo/wt',
     approvalPolicy: 'on-request',
     approvalsReviewer: 'user',
@@ -19,6 +20,12 @@ test('a thread is asked for read-only access under a profile that denies the cre
       mcp_servers: { notion: { enabled: false }, 'a.b': { enabled: false } },
     },
   });
+});
+
+test('a guarded thread carries the trust and the switches of the hooks', () => {
+  const hookState = { keel: { enabled: true, trusted_hash: 'sha256:1' }, other: { enabled: false } };
+  const { config } = limitedThread({ cwd: '/w', codexHome: '/h', profile: 'p1', mcpServers: [], hookState });
+  assert.deepEqual((config as Record<string, unknown>).hooks, { state: hookState });
 });
 
 test('the MCP server names come from the config codex reports; a report without a readable config gives none to trust', () => {

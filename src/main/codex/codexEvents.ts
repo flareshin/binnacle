@@ -12,6 +12,7 @@ export interface CodexAsk {
   wants: 'command' | 'edit' | 'permissions';
   itemId: string | null;
   command: string | null;
+  cwd: string | null;
   reason: string | null;
   input: Params;
   grantable: boolean;
@@ -24,7 +25,8 @@ export type CodexEvent =
   | { type: 'retrying'; text: string }
   | { type: 'failure'; text: string }
   | { type: 'asks'; ask: CodexAsk }
-  | { type: 'settled'; askId: string };
+  | { type: 'settled'; askId: string }
+  | { type: 'blocked'; id: string; hook: string; ruleId: string; reason: string };
 
 export function isCodexThreadId(value: unknown): value is string {
   return typeof value === 'string' && THREAD_ID.test(value);
@@ -52,9 +54,11 @@ export function eventFrom(method: string, params: Params): CodexEvent | null {
   }
 }
 
-const ASKS: Readonly<Record<string, { wants: CodexAsk['wants']; denial: Params; grant?: Params }>> = {
-  'item/commandExecution/requestApproval': { wants: 'command', denial: { decision: 'decline' } },
-  'item/fileChange/requestApproval': { wants: 'edit', denial: { decision: 'decline' }, grant: { decision: 'accept' } },
+const ACCEPT_ONCE: Params = { decision: 'accept' };
+
+const ASKS: Readonly<Record<string, { wants: CodexAsk['wants']; denial: Params; isPlain?: (params: Params) => boolean }>> = {
+  'item/commandExecution/requestApproval': { wants: 'command', denial: { decision: 'decline' }, isPlain: isPlainCommand },
+  'item/fileChange/requestApproval': { wants: 'edit', denial: { decision: 'decline' }, isPlain: ({ grantRoot }) => isAbsent(grantRoot) },
   'item/permissions/requestApproval': { wants: 'permissions', denial: { permissions: {}, scope: 'turn' } },
 };
 
@@ -64,8 +68,16 @@ export function askFrom(id: RequestId, method: string, params: Params, threadId:
   const { command, cwd, permissions, grantRoot } = params;
   const input = Object.fromEntries(Object.entries({ command, cwd, permissions, grantRoot }).filter(([, value]) => value !== undefined && value !== null));
   const isOwnAsk = threadId !== null && params.threadId === threadId;
-  const grant = isOwnAsk && (grantRoot === undefined || grantRoot === null) ? (known.grant ?? null) : null;
-  return { ask: { id: String(id), wants: known.wants, itemId: textOf(params.itemId), command: textOf(command), reason: textOf(params.reason), input, grantable: grant !== null }, denial: known.denial, grant };
+  const grant = isOwnAsk && known.isPlain?.(params) === true ? ACCEPT_ONCE : null;
+  return { ask: { id: String(id), wants: known.wants, itemId: textOf(params.itemId), command: textOf(command), cwd: textOf(cwd), reason: textOf(params.reason), input, grantable: grant !== null }, denial: known.denial, grant };
+}
+
+function isPlainCommand({ kind, approvalId, networkApprovalContext, additionalPermissions, availableDecisions }: Params): boolean {
+  return kind === 'command' && [approvalId, networkApprovalContext, additionalPermissions].every(isAbsent) && (isAbsent(availableDecisions) || (Array.isArray(availableDecisions) && availableDecisions.includes('accept')));
+}
+
+function isAbsent(value: unknown): boolean {
+  return value === undefined || value === null;
 }
 
 export function failureItemId(turnKey: string): string {

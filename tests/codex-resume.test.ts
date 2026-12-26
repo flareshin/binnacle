@@ -42,7 +42,7 @@ function harness() {
     },
     { data: () => {}, state: (id, state) => states.push([id, state]) },
   );
-  const codex = { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null };
+  const codex = { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV, writes: { editsRefused: null, commandsRefused: null, guard: null } };
   const view = (sessionId: string) => manager.views().find((candidate) => candidate.id === sessionId);
   return { manager, turns, opened, closed, states, codex, view };
 }
@@ -178,7 +178,7 @@ test('a restored Codex tab cannot be resumed in an app that has no Codex starter
     { data: () => {}, state: () => {} },
   );
   restoredCodexTab(manager, THREAD);
-  const resumed = manager.resume('codex', RESTORED_ID, { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null });
+  const resumed = manager.resume('codex', RESTORED_ID, { worktreeId: 'w1', cwd: '/repos/scratch', codexPath: '/opt/homebrew/bin/codex', env: ENV, writes: { editsRefused: null, commandsRefused: null, guard: null } });
   assert.deepEqual(resumed, { ok: false, error: 'Codex is not available' });
   assert.equal(manager.views()[0]!.state.phase, 'ended');
 });

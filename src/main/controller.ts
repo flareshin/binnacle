@@ -44,7 +44,8 @@ import { CLAUDE_CLEAR_NOT_WRITTEN, chooseClaudeAt, type PickedFileFacts } from '
 import { CODEX_CANDIDATES } from './codex/codexTurn.ts';
 import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
 import type { GateDetection } from './gateCheck.ts';
-import { codexWritesRefusal } from './codex/codexWrites.ts';
+import type { GuardReading } from './codex/codexGuard.ts';
+import { codexWrites } from './codex/codexWrites.ts';
 import { readOriginKey } from './gatedRegistry.ts';
 import { folderPresence, type GitRunner } from './git.ts';
 import type { CommandRun, KeelSetup } from './keelSetup.ts';
@@ -90,6 +91,7 @@ export interface Runtime {
 export interface ControllerDeps {
   isPackaged: boolean;
   findCodex?: () => Promise<string | null>;
+  readCodexGuard: () => Promise<GuardReading>;
   runtime: Runtime;
   projects: ProjectRegistry;
   projectStore: ProjectStore;
@@ -366,7 +368,7 @@ export class AppController {
   }
 
   async #startCodexChat(worktreeId: string, resumeSessionId: string | null, byTool: boolean): Promise<CreateSessionResult> {
-    const { runtime, projects, sessions, log, firstLaunch, findCodex, keelSetup, git, detectGate } = this.#deps;
+    const { runtime, projects, sessions, log, firstLaunch, findCodex, keelSetup, git, detectGate, isPackaged, readCodexGuard } = this.#deps;
     if (!firstLaunch.dataDirsConfirmed) {
       log('session.refused_data_dirs_unconfirmed', { worktreeId, kind: 'codex' });
       return { ok: false, error: DATA_DIRS_UNCONFIRMED_ERROR };
@@ -380,9 +382,9 @@ export class AppController {
     const codexPath = (await findCodex?.()) ?? null;
     if (codexPath === null) return { ok: false, error: CODEX_NOT_FOUND_ERROR };
     const cwd = location.worktree.path;
-    const writesRefused = await codexWritesRefusal({ keelAbsence: (folder) => keelSetup.absence(folder), readRegistry: () => keelSetup.registry(), originKey: (folder) => readOriginKey(git, folder), detectGate }, cwd);
-    log('codex.writes', { worktreeId, cwd, byTool, writesRefused });
-    const place = { worktreeId, cwd, codexPath, env: runtime.spawnEnv, writesRefused, ...(byTool && { byTool }) };
+    const writes = await codexWrites({ isPackaged, readGuard: readCodexGuard, keelAbsence: (folder) => keelSetup.absence(folder), readRegistry: () => keelSetup.registry(), originKey: (folder) => readOriginKey(git, folder), detectGate }, cwd);
+    log('codex.writes', { worktreeId, cwd, byTool, editsRefused: writes.editsRefused, commandsRefused: writes.commandsRefused, keelHook: writes.guard !== null });
+    const place = { worktreeId, cwd, codexPath, env: runtime.spawnEnv, writes, ...(byTool && { byTool }) };
     const result = resumeSessionId === null ? sessions.start('codex', place) : sessions.resume('codex', resumeSessionId, place);
     this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();

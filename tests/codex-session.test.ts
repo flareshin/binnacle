@@ -5,10 +5,12 @@ import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import type { ChatItem } from '../src/shared/chat.ts';
 import type { SessionState } from '../src/shared/ipc.ts';
-import { CODEX_NO_REPLY_TEXT, CODEX_STOPPED_TEXT, CodexSession, EDIT_MOVED_TEXT, EDIT_NOT_WHOLE_TEXT, ONLY_EDITS_TEXT } from '../src/main/codex/codexSession.ts';
+import { CODEX_NO_REPLY_TEXT, CODEX_STOPPED_TEXT, CodexSession, COMMAND_ELSEWHERE_TEXT, COMMAND_NOT_WHOLE_TEXT, EDIT_MOVED_TEXT, EDIT_NOT_WHOLE_TEXT, NOT_GRANTABLE_TEXT } from '../src/main/codex/codexSession.ts';
 import type { CodexAsk, CodexEvent } from '../src/main/codex/codexEvents.ts';
+import type { CodexWrites } from '../src/main/codex/codexWrites.ts';
 import type { CodexTurnHandlers, CodexTurnRequest } from '../src/main/codex/codexTurn.ts';
 
+const NOTHING_REFUSED: CodexWrites = { editsRefused: null, commandsRefused: null, guard: null };
 const ENV = { HOME: '/home/owner', PATH: '/usr/bin' } as never;
 
 interface StartedTurn {
@@ -19,7 +21,7 @@ interface StartedTurn {
   allowed: string[];
 }
 
-function codexSession(pid: number | null = 4242, threadId?: string, { cwd = '/repo/wt', writesRefused = null as string | null } = {}) {
+function codexSession(pid: number | null = 4242, threadId?: string, { cwd = '/repo/wt', writes = NOTHING_REFUSED } = {}) {
   const turns: StartedTurn[] = [];
   const shown: ChatItem[] = [];
   const states: SessionState[] = [];
@@ -37,7 +39,7 @@ function codexSession(pid: number | null = 4242, threadId?: string, { cwd = '/re
       log: (event, fields) => void logged.push([event, fields ?? {}]),
     },
     { item: (item) => shown.push(item), state: (state) => states.push(state), started: (startedPid) => startedPids.push(startedPid), exited: (exitedPid) => exitedPids.push(exitedPid), auth: () => {}, delivery: () => {}, thread: (id) => threads.push(id) },
-    { sessionId: 's1', cwd, codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused, ...(threadId !== undefined && { threadId }) },
+    { sessionId: 's1', cwd, codexPath: '/opt/homebrew/bin/codex', env: ENV, writes, ...(threadId !== undefined && { threadId }) },
   );
   return { session, turns, shown, states, startedPids, exitedPids, threads, logged };
 }
@@ -54,7 +56,7 @@ test('sending starts one turn in the worktree with the pinned codex, shows the m
   const { session, turns, shown, states, startedPids } = codexSession();
   assert.equal(session.send('What does this repo do?'), true);
   assert.equal(turns.length, 1);
-  assert.deepEqual(turns[0]?.request, { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'What does this repo do?' });
+  assert.deepEqual(turns[0]?.request, { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'What does this repo do?', guard: null });
   assert.deepEqual(shown, [{ kind: 'message', id: 'codex-1:you', author: 'You', text: 'What does this repo do?' }]);
   assert.deepEqual(states.at(-1), { phase: 'working' });
   assert.deepEqual(startedPids, [4242]);
@@ -206,10 +208,10 @@ test('every turn of a Codex chat is handed the notes file the chat was started w
       log: () => {},
     },
     { item: () => {}, state: () => {}, started: () => {}, exited: () => {}, auth: () => {}, delivery: () => {}, thread: () => {} },
-    { sessionId: 's1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null, progressFile: '/data/progress/f0bc43e8d428ce97.md' },
+    { sessionId: 's1', cwd: '/repo/wt', codexPath: '/opt/homebrew/bin/codex', env: ENV, writes: NOTHING_REFUSED, progressFile: '/data/progress/f0bc43e8d428ce97.md' },
   );
   session.send('first');
-  assert.deepEqual(turns[0], { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'first', progressFile: '/data/progress/f0bc43e8d428ce97.md' });
+  assert.deepEqual(turns[0], { codexPath: '/opt/homebrew/bin/codex', cwd: '/repo/wt', env: ENV, threadId: null, prompt: 'first', guard: null, progressFile: '/data/progress/f0bc43e8d428ce97.md' });
 });
 
 const THREAD = '01a26d9e-9e66-7263-a188-580142d3960d';
@@ -272,8 +274,8 @@ test('a command still running when its turn is stopped reads as failed, and one 
   assert.deepEqual(calls(shown).slice(-2).map(([id]) => id), ['codex-1:item_1', 'codex-1:item_2']);
 });
 
-const ASK: CodexAsk = { id: '0', wants: 'command', itemId: 'item_0', command: 'touch x', reason: 'need it', input: { command: 'touch x' }, grantable: false };
-const CARD = { kind: 'permission', id: 'codex-1:ask-0', tool: 'Shell', target: 'touch x', detail: 'need it', input: '{\n  "command": "touch x"\n}', allowSession: false, denyOnly: ONLY_EDITS_TEXT };
+const ASK: CodexAsk = { id: '0', wants: 'command', itemId: 'item_0', command: 'touch x', cwd: '/repo/wt', reason: 'need it', input: { command: 'touch x' }, grantable: false };
+const CARD = { kind: 'permission', id: 'codex-1:ask-0', tool: 'Shell', target: 'touch x', detail: 'need it', input: '{\n  "command": "touch x"\n}', allowSession: false, denyOnly: NOT_GRANTABLE_TEXT };
 
 test('a Codex request is a deny-only card the chat waits on; Allow is refused, and Deny goes to codex and lets the turn go on', () => {
   const { session, turns, states } = codexSession();
@@ -309,7 +311,7 @@ test('an edit request names the files of the change it belongs to', () => {
   const { session, turns } = codexSession();
   session.send('hi');
   turns[0]?.handlers.event({ type: 'item', completed: false, item: { id: 'item_0', type: 'fileChange', status: 'inProgress', changes: [{ path: 'a.ts', kind: { type: 'update' } }, { path: 'b.ts', kind: { type: 'add' } }] } });
-  turns[0]?.handlers.event({ type: 'asks', ask: { id: '0', wants: 'edit', itemId: 'item_0', command: null, reason: null, input: {}, grantable: true } });
+  turns[0]?.handlers.event({ type: 'asks', ask: { id: '0', wants: 'edit', itemId: 'item_0', command: null, cwd: null, reason: null, input: {}, grantable: true } });
   const card = session.items().at(-1);
   assert.deepEqual(card?.kind === 'permission' && [card.tool, card.target], ['Edit', 'a.ts, b.ts']);
 });
@@ -338,13 +340,13 @@ test('a retry is one notice that is replaced, and it does not count as an answer
   ]);
 });
 
-const EDIT_ASK: CodexAsk = { id: '0', wants: 'edit', itemId: 'item_0', command: null, reason: null, input: {}, grantable: true };
+const EDIT_ASK: CodexAsk = { id: '0', wants: 'edit', itemId: 'item_0', command: null, cwd: null, reason: null, input: {}, grantable: true };
 
-function editing(t: TestContext, { writesRefused = null as string | null, grantable = true, file = 'a.ts', diff = '@@ -1 +1 @@\n-old\n+new\n' } = {}) {
+function editing(t: TestContext, { writes = NOTHING_REFUSED, grantable = true, file = 'a.ts', diff = '@@ -1 +1 @@\n-old\n+new\n' } = {}) {
   const cwd = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'binnacle-codex-')));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   writeFileSync(path.join(cwd, 'a.ts'), 'old\n');
-  const started = codexSession(4242, undefined, { cwd, writesRefused });
+  const started = codexSession(4242, undefined, { cwd, writes });
   started.session.send('hi');
   const turn = started.turns[0]!;
   const announce = () => turn.handlers.event({ type: 'item', completed: false, item: { id: 'item_0', type: 'fileChange', status: 'inProgress', changes: [{ path: path.resolve(cwd, file), kind: { type: 'update', move_path: null }, diff }] } });
@@ -368,14 +370,14 @@ test('a file change inside the worktree shows its lines and can be allowed once,
   assert.deepEqual([turn.allowed, turn.denied], [['0'], []]);
   assert.deepEqual(card(), { ...shown, resolution: 'allow_once' });
   assert.equal(states.at(-1)?.phase, 'working');
-  assert.deepEqual(logged.at(-1), ['codex.edit_allowed', { sessionId: 's1', turn: 1, files: 1 }]);
+  assert.deepEqual(logged.at(-1), ['codex.allowed', { sessionId: 's1', turn: 1, files: 1 }]);
   assert.equal(session.answerPermission(shown.id, 'allow_once'), false);
 });
 
 test('a file change can only be denied, with the reason, where writes are refused, the request asks for more, the path leaves the worktree or the change cannot be shown whole', (t) => {
   const cases: [Parameters<typeof editing>[1], RegExp][] = [
-    [{ writesRefused: 'keel gates this' }, /^keel gates this$/],
-    [{ grantable: false }, new RegExp(ONLY_EDITS_TEXT)],
+    [{ writes: { ...NOTHING_REFUSED, editsRefused: 'keel gates this' } }, /^keel gates this$/],
+    [{ grantable: false }, new RegExp(NOT_GRANTABLE_TEXT)],
     [{ file: '../outside.ts' }, /outside the worktree/],
     [{ file: '.git/hooks/pre-commit' }, /never lets Codex change/],
     [{ diff: 'not a diff' }, new RegExp(EDIT_NOT_WHOLE_TEXT)],
@@ -422,4 +424,57 @@ test('an edit request with no change codex announced in this turn can only be de
   turns[0]?.handlers.event({ type: 'asks', ask: EDIT_ASK });
   const card = session.items().at(-1);
   assert.equal(card?.kind === 'permission' && card.denyOnly, EDIT_NOT_WHOLE_TEXT);
+});
+
+function commanding(t: TestContext, { writes = NOTHING_REFUSED, ...changed }: Partial<CodexAsk> & { writes?: CodexWrites } = {}) {
+  const cwd = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'binnacle-codex-')));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const started = codexSession(4242, undefined, { cwd, writes });
+  started.session.send('hi');
+  started.turns[0]!.handlers.event({ type: 'asks', ask: { ...ASK, cwd, grantable: true, ...changed } });
+  const card = started.session.items().find((item) => item.kind === 'permission')!;
+  return { ...started, turn: started.turns[0]!, card };
+}
+
+test('a command the turn may grant can be allowed once, not for the session', (t) => {
+  const { session, turn, card, states, logged } = commanding(t);
+  const { denyOnly: _denyOnly, ...offered } = CARD;
+  assert.deepEqual(card, { ...offered, resolution: null });
+  assert.equal(session.answerPermission(card.id, 'allow_session'), false);
+  assert.equal(session.answerPermission(card.id, 'allow_once'), true);
+  assert.deepEqual([turn.allowed, turn.denied], [['0'], []]);
+  assert.equal(states.at(-1)?.phase, 'working');
+  assert.deepEqual(logged.at(-1), ['codex.allowed', { sessionId: 's1', turn: 1, command: true }]);
+  assert.equal(session.answerPermission(card.id, 'allow_once'), false);
+});
+
+test('a command can only be denied, with the reason, where commands are refused, nothing judged it, it starts elsewhere or the card cannot show it whole', (t) => {
+  const cases: [Parameters<typeof commanding>[1], string][] = [
+    [{ writes: { ...NOTHING_REFUSED, commandsRefused: 'no hook here' } }, 'no hook here'],
+    [{ grantable: false }, NOT_GRANTABLE_TEXT],
+    [{ wants: 'permissions' }, NOT_GRANTABLE_TEXT],
+    [{ cwd: os.tmpdir() }, COMMAND_ELSEWHERE_TEXT],
+    [{ cwd: null }, COMMAND_ELSEWHERE_TEXT],
+    [{ command: null }, COMMAND_NOT_WHOLE_TEXT],
+    [{ command: `echo ${String.fromCharCode(0x202e)}x` }, COMMAND_NOT_WHOLE_TEXT],
+    [{ input: { command: 'x'.repeat(2000) } }, COMMAND_NOT_WHOLE_TEXT],
+  ];
+  for (const [changed, why] of cases) {
+    const { session, turn, card } = commanding(t, changed);
+    assert.equal(card.kind === 'permission' && card.denyOnly, why);
+    assert.equal(session.answerPermission(card.id, 'allow_once'), false);
+    assert.deepEqual(turn.allowed, []);
+    assert.equal(session.answerPermission(card.id, 'deny'), true);
+  }
+});
+
+test('a command of several lines is offered', (t) => {
+  assert.equal('denyOnly' in commanding(t, { command: 'cat > a <<X\nhi\nX' }).card, false);
+});
+
+test('what the hook blocked is shown as a blocked card with its reason', () => {
+  const { session, turns } = codexSession();
+  session.send('hi');
+  turns[0]?.handlers.event({ type: 'blocked', id: 'run-1', hook: 'git-guard', ruleId: 'F-hookskip', reason: 'no\u200b\nskipping' });
+  assert.deepEqual(session.items().at(-1), { kind: 'blocked', id: 'codex-1:run-1', hook: 'git-guard', ruleId: 'F-hookskip', command: 'no[U+200B]\nskipping' });
 });

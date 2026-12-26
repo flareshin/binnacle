@@ -1,4 +1,4 @@
-import type { ChatImage, ChatItem, PermissionChoice, PermissionResolution } from '../../shared/chat.ts';
+import { PERMISSION_INPUT_PREVIEW_CHARS, type ChatImage, type ChatItem, type PermissionChoice, type PermissionResolution } from '../../shared/chat.ts';
 import { EMPTY_DELIVERY, type SessionDelivery } from '../../shared/delivery.ts';
 import type { FileEdit } from '../../shared/fileEdit.ts';
 import { withUnseenEscaped } from '../../shared/shownText.ts';
@@ -10,12 +10,15 @@ import type { SpawnEnv } from '../spawnEnv.ts';
 import type { Params } from './appServerClient.ts';
 import { changesIn, wholeEditFrom, type CodexChange } from './codexChanges.ts';
 import { chatItemFor, failureItemId, failureNotice, isCodexThreadId, retryNotice, type CodexAsk, type CodexEvent } from './codexEvents.ts';
-import { editTargets, sameTargets, type EditTarget } from './editTargets.ts';
+import { editTargets, realPathOf, sameTargets, type EditTarget } from './editTargets.ts';
+import type { CodexWrites } from './codexWrites.ts';
 import type { CodexTurn, CodexTurnEnd, CodexTurnStarter } from './codexTurn.ts';
 
 export const CODEX_STOPPED_TEXT = 'Stopped.';
 export const CODEX_NO_REPLY_TEXT = 'Codex ended the turn without a reply.';
-export const ONLY_EDITS_TEXT = 'binnacle keeps Codex read-only, and this request would run outside that limit, so it can only be denied.';
+export const NOT_GRANTABLE_TEXT = 'binnacle keeps Codex read-only and has no check for this kind of request, so it can only be denied.';
+export const COMMAND_NOT_WHOLE_TEXT = 'binnacle cannot show this whole command on the card, so it can only be denied.';
+export const COMMAND_ELSEWHERE_TEXT = 'This command would not start in the worktree folder, so it can only be denied.';
 export const EDIT_NOT_WHOLE_TEXT = 'binnacle cannot show this whole change on the card, so it can only be denied.';
 export const EDIT_MOVED_TEXT = 'Denied: the change, or the files it reaches, is no longer what the card showed.';
 const ASK_TOOLS: Record<CodexAsk['wants'], string> = { command: 'Shell', edit: 'Edit', permissions: 'More permissions' };
@@ -27,12 +30,12 @@ export interface CodexSessionRequest {
   env: SpawnEnv;
   progressFile?: string;
   threadId?: string;
-  writesRefused: string | null;
+  writes: CodexWrites;
 }
 
 interface OpenAsk {
   cardId: string;
-  offer: EditOffer | null;
+  offer: 'command' | EditOffer | null;
 }
 
 interface EditOffer {
@@ -101,7 +104,7 @@ export class CodexSession implements Transcript {
     this.#show({ kind: 'message', id: `${turnKey}:you`, author: 'You', text, ...(sentBy !== null && { sentBy }) });
     this.#events.state({ phase: 'working' });
     const turn = this.#deps.startTurn(
-      { codexPath: this.#request.codexPath, cwd: this.#request.cwd, env: this.#request.env, threadId: this.#threadId, prompt: text, ...progressFileOf(this.#request) },
+      { codexPath: this.#request.codexPath, cwd: this.#request.cwd, env: this.#request.env, threadId: this.#threadId, prompt: text, guard: this.#request.writes.guard, ...progressFileOf(this.#request) },
       { event: (event) => this.#read(turnKey, event), done: (end) => this.#endTurn(turnKey, turn, end) },
     );
     this.#turn = turn;
@@ -141,13 +144,13 @@ export class CodexSession implements Transcript {
     if (askId === undefined || open === undefined) return false;
     if (choice === 'deny') return this.#deny(askId);
     if (choice !== 'allow_once' || open.offer === null) return false;
-    if (!this.#stillReaches(open.offer)) {
+    if (open.offer !== 'command' && !this.#stillReaches(open.offer)) {
       if (!this.#deny(askId)) return false;
       this.#show({ kind: 'notice', id: `${open.cardId}:moved`, text: EDIT_MOVED_TEXT });
       return true;
     }
     if (!this.#turn?.allow(askId)) return false;
-    this.#deps.log('codex.edit_allowed', { sessionId: this.#request.sessionId, turn: this.#turnCount, files: open.offer.targets.length });
+    this.#deps.log('codex.allowed', { sessionId: this.#request.sessionId, turn: this.#turnCount, ...(open.offer === 'command' ? { command: true } : { files: open.offer.targets.length }) });
     this.#settle(askId, 'allow_once');
     return true;
   }
@@ -195,6 +198,9 @@ export class CodexSession implements Transcript {
       case 'asks':
         this.#showAsk(turnKey, event.ask);
         return;
+      case 'blocked':
+        this.#showReply({ kind: 'blocked', id: `${turnKey}:${event.id}`, hook: event.hook, ruleId: event.ruleId, command: withUnseenLinesEscaped(event.reason) });
+        return;
       case 'settled':
         this.#settle(event.askId, 'cancelled');
     }
@@ -210,14 +216,19 @@ export class CodexSession implements Transcript {
     this.#events.state({ phase: 'waiting', estimated: false });
   }
 
-  #answersTo(ask: CodexAsk): { offer: EditOffer | null; edit: FileEdit | null; denyOnly: string | null } {
-    if (ask.wants !== 'edit') return { offer: null, edit: null, denyOnly: this.#request.writesRefused ?? ONLY_EDITS_TEXT };
+  #answersTo(ask: CodexAsk): { offer: OpenAsk['offer']; edit: FileEdit | null; denyOnly: string | null } {
+    if (ask.wants === 'edit') return this.#answersToEdit(ask);
+    const denyOnly = this.#request.writes.commandsRefused ?? (ask.wants === 'command' && ask.grantable ? null : NOT_GRANTABLE_TEXT) ?? commandProblem(ask, this.#request.cwd);
+    return { offer: denyOnly === null ? 'command' : null, edit: null, denyOnly };
+  }
+
+  #answersToEdit(ask: CodexAsk): { offer: EditOffer | null; edit: FileEdit | null; denyOnly: string | null } {
     const changes = ask.itemId === null ? undefined : this.#changes.get(ask.itemId);
     if (ask.itemId === null || changes === undefined) return { offer: null, edit: null, denyOnly: EDIT_NOT_WHOLE_TEXT };
     const reached = editTargets(this.#request.cwd, changes);
     const existing = new Set(reached.ok ? reached.targets.filter((target) => target.exists).map((target) => target.file) : []);
     const edit = wholeEditFrom(changes, this.#request.cwd, existing);
-    const denyOnly = this.#request.writesRefused ?? (ask.grantable ? null : ONLY_EDITS_TEXT) ?? (reached.ok ? null : `It can only be denied: ${withUnseenEscaped(reached.reason)}.`) ?? (edit === null ? EDIT_NOT_WHOLE_TEXT : null);
+    const denyOnly = this.#request.writes.editsRefused ?? (ask.grantable ? null : NOT_GRANTABLE_TEXT) ?? (reached.ok ? null : `It can only be denied: ${withUnseenEscaped(reached.reason)}.`) ?? (edit === null ? EDIT_NOT_WHOLE_TEXT : null);
     return { offer: denyOnly === null && reached.ok ? { itemId: ask.itemId, changes, targets: reached.targets } : null, edit, denyOnly };
   }
 
@@ -264,6 +275,16 @@ export class CodexSession implements Transcript {
     this.#items.set(item.id, item);
     this.#events.item(item);
   }
+}
+
+function commandProblem({ command, cwd: startsIn, input }: CodexAsk, cwd: string): string | null {
+  if (command === null || JSON.stringify(input, null, 2).length > PERMISSION_INPUT_PREVIEW_CHARS || withUnseenLinesEscaped(command) !== command) return COMMAND_NOT_WHOLE_TEXT;
+  const [started, worktree] = [startsIn, cwd].map((folder) => (folder === null ? null : realPathOf(folder)));
+  return started !== null && started === worktree ? null : COMMAND_ELSEWHERE_TEXT;
+}
+
+function withUnseenLinesEscaped(text: string): string {
+  return text.split('\n').map(withUnseenEscaped).join('\n');
 }
 
 function progressFileOf(request: CodexSessionRequest): { progressFile?: string } {

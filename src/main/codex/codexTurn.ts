@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { SpawnChild } from '../chat/chatProcess.ts';
 import { firstExecutable } from '../keelSetup.ts';
 import { PROGRESS_FILE_ENV } from '../../shared/progress.ts';
@@ -7,6 +8,7 @@ import { isPlainObject } from '../settingsEnv.ts';
 import type { SpawnEnv } from '../spawnEnv.ts';
 import { AppServerClient, type Params, type RequestId } from './appServerClient.ts';
 import { askFrom, eventFrom, isCodexThreadId, type CodexEvent } from './codexEvents.ts';
+import { configChangedText, HOOK_FAILED_TEXT, HOOK_NOT_REGISTERED_TEXT, hookRunFrom, onlyKeelHooks, PinnedFiles, unexpectedHookText, watchedFiles, type CodexGuard, type HookState } from './codexGuard.ts';
 import { codexServerArgs, isLimited, limitedThread, mcpServersIn } from './codexLimits.ts';
 
 export const CODEX_CANDIDATES = ['/opt/homebrew/bin/codex', '/usr/local/bin/codex'] as const;
@@ -14,6 +16,7 @@ export const CODEX_GRACE_MS = 3000;
 export const CODEX_NOT_LIMITED_TEXT = 'Stopped: Codex did not confirm the read-only limits binnacle asked for. Update Codex and try again.';
 export const CODEX_UNREADABLE_CONFIG_TEXT = 'Stopped: Codex did not say which MCP servers its config names, so binnacle could not switch them off.';
 export const CODEX_NO_THREAD_TEXT = 'Stopped: Codex gave no thread id binnacle can use.';
+export const CONFIG_POLL_MS = 1000;
 const STDERR_TAIL_CHARS = 2000;
 const CLIENT_INFO = { name: 'binnacle', title: 'binnacle', version: '0' };
 const STARTING_MCP_STATES: ReadonlySet<unknown> = new Set(['starting', 'ready']);
@@ -33,6 +36,7 @@ export interface CodexTurnRequest {
   threadId: string | null;
   prompt: string;
   progressFile?: string;
+  guard: CodexGuard | null;
 }
 
 export interface CodexTurnHandlers {
@@ -61,17 +65,25 @@ export interface CodexTurnDeps {
   spawnChild?: SpawnChild;
   signalGroup?: SignalGroup;
   graceMs?: number;
+  configPollMs?: number;
   newProfile?: () => string;
 }
 
 const signalProcessGroup: SignalGroup = (groupLeaderPid, signal) => void process.kill(-groupLeaderPid, signal);
 const randomProfile = (): string => `binnacle_${randomBytes(12).toString('hex')}`;
 
-export function codexTurnStarter({ spawnChild = spawn, signalGroup = signalProcessGroup, graceMs = CODEX_GRACE_MS, newProfile = randomProfile }: CodexTurnDeps = {}): CodexTurnStarter {
+export function codexTurnStarter({ spawnChild = spawn, signalGroup = signalProcessGroup, graceMs = CODEX_GRACE_MS, configPollMs = CONFIG_POLL_MS, newProfile = randomProfile }: CodexTurnDeps = {}): CodexTurnStarter {
   return (request, handlers) => {
-    const child = spawnChild(request.codexPath, codexServerArgs(), { cwd: request.cwd, env: codexTurnEnv(request), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
-    return new AppServerTurn(child, request, handlers, { signalGroup, graceMs, profile: newProfile() });
+    const child = spawnChild(request.codexPath, codexServerArgs({ hooks: request.guard !== null }), { cwd: request.cwd, env: codexTurnEnv(request), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+    return new AppServerTurn(child, request, handlers, { signalGroup, graceMs, configPollMs, profile: newProfile() });
   };
+}
+
+interface TurnMeans {
+  signalGroup: SignalGroup;
+  graceMs: number;
+  configPollMs: number;
+  profile: string;
 }
 
 class AppServerTurn implements CodexTurn {
@@ -79,7 +91,11 @@ class AppServerTurn implements CodexTurn {
   readonly #child: ChildProcess;
   readonly #client: AppServerClient;
   readonly #handlers: CodexTurnHandlers;
-  readonly #how: { signalGroup: SignalGroup; graceMs: number; profile: string };
+  readonly #how: TurnMeans;
+  readonly #guard: CodexGuard | null;
+  readonly #pinned: PinnedFiles | null;
+  readonly #configPoll: NodeJS.Timeout | null;
+  readonly #passedCalls = new Set<string>();
   readonly #openAsks = new Map<string, { id: RequestId; denial: Params; grant: Params | null }>();
   readonly #timers = new Set<NodeJS.Timeout>();
   #threadId: string | null = null;
@@ -89,10 +105,13 @@ class AppServerTurn implements CodexTurn {
   #exited = false;
   #stderrTail = '';
 
-  constructor(child: ChildProcess, request: CodexTurnRequest, handlers: CodexTurnHandlers, how: { signalGroup: SignalGroup; graceMs: number; profile: string }) {
+  constructor(child: ChildProcess, request: CodexTurnRequest, handlers: CodexTurnHandlers, how: TurnMeans) {
     this.#child = child;
     this.#handlers = handlers;
     this.#how = how;
+    this.#guard = request.guard;
+    this.#pinned = request.guard === null ? null : new PinnedFiles(watchedFiles(request.guard, request.cwd));
+    this.#configPoll = this.#pinned === null ? null : setInterval(() => this.#configHolds(), how.configPollMs);
     this.pid = child.pid ?? null;
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (text: string) => this.#keepStderr(text));
@@ -110,7 +129,7 @@ class AppServerTurn implements CodexTurn {
 
   allow(askId: string): boolean {
     const open = this.#openAsks.get(askId);
-    if (open === undefined || open.grant === null || this.#interrupted || this.#over) return false;
+    if (open === undefined || open.grant === null || this.#interrupted || this.#over || !this.#configHolds()) return false;
     this.#openAsks.delete(askId);
     this.#client.answer(open.id, open.grant);
     return true;
@@ -148,12 +167,15 @@ class AppServerTurn implements CodexTurn {
     if (typeof codexHome !== 'string') return this.#fail(CODEX_NOT_LIMITED_TEXT);
 
     const { profile } = this.#how;
-    const limits = limitedThread({ cwd, codexHome, profile, mcpServers });
+    const hookState = await this.#hookState(cwd);
+    if (hookState === undefined) return this.#fail(HOOK_NOT_REGISTERED_TEXT);
+    const limits = limitedThread({ cwd, codexHome, profile, mcpServers, hookState });
     const opened = await (threadId === null ? this.#client.request('thread/start', limits) : this.#client.request('thread/resume', { ...limits, threadId, excludeTurns: true }));
     if (!isLimited(opened, profile)) return this.#fail(CODEX_NOT_LIMITED_TEXT);
     const openedId = isPlainObject(opened.thread) ? opened.thread.id : null;
     if (!isCodexThreadId(openedId)) return this.#fail(CODEX_NO_THREAD_TEXT);
-    if (this.#over) return;
+    if (!isDeepStrictEqual(await this.#hookState(cwd), hookState)) return this.#fail(HOOK_NOT_REGISTERED_TEXT);
+    if (this.#over || !this.#configHolds()) return;
 
     this.#threadId = openedId;
     this.#handlers.event({ type: 'thread', threadId: openedId });
@@ -161,8 +183,28 @@ class AppServerTurn implements CodexTurn {
     if (isPlainObject(started.turn) && typeof started.turn.id === 'string') this.#turnId = started.turn.id;
   }
 
+  async #hookState(cwd: string): Promise<HookState | null | undefined> {
+    if (this.#guard === null) return null;
+    return onlyKeelHooks(this.#guard, await this.#client.request('hooks/list', { cwds: [cwd] })) ?? undefined;
+  }
+
+  #configHolds(): boolean {
+    const changed = this.#pinned?.changed() ?? null;
+    if (changed !== null) this.#fail(configChangedText(changed));
+    return changed === null;
+  }
+
+  #hookRan(params: Params): void {
+    const run = hookRunFrom(this.#guard, params);
+    if (run.kind === 'unexpected') this.#fail(unexpectedHookText(run.file));
+    if (run.kind === 'failed') this.#fail(HOOK_FAILED_TEXT);
+    if (run.kind === 'passed') this.#passedCalls.add(run.callId);
+    if (run.kind === 'blocked') this.#handlers.event({ type: 'blocked', id: run.id, hook: run.hook, ruleId: run.ruleId, reason: run.reason });
+  }
+
   #notified(method: string, params: Params): void {
     if (this.#over) return;
+    if (method === 'hook/started' || method === 'hook/completed') return this.#hookRan(params);
     if (method === 'mcpServer/startupStatus/updated' && STARTING_MCP_STATES.has(params.status)) {
       this.#fail(mcpStartedText(String(params.name)));
       return;
@@ -185,8 +227,10 @@ class AppServerTurn implements CodexTurn {
       this.#client.refuse(id, method);
       return;
     }
-    this.#openAsks.set(known.ask.id, { id, denial: known.denial, grant: known.grant });
-    this.#handlers.event({ type: 'asks', ask: known.ask });
+    const checked = this.#guard === null ? known.ask.wants === 'edit' : known.ask.itemId !== null && this.#passedCalls.delete(known.ask.itemId);
+    const grant = checked ? known.grant : null;
+    this.#openAsks.set(known.ask.id, { id, denial: known.denial, grant });
+    this.#handlers.event({ type: 'asks', ask: { ...known.ask, grantable: grant !== null } });
   }
 
   #fail(text: string): void {
@@ -227,6 +271,7 @@ class AppServerTurn implements CodexTurn {
     if (this.#exited) return;
     this.#exited = true;
     for (const timer of this.#timers) clearTimeout(timer);
+    if (this.#configPoll !== null) clearInterval(this.#configPoll);
     this.#handlers.done({ exitCode, stderrTail: this.#stderrTail });
   }
 }

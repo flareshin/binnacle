@@ -53,6 +53,7 @@ import { FIRES_LOG, keelLogsDir, readLogTail, sessionDenies, type SessionDeny } 
 import { ChatSession } from './chat/chatSession.ts';
 import { sdkSavedSessions } from './chat/sdkHistory.ts';
 import { startSdkQuery } from './chat/sdkQuery.ts';
+import { readGuard } from './codex/codexGuard.ts';
 import { CodexSession } from './codex/codexSession.ts';
 import { codexTurnStarter, findCodex } from './codex/codexTurn.ts';
 import { execShellRunner, readLoginShellValues } from './loginShell.ts';
@@ -363,6 +364,7 @@ async function startServices(
   const openInMacOs = ([file, ...args]: readonly string[]) => execSetupCommand(file ?? '', args, runtime.spawnEnv);
   const controller: AppController = new AppController({
     findCodex: () => findCodex(isExecutable),
+    readCodexGuard: () => readGuard({ home: runtime.host.home, env: runtime.spawnEnv, isExecutable, run: execSetupCommand }),
     isPackaged: app.isPackaged,
     runtime,
     projects,

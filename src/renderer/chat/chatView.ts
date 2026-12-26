@@ -70,7 +70,7 @@ export function imagesAfterSend(submitted: readonly ChatImage[], current: readon
 
 export type ChatAgent = 'claude' | 'codex';
 
-export const CODEX_MODE_NOTE = 'Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A file change inside this worktree can be allowed once on its card, unless keel gates the repository; any other request can only be denied. Binnacle cannot verify these limits. No keel checks run on what Codex does.';
+export const CODEX_MODE_NOTE = 'Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A file change inside this worktree can be allowed once on its card. So can a command, where the keel hook for Codex is installed and checks it first; a repository keel gates needs that hook for both. Any other request can only be denied. Binnacle cannot verify these limits.';
 
 export const CODEX_LIMITS_TEXT = 'Codex · Read-only requested · No MCP servers';
 

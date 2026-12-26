@@ -74,7 +74,7 @@ function waitingWorld() {
   const idOf = (result: CreateSessionResult) => (result.ok ? result.session.id : assert.fail(result.error));
   const open = {
     chat: (worktreeId: string) => idOf(manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV })),
-    codex: (worktreeId: string) => idOf(manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null })),
+    codex: (worktreeId: string) => idOf(manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV, writes: { editsRefused: null, commandsRefused: null, guard: null } })),
     shell: (worktreeId: string) => idOf(manager.start('shell', { worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 })),
   };
   return { manager, chats, turns, clock, open };
