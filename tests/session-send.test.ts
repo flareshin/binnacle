@@ -666,9 +666,9 @@ function coordinatingManager(options: { tabStarter?: boolean } = {}) {
     { data: () => undefined, state: () => undefined },
   );
   const open = {
-    chat: (worktreeId: string, byTool?: boolean) => manager.createChat({ worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV, ...(byTool ? { byTool } : {}) }),
-    codex: (worktreeId: string) => manager.createCodexChat({ worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV }),
-    shell: (worktreeId: string) => manager.createShell({ worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 }),
+    chat: (worktreeId: string, byTool?: boolean) => manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV, ...(byTool ? { byTool } : {}) }),
+    codex: (worktreeId: string) => manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV }),
+    shell: (worktreeId: string) => manager.start('shell', { worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 }),
   };
   const idOf = (result: CreateSessionResult) => (result.ok ? result.session.id : assert.fail(result.error));
   return { manager, chats, codexTurns, tabsStarted, logs, open, idOf, setStartResult: (result: CreateSessionResult) => (startResult = result) };
@@ -835,7 +835,7 @@ test('depth 1: only a chat the owner started fresh can start or message tabs; a 
   world.open.chat('w1');
   world.open.chat('w1', true);
   world.manager.restore({ sessionId: '00000000-0000-4000-8000-0000000000a1', worktreeId: 'w1', kind: 'chat', label: 'Chat 9', history: [] });
-  assert.equal(world.manager.resumeChat({ sessionId: '00000000-0000-4000-8000-0000000000a1', worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV }).ok, true);
+  assert.equal(world.manager.resume('chat', '00000000-0000-4000-8000-0000000000a1', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV }).ok, true);
   const [ownerStarted, toolStarted, resumed] = world.chats.started;
   assert.notEqual(ownerStarted!.request.coordination, undefined);
   assert.equal(toolStarted!.request.coordination, undefined);

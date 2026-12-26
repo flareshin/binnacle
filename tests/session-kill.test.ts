@@ -68,9 +68,9 @@ test('closing a real PTY session and quitting leave no child of the fake claude 
   t.after(() => manager.closeAll());
   const request = { worktreeId: 'w1', cwd: dir, claudePath: claude, env, cols: 80, rows: 24 };
 
-  const closed = manager.create(request);
-  const quitA = manager.create(request);
-  const quitB = manager.create(request);
+  const closed = manager.start('terminal', request);
+  const quitA = manager.start('terminal', request);
+  const quitB = manager.start('terminal', request);
   assert.ok(closed.ok && quitA.ok && quitB.ok);
 
   assert.equal(rootPids.length, 3);
@@ -97,7 +97,7 @@ test('a fake claude that exits on its own leaves no HUP-ignoring child alive', a
   const env = buildSpawnEnv({ home: os.homedir(), user: os.userInfo().username, shell: '/bin/zsh', tmpdir: os.tmpdir() }, {}, []);
   const { manager, output } = realManager();
   t.after(() => manager.closeAll());
-  const created = manager.create({ worktreeId: 'w1', cwd: dir, claudePath: claude, env, cols: 80, rows: 24 });
+  const created = manager.start('terminal', { worktreeId: 'w1', cwd: dir, claudePath: claude, env, cols: 80, rows: 24 });
   assert.ok(created.ok);
 
   let child: number | null = null;
@@ -127,7 +127,7 @@ for (const ending of ['closing its tab', 'quitting'] as const) {
     const env = buildSpawnEnv({ home, user: os.userInfo().username, shell: '/bin/zsh', tmpdir: os.tmpdir() }, {}, []);
     const { manager, output, rootPids, logged } = realManager();
     t.after(() => manager.closeAll());
-    const created = manager.createShell({ worktreeId: 'w1', cwd: home, shellPath: '/bin/zsh', env, cols: 80, rows: 24 });
+    const created = manager.start('shell', { worktreeId: 'w1', cwd: home, shellPath: '/bin/zsh', env, cols: 80, rows: 24 });
     assert.ok(created.ok);
     await printed(output, /at-prompt/);
     manager.write(created.session.id, 'nohup sleep 300 >/dev/null 2>&1 & echo child=$!\r');

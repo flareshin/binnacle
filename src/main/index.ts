@@ -691,7 +691,7 @@ function quitAfterClosingSessions(started: Services, currentWindow: () => Browse
   const unattended = smoke !== null && SMOKE_PATH_ENABLED;
   const guard = quitGuard({
     sessionsToEnd: () => sessionsToAskAbout({ liveSessions: sessions.liveCount(), installRequested: updates.installRequested(), unattended }),
-    askToQuit: (count) => askToQuit(currentWindow(), count, sessions.liveShellCount()),
+    askToQuit: (count) => askToQuit(currentWindow(), count, sessions.liveCount('shell')),
     requestQuit: () => app.quit(),
     whenQuitting: () => {
       gate.stop();

@@ -72,9 +72,9 @@ function waitingWorld() {
   );
   const idOf = (result: CreateSessionResult) => (result.ok ? result.session.id : assert.fail(result.error));
   const open = {
-    chat: (worktreeId: string) => idOf(manager.createChat({ worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV })),
-    codex: (worktreeId: string) => idOf(manager.createCodexChat({ worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV })),
-    shell: (worktreeId: string) => idOf(manager.createShell({ worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 })),
+    chat: (worktreeId: string) => idOf(manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV })),
+    codex: (worktreeId: string) => idOf(manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV })),
+    shell: (worktreeId: string) => idOf(manager.start('shell', { worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 })),
   };
   return { manager, chats, turns, clock, open };
 }
@@ -249,10 +249,10 @@ test('wait_for_session refuses a tab the way read_session does', async () => {
   world.open.codex('w1');
   world.open.shell('w1');
   world.open.codex('w2');
-  world.manager.createChat({ worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV });
+  world.manager.start('chat', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV });
   world.manager.restore({ sessionId: '00000000-0000-4000-8000-0000000000a1', worktreeId: 'w1', kind: 'chat', label: 'Chat 7', history: [] });
   world.manager.restore({ sessionId: '00000000-0000-4000-8000-0000000000a2', worktreeId: 'w1', kind: 'chat', label: 'Chat 7', history: [] });
-  world.manager.create({ worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV, cols: 80, rows: 24 });
+  world.manager.start('terminal', { worktreeId: 'w1', cwd: '/repos/w1', claudePath: CLAUDE_PATH, env: ENV, cols: 80, rows: 24 });
   await flush();
   const client = await connectedClient(world.chats.started[0]!.query.request);
   const refusals: Array<[string, string]> = [

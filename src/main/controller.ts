@@ -379,7 +379,7 @@ export class AppController {
     const codexPath = (await findCodex?.()) ?? null;
     if (codexPath === null) return { ok: false, error: CODEX_NOT_FOUND_ERROR };
     const place = { worktreeId, cwd: location.worktree.path, codexPath, env: runtime.spawnEnv };
-    const result = resumeSessionId === null ? sessions.createCodexChat(place) : sessions.resumeCodexChat({ ...place, sessionId: resumeSessionId });
+    const result = resumeSessionId === null ? sessions.start('codex', place) : sessions.resume('codex', resumeSessionId, place);
     this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();
     return result;
@@ -502,7 +502,7 @@ export class AppController {
     const shellPath = runtime.host.shell;
     if (!(SUPPORTED_LOGIN_SHELLS as readonly string[]).includes(shellPath)) return { ok: false, error: `unsupported login shell ${shellPath}` };
     const shell = { worktreeId, shellPath, cwd: location.worktree.path, env: runtime.spawnEnv, cols, rows };
-    const result = restartSessionId === undefined ? sessions.createShell(shell) : sessions.restartShell({ ...shell, sessionId: restartSessionId });
+    const result = restartSessionId === undefined ? sessions.start('shell', shell) : sessions.resume('shell', restartSessionId, shell);
     this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();
     return result;

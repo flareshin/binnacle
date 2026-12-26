@@ -54,6 +54,7 @@ Not in the MVP:
   - `ProjectStore`: settings under `~/Library/Application Support/binnacle/`, with no commands, paths or environment in it.
   - `WorktreeManager`: the git CLI.
   - `SessionManager`: PTY and SDK sessions, one process group each.
+  - `AgentAdapter` (`src/main/agents/`): one per session kind (agent terminal, chat, Shell, Codex Chat). It says how that kind starts, resumes, ends and reads its state; `SessionManager` holds the tabs, the session cap, labels, saved tabs and process kills, and does not branch on the kind.
   - `GateProvider`, implemented as `KeelGateProvider`.
 - **The renderer runs with contextIsolation and sandbox, and reaches main only through a typed preload and an allowlist of IPC calls.** Commands run from a fixed table through `execFile`. No approve or merge function exists at all; push exists as one owner-confirmed call for a keel-approved worktree (§10, "Push").
 

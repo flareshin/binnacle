@@ -68,7 +68,7 @@ test('a restored chat tab shows its saved history, is not running and offers res
 test('a new tab after a restore does not reuse the restored tab label', () => {
   const { manager, chat } = harness();
   manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 3', history: [] });
-  const created = manager.createChat(chat);
+  const created = manager.start('chat', chat);
   assert.ok(created.ok);
   assert.equal(created.session.label, 'Chat 4');
 });
@@ -77,7 +77,7 @@ test('resuming a restored chat starts claude with resume for the same id and kee
   const { manager, chats, chat, states, view } = harness();
   manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 1', history: HISTORY });
 
-  const resumed = manager.resumeChat({ ...chat, sessionId: RESTORED_ID });
+  const resumed = manager.resume('chat', RESTORED_ID, chat);
   assert.ok(resumed.ok);
   const [started] = chats.started;
   assert.equal(started?.query.request.resume, true);
@@ -105,7 +105,7 @@ test('a restored terminal resumes with claude --resume for its id at the measure
   const { manager, ptys, terminal, view } = harness();
   manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 2', history: [] });
 
-  const resumed = manager.resume({ ...terminal, sessionId: RESTORED_ID, cols: 90, rows: 20 });
+  const resumed = manager.resume('terminal', RESTORED_ID, { ...terminal, cols: 90, rows: 20 });
   assert.ok(resumed.ok);
   assert.deepEqual(ptys[0]?.args, ['--resume', RESTORED_ID]);
   assert.equal(ptys[0]?.options.cols, 90);
@@ -114,13 +114,13 @@ test('a restored terminal resumes with claude --resume for its id at the measure
 
 test('a resumed terminal counts as not typed into until the owner types into the new run', () => {
   const { manager, ptys, terminal } = harness();
-  const created = manager.create(terminal);
+  const created = manager.start('terminal', terminal);
   assert.ok(created.ok);
   const id = created.session.id;
   manager.write(id, 'y');
   assert.equal(manager.ownerTypedInto(id), true);
   ptys[0]!.exit(0);
-  assert.equal(manager.resume({ ...terminal, sessionId: id }).ok, true);
+  assert.equal(manager.resume('terminal', id, terminal).ok, true);
   assert.equal(manager.ownerTypedInto(id), false);
   manager.write(id, 'y');
   assert.equal(manager.ownerTypedInto(id), true);
@@ -128,47 +128,47 @@ test('a resumed terminal counts as not typed into until the owner types into the
 
 test('a terminal that exited can be resumed in its own tab, and a running one cannot', () => {
   const { manager, ptys, terminal, view } = harness();
-  const created = manager.create(terminal);
+  const created = manager.start('terminal', terminal);
   assert.ok(created.ok);
   const id = created.session.id;
-  assert.deepEqual(manager.resume({ ...terminal, sessionId: id }), { ok: false, error: NOT_RESUMABLE_ERROR });
+  assert.deepEqual(manager.resume('terminal', id, terminal), { ok: false, error: NOT_RESUMABLE_ERROR });
 
   ptys[0]!.exit(0);
   assert.equal(view(id)?.resumable, true);
-  assert.equal(manager.resume({ ...terminal, sessionId: id }).ok, true);
+  assert.equal(manager.resume('terminal', id, terminal).ok, true);
   assert.deepEqual(ptys[1]?.args, ['--resume', id]);
   assert.equal(manager.views().length, 1);
 });
 
 test('a chat that never took a message, a refused tab and a wrong-kind request are not resumable', async () => {
   const { manager, chats, chat, terminal, view } = harness();
-  const created = manager.createChat(chat);
+  const created = manager.start('chat', chat);
   assert.ok(created.ok);
   chats.started[0]!.query.close();
   await flush();
   assert.equal(view(created.session.id)?.state.phase, 'ended');
   assert.equal(view(created.session.id)?.resumable, undefined);
-  assert.deepEqual(manager.resumeChat({ ...chat, sessionId: created.session.id }), { ok: false, error: NOT_RESUMABLE_ERROR });
+  assert.deepEqual(manager.resume('chat', created.session.id, chat), { ok: false, error: NOT_RESUMABLE_ERROR });
 
   const refused = manager.createRefused('w1', 'terminal', { kind: 'dev_build', gate: 'gated', detail: 'x' });
   assert.ok(refused.ok);
-  assert.deepEqual(manager.resume({ ...terminal, sessionId: refused.session.id }), { ok: false, error: NOT_RESUMABLE_ERROR });
+  assert.deepEqual(manager.resume('terminal', refused.session.id, terminal), { ok: false, error: NOT_RESUMABLE_ERROR });
 
   manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: 'Chat 9', history: [] });
-  assert.deepEqual(manager.resume({ ...terminal, sessionId: RESTORED_ID }), { ok: false, error: NOT_RESUMABLE_ERROR });
+  assert.deepEqual(manager.resume('terminal', RESTORED_ID, terminal), { ok: false, error: NOT_RESUMABLE_ERROR });
 });
 
 test('a resume counts against the session cap', () => {
   const { manager, terminal } = harness();
   manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 1', history: [] });
-  for (let index = 0; index < SESSION_CAP; index++) assert.equal(manager.create(terminal).ok, true);
-  assert.deepEqual(manager.resume({ ...terminal, sessionId: RESTORED_ID }), { ok: false, error: 'Session cap reached (8/8 running)' });
+  for (let index = 0; index < SESSION_CAP; index++) assert.equal(manager.start('terminal', terminal).ok, true);
+  assert.deepEqual(manager.resume('terminal', RESTORED_ID, terminal), { ok: false, error: 'Session cap reached (8/8 running)' });
 });
 
 test('open tabs are recorded when a session starts and forgotten only when its tab closes, not when the app quits', async () => {
   const { manager, opened, closed, terminal, chat } = harness();
-  const first = manager.create(terminal);
-  const second = manager.createChat(chat);
+  const first = manager.start('terminal', terminal);
+  const second = manager.start('chat', chat);
   assert.ok(first.ok && second.ok);
   manager.createRefused('w1', 'chat', { kind: 'dev_build', gate: 'gated', detail: 'x' });
   assert.deepEqual(opened, [
@@ -241,7 +241,7 @@ test('a chat reports the usage of each finished turn, and the tab view carries t
   session.close();
 
   const { manager, chats, chat, usageChanges, view } = harness();
-  const created = manager.createChat(chat);
+  const created = manager.start('chat', chat);
   assert.ok(created.ok);
   chats.started[0]!.query.emit({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 1.5, modelUsage: { m: { inputTokens: 7, outputTokens: 3 } } });
   await flush();
@@ -398,8 +398,8 @@ test('the chat footer offers Resume only on an ended chat main marked resumable,
 test('a session stopped by the settings watcher loses its open-tab record, so a relaunch cannot bring it back as resumable', async () => {
   const { manager, chats, closed, terminal, chat, view } = harness();
   const finding = { kind: 'forbidden_env', file: '/repos/scratch/.claude/settings.json', variable: 'NODE_OPTIONS' } as const;
-  const shell = manager.create(terminal);
-  const talk = manager.createChat(chat);
+  const shell = manager.start('terminal', terminal);
+  const talk = manager.start('chat', chat);
   assert.ok(shell.ok && talk.ok);
   manager.chat(talk.session.id)!.send('hello');
   await flush();
@@ -418,13 +418,13 @@ test('a chat resumed after live turns, and resumed twice, keeps every earlier me
   const texts = () => manager.chatItems(RESTORED_ID).flatMap((item) => (item.kind === 'message' ? [item.text] : []));
   const saved = texts();
 
-  assert.ok(manager.resumeChat({ ...chat, sessionId: RESTORED_ID }).ok);
+  assert.ok(manager.resume('chat', RESTORED_ID, chat).ok);
   manager.chat(RESTORED_ID)!.send('turn A');
   await flush();
   chats.started[0]!.query.stream.end();
   await flush();
 
-  assert.ok(manager.resumeChat({ ...chat, sessionId: RESTORED_ID }).ok);
+  assert.ok(manager.resume('chat', RESTORED_ID, chat).ok);
   manager.chat(RESTORED_ID)!.send('turn B');
   await flush();
   assert.deepEqual(texts(), [...saved, 'turn A', 'turn B']);
@@ -457,8 +457,8 @@ test('an interrupt marker claude saved is not shown as an owner message, a huge 
 
   const { manager, chat } = harness();
   manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'chat', label: `Chat ${'9'.repeat(75)}`, history: [] });
-  const first = manager.createChat(chat);
-  const second = manager.createChat(chat);
+  const first = manager.start('chat', chat);
+  const second = manager.start('chat', chat);
   assert.ok(first.ok && second.ok);
   assert.notEqual(first.session.label, second.session.label);
 
@@ -488,7 +488,7 @@ test('a resumed chat does not show the earlier run\'s keel denies again, only th
 test('a resume writes the tab record again, and a resume that fails to spawn stays resumable', () => {
   const { manager, opened, terminal, view } = harness();
   manager.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 1', history: [] });
-  assert.ok(manager.resume({ ...terminal, sessionId: RESTORED_ID }).ok);
+  assert.ok(manager.resume('terminal', RESTORED_ID, terminal).ok);
   assert.deepEqual(opened, [{ sessionId: RESTORED_ID, cwd: '/repos/scratch', kind: 'terminal', label: 'Agent terminal 1' }]);
 
   const failing = new SessionManager(
@@ -496,7 +496,7 @@ test('a resume writes the tab record again, and a resume that fails to spawn sta
     { data: () => {}, state: () => {} },
   );
   failing.restore({ sessionId: RESTORED_ID, worktreeId: 'w1', kind: 'terminal', label: 'Agent terminal 1', history: [] });
-  assert.ok(failing.resume({ ...terminal, sessionId: RESTORED_ID }).ok);
+  assert.ok(failing.resume('terminal', RESTORED_ID, terminal).ok);
   const failed = failing.views()[0];
   assert.deepEqual(failed?.state, { phase: 'error', message: 'spawn failed' });
   assert.equal(failed?.resumable, true);

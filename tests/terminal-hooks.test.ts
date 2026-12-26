@@ -89,8 +89,8 @@ test('an agent terminal starts claude with its hooks and takes its state from th
     { data: () => {}, state: (_id, state) => states.push(state) },
   );
   const place = { worktreeId: 'w1', cwd: '/x', env: buildSpawnEnv({ home: '/h', user: 'u', shell: '/bin/zsh', tmpdir: '/tmp' }, {}, []), cols: 80, rows: 24 };
-  manager.create({ ...place, claudePath: '/c' });
-  manager.createShell({ ...place, shellPath: '/bin/zsh' });
+  manager.start('terminal', { ...place, claudePath: '/c' });
+  manager.start('shell', { ...place, shellPath: '/bin/zsh' });
   assert.deepEqual(ptys[0]!.args.slice(0, 3), ['--session-id', 's0', '--settings']);
   assert.deepEqual(ptys[1]!.args, ['-l']);
 
@@ -104,7 +104,7 @@ test('an agent terminal starts claude with its hooks and takes its state from th
 
   ptys[0]!.exit(0);
   assert.equal((await post(url, '{"hook_event_name":"UserPromptSubmit"}')).status, 404);
-  assert.equal(manager.resume({ ...place, claudePath: '/c', sessionId: 's0' }).ok, true);
+  assert.equal(manager.resume('terminal', 's0', { ...place, claudePath: '/c' }).ok, true);
   assert.deepEqual(ptys[2]!.args.slice(0, 3), ['--resume', 's0', '--settings']);
   assert.notEqual(urlIn(ptys[2]!.args[3]!), url);
   hooks.close();
