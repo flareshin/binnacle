@@ -18,7 +18,7 @@ test('a Codex chat refuses a message while Codex answers and says why; a claude 
 });
 
 test('while a Codex request waits for the owner its turn is still running: a message is refused and Stop stays; a claude chat queues as before', () => {
-  const open: ChatItem = { kind: 'permission', id: 'p', tool: 'Shell', target: 'touch x', detail: null, input: '{}', allowSession: false, denyOnly: true, resolution: null };
+  const open: ChatItem = { kind: 'permission', id: 'p', tool: 'Shell', target: 'touch x', detail: null, input: '{}', allowSession: false, denyOnly: 'why', resolution: null };
   const denied: ChatItem = { ...open, resolution: 'deny' };
   assert.equal(codexSendRefusal('codex', 'waiting', [open]), CODEX_ASKING_REFUSAL);
   assert.equal(codexSendRefusal('codex', 'waiting', [denied]), null);

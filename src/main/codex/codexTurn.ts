@@ -47,6 +47,7 @@ export interface CodexTurnEnd {
 
 export interface CodexTurn {
   pid: number | null;
+  allow(askId: string): boolean;
   deny(askId: string): boolean;
   interrupt(): void;
   kill(): void;
@@ -79,10 +80,11 @@ class AppServerTurn implements CodexTurn {
   readonly #client: AppServerClient;
   readonly #handlers: CodexTurnHandlers;
   readonly #how: { signalGroup: SignalGroup; graceMs: number; profile: string };
-  readonly #denials = new Map<string, { id: RequestId; denial: Params }>();
+  readonly #openAsks = new Map<string, { id: RequestId; denial: Params; grant: Params | null }>();
   readonly #timers = new Set<NodeJS.Timeout>();
   #threadId: string | null = null;
   #turnId: string | null = null;
+  #interrupted = false;
   #over = false;
   #exited = false;
   #stderrTail = '';
@@ -106,15 +108,24 @@ class AppServerTurn implements CodexTurn {
     void this.#run(request).catch((error: unknown) => this.#fail(error instanceof Error ? error.message : String(error)));
   }
 
+  allow(askId: string): boolean {
+    const open = this.#openAsks.get(askId);
+    if (open === undefined || open.grant === null || this.#interrupted || this.#over) return false;
+    this.#openAsks.delete(askId);
+    this.#client.answer(open.id, open.grant);
+    return true;
+  }
+
   deny(askId: string): boolean {
-    const open = this.#denials.get(askId);
+    const open = this.#openAsks.get(askId);
     if (open === undefined || this.#over) return false;
-    this.#denials.delete(askId);
+    this.#openAsks.delete(askId);
     this.#client.answer(open.id, open.denial);
     return true;
   }
 
   interrupt(): void {
+    this.#interrupted = true;
     if (this.#threadId === null || this.#turnId === null) {
       this.kill();
       return;
@@ -158,7 +169,7 @@ class AppServerTurn implements CodexTurn {
     }
     if (method === 'serverRequest/resolved') {
       const askId = String(params.requestId);
-      this.#denials.delete(askId);
+      this.#openAsks.delete(askId);
       this.#handlers.event({ type: 'settled', askId });
       return;
     }
@@ -169,12 +180,12 @@ class AppServerTurn implements CodexTurn {
   }
 
   #asked(id: RequestId, method: string, params: Params): void {
-    const known = askFrom(id, method, params);
+    const known = askFrom(id, method, params, this.#threadId);
     if (known === null || this.#over) {
       this.#client.refuse(id, method);
       return;
     }
-    this.#denials.set(known.ask.id, { id, denial: known.denial });
+    this.#openAsks.set(known.ask.id, { id, denial: known.denial, grant: known.grant });
     this.#handlers.event({ type: 'asks', ask: known.ask });
   }
 

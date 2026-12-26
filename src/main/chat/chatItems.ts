@@ -93,17 +93,18 @@ export function withoutResult(item: ChatItem, reason: string): ChatItem {
 const WRITE_WHOLE_FILE_NOTE = 'Writes the whole file: every line below is new content, and the current file, if any, is not in the input.';
 const OLD_CELL_SOURCE_NOTE = 'The old source of the cell is not in the input.';
 
-interface RawEditLine {
+export interface RawEditLine {
   kind: FileEditLineKind;
   text: string;
 }
 
-interface RawEditHunk extends EditSideTexts {
+export interface RawEditHunk extends EditSideTexts {
+  title?: string;
   replaceAll: boolean;
   lines: RawEditLine[];
 }
 
-interface RawFileEdit {
+export interface RawFileEdit {
   path: string;
   notes: string[];
   hunks: RawEditHunk[];
@@ -123,12 +124,12 @@ export function fileEditFrom(tool: string, input: Record<string, unknown>): File
   return raw === null ? null : shownEdit(raw);
 }
 
-function shownEdit(raw: RawFileEdit): FileEdit {
+export function shownEdit(raw: RawFileEdit): FileEdit {
   const mixing = kindsMixingLineEndings(raw.hunks);
   return {
     path: shownText(raw.path),
     notes: [...raw.notes, ...lineEndingNotes(raw.hunks)].map(shownText),
-    hunks: raw.hunks.map((hunk) => ({ replaceAll: hunk.replaceAll, lines: hunk.lines.map((line) => shownEditLine(line, mixing)) })),
+    hunks: raw.hunks.map((hunk) => ({ ...(hunk.title !== undefined && { title: shownText(hunk.title) }), replaceAll: hunk.replaceAll, lines: hunk.lines.map((line) => shownEditLine(line, mixing)) })),
   };
 }
 

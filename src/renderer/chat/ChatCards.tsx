@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { BLOCKED_HEADER, QUESTION_HEADER, awaitsOwnerChoice, DELIVERY_TEXTS, QUEUED_CHOICE_LABELS, QUEUED_CHOICES, type ChatItem, type PermissionChoice, type QueuedChoice } from '../../shared/chat.ts';
 import { isOnlyInFullOutput } from './chatSearch.ts';
-import { answerLengthProblem, answerText, DENY_ONLY_TEXT, imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, messageAuthorText, questionLine, outputPreview, permissionLine, PICK_SEVERAL_TEXT, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type AnswerPicks, type ToolCallItem } from './chatView.ts';
+import { answerLengthProblem, answerText, imageCountText, MATCH_IN_FULL_OUTPUT_TEXT, messageAuthorText, questionLine, outputPreview, permissionLine, PICK_SEVERAL_TEXT, SESSION_ALLOW_SCOPE_TEXT, toolGroupNames, toolGroupSummary, toolStatusText, type AnswerDrafts, type AnswerPicks, type ToolCallItem } from './chatView.ts';
 import type { FileEdit } from '../../shared/fileEdit.ts';
 import { plainShownText, type ShownText } from '../../shared/shownText.ts';
 import { editHoldsUnseen, fileEditPreview, fileEditText, hiddenRowsText, SHOW_RAW_INPUT_TEXT, UNSEEN_CHARS_NOTE, type FileEditRowKind } from './fileEditView.ts';
@@ -199,7 +199,7 @@ function PermissionCard({ item, actions, view, readOnly }: { item: Item<'permiss
           </button>
         ))}
       </div>
-      {item.denyOnly && <p className="permission-note">{DENY_ONLY_TEXT}</p>}
+      {item.denyOnly && <p className="permission-note">{item.denyOnly}</p>}
       {item.allowSession && <p className="permission-note">{SESSION_ALLOW_SCOPE_TEXT}</p>}
     </section>
   );

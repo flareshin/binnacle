@@ -58,10 +58,10 @@ test('blocked and permission cards differ without color: heavy versus light bord
 });
 
 test('a deny-only card offers Deny alone and says why', () => {
-  const card = renderCard({ ...PERMISSION, allowSession: false, denyOnly: true });
+  const card = renderCard({ ...PERMISSION, allowSession: false, denyOnly: 'It can only be denied: a reason.' });
   assert.deepEqual(buttons(card), [{ className: 'btn-ui equal', label: 'Deny' }]);
-  assert.match(card, /binnacle keeps Codex read-only/);
-  assert.doesNotMatch(renderCard(PERMISSION), /binnacle keeps Codex read-only/);
+  assert.match(card, /It can only be denied: a reason\./);
+  assert.doesNotMatch(renderCard(PERMISSION), /It can only be denied: a reason\./);
 });
 
 test('the permission card shows the tool input below the target as plain wrapped text, never as markdown', () => {

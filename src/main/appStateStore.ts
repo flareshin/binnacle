@@ -52,6 +52,7 @@ export interface OpenSessionRecord {
   kind: OpenTabKind;
   label: string;
   codexThreadId?: string;
+  byTool?: true;
 }
 
 export interface StoredSelection {
@@ -404,7 +405,7 @@ function loadedConfirmation<T>(record: T | null, mac: unknown): Confirmation<T> 
 
 export function openTabsIn(store: AppStateStore): OpenTabs {
   return {
-    opened: (tab) => store.rememberOpenSession({ sessionId: tab.sessionId, worktreePath: tab.cwd, kind: tab.kind, label: tab.label, ...(tab.codexThreadId !== undefined && { codexThreadId: tab.codexThreadId }) }),
+    opened: (tab) => store.rememberOpenSession({ sessionId: tab.sessionId, worktreePath: tab.cwd, kind: tab.kind, label: tab.label, ...(tab.codexThreadId !== undefined && { codexThreadId: tab.codexThreadId }), ...(tab.byTool === true && { byTool: true }) }),
     closed: (sessionId) => store.forgetOpenSession(sessionId),
   };
 }
@@ -492,11 +493,11 @@ function isPinnedCredentialHelper(value: unknown): value is PinnedCredentialHelp
 
 function isOpenSessionRecord(value: unknown): value is OpenSessionRecord {
   if (typeof value !== 'object' || value === null) return false;
-  const { sessionId, worktreePath, kind, label, codexThreadId } = value as Record<string, unknown>;
+  const { sessionId, worktreePath, kind, label, codexThreadId, byTool } = value as Record<string, unknown>;
   if (!isSessionId(sessionId) || typeof worktreePath !== 'string' || !path.isAbsolute(worktreePath)) return false;
   if (typeof label !== 'string' || label.length === 0 || label.length > MAX_SESSION_LABEL_CHARS) return false;
-  if (kind === 'codex') return isCodexThreadId(codexThreadId);
-  return (kind === 'terminal' || kind === 'chat') && codexThreadId === undefined;
+  if (kind === 'codex') return isCodexThreadId(codexThreadId) && (byTool === undefined || byTool === true);
+  return (kind === 'terminal' || kind === 'chat') && codexThreadId === undefined && byTool === undefined;
 }
 
 function isStoredSelection(value: unknown): value is StoredSelection {

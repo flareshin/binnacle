@@ -350,7 +350,7 @@ function worktreeManager(codexItems: Record<string, ChatItem[]>) {
     terminal: (worktreeId: string) => manager.start('terminal', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV, cols: 80, rows: 24 }),
     chat: (worktreeId: string) => manager.start('chat', { worktreeId, cwd: `/repos/${worktreeId}`, claudePath: CLAUDE_PATH, env: ENV }),
     shell: (worktreeId: string) => manager.start('shell', { worktreeId, cwd: `/repos/${worktreeId}`, shellPath: '/bin/zsh', env: ENV, cols: 80, rows: 24 }),
-    codex: (worktreeId: string) => manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV }),
+    codex: (worktreeId: string) => manager.start('codex', { worktreeId, cwd: `/repos/${worktreeId}`, codexPath: '/opt/homebrew/bin/codex', env: ENV, writesRefused: null }),
   };
   return { manager, chats, open };
 }

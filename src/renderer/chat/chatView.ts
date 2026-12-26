@@ -70,11 +70,10 @@ export function imagesAfterSend(submitted: readonly ChatImage[], current: readon
 
 export type ChatAgent = 'claude' | 'codex';
 
-export const CODEX_MODE_NOTE = 'Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A request to leave it can only be denied. Binnacle cannot verify these limits. No keel checks.';
+export const CODEX_MODE_NOTE = 'Read-only mode requested, without web search or MCP servers; your other Codex settings apply. A file change inside this worktree can be allowed once on its card, unless keel gates the repository; any other request can only be denied. Binnacle cannot verify these limits. No keel checks run on what Codex does.';
 
 export const CODEX_LIMITS_TEXT = 'Codex · Read-only requested · No MCP servers';
 
-export const DENY_ONLY_TEXT = 'binnacle keeps Codex read-only, and an allowed request would run outside that limit, so it can only be denied.';
 export const CODEX_ASKING_REFUSAL = 'Not sent: Codex waits for your answer on a card above. Answer it or press Stop.';
 export const CODEX_BUSY_REFUSAL = 'Not sent: Codex is still answering. Wait for it or press Stop.';
 export const CODEX_IMAGE_REFUSAL = 'Not attached: Codex Chat takes text only.';

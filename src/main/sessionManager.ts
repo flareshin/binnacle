@@ -62,6 +62,7 @@ export interface RestoreSessionRequest {
   label?: string;
   history: readonly ChatItem[];
   codexThreadId?: string;
+  byTool?: true;
 }
 
 interface Session {
@@ -117,7 +118,7 @@ export class SessionManager {
     if (this.#closing || this.#sessions.has(request.sessionId)) return null;
     const session = this.#addSession(request.worktreeId, request.kind, RESTORED_STATE, { id: request.sessionId, label: request.label });
     session.restoredHistory = request.history;
-    session.agent.restore?.({ codexThreadId: request.codexThreadId ?? null });
+    session.agent.restore?.({ codexThreadId: request.codexThreadId ?? null, byTool: request.byTool === true });
     this.#deps.log('session.restored', { sessionId: request.sessionId, worktreeId: request.worktreeId, kind: request.kind, historyItems: request.history.length });
     return this.#shownView(session);
   }

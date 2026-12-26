@@ -14,11 +14,13 @@ export interface CodexAsk {
   command: string | null;
   reason: string | null;
   input: Params;
+  grantable: boolean;
 }
 
 export type CodexEvent =
   | { type: 'thread'; threadId: string }
   | { type: 'item'; item: Params; completed: boolean }
+  | { type: 'rewritten'; itemId: string }
   | { type: 'retrying'; text: string }
   | { type: 'failure'; text: string }
   | { type: 'asks'; ask: CodexAsk }
@@ -33,6 +35,8 @@ export function eventFrom(method: string, params: Params): CodexEvent | null {
     case 'item/started':
     case 'item/completed':
       return isPlainObject(params.item) ? { type: 'item', item: params.item, completed: method === 'item/completed' } : null;
+    case 'item/fileChange/patchUpdated':
+      return typeof params.itemId === 'string' ? { type: 'rewritten', itemId: params.itemId } : null;
     case 'error': {
       const text = isPlainObject(params.error) ? textOf(params.error.message) : null;
       if (text === null) return null;
@@ -48,18 +52,20 @@ export function eventFrom(method: string, params: Params): CodexEvent | null {
   }
 }
 
-const ASKS: Readonly<Record<string, { wants: CodexAsk['wants']; denial: Params }>> = {
+const ASKS: Readonly<Record<string, { wants: CodexAsk['wants']; denial: Params; grant?: Params }>> = {
   'item/commandExecution/requestApproval': { wants: 'command', denial: { decision: 'decline' } },
-  'item/fileChange/requestApproval': { wants: 'edit', denial: { decision: 'decline' } },
+  'item/fileChange/requestApproval': { wants: 'edit', denial: { decision: 'decline' }, grant: { decision: 'accept' } },
   'item/permissions/requestApproval': { wants: 'permissions', denial: { permissions: {}, scope: 'turn' } },
 };
 
-export function askFrom(id: RequestId, method: string, params: Params): { ask: CodexAsk; denial: Params } | null {
+export function askFrom(id: RequestId, method: string, params: Params, threadId: string | null): { ask: CodexAsk; denial: Params; grant: Params | null } | null {
   const known = ASKS[method];
   if (known === undefined) return null;
   const { command, cwd, permissions, grantRoot } = params;
   const input = Object.fromEntries(Object.entries({ command, cwd, permissions, grantRoot }).filter(([, value]) => value !== undefined && value !== null));
-  return { ask: { id: String(id), wants: known.wants, itemId: textOf(params.itemId), command: textOf(command), reason: textOf(params.reason), input }, denial: known.denial };
+  const isOwnAsk = threadId !== null && params.threadId === threadId;
+  const grant = isOwnAsk && (grantRoot === undefined || grantRoot === null) ? (known.grant ?? null) : null;
+  return { ask: { id: String(id), wants: known.wants, itemId: textOf(params.itemId), command: textOf(command), reason: textOf(params.reason), input, grantable: grant !== null }, denial: known.denial, grant };
 }
 
 export function failureItemId(turnKey: string): string {

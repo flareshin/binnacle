@@ -44,6 +44,7 @@ import { CLAUDE_CLEAR_NOT_WRITTEN, chooseClaudeAt, type PickedFileFacts } from '
 import { CODEX_CANDIDATES } from './codex/codexTurn.ts';
 import { SUPPORTED_LOGIN_SHELLS } from './loginShell.ts';
 import type { GateDetection } from './gateCheck.ts';
+import { codexWritesRefusal } from './codex/codexWrites.ts';
 import { readOriginKey } from './gatedRegistry.ts';
 import { folderPresence, type GitRunner } from './git.ts';
 import type { CommandRun, KeelSetup } from './keelSetup.ts';
@@ -204,7 +205,7 @@ export class AppController {
       if (this.#listingComplete()) this.#deps.appState.forgetOpenSession(record.sessionId);
       return;
     }
-    this.#deps.sessions.restore({ sessionId: record.sessionId, worktreeId, kind: 'codex', label: record.label, history: [], ...(record.codexThreadId !== undefined && { codexThreadId: record.codexThreadId }) });
+    this.#deps.sessions.restore({ sessionId: record.sessionId, worktreeId, kind: 'codex', label: record.label, history: [], ...(record.codexThreadId !== undefined && { codexThreadId: record.codexThreadId }), ...(record.byTool === true && { byTool: true }) });
     this.#unarchiveWorktreeWithTab(worktreeId);
   }
 
@@ -357,15 +358,15 @@ export class AppController {
   }
 
   startTabForChat(worktreeId: string, kind: StartableKind): Promise<CreateSessionResult> {
-    return kind === 'claude' ? this.createChat(worktreeId, { byTool: true }) : this.createCodexChat(worktreeId);
+    return kind === 'claude' ? this.createChat(worktreeId, { byTool: true }) : this.#startCodexChat(worktreeId, null, true);
   }
 
   createCodexChat(worktreeId: string): Promise<CreateSessionResult> {
-    return this.#startCodexChat(worktreeId, null);
+    return this.#startCodexChat(worktreeId, null, false);
   }
 
-  async #startCodexChat(worktreeId: string, resumeSessionId: string | null): Promise<CreateSessionResult> {
-    const { runtime, projects, sessions, log, firstLaunch, findCodex } = this.#deps;
+  async #startCodexChat(worktreeId: string, resumeSessionId: string | null, byTool: boolean): Promise<CreateSessionResult> {
+    const { runtime, projects, sessions, log, firstLaunch, findCodex, keelSetup, git, detectGate } = this.#deps;
     if (!firstLaunch.dataDirsConfirmed) {
       log('session.refused_data_dirs_unconfirmed', { worktreeId, kind: 'codex' });
       return { ok: false, error: DATA_DIRS_UNCONFIRMED_ERROR };
@@ -378,7 +379,10 @@ export class AppController {
     }
     const codexPath = (await findCodex?.()) ?? null;
     if (codexPath === null) return { ok: false, error: CODEX_NOT_FOUND_ERROR };
-    const place = { worktreeId, cwd: location.worktree.path, codexPath, env: runtime.spawnEnv };
+    const cwd = location.worktree.path;
+    const writesRefused = await codexWritesRefusal({ keelAbsence: (folder) => keelSetup.absence(folder), readRegistry: () => keelSetup.registry(), originKey: (folder) => readOriginKey(git, folder), detectGate }, cwd);
+    log('codex.writes', { worktreeId, cwd, byTool, writesRefused });
+    const place = { worktreeId, cwd, codexPath, env: runtime.spawnEnv, writesRefused, ...(byTool && { byTool }) };
     const result = resumeSessionId === null ? sessions.start('codex', place) : sessions.resume('codex', resumeSessionId, place);
     this.#unarchiveWorktreeWithTab(worktreeId);
     if (result.ok) this.#deps.notifyChanged();
@@ -390,7 +394,7 @@ export class AppController {
     const view = sessions.views().find((candidate) => candidate.id === sessionId);
     if (view?.kind === 'shell') return this.#startShell(view.worktreeId, cols, rows, sessionId);
     if (!view?.resumable) return { ok: false, error: NOT_RESUMABLE_ERROR };
-    if (view.kind === 'codex') return this.#startCodexChat(view.worktreeId, sessionId);
+    if (view.kind === 'codex') return this.#startCodexChat(view.worktreeId, sessionId, false);
     const location = projects.locate(view.worktreeId);
     if (!location) return { ok: false, error: UNKNOWN_WORKTREE_ERROR };
     if (savedSessions !== null) {

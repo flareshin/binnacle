@@ -1,4 +1,5 @@
 import type { Transcript } from '../chat/transcript.ts';
+import { STARTED_BY_CHAT_TEXT } from '../codex/codexWrites.ts';
 import { endedWhereItCanResume, type Agent, type AgentAdapter, type AgentDeps, type AgentTab, type CodexRequest, type SavedAgent } from './agentAdapter.ts';
 
 const CODEX_UNAVAILABLE = 'Codex is not available';
@@ -23,6 +24,7 @@ class CodexAgent implements Agent<CodexRequest> {
   #transcript: Transcript | null = null;
   #threadId: string | null = null;
   #restoredWithThread = false;
+  #byTool = false;
 
   constructor(deps: AgentDeps, tab: AgentTab) {
     this.#deps = deps;
@@ -42,6 +44,7 @@ class CodexAgent implements Agent<CodexRequest> {
   }
 
   start(request: CodexRequest): void {
+    this.#byTool = request.byTool === true;
     this.#open(request);
     this.#deps.log('codex.created', { sessionId: this.#tab.id, cwd: request.cwd });
   }
@@ -53,6 +56,7 @@ class CodexAgent implements Agent<CodexRequest> {
 
   restore(saved: SavedAgent): void {
     this.#threadId = saved.codexThreadId;
+    this.#byTool = saved.byTool;
     this.#restoredWithThread = saved.codexThreadId !== null;
   }
 
@@ -65,13 +69,13 @@ class CodexAgent implements Agent<CodexRequest> {
     return this.#transcript;
   }
 
-  #open({ cwd, codexPath, env }: CodexRequest): void {
+  #open({ cwd, codexPath, env, writesRefused }: CodexRequest): void {
     const { startCodex, progress, log } = this.#deps;
     if (!startCodex) throw new Error(CODEX_UNAVAILABLE);
     const tab = this.#tab;
     const progressFile = progress?.file(tab.worktreeId) ?? null;
     this.#running = this.#transcript = startCodex(
-      { sessionId: tab.id, cwd, codexPath, env, ...(progressFile !== null && { progressFile }), ...(this.#threadId !== null && { threadId: this.#threadId }) },
+      { sessionId: tab.id, cwd, codexPath, env, writesRefused: this.#byTool ? STARTED_BY_CHAT_TEXT : writesRefused, ...(progressFile !== null && { progressFile }), ...(this.#threadId !== null && { threadId: this.#threadId }) },
       {
         item: (item) => tab.item(item),
         state: (state) => tab.setState(state),
@@ -84,7 +88,7 @@ class CodexAgent implements Agent<CodexRequest> {
         delivery: () => undefined,
         thread: (threadId) => {
           this.#threadId = threadId;
-          tab.recordOpen({ cwd, kind: 'codex', codexThreadId: threadId });
+          tab.recordOpen({ cwd, kind: 'codex', codexThreadId: threadId, ...(this.#byTool && { byTool: true }) });
         },
       },
     );

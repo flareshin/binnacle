@@ -452,11 +452,13 @@ test('a Codex record without a usable thread id is dropped on load, and so is a 
     { ...codex, codexThreadId: `-${CODEX_THREAD.slice(1)}` },
     { ...codex, codexThreadId: '--last' },
     { ...codex, codexThreadId: 42 },
+    { ...codex, byTool: 'yes' },
+    { ...claudeTab, kind: 'chat', byTool: true },
     { ...claudeTab, kind: 'chat', codexThreadId: CODEX_THREAD },
     { ...claudeTab, kind: 'terminal', codexThreadId: CODEX_THREAD },
   ];
   assert.deepEqual(openSessionsLoaded(dir, dropped), []);
-  assert.deepEqual(openSessionsLoaded(dir, [...dropped, codex, { ...claudeTab, kind: 'chat' }]), [codex, { ...claudeTab, kind: 'chat' }]);
+  assert.deepEqual(openSessionsLoaded(dir, [...dropped, { ...codex, byTool: true }, { ...claudeTab, kind: 'chat' }]), [{ ...codex, byTool: true }, { ...claudeTab, kind: 'chat' }]);
 });
 
 test('an open-session record of any kind needs a label of 1 to 80 characters, and a terminal and a chat record are both kept', (t) => {

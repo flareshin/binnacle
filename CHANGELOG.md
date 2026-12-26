@@ -6,10 +6,14 @@ For earlier development milestones see [docs/BUILD-STATUS.md](docs/BUILD-STATUS.
 
 ## Unreleased
 
+### Added
+
+- A Codex Chat can change files when you allow it. When Codex asks to change files inside the worktree, the card shows every added and removed line and offers `Allow once` and `Deny`. Only `Deny` is offered for a file outside the worktree or reached through a link that leads out of it, for `.git`, `.claude`, `.codex`, `.agents` and `.mcp.json`, for a change too long to show whole, in a repository keel gates (or when binnacle cannot tell), and in a tab a claude chat started. The paths are checked again when you press `Allow once`. Commands and requests for more permissions can still only be denied.
+
 ### Changed
 
 - An agent terminal shows what claude reports, not a guess from silence: working for the whole turn, `finished a turn` when it ends, and `needs your decision` when claude asks for permission or puts a question, with the notice, the Dock badge, `⌘J` and the close warning a chat has. `(estimated)` stays where claude has not reported, such as before the first message.
-- Codex Chat runs `codex app-server` instead of `codex exec`. When Codex asks to do something its read-only sandbox does not allow, a card shows the request and offers `Deny` only, and the chat counts as waiting for you. `Stop` asks Codex to interrupt the turn and ends its process if it does not. Your Codex config now applies apart from the limits binnacle sets, so the model you chose there is used; its MCP servers, hooks and `notify` command stay off. A turn starts only once Codex reports those limits as set, so a Codex too old to do so is refused with a line that says to update it.
+- Codex Chat runs `codex app-server` instead of `codex exec`. When Codex asks to do something its read-only sandbox does not allow, a card shows the request, and the chat counts as waiting for you. `Stop` asks Codex to interrupt the turn and ends its process if it does not. Your Codex config now applies apart from the limits binnacle sets, so the model you chose there is used; its MCP servers, hooks and `notify` command stay off. A turn starts only once Codex reports those limits as set, so a Codex too old to do so is refused with a line that says to update it.
 
 ### Removed
 
