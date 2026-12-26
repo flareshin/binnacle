@@ -181,7 +181,8 @@ test('an MCP server that starts anyway ends the turn; one codex reports as off d
   server.emit('close', null);
 });
 
-test('what this thread reports is handed on, what another thread reports is not, and the server is let go when the turn completes', async () => {
+test('what this thread reports is handed on, what another thread reports is not, and the server is let go when the turn completes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { server, events, ends, signalled } = startedTurn();
   await settled();
   const item = { id: 'i', type: 'agentMessage', text: `before${String.fromCharCode(0x2028)}after` };
@@ -195,7 +196,7 @@ test('what this thread reports is handed on, what another thread reports is not,
   await settled();
   assert.equal(server.stdin.writableEnded, true);
   server.emit('close', 0);
-  await pastGrace();
+  t.mock.timers.tick(GRACE_MS * 3);
   assert.deepEqual(ends, [{ exitCode: 0, stderrTail: '' }]);
   assert.deepEqual(signalled, []);
 });
@@ -274,7 +275,8 @@ test('a request binnacle has no card for is refused at once, and one codex resol
   assert.equal(turn.deny('3'), false);
 });
 
-test('interrupting asks codex to stop the turn, and signals nothing when codex does', async () => {
+test('interrupting asks codex to stop the turn, and signals nothing when codex does', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { server, turn, signalled } = startedTurn();
   await settled();
   turn.interrupt();
@@ -283,7 +285,7 @@ test('interrupting asks codex to stop the turn, and signals nothing when codex d
   server.notify('turn/completed', { turn: { status: 'interrupted' } });
   await settled();
   server.emit('close', 0);
-  await pastGrace();
+  t.mock.timers.tick(GRACE_MS * 3);
   assert.deepEqual(signalled, []);
 });
 
